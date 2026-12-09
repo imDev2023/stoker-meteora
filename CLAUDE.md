@@ -22,14 +22,16 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 
 ### The frontier (2026-12-09)
 
-- **Done:** step 1 of the map, setup (labels, the Multica project, CI, the deploy targets below).
-- **Running:** step 2, the devnet spike (#2): the map's six questions in `spike/meteora-dbc-devnet/`.
+- **Done:** step 1 of the map, setup (PR #4: labels, the Multica project, CI, the deploy targets below).
+- **Step 2, the spike (#2):** all six questions are answered in `spike/meteora-dbc-devnet/README.md`, on a local clone of devnet's own programs (byte-identical, 46 transactions), on real devnet by simulation, and on mainnet read-only.
+  Still owed there: the same run as real devnet transactions, `CLUSTER=devnet ./run.sh`, once `devnet-airdrop .keys/admin.json --target 2` lands about 1 SOL; every faucet refused on 2026-12-09.
+- **What the spike found:** DBC takes the 1 trillion shape; liquidity can be added to a locked DAMM v2 position; a tax and an opening fee work together on the deployed 0.2.2; a taxed coin cannot have a Creator Lock; no config can be closed or changed, and anyone can launch on ours; Meteora keeps 20% of curve fees, 0.2% of the graduated liquidity, and on a taxed coin the tax rate's share of the raise.
 - **Next:** step 3, the grilling and the PRD (#3), the owner's; then the slices (`to-issues`), tracer bullets first: one coin launched, traded and graduated on DBC through the API on the local chain.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
 - **CI:** `check`, `backend` and `contracts` run on every push with no secret: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request.
   The owner sets it only if the EVM side is ever changed here: `! gh secret set ROBINHOOD_RPC_URL -R imDev2023/stoker-meteora --body "<the archive URL stoker's CI holds>"`.
 - **No relay project:** lanes were not asked for; the `relay` skill adds one when they are.
-- **The owner owes:** the verdicts of #3, and a database of this project's own before the first devnet deploy.
+- **The owner owes:** the verdicts of #3 (the local chain's source of Meteora's programs among them), a database of this project's own before the first devnet deploy, and deleting the merged branches.
 - Check `gh pr list` before starting work, and push every working branch.
 
 ## Hard rules

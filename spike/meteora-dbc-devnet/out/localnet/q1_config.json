@@ -1,0 +1,252 @@
+{
+  "config": "EhM8gcPoZrfE2j53qUEaQ92f3sTQziJMSKeAocpG265a",
+  "solved": {
+    "sqrtStartPrice": "149619384646298",
+    "point": {
+      "sqrtPrice": "573527801524263",
+      "liquidity": "160545227871188576979672049017294"
+    },
+    "migrationSqrtPrice": "573527801524263",
+    "swapBaseAmount": "793098450550981698",
+    "migrationBaseAmount": "206901549449018021",
+    "leftover": "281"
+  },
+  "stored": {
+    "quoteMint": "So11111111111111111111111111111111111111112",
+    "feeClaimer": "FAvoMQT2JXoeos64VUpJEHUG1yoJqfn6gsJgADZcDJ7W",
+    "leftoverReceiver": "FAvoMQT2JXoeos64VUpJEHUG1yoJqfn6gsJgADZcDJ7W",
+    "poolFees": {
+      "baseFee": {
+        "cliffFeeNumerator": "989680",
+        "secondFactor": "00",
+        "thirdFactor": "00",
+        "firstFactor": 0,
+        "baseFeeMode": 0,
+        "padding0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "dynamicFee": {
+        "initialized": 0,
+        "padding": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "maxVolatilityAccumulator": 0,
+        "variableFeeControl": 0,
+        "binStep": 0,
+        "filterPeriod": 0,
+        "decayPeriod": 0,
+        "reductionFactor": 0,
+        "padding2": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "binStepU128": "00"
+      }
+    },
+    "partnerLiquidityVestingInfo": {
+      "isInitialized": 0,
+      "vestingPercentage": 0,
+      "padding": [
+        0,
+        0
+      ],
+      "bpsPerPeriod": 0,
+      "numberOfPeriods": 0,
+      "frequency": 0,
+      "cliffDurationFromMigrationTime": 0
+    },
+    "creatorLiquidityVestingInfo": {
+      "isInitialized": 0,
+      "vestingPercentage": 0,
+      "padding": [
+        0,
+        0
+      ],
+      "bpsPerPeriod": 0,
+      "numberOfPeriods": 0,
+      "frequency": 0,
+      "cliffDurationFromMigrationTime": 0
+    },
+    "transferFeeBasisPoints": 0,
+    "transferFeeWithheldAuthority": 0,
+    "migratedTransferFeeAuthorityOption": 0,
+    "transferFeeFlag": 0,
+    "padding0": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "padding1": 0,
+    "collectFeeMode": 0,
+    "migrationOption": 1,
+    "activationType": 1,
+    "tokenDecimal": 6,
+    "version": 1,
+    "tokenType": 0,
+    "quoteTokenFlag": 0,
+    "partnerPermanentLockedLiquidityPercentage": 100,
+    "partnerLiquidityPercentage": 0,
+    "creatorPermanentLockedLiquidityPercentage": 0,
+    "creatorLiquidityPercentage": 0,
+    "migrationFeeOption": 6,
+    "fixedTokenSupplyFlag": 1,
+    "creatorTradingFeePercentage": 0,
+    "tokenUpdateAuthority": 1,
+    "migrationFeePercentage": 0,
+    "creatorMigrationFeePercentage": 0,
+    "padding2": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "swapBaseAmount": "0b01a6d6b9010442",
+    "migrationQuoteThreshold": "0bebc200",
+    "migrationBaseThreshold": "02df0fdcee62faa5",
+    "migrationSqrtPrice": "02099ed8e0f027",
+    "lockedVestingConfig": {
+      "amountPerPeriod": "00",
+      "cliffDurationFromMigrationTime": "00",
+      "frequency": "00",
+      "numberOfPeriod": "00",
+      "cliffUnlockAmount": "00",
+      "padding": "00"
+    },
+    "preMigrationTokenSupply": "0de0b6b3a7640000",
+    "postMigrationTokenSupply": "0de0b6b3a7640000",
+    "migratedCollectFeeMode": 0,
+    "migratedDynamicFee": 0,
+    "migratedPoolFeeBps": 125,
+    "migratedPoolBaseFeeMode": 0,
+    "enableFirstSwapWithMinFee": 0,
+    "migratedCompoundingFeeBps": 0,
+    "poolCreationFee": "00",
+    "migratedPoolBaseFeeBytes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "sqrtStartPrice": "8813fa45fa9a",
+    "curve": [
+      {
+        "sqrtPrice": "02099ed8e0f027",
+        "liquidity": "07ea5d9beed6268baae375ea61ce"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      },
+      {
+        "sqrtPrice": "00",
+        "liquidity": "00"
+      }
+    ]
+  }
+}
