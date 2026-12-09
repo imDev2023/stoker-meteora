@@ -87,30 +87,34 @@
     }
   ],
   "r2_buckets": [{ "binding": "METADATA_BUCKET", "bucket_name": "launchpad-metadata" }],
-  // The devnet dress rehearsal (runbook, section 11): `wrangler deploy --env devnet`. Real devnet, our
-  // own PlatformConfig and Platform Lookup Table there, file keypairs for the admin, operations wallet and Treasury.
+  // This repository is stoker-meteora, a copy of imDev2023/stoker (CLAUDE.md, "Hard rules"): nothing here deploys to
+  // stoker's Workers, domains, databases or buckets, and `pnpm lint` fails when this file names one of them
+  // (scripts/deploy-targets.mjs). The one environment is a devnet Worker of this project's own, on workers.dev, with no
+  // custom domain. It is not deployable yet: its Hyperdrive id, its bucket, its platform accounts and its two URLs are
+  // empty until the project has a database of its own and its DBC configs on devnet (issue #1), and `config()` refuses
+  // to start without them. There is no production environment until the owner names what mainnet deploys to (issue #3).
   // RPC_URL is a secret here, since the provider's URL carries its key. Bindings and vars are not inherited by an
   // environment, so everything is named again.
   "env": {
     "devnet": {
-      "name": "stoker-api-devnet",
-      // At go-live mainnet takes api.stoker.markets and the rehearsal moves here (runbook, section 11). Until that
-      // move is made the deployed rehearsal still answers on api.stoker.markets: deploying this block moves it.
-      "routes": [{ "pattern": "api-devnet.stoker.markets", "custom_domain": true }],
+      "name": "stoker-meteora-api-devnet",
+      "workers_dev": true,
       "vars": {
         "CLUSTER": "devnet",
         // Browsers get the public endpoint, never the Worker's own RPC URL and its key.
         "PUBLIC_RPC_URL": "https://api.devnet.solana.com",
-        "PUBLIC_API_URL": "https://api-devnet.stoker.markets",
-        // The apex shows the rehearsal until the production web deploy takes it at go-live (owner, 2026-10-14); drop it then.
-        "WEB_ORIGIN": "https://devnet.stoker.markets,https://stoker.markets",
+        // This Worker's own workers.dev address and the web Worker's, filled in at the first deploy.
+        "PUBLIC_API_URL": "",
+        "WEB_ORIGIN": "",
         "LAUNCHLAB_PROGRAM": "DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6",
         "CPMM_PROGRAM": "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb",
         "LOCK_PROGRAM": "DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX",
-        "PLATFORM_CONFIG": "J8wXws7sKpbSEDEQHmJPCS3XSqbDKQR7UPhAmyZ5oPCQ",
-        "PLATFORM_ADMIN": "FGLT7WLZNxwYFn9JJ6M11PjYsmQUwcShgX6zmhTa2eCn",
-        "PLATFORM_LOOKUP_TABLE": "3caF92CXJm4WstFrfC1DDzboJDkzvdDJ3BJXM4ymzJvr",
-        "TREASURY_WALLET": "CJbQFc5YZBNmhWNKKfXgVNvkmRqWs5Jcdk8XTrbyqcwt",
+        // Stoker's devnet PlatformConfig, admin, lookup table and Treasury are stoker's and are not named here: this
+        // project's own accounts go in once it has them (its keys are never copied from stoker's folder).
+        "PLATFORM_CONFIG": "",
+        "PLATFORM_ADMIN": "",
+        "PLATFORM_LOOKUP_TABLE": "",
+        "TREASURY_WALLET": "",
         // The Graduation Target is mainnet's 85 SOL, so the site reads as it will on mainnet; a Graduation through
         // Raydium's crank was proven on 2026-10-03 with it at 0.5 SOL ("500000000"), which is the value to set again to
         // rehearse one. Devnet SOL is scarce, so the sweep is small: above 2.1 SOL down to 1.9.
@@ -157,61 +161,9 @@
         "ROBINHOOD_LOGS_RPC_URL": "https://rpc.testnet.chain.robinhood.com"
       },
       "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "2efc4f50e7fc42c5aba3d523b1d5e096" }],
-      "r2_buckets": [{ "binding": "METADATA_BUCKET", "bucket_name": "stoker-metadata-devnet" }]
-    },
-    // Mainnet (runbook, section 5): `wrangler deploy --env production`. RPC_URL is a secret. The four empty values and
-    // the Hyperdrive id are filled in as the runbook's sections 1 to 4 produce them; until then `config()` refuses to
-    // start and `/health` says which one is missing.
-    "production": {
-      "name": "stoker-api",
-      "routes": [{ "pattern": "api.stoker.markets", "custom_domain": true }],
-      "vars": {
-        "CLUSTER": "mainnet",
-        // What browsers use: a keyless endpoint that accepts a browser Origin (Solana's own answers 403 to one; docs/agents/traps/deploy-ops.md).
-        // publicnode for now (owner, 2026-10-14); Helius's Secure RPC URL, on a paid plan, if its limits are ever hit.
-        "PUBLIC_RPC_URL": "https://solana-rpc.publicnode.com",
-        "PUBLIC_API_URL": "https://api.stoker.markets",
-        "WEB_ORIGIN": "https://stoker.markets",
-        "LAUNCHLAB_PROGRAM": "LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj",
-        "CPMM_PROGRAM": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
-        "LOCK_PROGRAM": "LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE",
-        // From the runbook's sections 1 to 3 (created 2026-10-13, #23): the PDA of the cold admin key, that key's
-        // address, the table the operations wallet created (SOL and the 60 deepest Quote Assets), and the Treasury.
-        "PLATFORM_CONFIG": "2a6kp9vQ4X4pjkvf6isuvp8eCGBNnSdaNL8NKhqywXVA",
-        "PLATFORM_ADMIN": "Stoke7675JniwDxRnT9rfjZ1EU3yUTEoHRBtZT6XcJb",
-        "PLATFORM_LOOKUP_TABLE": "CPv7717aQwPXihwvbSkQvT9nhBmo3Eh7pgCJ7hbN8CHc",
-        "TREASURY_WALLET": "StokezuREp73svYnkD8eWisfRLo6AQh2WtBFT4Q93B3",
-        "GRADUATION_TARGET_LAMPORTS": "85000000000",
-        "GRADUATION_ALERT_AFTER_SECONDS": "300",
-        "POOL_BACKFILL_SECONDS": "900",
-        "SWEEP_THRESHOLD_LAMPORTS": "5000000000",
-        "SWEEP_FLOAT_LAMPORTS": "1000000000",
-        "COLLECT_MIN_LAMPORTS": "1000000",
-        "CREATOR_FORWARD_MIN_LAMPORTS": "10000000",
-        "REBATE_MIN_LAMPORTS": "10000000",
-        "LIQUIDITY_ADD_MIN_LAMPORTS": "250000000",
-        // The Graduation Fee (ADR 0015): 0.015 SOL's worth, withheld from the Creator's earnings once their coin graduates.
-        "GRADUATION_FEE_LAMPORTS": "15000000",
-        // Copy Protection (#120, ADR 0012): nobody else may launch a coin with a launched coin's name, ticker or image for this long after it (seven days).
-        "COPY_PROTECTION_SECONDS": "604800",
-        "REWARD_RULES_LEAD_SECONDS": "86400",
-        "FLYWHEEL_TOP_N": "10",
-        "BURN_MIN_SPEND_LAMPORTS": "10000000",
-        "REFERRAL_SHARE_BPS": "50",
-        "ANON_RATE_LIMIT_PER_MINUTE": "300",
-        "ANON_PREPARE_RATE_LIMIT_PER_MINUTE": "25",
-        "FEE_CHANGE_LEAD_SECONDS": "86400",
-        "TURBO_UPLOAD_URL": "https://upload.ardrive.io",
-        "TURBO_PAYMENT_URL": "https://payment.ardrive.io",
-        "ARWEAVE_GATEWAY_URL": "https://arweave.net",
-        "ARWEAVE_TOP_UP_LAMPORTS": "50000000",
-        "PRICE_SOURCE": "jupiter",
-        "SOL_ROUTE_SOURCE": "jupiter"
-      },
-      "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "01fb2d350e084d64b496759343705c51" }],
-      "r2_buckets": [{ "binding": "METADATA_BUCKET", "bucket_name": "stoker-metadata" }]
+      // A Hyperdrive of this project's own database, never stoker's: all zeros until it exists, which no deploy accepts.
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+      "r2_buckets": [{ "binding": "METADATA_BUCKET", "bucket_name": "stoker-meteora-metadata-devnet" }]
     }
   }
   // Secrets, set with `wrangler secret put` and in `.dev.vars` locally: OPERATIONS_KEY, HELIUS_WEBHOOK_SECRET,

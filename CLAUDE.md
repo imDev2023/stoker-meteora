@@ -1,67 +1,66 @@
-# stoker
+# stoker-meteora
 
-An "open + trustless" asset-paired Solana launchpad on Raydium LaunchLab named Stoker (ticker STOKER, domain `stoker.markets`; the packages keep their `@launchpad/` scope), built after researching StonkFun.
-No custom on-chain program: our own LaunchLab `PlatformConfig` plus a Cloudflare backend and a Next.js app.
-Since 2026-11-04 the site's rebuild runs in `/Volumes/Farhan/Work Folder/Dev/AI/kiln` (`imDev2023/kiln`, a copy of this repository at `12dbc10` with its history; Multica project `e5972df9`): the whole website from scratch in the Playground's design, with programs of our own allowed, its map is issue #1 there, and the relay runs it as the project `kiln`.
-This repository is the fallback: it still deploys the live mainnet API and the devnet rehearsal, and site work (phase 6, #137; Advanced Charts, #126) belongs in kiln unless the owner says otherwise.
-Renamed on 2026-11-18 (owner): this project is `stoker` on its folder (was `stonk-fun-solana`) and its repository (was `imDev2023/Stoker-Markets`), and the rebuild is `kiln` (was `new-stoker`); the private `imDev2023/Stoker-Markets-research` keeps its name.
+Stoker (ticker STOKER, domain `stoker.markets`; the packages keep their `@launchpad/` scope) is an "open + trustless" asset-paired Solana launchpad.
+This repository rebuilds its Solana side on Meteora (the Dynamic Bonding Curve, graduating into DAMM v2) in place of Raydium LaunchLab.
+It is a copy of `imDev2023/stoker` at 2a3ec870, with its history, made on 2026-12-09 (owner) so the rebuild carries no risk to the original, which is almost ready and stays as it is.
+Until the slices replace it, the code here is stoker's own, still on LaunchLab: a LaunchLab `PlatformConfig` plus a Cloudflare backend and a Next.js app, no custom on-chain program.
+The EVM side (Uniswap v4 on Robinhood Chain, `contracts/`, `packages/evm`) is untouched unless a slice says so.
+
+Issue and PR numbers: this repository's own start at #1.
+Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in the code's comments is `imDev2023/stoker`'s (`gh issue view N -R imDev2023/stoker`); write a new reference to one as `stoker#N`.
 
 ## Read first
 
-1. GitHub issue #5 (`gh issue view 5`) - the v1 PRD; slices are issues #8 to #23, each with "Blocked by", and a slice's latest comment is its current status.
-   The EVM PRD is #231, its slices #241 to #257.
+1. Issue #1 (`gh issue view 1`) - the map: why this exists, what is known, what is not established, and the order of work.
 2. `CONTEXT.md` - the domain glossary; use its terms in code, issues and UI copy.
 3. `docs/adr/` - the decisions; `docs/agents/settled.md` opens with what each one holds.
-4. `spike/launchlab-devnet/README.md` - what LaunchLab really does on devnet, with tx evidence and gotchas.
-5. `research/README.md` - background on StonkFun only; don't re-derive its findings.
-6. `docs/runbooks/mainnet.md` - the go-live runbook (#23): what an agent prepared, and what only the owner can do.
-7. `docs/agents/` - this file's long form, read on demand: `code-map.md`, `run-and-test.md`, `settled.md`, `history.md` and `traps/`.
-   Read the file the Traps index below names before the work it covers; none of them is loaded for you.
+4. `spike/meteora-dbc-devnet/README.md` - what DBC and DAMM v2 really do on devnet, with tx evidence and gotchas; `spike/launchlab-devnet/README.md` is the same for what they replace.
+5. The Jupiter + Meteora knowledge base (the `jupiter-meteora` skill is its map): read it before searching the web, and write back what a session learns.
+6. `docs/agents/` - this file's long form, read on demand: `code-map.md`, `run-and-test.md`, `settled.md`, `history.md` and `traps/`.
+   They describe stoker as copied; read the file the Traps index below names before the work it covers.
+7. Stoker's own v1 PRD is `stoker#5` and its EVM PRD `stoker#231`: background for what the product does, not this project's plan.
 
-### The frontier (2026-12-08)
+### The frontier (2026-12-09)
 
-- **Running:** nothing is building. #320 landed (PR #326) and stays open for its two devnet checks, after the owner writes `ROBINHOOD_RPC_URL` as a secret (the `!` line in PR #326's body; until then the devnet API answers Solana alone).
-- **Next unit:** Stoker on EVM chains, built here and not in kiln (owner, 2026-11-22): the PRD is #231, grilled with the owner in #235 (ADRs 0024 to 0030).
-  #241 to #249, #271 (`contracts/README.md` first), #251 to #256, #279, #257's testnet half and #311 to #315 landed; testnet 46630's record is in `packages/evm/deployments/`.
-  Open: #317, #320's checks; #287 before a second chain.
-  Go-live: `docs/runbooks/evm-mainnet.md` section 8, the owner's; `EVM_DEPLOYMENTS` is on devnet alone.
-  The evidence: `docs/evm/research/` and `spike/evm-robinhood-fork/README.md`.
-- **Solana:** the rewards roadmap is built through the Stoke Launch (#215) and the rehearsal's findings (#221 to #224) are fixed and on `main` (`docs/agents/history.md`).
-- **Devnet rehearsal** (`devnet.stoker.markets`, `api-devnet.stoker.markets`, and the apex with a devnet notice): the API from 6c00eab (#326, 2026-12-08), the web from d22784a (#329, #325), testnet 46630 behind `?chains=preview`; the database through `0039`; Solana's RPC refuses it (#289).
-  After every merge the rehearsal is redeployed from `main`, the database first when `packages/db` changed, and the record goes on the issue; the line is in #193's last comment.
-- **Mainnet:** `stoker-api` is live on `api.stoker.markets` on its build from before these merges; its database is through `0020` and takes `0021` to `0039` at go-live, the API before the web.
-  Go-live is #23: the checklist is `docs/runbooks/mainnet.md` section 12, and #23's latest comment says which item is open.
-- **The owner still owes:** the name Stoke Launch, theirs to overrule; the calls each lane left to overrule on #183, #184, #186, #211, #214, #215 and #221 to #224 (each issue's last comments, and the bodies of PRs #213, #217, #219, #225, #226, #228 and #229); on #23, item 9 (Always Use HTTPS), step 5b's backup disk, Helius Developer, then items 8, 10 and 12 at go-live; a Budget Table version with a share for `rebates` before the rebates pay anything (runbook section 17); the Reward Rounds' version 2 before the first Reward Launch (runbook section 6), and with it or after it the first Holding Weights (section 18); answers on #159; closing #128 and #129; three calls each on #193, #198 and #199 that are theirs to overrule (`docs/agents/settled.md`); and on #201, Supabase's advisor read again on both projects now that devnet has `0030` (mainnet's tables by the block on the issue, or at go-live).
-  On EVM: #250 (the question to Robinhood), a hardware wallet address for the Admin (#251), the agent's calls in #231's Further Notes, the calls in PRs #260 to #278, the RPC tier for the EVM Indexer (#279), the round key and an alert route that pages (#255), the calls in PR #329, and pushing the knowledge bases' local commits.
-- **Open PRs on 2026-12-08:** #168 (`sign-in`) and #132 (`design-research`: merge its `docs/design/research/` or close it).
-  Check `gh pr list` before starting work, since cloud sessions also push here, and push every working branch.
+- **Done:** step 1 of the map, setup (labels, the Multica project, CI, the deploy targets below).
+- **Running:** step 2, the devnet spike (#2): the map's six questions in `spike/meteora-dbc-devnet/`.
+- **Next:** step 3, the grilling and the PRD (#3), the owner's; then the slices (`to-issues`), tracer bullets first: one coin launched, traded and graduated on DBC through the API on the local chain.
+- **Deployed:** nothing, and there is nothing to redeploy after a merge.
+- **CI:** `check`, `backend` and `contracts` run on every push with no secret: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request.
+  The owner sets it only if the EVM side is ever changed here: `! gh secret set ROBINHOOD_RPC_URL -R imDev2023/stoker-meteora --body "<the archive URL stoker's CI holds>"`.
+- **No relay project:** lanes were not asked for; the `relay` skill adds one when they are.
+- **The owner owes:** the verdicts of #3, and a database of this project's own before the first devnet deploy.
+- Check `gh pr list` before starting work, and push every working branch.
 
 ## Hard rules
 
+- Nothing in `imDev2023/stoker` is changed by this work, and nothing here is deployed over its Workers (`stoker-api`, `stoker-api-devnet`, `stoker-web`, `stoker-web-devnet`), its domains (`stoker.markets` and every subdomain), its databases (both Hyperdrives, Supabase `stoker-mainnet`), its buckets or its on-chain accounts.
+  `pnpm lint` fails when a wrangler file names one of them (`scripts/deploy-targets.mjs`).
+- What this project may deploy to (2026-12-09, the owner's to overrule): devnet only, as the Workers `stoker-meteora-api-devnet` and `stoker-meteora-web-devnet` on workers.dev, the bucket `stoker-meteora-metadata-devnet`, and a Postgres of its own behind its own Hyperdrive, which does not exist yet.
+  No custom domain and no mainnet target exist until the owner names them (#3); a mainnet transaction, a production deploy and a secret are always the owner's.
+- No key is copied from stoker's folder, `~/.config/stoker/` or stoker's Workers: this project's keys are made here, in ignored folders.
 - This repository is public.
   Nothing from stonkfun.xyz or from the private `imDev2023/Stoker-Markets-research` ever comes in, stonkfun.xyz is never fetched, and its copy is never pasted (`docs/agents/traps/research-legal.md`).
+- Meteora: its SDKs (MIT) and the IDLs they ship are what the code is built from; its program source is under a non-commercial licence and is never copied in, and what the local chain may run is in the spike's README (question 6).
 - Never edit `apps/api`, `packages/*` or `tools/*` while a backend run is in progress, a comment included, nor `apps/web` during a UI run: the stack hot-reloads and the results are meaningless.
   Finish the whole change, typecheck, then run.
-- Ports 8787, 3000 and 8792 belong to other projects or sessions; ours are 3100, 8791, 8796, 8797, 8798, 8899 and 5442, and a worktree's own stack takes 8793 and 3101.
-- Never stop, reload or migrate under the owner's dev stack.
-  A worktree whose contract or migrations differ gets its own API and database, and keys are never copied between worktrees or replaced under a running suite (`docs/agents/traps/dev-stacks.md`).
-- Agents cannot write Worker secrets, deploy production or change DNS; devnet deploys pass.
-  Hand the owner one `! ...` command, tested for zsh first.
-  Never delete the `stoker-api` Worker: `OPERATIONS_KEY` can never be put back from a file.
+- Ports 8787, 3000 and 8792 belong to other projects or sessions; this code's are 3100, 8791, 8796, 8797, 8798, 8899 and 5442, and a worktree's own stack takes 8793 and 3101.
+  They are also stoker's own: never stop, reload or migrate under a stack another folder started, and check a port is free before starting one (`docs/agents/traps/dev-stacks.md`).
 - `TWITTERAPI_API_KEY` is never set from a session, and the mentions code is never removed (ADR 0018).
-- `apps/web` never imports `@launchpad/chain`, the Raydium SDK or Anchor (GPL, ADR 0003); it is a pure client of the API.
+- `apps/web` never imports `@launchpad/chain`, a DEX's SDK or Anchor (ADR 0003); it is a pure client of the API.
 - UI baselines exist for `darwin` only, so the UI suite never runs in CI or a cloud session.
   After an intended UI change run `pnpm test:ui --update-snapshots=changed`, look at every changed image, and prove it with a second, plain run.
 - Force pushes are blocked for agents: merge `main` in, never rebase a pushed branch.
   Deleting a branch goes to the owner as one `!` line; `gh issue` and `gh pr` writes and `git worktree remove` are allowed.
 - Devnet SOL is never asked of the owner: `devnet-airdrop <address> --target <SOL>` in the background.
+- The owner is asked before every paid call, each time.
 - Say "coin", never "token", and use `CONTEXT.md`'s terms in code, issues and copy.
 
 ## Code map
 
 The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 
-- `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only.
+- `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only; what the rebuild replaces first.
 - `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
 - `packages/contract` - the zod API contract shared by the API and every client.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
@@ -80,12 +79,14 @@ The long form is `docs/agents/run-and-test.md`.
   CI runs lint, typecheck and the backend suite on every push; run the suite a change touches locally and say so in the PR.
 - The UI suite and any web build need TradingView's library, fetched with `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` (ADR 0017).
 - Without Docker: `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres`; `STACK_LOG_DIR` keeps each process's log.
-- Devnet rehearsal: the database first when a migration is pending, then `pnpm exec wrangler deploy --env devnet` in `apps/api`, then in `apps/web` `NEXT_PUBLIC_API_URL=https://api-devnet.stoker.markets pnpm exec opennextjs-cloudflare build` and `... deploy --env devnet`; `CI=1` keeps wrangler from prompting.
+- Deploys: none yet (Hard rules); `docs/agents/run-and-test.md` and `traps/deploy-ops.md` describe stoker's rehearsal, which is never redeployed from here.
 - `grep` is aliased to ugrep in this shell: use `/usr/bin/grep` in scripts.
 
 ## Settled (do not re-litigate)
 
 One line each; read the full bullet in `docs/agents/settled.md` before building on a verdict.
+These are stoker's verdicts as copied, and every `#N` here is stoker's.
+The product's verdicts stand; a verdict about LaunchLab's own mechanics (GlobalConfigs, the migrate wallet, `initialize_with_token_2022`, the Creator Lock's vesting) describes the code being replaced, and #3 decides what takes its place.
 
 Chain and launches:
 
@@ -173,13 +174,13 @@ Each file under `docs/agents/traps/` holds what went wrong before; read the one 
 This file is loaded whole into every session, so it holds the frontier, the hard rules and the indexes, and nothing else.
 `pnpm lint` fails when it passes 20,000 bytes (`scripts/claude-md-size.mjs`).
 A new trap goes to its file under `docs/agents/traps/`, a verdict's full text to `docs/agents/settled.md` with one line here, a new file or endpoint to `docs/agents/code-map.md`.
-A merge, a redeploy or a dated record goes to the log in `docs/agents/history.md`; update the frontier above in place instead of adding to it.
+A merge or a dated record goes to the log in `docs/agents/history.md`; update the frontier above in place instead of adding to it.
 A SessionStart hook (`.claude/hooks/ff-main.sh`) fast-forwards the main checkout when it is clean and nothing runs from it, and says so when it could not.
 
 ## Multica dashboard
 
-This is `stoker-meteora`, a copy of stoker made 2026-12-09: read issue #1 here first. It has no Multica project yet; never sync to stoker's.
-GitHub issues on `imDev2023/stoker` are the source of truth; Multica only mirrors them (see `docs/agents/issue-tracker.md`).
+This project is mirrored on the owner's Multica dashboard (workspace Pandora) as project `9196c2d9-3b54-4e13-9109-fdc1b61ea79b`, never stoker's (`c5707009`).
+GitHub issues on `imDev2023/stoker-meteora` are the source of truth; Multica only mirrors them (see `docs/agents/issue-tracker.md`).
 At the end of every session, after the tracker is updated, run the `multica-sync` skill for this project: mirror ticket statuses, add any new tickets, and refresh the project's "Current step" section.
 Every Multica write passes `--no-start` and no ticket is ever assigned to an agent, so the sync never starts an agent run.
 If the `multica` CLI is not signed in, say so in the session summary and stop anyway; the sync never blocks the work.
@@ -188,7 +189,7 @@ If the `multica` CLI is not signed in, say so in the session summary and stop an
 
 ### Issue tracker
 
-Issues live in GitHub Issues on `imDev2023/stoker` and are mirrored to Multica; external PRs are not a triage surface. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on `imDev2023/stoker-meteora` and are mirrored to Multica; external PRs are not a triage surface. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -1,6 +1,7 @@
 # Traps: deploys, Cloudflare, the databases, devnet and mainnet
 
 Read before a deploy, a secret, a cron, a database (a new table included), the devnet rehearsal, an RPC endpoint or the domain's email.
+This is stoker's record as copied on 2026-12-09: the Workers, domains, databases, webhooks and email it names are stoker's, and nothing is deployed to them from this repository (`CLAUDE.md`, "Hard rules").
 Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; `CLAUDE.md` keeps the index.
 The text is the original's, one sentence a line.
 
