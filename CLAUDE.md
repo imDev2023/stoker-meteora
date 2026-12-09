@@ -178,7 +178,7 @@ A SessionStart hook (`.claude/hooks/ff-main.sh`) fast-forwards the main checkout
 
 ## Multica dashboard
 
-This project is mirrored on the owner's Multica dashboard (workspace Pandora) as project `c5707009-2225-4a7d-94e3-93a9eed5d951`.
+This is `stoker-meteora`, a copy of stoker made 2026-12-09: read issue #1 here first. It has no Multica project yet; never sync to stoker's.
 GitHub issues on `imDev2023/stoker` are the source of truth; Multica only mirrors them (see `docs/agents/issue-tracker.md`).
 At the end of every session, after the tracker is updated, run the `multica-sync` skill for this project: mirror ticket statuses, add any new tickets, and refresh the project's "Current step" section.
 Every Multica write passes `--no-start` and no ticket is ever assigned to an agent, so the sync never starts an agent run.
