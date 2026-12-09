@@ -27,7 +27,24 @@ const RPC = {
   devnet: process.env.DEVNET_RPC_URL ?? "https://api.devnet.solana.com",
 }[CLUSTER];
 
-export const connection = new Connection(RPC, "confirmed");
+// The public devnet RPC limits requests and connections per address and answers 429 well before a suite's pace:
+// on devnet every request waits its turn, a third of a second after the one before, and a 429 is waited out here
+// (web3.js gives up after a few quick retries, which ended the first devnet run).
+let turn: Promise<unknown> = Promise.resolve();
+const pacedFetch = (async (input: any, init?: any) => {
+  const run = async () => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(input, init);
+      if (res.status !== 429 || attempt >= 12) return res;
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  };
+  const mine = turn.then(run, run);
+  turn = mine.then(() => new Promise((r) => setTimeout(r, 350)), () => undefined);
+  return mine;
+}) as typeof fetch;
+
+export const connection = new Connection(RPC, CLUSTER === "devnet" ? { commitment: "confirmed", fetch: pacedFetch, disableRetryOnRateLimit: true } : "confirmed");
 export const dbc = new DynamicBondingCurveClient(connection, "confirmed");
 
 export const DBC_PROGRAM = new PublicKey("dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN");
@@ -136,9 +153,9 @@ export async function send(label: string, ixs: TransactionInstruction[] | Transa
     const status = (await connection.getSignatureStatuses([signature])).value[0];
     if (status?.err) throw new Error(`${label}: ${JSON.stringify(status.err)}`);
     if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") break;
-    if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) throw new Error(`${label}: the blockhash expired before ${signature} confirmed`);
+    if (i % 4 === 2 && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) throw new Error(`${label}: the blockhash expired before ${signature} confirmed`);
     if (i % 4 === 3) await connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});
-    await sleep(500);
+    await sleep(CLUSTER === "devnet" ? 1500 : 500);
   }
   let meta: Sent = { signature, units: 0, fee: 0, slot: 0, logs: [] };
   for (let i = 0; i < 20; i++) {
