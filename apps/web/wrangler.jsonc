@@ -6,24 +6,14 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
-  // Each environment is built with its own API: NEXT_PUBLIC_API_URL=https://api-devnet.stoker.markets for the devnet
-  // dress rehearsal (runbook, section 11) and https://api.stoker.markets for mainnet (section 9), then
-  // `opennextjs-cloudflare deploy --env devnet` or `--env production`. Each has its own API key, the secret API_KEY.
-  // Until the rehearsal is moved at go-live, the deployed one still answers on stoker.markets.
+  // This repository is stoker-meteora, a copy of imDev2023/stoker (CLAUDE.md, "Hard rules"): nothing here deploys to
+  // stoker's Workers or domains, and `pnpm lint` fails when this file names one of them (scripts/deploy-targets.mjs).
+  // The one environment is a devnet Worker of this project's own, on workers.dev, built with NEXT_PUBLIC_API_URL set to
+  // this project's devnet API. There is no production environment until the owner names what mainnet deploys to.
   "env": {
     "devnet": {
-      "name": "stoker-web-devnet",
-      // The apex shows the rehearsal until the production web deploy takes it at go-live (owner, 2026-10-14): remove it and
-      // redeploy devnet first, or wrangler asks to move the domain.
-      "routes": [
-        { "pattern": "devnet.stoker.markets", "custom_domain": true },
-        { "pattern": "stoker.markets", "custom_domain": true }
-      ],
-      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" }
-    },
-    "production": {
-      "name": "stoker-web",
-      "routes": [{ "pattern": "stoker.markets", "custom_domain": true }],
+      "name": "stoker-meteora-web-devnet",
+      "workers_dev": true,
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" }
     }
   }

@@ -35,7 +35,8 @@ Run `gh issue view <number> --comments`.
 
 ## Multica mirror
 
-GitHub issues are the source of truth; the owner's Multica dashboard (workspace Pandora, project `c5707009-2225-4a7d-94e3-93a9eed5d951`) only mirrors them.
-Every GitHub issue has one Multica ticket whose title starts with `#<number>` (tickets that predate GitHub keep their `PAND-*` key and are linked from the GitHub issue body).
+GitHub issues on `imDev2023/stoker-meteora` are the source of truth; the owner's Multica dashboard (workspace Pandora, project `9196c2d9-3b54-4e13-9109-fdc1b61ea79b`) only mirrors them.
+Stoker's own project there is `c5707009-2225-4a7d-94e3-93a9eed5d951`: never write to it from this repository.
+Every GitHub issue has one Multica ticket whose title starts with `#<number>`.
 Mirror at the end of each session with the `multica-sync` skill: status changes, new issues and the "Current step" section.
 Every Multica write passes `--no-start`, new tickets are assigned to `Farren Elli`, and no ticket is ever assigned to an agent.

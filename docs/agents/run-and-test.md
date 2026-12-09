@@ -74,6 +74,9 @@ The text is the original's, one sentence a line.
 
 ## The devnet rehearsal
 
+This section describes stoker's rehearsal as copied on 2026-12-09, for reference only.
+Nothing is deployed from this repository to those Workers or domains (`CLAUDE.md`, "Hard rules"), and its wrangler files no longer name them.
+
 - Devnet rehearsal (`env.devnet` in both `wrangler.jsonc` files): `pnpm exec wrangler deploy --env devnet` in `apps/api`; in `apps/web`, `NEXT_PUBLIC_API_URL=https://api-devnet.stoker.markets pnpm exec opennextjs-cloudflare build` (its `pnpm run build` fetches TradingView's library first with the `gh` token, ADR 0017; an API from before #126 ignores the candles' `before` and `limit`, and the datafeed then shows its latest 500 candles alone), then `... deploy --env devnet` (plus `NEXT_PUBLIC_JUPITER_REFERRAL=<the owner's referral account>` once it exists, runbook section 13, so the landing's swap widget takes its fee; it swaps on mainnet whatever cluster the API is on).
   Since 2026-10-14 the rehearsal answers on `devnet.stoker.markets` and `api-devnet.stoker.markets` (the Helius devnet webhook `782124df-...` points at the latter) and mainnet's `stoker-api` holds `api.stoker.markets`; since 2026-10-15 the devnet web Worker also holds `stoker.markets` (#104, with the `ClusterNotice` banner), so item 10 starts by removing the apex from `env.devnet` and redeploying devnet, or wrangler asks to move the domain.
   A resolver asked for a hostname before its custom domain existed caches the miss for a while: check with `dig @1.1.1.1` or `curl --resolve`.
