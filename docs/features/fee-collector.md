@@ -174,7 +174,7 @@ On Meteora (#12), `tests/backend/src/meteora-fees.test.ts`:
 - with 26 coins due the run sends 25, the largest first, and the next run the last; a coin with too little is never claimed or read.
 
 `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder to the spike's recorded devnet claims.
-Not tested on Meteora yet: a claim in a Quote Asset the registry cannot price, which needs a coin paired with something other than SOL (#11).
+`tests/backend/src/meteora-fees-quotes.test.ts` holds a claim in another Quote Asset: a USDC coin's fees are claimed in USDC under the coin once worth the minimum, a JTO coin's small fee is left to grow while JTO has a price, and claimed at once when the registry has none for it.
 
 ## How to change it
 

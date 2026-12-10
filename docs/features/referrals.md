@@ -105,7 +105,7 @@ The Indexer stores the referrer and what they were paid from the trade's own eve
   Of the EVM tests only the first two in `tests/backend/src/evm-trade.test.ts` were read in full for this record; the others are listed by their names.
 
 On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`, "a referred trade on Meteora": a referred buy paid with SOL and a referred sell pay the referrer what the quote said, into their wrapped-SOL account; the trader gets the same coins and pays the same fee as unreferred, and the platform's part is unchanged; the trade's event and its row in the trade list name the referrer; after Graduation the quote says no referral is paid and none is.
-Not tested on Meteora yet: a referred buy paid with SOL for a coin paired with another asset (the SOL route), which waits for #11 to bring that route to Meteora.
+`tests/backend/src/meteora-fees-quotes.test.ts` holds a referred buy paid with SOL for a coin paired with USDC, through the SOL route: the referrer is paid in USDC what the quote said, the trader gets the same coins as unreferred, and the transaction fits.
 
 ## How to change it
 
