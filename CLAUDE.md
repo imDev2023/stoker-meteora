@@ -39,7 +39,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - No key is copied from stoker's folder, `~/.config/stoker/` or stoker's Workers: this project's keys are made here, in ignored folders.
 - This repository is public.
   Nothing from stonkfun.xyz or from the private `imDev2023/Stoker-Markets-research` ever comes in, stonkfun.xyz is never fetched, and its copy is never pasted (`docs/agents/traps/research-legal.md`).
-- Meteora: its SDKs (MIT) and the IDLs they ship are what the code is built from; its program source is under a non-commercial licence and is never copied in, and what the local chain may run is in the spike's README (question 6).
+- Meteora: its SDKs (MIT) and the IDLs they ship are what the code is built from; its program source is under a non-commercial licence and is never copied in, and no binary of it is ever committed (`pnpm lint` fails on one).
 - Never edit `apps/api`, `packages/*` or `tools/*` while a backend run is in progress, a comment included, nor `apps/web` during a UI run: the stack hot-reloads and the results are meaningless.
   Finish the whole change, typecheck, then run.
 - Ports 8787, 3000 and 8792 belong to other projects or sessions; this code's are 3100, 8791, 8796, 8797, 8798, 8899 and 5442, and a worktree's own stack takes 8793 and 3101.
@@ -65,7 +65,7 @@ The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
 - `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five crons and sixteen jobs (graduation watch, Quote Registry, Fee Collector, Reward Engine, Burn and what follows each).
 - `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
-- `tools/localnet` - the local chain with Raydium's devnet programs; `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
+- `tools/localnet` - the local chain with Raydium's devnet programs and Meteora's, fetched from devnet at start into an ignored cache (#8); `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
 - `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
 
 ## Run and test
@@ -95,7 +95,7 @@ Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they 
 - Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
 - Configs are lazy, never closed or changed; a stale target is a new config; anyone may launch on ours.
 - The local chain fetches Meteora's programs from devnet at start, in CI too; none is ever committed.
-- This project is `stoker.markets` and will replace the current site (owner, 2026-12-10); TradingView's licence covers workers.dev.
+- This project is `stoker.markets` and will replace the current site (owner, 2026-12-10); the brand stays.
 
 Chain and launches:
 
@@ -135,7 +135,7 @@ Rewards and budgets:
 Platform, keys and policy:
 
 - The keys (owner, 2026-10-06): four file keypairs whose addresses start with `Stoke`; launches are open to anyone; the Platform Token uses the chosen-mint-key path (#75).
-- The region gate (ADR 0014): nothing is withheld upfront; a feature leaves one country only by an operator's row, on request; applied in the web alone.
+- The region gate (ADR 0014): nothing is withheld upfront; a feature leaves one country only by an operator's row, on request.
 - The disclaimer: US, UK, Canada and sanctioned countries (`EXCLUDED_REGIONS`); the first visit's welcome blocks nothing.
 - Chart marks (ADR 0018, #160): the trade marks are live; the mentions stay built but off.
 - Row-Level Security (#201): on every table with no policy, never forced; the API is the tables' owner; a new table takes `.enableRLS()`.
