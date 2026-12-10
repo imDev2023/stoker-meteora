@@ -359,6 +359,14 @@ export const graduations = pgTable("graduations", {
   /** When the pool backfill made its last pass: the pool's trades arrive through the webhook alone from then on. Null while it runs. */
   backfillClosedAt: timestamp("backfill_closed_at", { withTimezone: true }),
   /**
+   * What the venue kept of the raise at this Graduation (ADR 0031, stoker-meteora #14), in raw units of the Launch's
+   * Quote Asset: on Meteora, the part of the Graduation Target that did not reach the pool, which is Meteora's 0.2% of
+   * the graduated liquidity and, on a coin with a tax, the tax rate's share of the rest. Read from the migration's own
+   * transaction when it is indexed and never changed. Null on LaunchLab, on an EVM chain, and for a Graduation indexed
+   * before the figure was kept.
+   */
+  venueKept: numeric("venue_kept", { precision: 40, scale: 0 }),
+  /**
    * The Graduation Fee (ADR 0015): what the platform charges for this Graduation, in lamports, as `GRADUATION_FEE_LAMPORTS`
    * stood when it was indexed; 0 for one indexed before the fee existed, which is never charged.
    */

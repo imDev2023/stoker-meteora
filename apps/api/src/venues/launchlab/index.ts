@@ -41,6 +41,8 @@ export const launchlab: Venue = {
   graduate,
   feeClaims,
   decodeRevenue,
+  // LaunchLab's own authority holds a coin's tax until the migration hands it to the operations wallet.
+  taxFinalFrom: "graduation",
   lockTax,
   graduatedPool,
   planLiquidityAdd,

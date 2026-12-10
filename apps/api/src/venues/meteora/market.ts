@@ -2,20 +2,20 @@
 // after. One module for what a trader is quoted and handed there. Each quote is in the wallet's figures: what leaves
 // the trader's account and what reaches it.
 import { HTTPException } from "hono/http-exception";
-import { ComputeBudgetProgram, PublicKey } from "@solana/web3.js";
+import { ComputeBudgetProgram, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { LAUNCH_SHAPE, rewardTaxFee, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
 import {
-  curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolSwapIx, poolTakesSwaps, quoteCurveTrade, quotePoolSwap,
-  sqrtPriceToPrice,
+  curveCoinReserve, curveCoinsSold, curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolSwapIx, poolTakesSwaps,
+  quoteCurveTrade, quotePoolSwap, sqrtPriceToPrice,
   type CurveKeys,
 } from "@launchpad/chain/meteora";
 import type { HolderKind, TradeSide } from "@launchpad/contract";
 import { quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
 import type { Config } from "../../env";
-import type { CoinRef, MarketQuote, ReferralPlan, TradeMarket, VenueContext } from "../venue";
+import type { CoinRef, MarketQuote, PlannedSale, ReferralPlan, Skipped, TradeMarket, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./chain";
 import { lockHolder } from "./creatorLock";
 
@@ -108,7 +108,8 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
             // `platform` what the pool's one locked position, the platform's, can claim.
             fees: { raydium: q.fees.protocol.add(q.fees.referral).toString(), platform: q.fees.claiming.add(q.fees.compounding).toString(), creator: "0" },
             feeBps: { raydium: fee.venue, platform: fee.platform, creator: 0 },
-            transferFees: { quote: "0", base: "0" },
+            // The coin's tax: withheld on the wallet's account from a buy's coins, on the pool's vault from a sell's.
+            transferFees: { quote: "0", base: (side === "buy" ? q.transferFees.out : q.transferFees.in).toString() },
             transferFeeBps: { quote: 0, base: taxBps },
             priceBefore: price(state.sqrtPrice),
             priceAfter: price(q.nextSqrtPrice),
@@ -175,6 +176,64 @@ function quote<T>(work: () => T, where: "curve" | "pool"): T {
     console.warn(`a ${where} quote was refused`, e);
     throw new HTTPException(400, { message: `amount is more than the ${where} can trade` });
   }
+}
+
+const big = (v: BN) => BigInt(v.toString());
+
+/**
+ * A sale of one slice of the coins `seller` holds, a wallet of ours (a Reward Sale): on the coin's curve while it
+ * sells, in its DAMM v2 pool once it has graduated. The slice is bounded to `maxReserveBps` of the coins the market
+ * holds against the Quote Asset: the coin side of the curve's constant product at its price (`curveCoinReserve`), which
+ * is what the same bound measured on LaunchLab's curve, and the pool's own coin reserve after Graduation. A curve also
+ * takes back no more than it has sold. The limit is `slippageBps` under the quote, on what reaches the wallet. Nothing
+ * is sold between the curve's last buy and the pool's opening, or when the slice would sell for nothing.
+ */
+export async function planSale(
+  { db, connection }: VenueContext, coin: CoinRef, seller: PublicKey, held: BN, limits: { maxReserveBps: number; slippageBps: number },
+): Promise<PlannedSale | Skipped> {
+  const pool = new PublicKey(coin.pool);
+  const loaded = await loadCurve(connection, pool);
+  if (!loaded) throw new Error(`launch ${coin.mint} has no curve account at ${coin.pool}`);
+  const { curve, config, configAddress } = loaded;
+  const [asset] = await db.select({ tokenProgram: quoteAssets.tokenProgram, decimals: quoteAssets.decimals }).from(quoteAssets).where(eq(quoteAssets.mint, config.quoteMint.toBase58())).limit(1);
+  if (!asset) throw new Error(`launch ${coin.mint} is paired with ${config.quoteMint.toBase58()}, which is not in the Quote Registry`);
+  const keys = curveKeys(pool, configAddress, config, curve.poolState.baseMint, new PublicKey(asset.tokenProgram));
+  const taxBps = config.transferFeeFlag === 1 ? config.transferFeeBasisPoints : 0;
+  const cap = (reserve: BN) => BN.min(held, reserve.muln(limits.maxReserveBps).divn(10_000));
+  const step = graduationStep(curve);
+  if (step === "locker" || step === "migration") return { skipped: "the curve sold out and the coin is moving to its pool" };
+  const now = await chainTime(connection);
+  /** The sale as the wallet sends it: its accounts opened, the one swap, and what was opened for it closed. */
+  const built = async (coins: BN, swap: (accounts: { input: PublicKey; output: PublicKey }) => TransactionInstruction) => {
+    const accounts = await tradeAccounts(connection, { ...keys, trader: seller, side: "sell", amountIn: coins });
+    return [ComputeBudgetProgram.setComputeUnitLimit({ units: TRADE_COMPUTE_UNITS }), ...accounts.setup, swap({ input: accounts.base, output: accounts.quote }), ...accounts.cleanup];
+  };
+
+  if (step === "done") {
+    const graduated = graduatedPoolKeys(keys);
+    const state = await loadGraduatedPool(connection, graduated.pool);
+    if (!state) throw new Error(`launch ${coin.mint} is graduated but has no pool at ${graduated.pool.toBase58()}`);
+    if (!poolTakesSwaps(state, now)) return { skipped: "the pool is not open for trading" };
+    // The pool's own count of its coins: a taxed coin's vault also holds withheld tax, which is no reserve.
+    const coins = cap(state.tokenAAmount);
+    if (coins.isZero()) return { skipped: "the pool holds no coins" };
+    const q = quotePoolSwap(state, { side: "sell", amountIn: coins, slippageBps: limits.slippageBps, currentPoint: now, baseTransferFee: rewardTaxFee(taxBps) });
+    if (q.amountOut.isZero()) return { skipped: "the slice would sell for nothing" };
+    const instructions = await built(coins, (a) =>
+      poolSwapIx(graduated, { trader: seller, inputTokenAccount: a.input, outputTokenAccount: a.output, amountIn: coins, minimumAmountOut: q.minimumAmountOut }));
+    return { venue: "pool", market: graduated.pool, coins, quoteOut: q.amountOut, quoteDecimals: asset.decimals, instructions };
+  }
+
+  // A config of ours is one liquidity from its start price up (`readLaunchConfig` holds every registered config to it).
+  const shape = { sqrtStartPrice: big(config.sqrtStartPrice), liquidity: big(config.curve[0]!.liquidity) };
+  const sqrtPrice = curve.poolState.sqrtPrice;
+  const coins = BN.min(cap(curveCoinReserve(shape, sqrtPrice)), curveCoinsSold(shape, sqrtPrice));
+  if (coins.isZero()) return { skipped: "the curve has sold nothing yet" };
+  const q = quoteCurveTrade(curve, config, { side: "sell", amountIn: coins, slippageBps: limits.slippageBps, currentPoint: now });
+  if (q.amountOut.isZero()) return { skipped: "the slice would sell for nothing" };
+  const instructions = await built(coins, (a) =>
+    curveSwapIx(keys, { trader: seller, inputTokenAccount: a.input, outputTokenAccount: a.output, side: "sell", amountIn: coins, minimumAmountOut: q.minimumAmountOut }));
+  return { venue: "curve", market: pool, coins, quoteOut: q.amountOut, quoteDecimals: asset.decimals, instructions };
 }
 
 /**

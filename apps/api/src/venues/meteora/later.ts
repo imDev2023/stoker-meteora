@@ -3,7 +3,7 @@
 // trader's own path (launch, trade, Graduation, the Indexer) is in the files beside this one. Each answer names the
 // slice of ADR 0031 that replaces it; the slice deletes its lines here.
 import type { SolRoutes } from "../../solRoutes";
-import type { ExactBuy, FeeClaim, LiquidityAdded, LiquidityPlan, PlannedSale, RevenueMovement, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy } from "../venue";
+import type { ExactBuy, FeeClaim, LiquidityAdded, LiquidityPlan, RevenueMovement, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy } from "../venue";
 
 const NOT_YET = "is not built for coins on Meteora yet";
 
@@ -18,9 +18,6 @@ export const planExactBuy = (): Promise<ExactBuy | Skipped> => Promise.resolve({
 /** The Burn's and the Flywheel's slice. */
 export const planSolBuy = (): Promise<SolBuy | null> => Promise.resolve(null);
 
-/** The Reward Launches' slice: a Reward Sale. */
-export const planSale = (): Promise<PlannedSale | Skipped> => Promise.resolve({ skipped: `a sale by the platform's own wallet ${NOT_YET}` });
-
 /** The fees slice: the platform's claims of a curve's fees, of its locked position's and of a Graduation's surplus. */
 // eslint-disable-next-line require-yield -- nothing is claimed yet, and the collector reads the count this returns
 export async function* feeClaims(): AsyncGenerator<FeeClaim, { positionsLeftForLater: number }> {
@@ -29,9 +26,6 @@ export async function* feeClaims(): AsyncGenerator<FeeClaim, { positionsLeftForL
 
 /** The fees slice. Until then no transaction is a claim of this venue's, so none of its movements is revenue here. */
 export const decodeRevenue = (): RevenueMovement[] => [];
-
-/** A coin's tax on this venue is fixed at launch: no authority that could change it exists (ADR 0031). */
-export const lockTax = (): Promise<{ alreadyLocked: true }> => Promise.resolve({ alreadyLocked: true });
 
 /** The locked liquidity additions' slice: every addition joins the one position Graduation made. */
 export const planLiquidityAdd = (): Promise<LiquidityPlan | Skipped> => Promise.resolve({ skipped: `a liquidity addition ${NOT_YET}` });

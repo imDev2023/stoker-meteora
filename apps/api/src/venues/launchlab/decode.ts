@@ -102,7 +102,8 @@ function decodeOurs(tx: RawTransaction, cfg: Config): IndexEvent[] {
         curve: { realQuote: e.after.realQuote, realBase: e.after.realBase, status: e.status, before: { realQuote: e.before.realQuote, realBase: e.before.realBase } },
       });
     } else {
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool });
+      // What Raydium's migration takes is not a figure this venue reads back from it.
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, venueKept: null });
     }
   }
   return events;

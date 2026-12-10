@@ -267,6 +267,13 @@ export const Graduation = z.object({
   /** The Graduation Fee charged for it (ADR 0015); null for a coin graduated before the fee existed. */
   fee: GraduationFee.nullable(),
   /**
+   * What the venue itself kept of the raise at Graduation (ADR 0031), raw units of the coin's Quote Asset as a decimal
+   * string: on Meteora, the part of the Graduation Target that did not reach the pool, which is Meteora's 0.2% of the
+   * graduated liquidity and, on a coin with a tax, the tax rate's share of the rest. Read from the Graduation's own
+   * transaction. Null on LaunchLab and on an EVM chain, where no such figure is read.
+   */
+  venueKept: z.string().regex(/^\d+$/).nullable(),
+  /**
    * Where the coin stands on the Creator Ladder (ADR 0020): its tier, its Active Days and the next tier. On
    * `GET /v1/launches/:mint` alone; null in a list, whose rows do not count a coin's days.
    */
