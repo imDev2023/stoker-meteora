@@ -51,6 +51,8 @@ The text is the original's, one sentence a line.
   The suite's own API is handed nothing of a Meteora coin: its registry does not hold the config, and its Indexer answers a DBC transaction with nothing indexed.
   The local chain's LaunchLab curve and a DAMM v2 pool both charge 25 and 100 basis points, so a fee never tells the two venues apart in a test; a coin's `venue` does.
   A quote on a Meteora coin is taken from the chain at the moment it is asked, and `completesCurve` with an `amountIn` under what was offered is the buy that sells the curve out.
+  A file may give its Meteora API settings of its own (`startMeteoraApi({ CREATOR_LOCK_DAY_SECONDS: "6" })` in `meteora-lock.test.ts`, #13): a day of a Creator Lock's cliff then lasts six seconds on that API alone, so a seven-day lock is released 43 seconds after its curve sells out, and the file's steps are 42 and 180 seconds in every request and every answer.
+  A test that must act before a lock is released has those 43 seconds from the completing buy, the keeper's run included; one that waits for the release polls the chain's clock (`chainTimeReaches`), never the wall clock.
 
 ## The EVM side (#252)
 
