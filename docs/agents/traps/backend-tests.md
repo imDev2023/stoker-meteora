@@ -42,6 +42,13 @@ The text is the original's, one sentence a line.
   The same file freezes that account for one run to see a claim fail and the other collections go on, so one `fee-collector` run of every backend run is failed on purpose with `platform_fee <the asset's vault>: failed` (beside `operator.test.ts`'s simulated one), and a file that reads the job's runs must allow for both.
   A test that needs an unlucky address of its own makes one with `mintWithUnluckyAccount` (`client.ts`): the search doubles with every try, about three seconds at 13 and six at 14.
 
+- A file that launches on Meteora (#10) starts an API of its own for it, `startMeteoraApi()` in `tests/backend/src/meteora.ts`, and runs its steps inside `api.on(...)`.
+  That API has a database of its own, and must: its Quote Registry refresh writes Meteora's Quote Assets over the registry's rows, and on the suite's database a Creator Forward would pay a DBC coin's Creator out of LaunchLab's claims (a curve trade's fee counts as collected once any claim of its Quote Asset has landed) and the Flywheel would pick the coin, so the files that assert those figures would fail by the order they ran in.
+  It shares the suite's chain and stand-ins, so the Helius stand-in's webhook gains its configs and graduated pools: a test asserts that list with `toContain`, never whole.
+  The suite's own API is handed nothing of a Meteora coin: its registry does not hold the config, and its Indexer answers a DBC transaction with nothing indexed.
+  The local chain's LaunchLab curve and a DAMM v2 pool both charge 25 and 100 basis points, so a fee never tells the two venues apart in a test; a coin's `venue` does.
+  A quote on a Meteora coin is taken from the chain at the moment it is asked, and `completesCurve` with an `amountIn` under what was offered is the buy that sells the curve out.
+
 ## The EVM side (#252)
 
 - A fork carries on from its block's time (2026-11-22 for L2 block 120,800,000), so its trades would fall outside every "last 24 hours" figure; the stack sets the fork's clock to now before it deploys (`deployStoker` in `tools/stack/src/evm.ts`), and a test that moves the fork's clock must leave it no earlier; moving it forward dates every later EVM coin in the future, on top of the shared board, where a Solana test reads its own coin first (`launch.test.ts` failed that way once), so no test moves it; a deadline is still the fork's latest block's time plus a margin (`deadline` in `tests/backend/src/evm.ts`).

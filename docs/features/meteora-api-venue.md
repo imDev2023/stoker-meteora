@@ -85,7 +85,9 @@ Nothing outside the folder knows the venue: the prepare endpoints, `apps/api/src
 `pnpm typecheck`: `meteora` is declared as a `Venue`, so a method missing from it fails the build.
 
 Not tested: the keeper racing another keeper; a Graduation whose leftover fails; `create_locker`; a config whose Quote Asset is not SOL; anything of `apps/api/src/venues/meteora/later.ts` beyond its type.
-Not measured: the compute units of the venue's transactions on Surfpool, the runtime whose metering is devnet's; the limits are from the spike's devnet figures.
+Measured on the Mac's local validator, which meters above devnet (`UNITS_REPORT`, 2026-12-10): a curve trade used 50,044 to 72,253 units of its 200,000, a swap on the graduated pool 32,140 to 37,084, the launch 114,336 of 400,000, the launch with a First Buy 185,959 of 600,000, `migration_damm_v2` 167,349 of 600,000 and `withdraw_leftover` 57,795 of 200,000.
+The launch with a First Buy, the longest name and the longest ticker is 1,099 bytes of the 1,232 a transaction may take, through the Platform Lookup Table.
+Not measured: the same on Surfpool, the runtime whose metering is devnet's.
 
 ## How to change it
 
