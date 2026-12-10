@@ -1,0 +1,28 @@
+// The Meteora venue (ADR 0031): a coin launches on the Dynamic Bonding Curve and graduates into DAMM v2.
+// `docs/features/meteora-venue.md` is its record: what each module is for, every setting, and how to change one.
+export { METEORA } from "./programs";
+export { meteoraPdas } from "./pda";
+export { solveCurve, type CurveInput, type DbcCurve } from "./shape";
+export {
+  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, METEORA_FEES, readLaunchConfig,
+  validateConfig,
+  type BuiltConfig, type ConfigRefusal, type ConfigRequest, type CreatorLockStep, type LaunchOptions,
+} from "./config";
+export { curveStatus, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodePosition, graduationStep, type GraduationStep } from "./state";
+export {
+  quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
+  type CurveQuote, type CurveTrade, type DepositQuote, type PoolQuote, type PoolTrade,
+} from "./quotes";
+export {
+  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchIx,
+  withdrawLeftoverIx, withdrawSurplusIx,
+  type CurveKeys, type CurveSwap, type LaunchKeys,
+} from "./instructions";
+export {
+  addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolSwapIx,
+  type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
+} from "./damm";
+export {
+  decodeMeteoraTransaction,
+  type MeteoraEvent, type MeteoraGraduation, type MeteoraLaunch, type MeteoraPoolSwap, type MeteoraTrade,
+} from "./decode";
