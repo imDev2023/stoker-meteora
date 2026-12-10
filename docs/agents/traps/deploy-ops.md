@@ -71,3 +71,9 @@ The text is the original's, one sentence a line.
   The alert names the logs endpoint as the cause only when the run read all that endpoint had and is still behind: a block or two of lag between two providers is their ordinary state, so for any other cause (a rate limit, a budget) the message gives the usual list and the lag only as a fact.
   What it cannot see is a logs provider whose own head comes from a fresher node than its logs: that is covered only by `finalityDepth + rereadBlocks`, 50 blocks, as with one provider.
 - Unset, `<CHAIN>_LOGS_RPC_URL` changes nothing: logs go through `<CHAIN>_RPC_URL`, as they do on production and in the test stack.
+
+## Devnet for this repository (2026-12-09)
+
+- A whole evening without a faucet: `devnet-airdrop` got 429 from Alchemy ("unusually high global traffic"), 500 from Helius and 410 from the public RPC for over forty minutes, and no `devnet-pow` faucet could pay. The spike's wallet was funded once from the Solana CLI's default devnet wallet on the owner's machine; whether that becomes a standing fallback is the owner's (the map's open questions).
+- The public devnet RPC answers 429 "Connection rate limits exceeded" at about seven requests a second and web3.js gives up after a few retries: pace requests and wait a 429 out (`spike/meteora-dbc-devnet/src/common.ts`).
+- No suite of this repository may need devnet: Meteora's facts and the gotchas of DBC and DAMM v2 are in `spike/meteora-dbc-devnet/README.md`, and the spike's funded wallets under its ignored `.keys/` are the main checkout's alone.
