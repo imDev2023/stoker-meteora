@@ -121,6 +121,10 @@ Backend, `tests/backend/src/rebates.test.ts` (a Rebate Week is 30 seconds there;
 - "split a week's budget by the fees each trader paid, under the cap, and pay what reaches the minimum": an announced share shows as `upcoming`; the week being traded sums the fees without the operations wallet's own trade; a run before the week's end settles nothing; after it the week's budget is the row's remainder less what waits, the pot is the smaller of budget and cap, each rebate is `pot * fee / fees`; the larger rebate lands as exactly that many lamports, with one `rebate` Ledger entry from the operations wallet in wrapped SOL, and raises the row's `spentLamports` by the same; the smaller one stays `waiting`; the operations wallet and a wallet that traded before the share have no rebates; a second run gives and pays nothing twice.
 - "keep a rebate under the minimum waiting, and pay it with a later week's in one transfer": the second week's budget leaves out the rebate still waiting; both weeks' rebates leave in one transfer under one signature as one Ledger entry; after a version takes the share away a later trade earns nothing.
 
+Backend, `tests/backend/src/mainnet-day-lengths.test.ts`:
+
+- On a mainnet configuration the API refuses a `REBATE_WEEK_SECONDS` other than a UTC week, and starts with 604800 written out.
+
 Backend, `tests/backend/src/evm-ladder-rebates.test.ts` (skipped unless the stack has a fork and `ROBINHOOD_RPC_URL`, so it does not run in CI):
 
 - "a Rebate Week with trades on both families pays each trader on the chain of their trades": a week is not settled before the chain's Indexer has read through its end; a wallet that refuses ether waits while the others are paid; the Solana trader's entry is on `solana`; the EVM trader's one entry is on `robinhood`, in the native asset, from the Keeper, and the wallet's balance rose by exactly that amount; the row's spending on `GET /v1/budgets?chain=robinhood` is above zero; a second run settles and pays nothing.
@@ -151,7 +155,7 @@ Promises with no test:
 - Too little SOL in the operations wallet stops the payments and fails the run: not tested.
 - `maxWallets` and the 8-wallet batch: not tested (no test pays more than one wallet in a run).
 - More than one week settled in one run after an outage (`WEEKS_PER_RUN`): not tested.
-- Mainnet refuses `REBATE_WEEK_SECONDS`, and `REBATE_MIN_LAMPORTS` under 890880 is refused: not tested (`tests/backend/src/config.test.ts` has no case for either).
+- `REBATE_MIN_LAMPORTS` under 890880 is refused: not tested.
 - A trade indexed after its week was settled earns nothing: not tested.
 
 ## How to change it

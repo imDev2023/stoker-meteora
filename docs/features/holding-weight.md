@@ -89,8 +89,8 @@ Its interface is `reconcileLots`, `lotWeightBps`, `weightedHolding` and `roundPa
 - `tests/backend/src/evm-rewards.test.ts`: an EVM chain's checks and weighed rounds, where the stack has a fork.
 - `tests/ui/src/rewardsWeight.spec.ts`: the Rewards page says nothing until a version with steps is announced, then shows the steps and what a holder must know; a holder's own lots on a coin's card; a round's page with each payout's weight.
 - `tests/ui/src/pages.spec.ts`: the API reference names `holdingWeights`, `holdingDaySeconds`, `weightedHolding` and `weightedTotal`.
-- The bound of 25 coins a run and the order of the coins left for later: not tested.
-- Mainnet refusing a `HOLDING_DAY_SECONDS` other than a UTC day: not tested (`tests/backend/src/config.test.ts` covers other mainnet refusals, not this one).
+- `tests/backend/src/reward-engine-faults.test.ts`, "are 25 at most: the coins never checked come first, then the ones unchecked for longest, and the rest wait for the next run": with 26 new coins beside the older ones, three runs a Holding Day apart are each held against the published order as the database had it before the run; each checks exactly 25 and counts the rest as left for later, the first only coins never checked in launch order, the second the coin the first left and then the oldest checks, the third the coins the second left before any it checked.
+- `tests/backend/src/mainnet-day-lengths.test.ts`: on a mainnet configuration the API refuses a `HOLDING_DAY_SECONDS` shorter or longer than a UTC day, and starts with 86400 written out.
 - A wallet under the minimum holding keeping its coins' ages: not tested by name.
 - Two runs racing for one day's check, the second writing nothing: not tested.
 
