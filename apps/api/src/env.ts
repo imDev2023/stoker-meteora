@@ -154,11 +154,6 @@ export type Bindings = {
   SWEEP_THRESHOLD_LAMPORTS: string;
   /** ...down to this many, kept for network fees and rent. */
   SWEEP_FLOAT_LAMPORTS: string;
-  /**
-   * The Operations Wallet's floor, in lamports: while it holds less, the `operations_low` alert is open (`operationsWallet.ts`).
-   * 0.25 SOL unless set, and always under SWEEP_FLOAT_LAMPORTS, or every sweep would open the alert.
-   */
-  OPERATIONS_FLOOR_LAMPORTS?: string;
   /** A fee worth less than this many lamports is left to grow rather than collected at a loss to network fees. */
   COLLECT_MIN_LAMPORTS: string;
   /**
@@ -268,8 +263,6 @@ export type Config = {
   treasury: PublicKey | null;
   sweepThresholdLamports: bigint;
   sweepFloatLamports: bigint;
-  /** Under this many lamports the Operations Wallet is short, and its alert is open. */
-  operationsFloorLamports: bigint;
   collectMinLamports: bigint;
   creatorForwardMinLamports: bigint;
   /** The least a pot is worth before the `liquidity` rule adds it to the pool (ADR 0011). */
@@ -393,14 +386,6 @@ const QUOTE_RULE_WRITES_DEFAULT = 120;
 const FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS = 60 * 60;
 /** On mainnet a change to the Reward Round rules is announced at least a day ahead, whatever the setting says: ADR 0006 promises holders that day. */
 const REWARD_RULES_LEAD_MAINNET_MIN_SECONDS = 24 * 60 * 60;
-/**
- * 0.25 SOL: the Operations Wallet's floor unless `OPERATIONS_FLOOR_LAMPORTS` says otherwise. Sized on the local chain
- * (stoker-meteora #39, `docs/features/operator-view-jobs-and-alerts.md` has the measurements): it pays a day in which
- * every run of every job sends a transaction (0.024 SOL), one top-up of Turbo (0.05 SOL) and still some nineteen
- * Graduations at mainnet's rent, so the alert opens while a day's work is paid for; and it is a quarter of the
- * sweep's float, so a sweep never opens it.
- */
-export const OPERATIONS_FLOOR_DEFAULT_LAMPORTS = 250_000_000n;
 
 export type SolRouteConfig = { source: "jupiter" } | { source: "raydium-cpmm"; pools: Map<string, PublicKey> };
 
@@ -494,14 +479,6 @@ function anonRateLimitSalt(raw: string | undefined) {
   return raw;
 }
 
-/** The Operations Wallet's floor: under the sweep's float, or every sweep would leave the wallet short and open the alert. */
-function operationsFloorLamports(raw: string | undefined, sweepFloatLamports: bigint) {
-  const floor = raw ? lamports(raw, "OPERATIONS_FLOOR_LAMPORTS") : OPERATIONS_FLOOR_DEFAULT_LAMPORTS;
-  if (floor >= sweepFloatLamports)
-    throw new Error(`OPERATIONS_FLOOR_LAMPORTS (${floor}) must be below SWEEP_FLOAT_LAMPORTS (${sweepFloatLamports}): a sweep leaves the Operations Wallet its float, which must not be short already`);
-  return floor;
-}
-
 /** Parses and checks the Worker's configuration once per request, failing loudly on a missing value. */
 export function config(env: Bindings): Config {
   const key = (name: keyof Bindings) => {
@@ -560,7 +537,6 @@ export function config(env: Bindings): Config {
     treasury,
     sweepThresholdLamports,
     sweepFloatLamports,
-    operationsFloorLamports: operationsFloorLamports(env.OPERATIONS_FLOOR_LAMPORTS, sweepFloatLamports),
     collectMinLamports: lamports(env.COLLECT_MIN_LAMPORTS, "COLLECT_MIN_LAMPORTS"),
     creatorForwardMinLamports: env.CREATOR_FORWARD_MIN_LAMPORTS
       ? lamports(env.CREATOR_FORWARD_MIN_LAMPORTS, "CREATOR_FORWARD_MIN_LAMPORTS")

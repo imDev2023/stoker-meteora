@@ -342,7 +342,7 @@ export const SECTIONS: readonly Section[] = [
         endpoint: "GET /operator/alerts",
         text: (
           <>
-            The newest 200 alerts, open and resolved, each of one <C>kind</C>: <C>graduation_stuck</C> (a curve sold out and not yet migrated), <C>reward_tax_unlocked</C> (a graduated Reward Launch whose Reward Tax is not locked), <C>job_failed</C> (a job&apos;s run failed), <C>reward_round_stalled</C> (a Reward Round still paying an hour after it opened), <C>operations_low</C> (the Operations Wallet&apos;s SOL under its floor), and on an EVM chain <C>indexer_skipped</C> (a transaction the Indexer set aside), <C>indexer_behind</C> (the Indexer further behind the chain&apos;s head than it may be), <C>keeper_low</C> (the Keeper&apos;s balance under its least) and <C>round_root_mismatch</C> (a posted Round Root the API&apos;s own index does not reproduce). Each is resolved when its cause goes away.
+            The newest 200 alerts, open and resolved, each of one <C>kind</C>: <C>graduation_stuck</C> (a curve sold out and not yet migrated), <C>reward_tax_unlocked</C> (a graduated Reward Launch whose Reward Tax is not locked), <C>job_failed</C> (a job&apos;s run failed), <C>reward_round_stalled</C> (a Reward Round still paying an hour after it opened), <C>keeper_low</C> (the wallet that pays for the jobs under its least: the Operations Wallet on Solana, the Keeper on an EVM chain), and on an EVM chain <C>indexer_skipped</C> (a transaction the Indexer set aside), <C>indexer_behind</C> (the Indexer further behind the chain&apos;s head than it may be) and <C>round_root_mismatch</C> (a posted Round Root the API&apos;s own index does not reproduce). Each is resolved when its cause goes away.
           </>
         ),
       },

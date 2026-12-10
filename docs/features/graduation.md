@@ -220,7 +220,6 @@ Not tested:
 - The poll's 150 transactions a run and its carrying on from the cursor on the next run.
 - A Graduation that throws being that coin's alone, with the run failed after the others were graduated.
 - The keeper switched off finding a coin already graduated that the poll did not index (the watch's `recovered` on Meteora).
-- `KEEPER_MIN_LAMPORTS` refused at or above the sweep's float.
 - The refusal of a referral fee in the pool, by a test of its own (a pool quote's `referral` is never asserted with a referrer).
 - The local crank `startCrank` (tests migrate explicitly).
 - The crank's speed on mainnet, and Graduation for a Token-2022 Quote Asset on a real cluster (`docs/runbooks/mainnet.md` lists it as unproven).
@@ -316,4 +315,4 @@ What the Meteora rebuild moves:
 - 2026-12-09: ADR 0031 accepted by the owner; Graduation on Meteora is not built.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the watch asks the coin's venue (`Venue.graduate`) and is handed the operations key, for a venue that sends Graduation itself; LaunchLab's answer and the alert's words are unchanged.
-- 2026-12-10, #39: the `graduation-watch` job's run first reads what the Operations Wallet holds against its floor and carries it in its summary as `operationsWallet` (`apps/api/src/operationsWallet.ts`; the record is `docs/features/operator-view-jobs-and-alerts.md`); the watch itself is unchanged.
+- 2026-12-10, #39: `KEEPER_MIN_LAMPORTS` refused at the sweep's float has a test (`tests/backend/src/operator.test.ts`, "is refused when it is not under the sweep's float, which every sweep would leave the wallet short of"); what the figure pays for is measured in `docs/features/operator-view-jobs-and-alerts.md`.

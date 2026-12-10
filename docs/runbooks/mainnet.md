@@ -133,7 +133,7 @@ The mainnet values are in the `env.production` block of `apps/api/wrangler.jsonc
 | `LIQUIDITY_ADD_MIN_LAMPORTS` | `250000000` (0.25 SOL): what a coin's pot must be worth before its `liquidity` rule adds it to the pool (ADR 0011) | every addition opens a locked position of its own, whose rent the platform pays; a smaller pot waits |
 | `GRADUATION_FEE_LAMPORTS` | `15000000` (0.015 SOL, owner 2026-10-30, ADR 0015): withheld from the Creator's earnings on a coin once it graduates, in the coin's Quote Asset at the Quote Registry's price, by the Fee Collector and the Creator Forward | fixed on each graduation as it is indexed; `0` charges none; the database must carry migration `0022_graduation_fee` first |
 | `FEE_CHANGE_LEAD_SECONDS`, `REWARD_RULES_LEAD_SECONDS` | `86400` | the fee lead is refused under an hour on mainnet, and the rules' lead under a day (ADR 0006) |
-| `OPERATIONS_FLOOR_LAMPORTS` | unset, which is `250000000` (0.25 SOL) | under it the `operations_low` alert is open; refused unless under `SWEEP_FLOAT_LAMPORTS` |
+| `KEEPER_MIN_LAMPORTS` | unset, which is `250000000` (0.25 SOL) | under it the `keeper_low` alert is open for `solana`; refused unless under `SWEEP_FLOAT_LAMPORTS` |
 | `FLYWHEEL_TOP_N`, `BURN_MIN_SPEND_LAMPORTS` | `10`, `10000000` (PRD) | the Burn's and the Flywheel's shares are rows of the Budget Table, section 14, never a setting |
 | `REFERRAL_SHARE_BPS` | `50` | capped per Quote Asset by its GlobalConfig |
 | `ANON_RATE_LIMIT_PER_MINUTE`, `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` | `300`, `25` | what one IP may do each minute without an API key |

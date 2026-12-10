@@ -17,8 +17,7 @@
     "LOCK_PROGRAM": "DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX",
     // The Fee Collector (ADR 0004): revenue is swept to TREASURY_WALLET (the Treasury, an offline file keypair; required
     // on mainnet) whenever the operations wallet holds more than 5 SOL, down to 1 SOL kept for fees. Fees worth under
-    // 0.001 SOL wait for the next run. The wallet's floor, under which its `operations_low` alert is open, is 0.25 SOL
-    // unless OPERATIONS_FLOOR_LAMPORTS is set here (the one default is in src/env.ts), and always under the float.
+    // 0.001 SOL wait for the next run.
     "TREASURY_WALLET": "",
     "SWEEP_THRESHOLD_LAMPORTS": "5000000000",
     "SWEEP_FLOAT_LAMPORTS": "1000000000",

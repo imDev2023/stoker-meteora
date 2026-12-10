@@ -36,7 +36,7 @@ The order between two expressions that fall on the same minute is Cloudflare's: 
 | Cron expression | Jobs, in order |
 | --- | --- |
 | `*/5 * * * *` | `quote-registry`; then `evm-quotes` where `EVM_DEPLOYMENTS` is set; then the API keys' usage rows older than their keeping time are pruned (not a recorded job) |
-| `* * * * *` | `graduation-watch`, whose run first reads the Operations Wallet's SOL against its floor; `reward-tax-lock`, `metadata-upload`; then, where `EVM_DEPLOYMENTS` is set, `indexer` followed by a delivery of pending alerts |
+| `* * * * *` | `graduation-watch`, `reward-tax-lock`, `metadata-upload`; then, where `EVM_DEPLOYMENTS` is set, `indexer` followed by a delivery of pending alerts |
 | `15 * * * *` | `fee-collector`, `creator-forward`, `rebates`; then, where `EVM_DEPLOYMENTS` is set, `evm-ladder`, `evm-rebates` |
 | `45 * * * *` | `burn` |
 | `*/10 * * * *` | `reward-rounds`; then, where `EVM_DEPLOYMENTS` is set, `keeper`, `evm-rewards`; then `mentions`, only where `TWITTERAPI_API_KEY` is set |
@@ -77,7 +77,6 @@ The run answered is the one the request made, by its id, whatever other run of t
 | `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no migration found on chain; on Meteora that is a keeper switched off or one whose Graduation failed, and the message says which | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
 | `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a graduated Reward Launch's tax authority is not the Operations Wallet | the same job, on the run that records the coin's tax as final: locked by the Operations Wallet once it holds the authority, or found already given up |
 | `reward_round_stalled` | the round's id | `apps/api/src/rewards/engine.ts`, for a round still `paying` an hour after it opened | the same function, once the round is no longer `paying` |
-| `operations_low` | `solana` | `apps/api/src/operationsWallet.ts`, at the start of a `graduation-watch` run that finds the Operations Wallet's SOL under `OPERATIONS_FLOOR_LAMPORTS`; the message carries the wallet's address, what it holds and the floor | a run that finds the balance at or above the floor |
 | `indexer_skipped` | the chain | `apps/api/src/chains/evm/indexer.ts`, while any transaction is set aside and not yet written; the message carries the count | the same function, when none is left (a later run or a replay wrote them) |
 | `indexer_behind` | the chain | `apps/api/src/chains/evm/indexer.ts`, when a run ends further behind the chain's head than the deployment allows | a run that ends within the limit |
 | `keeper_low` | the chain | `apps/api/src/chains/evm/keeper.ts`, while the Keeper's native balance is under the deployment's least; for `solana`, `watchKeeperBalance` in `apps/api/src/graduation.ts`, while the Operations Wallet holds less than `KEEPER_MIN_LAMPORTS` (issue #16) | a run that finds the balance at or above it |
@@ -86,7 +85,7 @@ The run answered is the one the request made, by its id, whatever other run of t
 How an alert lives:
 
 - The table's primary key is (kind, subject), so there is one row per cause, raised once.
-- `job_failed`, `indexer_skipped`, `indexer_behind`, `keeper_low`, `round_root_mismatch` and `operations_low` upsert: while the alert is open the message is kept current and neither `raised_at` nor `notified_at` moves, so it is not posted again; after it was resolved, a new raise reopens the row with a new `raised_at` and is posted again.
+- `job_failed`, `indexer_skipped`, `indexer_behind`, `keeper_low` and `round_root_mismatch` upsert: while the alert is open the message is kept current and neither `raised_at` nor `notified_at` moves, so it is not posted again; after it was resolved, a new raise reopens the row with a new `raised_at` and is posted again.
 - `graduation_stuck`, `reward_tax_unlocked` and `reward_round_stalled` insert and do nothing on conflict: the first message stays, and a resolved row is never reopened.
 - Delivery is `notifyPending` in `apps/api/src/graduation.ts`: every open alert with no `notified_at` is claimed (marked notified) first, written to the log, then posted; a post that fails or answers a non-2xx status releases the claim, and the next run tries again.
 - The post is JSON with `text` and `content` (both the message, for Slack-style and Discord-style webhooks) and `alert` (`kind`, `subject`, `message`, `raisedAt`).
@@ -95,17 +94,12 @@ How an alert lives:
 - Delivery runs at the end of every `scheduled` invocation, after the `indexer` job on the every-minute cron, after every manual job run, after an Indexer replay, and inside the graduation watch when a Launch was waiting.
 - A resolved alert stays in the table as the record; `GET /v1/operator/alerts` answers the newest 200 rows by `raised_at`, open and resolved.
 
-### The Operations Wallet's floor
+### What the Operations Wallet's least balance pays for
 
 The Operations Wallet pays the network fee of every transaction a job sends and, on Meteora, the rent of every Launch Config it makes and of every pool it graduates (ADR 0031).
-Until #39 a wallet that ran short showed only as a job that failed.
-
-- Every run of `graduation-watch`, every minute, starts by reading the wallet's SOL: under the floor (`OPERATIONS_FLOOR_LAMPORTS`) the `operations_low` alert is open, and at or above it the alert is resolved.
-- The run's summary carries what it read either way, as `operationsWallet`: `wallet`, `lamports`, `floorLamports` (both as text) and `low`.
-- The alert stops nothing: every job goes on until the wallet cannot pay, and then fails as before, with `job_failed`.
-- The floor is a warning line under the sweep's float, never over it: `config()` refuses a floor that is not under `SWEEP_FLOAT_LAMPORTS`, since a sweep leaves the wallet its float and would open the alert each time.
-
-How the default of 0.25 SOL was sized, on the local chain on 2026-12-10 (`solana-test-validator` 2.2.20, on an API whose launches go to Meteora, by the wallet's balance before and after each step):
+Since issue #16 the graduation watch raises `keeper_low` for `solana` while the wallet holds less than `KEEPER_MIN_LAMPORTS`, 0.25 SOL unless set; the setting, its alert and their test are in `docs/features/graduation.md`.
+`tests/backend/src/meteora-tracer.test.ts` holds that figure to at least five Graduations at the local chain's rent.
+#39 measured what else the same wallet pays, on the local chain on 2026-12-10 (`solana-test-validator` 2.2.20, on an API whose launches go to Meteora, by the wallet's balance before and after each step), so the figure can be sized again when that changes:
 
 | What the wallet paid for | On the local chain | At mainnet's rent |
 | --- | --- | --- |
@@ -113,13 +107,13 @@ How the default of 0.25 SOL was sized, on the local chain on 2026-12-10 (`solana
 | A Launch Config made on first use | 8,194,960 lamports: 8,184,960 of rent for its 1,048 bytes and two signatures | about 3,038,200 (`spike/meteora-dbc-devnet/README.md`) |
 | A second launch on the same config, a trade on the curve, a trade in the pool | nothing | nothing |
 | A Graduation of a standard coin, whole: the graduated pool's rent, whatever else the keeper's transactions open, and their fees | 24,665,360 lamports | about 9,100,000 by the rents' ratio (the spike paid 8,378,600 for the pool alone on devnet, and 10,229,875 with a Creator Lock) |
-| Every job once, idle, and again with a graduated coin (no claim to make yet: the Fee Collector reaches Meteora in #12) | nothing | nothing |
+| Every job once, idle, and again with a graduated coin, before the Fee Collector reached Meteora (#12) | nothing | nothing |
 
 - The local validator still charges the rent of before the cut, 2.70 times devnet's and mainnet's (the spike's README says so, and 8,184,960 against 3,028,200 for the same 1,048 bytes shows it), so the right-hand column is the one a deployment pays.
-- A day's jobs: the five crons make 4,848 runs of the nine Solana jobs a day, so a day in which every run of every job sent a transaction would cost 24,240,000 lamports, 0.024 SOL; a real day sends far fewer.
+- A day's jobs: the five crons make 4,848 runs of the nine Solana jobs a day, so a day in which every run of every job sent a transaction of one signature would cost 24,240,000 lamports, 0.024 SOL; a real day sends far fewer.
 - One top-up of Turbo is 0.05 SOL (`ARWEAVE_TOP_UP_LAMPORTS`), sent from the same wallet when an upload is refused for want of credits.
-- 0.25 SOL therefore pays that day's jobs, one top-up and still nineteen Graduations at mainnet's rent (seven on the local chain's), and it is a quarter of the 1 SOL float a sweep leaves, so the alert opens when three quarters of the float are gone and well before a job fails.
-- An agent's call, with the owner away: the figure, and that the floor is one figure for every deployment unless a deployment sets its own.
+- 0.25 SOL therefore pays that day's jobs, one top-up and still nineteen Graduations at mainnet's rent (seven on the local chain's), and it is a quarter of the 1 SOL float a sweep leaves.
+- Size it again when what the wallet pays for changes: a venue whose Graduation costs more, a job that sends many transactions, or a deployment that expects many new Launch Configs a day.
 
 ### Every operator endpoint
 
@@ -159,7 +153,7 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 - **The admin key is cold** (ADR 0004, `docs/adr/0004-key-custody.md`, first committed 2026-09-27): the owner keeps the PlatformConfig's admin key offline and uses it only to change PlatformConfig settings, which is why the API prepares a fee change and never signs it.
 - **The owner's part** (`docs/runbooks/mainnet.md`, "Only the owner can do"): "Choose the alert channel and who holds the operator token".
 - **The mentions job never runs without the owner's key** (ADR 0018, `docs/adr/0018-chart-marks-and-x-mentions.md`): the handler runs `mentions` only where `TWITTERAPI_API_KEY` is set.
-- **An agent's calls, not found as owner's decisions in any document:** the five cron expressions and which jobs share one, the 15 minute lease, the limits of 200 alerts and 100 runs, the page's 10 second refresh, the seven jobs the page offers, the alert thresholds' defaults (an hour for a stalled round, ten minutes for an Indexer behind, 0.01 of the native asset for the Keeper, 0.25 SOL for the Operations Wallet's floor) and the choice that a manual run has no endpoint for `graduation-watch` and `reward-tax-lock`.
+- **An agent's calls, not found as owner's decisions in any document:** the five cron expressions and which jobs share one, the 15 minute lease, the limits of 200 alerts and 100 runs, the page's 10 second refresh, the seven jobs the page offers, the alert thresholds' defaults (an hour for a stalled round, ten minutes for an Indexer behind, 0.01 of the native asset for the Keeper) and the choice that a manual run has no endpoint for `graduation-watch` and `reward-tax-lock`.
   The 24 hour default lead of a fee change and its one hour floor on mainnet are constants in `apps/api/src/env.ts` with no owner's date beside them.
 
 ## Settings
@@ -171,8 +165,7 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 | The cron expressions | `triggers.crons` in `apps/api/wrangler.jsonc`, written twice (local and `env.devnet`), and the `CRONS` constant in `apps/api/src/index.ts`, which decides the jobs of each | `* * * * *`, `*/5 * * * *`, `15 * * * *`, `*/10 * * * *`, `45 * * * *` | A code change and a deploy |
 | `LEASE_SECONDS` | One constant in `apps/api/src/jobs.ts` | 900 (15 minutes, the longest a Cron Trigger runs) | A code change |
 | The job names | The `JobName` enum in `packages/contract/src/revenue.ts` | Sixteen, listed above | A code change |
-| The alert kinds | The `kind` column's list in `packages/db/src/schema.ts` and `OperatorAlert` in `packages/contract/src/index.ts` | Nine, listed above | A code change; no migration, since the column is text |
-| `OPERATIONS_FLOOR_LAMPORTS` | A Worker variable, unset in `apps/api/wrangler.jsonc`; the one default is `OPERATIONS_FLOOR_DEFAULT_LAMPORTS` in `apps/api/src/env.ts` | 250,000,000 lamports (0.25 SOL) everywhere, the throwaway stack included; `config()` refuses a floor that is not under `SWEEP_FLOAT_LAMPORTS` | A deploy |
+| The alert kinds | The `kind` column's list in `packages/db/src/schema.ts` and `OperatorAlert` in `packages/contract/src/index.ts` | Eight, listed above | A code change; no migration, since the column is text |
 | `GRADUATION_ALERT_AFTER_SECONDS` | A variable in `apps/api/wrangler.jsonc`, required | 300 locally and on devnet; 5 on the throwaway stack unless a test sets another | A deploy |
 | `ROUND_STALL_SECONDS` | One constant in `apps/api/src/rewards/engine.ts` | 3600 | A code change |
 | `behindAlertSeconds` | Per deployment in `EVM_DEPLOYMENTS`; the default `BEHIND_ALERT_SECONDS` in `apps/api/src/chains/evm/indexer.ts` | 600 by default; this project's `wrangler.jsonc` names no deployment | A deploy |
@@ -203,7 +196,6 @@ The Worker's entry:
 - `apps/api/src/index.ts` - the middleware on `/v1/operator/*` (the `Authorization: Bearer` header compared with `OPERATOR_TOKEN` in constant time, 401 otherwise), `manualJob` and the fourteen `POST /v1/operator/jobs/<name>` routes, `GET /v1/operator/indexer/failures`, `POST /v1/operator/indexer/replay`, `GET /v1/operator/alerts`, the `CRONS` constant and the `scheduled` handler.
 - `apps/api/src/apiKeys.ts` - `UNMETERED`: the operator's routes are never counted against an IP's rate limit or a key's, and no key is looked up there.
 - `apps/api/wrangler.jsonc` - the Cron Triggers, and the comment naming the secrets.
-- `apps/api/src/operationsWallet.ts` - `watchOperationsWallet(db, cfg, wallet)`, the one module of the Operations Wallet's alert: it reads the balance, raises, keeps current or resolves `operations_low`, and answers what it read; `graduationWatch` in `apps/api/src/index.ts` calls it before the watch and puts its answer in the run's summary.
 
 The operator's own routes:
 
@@ -243,7 +235,7 @@ Tools:
 Backend, `pnpm test:backend`:
 
 - `tests/backend/src/operator.test.ts` - the overview answers the contract's shape with a live Launch and the `quote-registry` job, and 401 without the token; a `?fail=simulated` run answers 500, opens `job_failed` for that job, and the next run resolves it; an alert raised by an API with no `ALERT_WEBHOOK_URL` stays owed through its passes and is posted once, with its message, by the first pass of an API that has the webhook; a failed manual run is answered with its own run while its alert is still being posted to a slow webhook and another API has run the same job to success; a fee change is refused 422 when announced inside the lead time, is public on `GET /v1/announcements`, is refused 422 when prepared early, then builds a transaction the admin's signature lands, after which `GET /v1/platform` shows the new fees and the announcement carries the signature.
-- `tests/backend/src/operator.test.ts`, "the Operations Wallet's balance" (#39), on an API with a wallet, a webhook and a database of its own - "raises one alert while the wallet is under its floor, posts it once, and resolves it once the wallet is funded": above the floor nothing is raised and the run's summary says what the wallet holds; one lamport under it `operations_low` is open with the exact message and posted once; drained further it is the same alert with the message current and no second post; funded back to the floor exactly it is resolved; short again it is raised anew and posted a second time. "refuses a floor that is not under the sweep's float": such an API answers 500 on `/health` and its log names both variables.
+- `tests/backend/src/operator.test.ts`, "is refused when it is not under the sweep's float, which every sweep would leave the wallet short of" (#39): an API whose `KEEPER_MIN_LAMPORTS` equals the sweep's float answers 500 on `/health` and its log names both variables, and one lamport under the float it answers 200.
 - `tests/backend/src/cron-list.test.ts` - the cron list check passes on the repository's files and fails, naming the list, the expression and the job's name in `CRONS`, when an environment drops the Reward Engine's cron, when the wrangler file fires an expression the handler does not know, when `CRONS` moves alone (the stack's constant is named too), when an expression is listed twice and when `CRONS` can no longer be read.
 - `tests/backend/src/config.test.ts` - mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day (60 and 86,399 answer 500 on `/health`, 86,400 and 172,800 answer 200).
 - `tests/backend/src/graduation.test.ts` - "alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates": `graduation_stuck` is raised once, reaches the alert sink exactly once with the alert's message as `text`, is resolved by the indexed migration and is not posted again; "indexes a migration the webhook missed instead of alerting"; "keeps operator alerts behind the operator token" (401 with a wrong token and with none); and a run's summary read back through `GET /v1/operator/jobs?job=graduation-watch`.
@@ -274,8 +266,6 @@ UI, `pnpm test:ui`:
 
 Not tested:
 
-- That a `graduation-watch` run whose balance read fails still runs the watch: it does not, by design (the read comes first and its failure fails the run, raising `job_failed`); not tested.
-- `operations_low` on the suite's own API and wallet: not tested there, since the wallet's SOL is other files' to add up; the test uses an API of its own.
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
 - An EVM chain's `keeper_low`, raised or resolved: not tested.
@@ -321,12 +311,8 @@ The tests' own literals and the docs (step 4) are still kept by hand.
 **Change an alert threshold.**
 `GRADUATION_ALERT_AFTER_SECONDS` is a variable in `apps/api/wrangler.jsonc` (both lists); `ROUND_STALL_SECONDS`, `BEHIND_ALERT_SECONDS` and the Keeper's default are single constants; an EVM deployment overrides the last two in `EVM_DEPLOYMENTS`.
 
-**Change the Operations Wallet's floor, or switch its alert off.**
-Set `OPERATIONS_FLOOR_LAMPORTS` in `apps/api/wrangler.jsonc`, once for each environment that should differ from the default, and deploy; to change it everywhere, change `OPERATIONS_FLOOR_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`, the one place the figure is written.
-It must stay under `SWEEP_FLOAT_LAMPORTS`, which `config()` checks: a sweep leaves the wallet its float, and a floor at or above it would open the alert at every sweep.
-A floor of `1` is the nearest thing to off (`0` reads as unset and gives the default): the alert then opens only for an empty wallet.
-Size it again when what the wallet pays for changes (the figures are under "The Operations Wallet's floor"): a venue whose Graduation costs more, a new job that sends many transactions, or a deployment that expects many new Launch Configs a day.
-To move the read to another job or schedule, change the one call in `graduationWatch` in `apps/api/src/index.ts`; `watchOperationsWallet` takes the database, the configuration and the wallet's address and nothing of the watch.
+**Change the Operations Wallet's least balance.**
+`KEEPER_MIN_LAMPORTS`, under "How to change it" in `docs/features/graduation.md`; what the figure has to pay for is measured above, under "What the Operations Wallet's least balance pays for".
 
 **Change the fee-change lead time.**
 Set `FEE_CHANGE_LEAD_SECONDS` in `apps/api/wrangler.jsonc`; on mainnet `config()` refuses a value under `FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS`.
@@ -351,7 +337,7 @@ Copies of one figure (hazards, none fixed here):
 - The five cron expressions: the `crons` of `triggers` in `apps/api/wrangler.jsonc` (top level and `env.devnet`); `CRONS` in `apps/api/src/index.ts`; `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`; the literals in `runScheduledJobs` in `tests/backend/src/graduation.test.ts`, in `tests/backend/src/reward-launch.test.ts`, "has its tax authority given up for good once it graduates, recorded on the coin" and in `tests/backend/src/marks.test.ts`, "calls nothing without TWITTERAPI_API_KEY, on the cron or by hand"; and `docs/agents/run-and-test.md`, under "The dev stack" (the bullet that starts "Scheduled jobs:").
   The first three are held together by `pnpm lint` since #39 (`scripts/checks/cron-list.mjs`); the tests' literals and the docs are not.
 - The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx`, the union in `runOperatorJob` in `apps/web/src/lib/api.ts`, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
-- The alert kinds: the `kind` enum of `operatorAlerts` in `packages/db/src/schema.ts` and of `OperatorAlert` in `packages/contract/src/index.ts`, and all nine in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
+- The alert kinds: the `kind` enum of `operatorAlerts` in `packages/db/src/schema.ts` and of `OperatorAlert` in `packages/contract/src/index.ts`, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
 - `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, the table in `docs/runbooks/mainnet.md`, and a comment in `tools/stack/src/index.ts` ("production uses 300").
 - The fee change's lead "a day ahead on mainnet": the reference's `POST /operator/fees/announce` row and `docs/adr/0019-the-platform-net-and-the-budget-table.md`, beside `FEE_CHANGE_LEAD_SECONDS` and its default.
@@ -397,6 +383,6 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
-- 2026-12-10, #39: the `operations_low` alert and `OPERATIONS_FLOOR_LAMPORTS`, read at the start of every `graduation-watch` run; `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/checks/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day.
+- 2026-12-10, #39: `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/checks/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day; the reference says `keeper_low` is the Operations Wallet's on Solana; what the Operations Wallet pays for is measured, and `KEEPER_MIN_LAMPORTS` at the sweep's float is refused in a test. The balance alert itself is issue #16's, which landed first.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.
 - 2026-12-10, issue #16: `keeper_low` is raised for `solana` too, by the graduation watch, while the Operations Wallet is under `KEEPER_MIN_LAMPORTS`; `POST /v1/operator/indexer/replay` takes a Solana signature; the `graduation-watch` job's summary carries what the Indexer's poll read (`followed`, `unread`) and the keeper's balance (`keeper`), and its run fails, after doing everything else, when a step of it did.

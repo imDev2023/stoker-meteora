@@ -1,16 +1,14 @@
 // The operator view, alerts and fee-change announcements (#22): an internal view of every Launch, round, burn and job
 // run; alerts when a job fails, a round stalls or a Launch is stuck; and a Platform Fee or Creator Fee change that can
 // only be prepared once its announcement's lead time has passed, for the cold admin key to sign.
-// Since stoker-meteora #39 also the alert for an Operations Wallet running short, before its jobs start to fail.
 import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
-import { Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from "@solana/web3.js";
+import { Transaction } from "@solana/web3.js";
 import { launchlabCoder } from "@launchpad/chain";
 import { localnetKeys } from "@launchpad/localnet";
-import { freePort, GRADUATION_WATCH_CRON, runMigrations, startApi } from "@launchpad/stack";
+import { freePort, startApi } from "@launchpad/stack";
 import { FeeAnnouncementList, JobRun, OperatorAlertList, OperatorOverview, PlatformInfo } from "@launchpad/contract";
 import { connection, env, fundedWallet, launchedCoin, trade, SOL } from "./client";
-import { ownDatabase } from "./database";
 
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" });
@@ -133,126 +131,22 @@ describe("the delivery of alerts, and the answer of a run made by hand (#34)", (
   }, 240_000);
 });
 
-describe("the Operations Wallet's balance (stoker-meteora #39)", () => {
-  const FLOOR = LAMPORTS_PER_SOL / 2;
-
-  /**
-   * An API with an Operations Wallet, a chat webhook and a database of its own, on the suite's chain: the suite's own
-   * wallet is other files' to add up, and on the suite's database every other API's graduation watch would resolve
-   * this one's alert, since their wallet is not short.
-   */
-  async function ownApi(vars: Record<string, string>) {
+describe("the Operations Wallet's least balance (issue #16's `keeper_low`; its setting's refusal, stoker-meteora #39)", () => {
+  it("is refused when it is not under the sweep's float, which every sweep would leave the wallet short of", async () => {
     const h = env();
-    const database = await ownDatabase("operations");
-    const hook = await startWebhook();
-    try {
-      await runMigrations(database.url);
-      const port = await freePort();
-      // Solana alone: the fork of Robinhood Chain is the suite's own API's to index.
-      const { EVM_DEPLOYMENTS: _evm, ROBINHOOD_RPC_URL: _rpc, ...solana } = h.apiVars;
-      void _evm;
-      void _rpc;
-      const api = await startApi({ port, databaseUrl: database.url, vars: { ...solana, PUBLIC_API_URL: `http://127.0.0.1:${port}`, ALERT_WEBHOOK_URL: hook.url, ...vars } });
-      return { ...api, hook, stop: async () => void (await api.stop(), await hook.stop(), await database.drop()) };
-    } catch (e) {
-      await hook.stop();
-      await database.drop();
-      throw e;
-    }
-  }
-
-  it("raises one alert while the wallet is under its floor, posts it once, and resolves it once the wallet is funded", async () => {
-    const chain = connection();
-    const operations = Keypair.generate();
-    const elsewhere = Keypair.generate().publicKey;
-    const airdrop = async (lamports: number) => {
-      const signature = await chain.requestAirdrop(operations.publicKey, lamports);
-      await chain.confirmTransaction({ signature, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
-    };
-    /** Sends SOL out of the wallet until it holds `lamports` less than its floor, whatever the transfer's own fee. */
-    const drainTo = async (under: number) => {
-      const latest = await chain.getLatestBlockhash("confirmed");
-      const send = (amount: number) => new Transaction({ feePayer: operations.publicKey, ...latest }).add(SystemProgram.transfer({ fromPubkey: operations.publicKey, toPubkey: elsewhere, lamports: amount }));
-      const fee = (await chain.getFeeForMessage(send(1).compileMessage(), "confirmed")).value!;
-      const tx = send((await chain.getBalance(operations.publicKey, "confirmed")) - fee - (FLOOR - under));
-      tx.sign(operations);
-      const signature = await chain.sendRawTransaction(tx.serialize());
-      await chain.confirmTransaction({ signature, ...latest }, "confirmed");
-      expect(await chain.getBalance(operations.publicKey, "confirmed")).toBe(FLOOR - under);
-    };
-    const sol = (lamports: number) => `${Math.floor(lamports / LAMPORTS_PER_SOL)}.${String(lamports % LAMPORTS_PER_SOL).padStart(9, "0")} SOL`;
-
-    await airdrop(LAMPORTS_PER_SOL);
-    const own = await ownApi({ OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), OPERATIONS_FLOOR_LAMPORTS: String(FLOOR) });
-    try {
-      /** The graduation watch as its Cron Trigger runs it, and what its run says of the wallet. */
-      const watch = async () => {
-        const fired = await fetch(`${own.url}/__scheduled?cron=${encodeURIComponent(GRADUATION_WATCH_CRON)}`);
-        expect(fired.status, own.log().slice(-2000)).toBe(200);
-        const runs = (await (await fetch(`${own.url}/v1/operator/jobs?job=graduation-watch`, { headers: operator() })).json()) as { runs: { status: string; summary: { operationsWallet: unknown } }[] };
-        expect(runs.runs[0]!.status).toBe("succeeded");
-        return runs.runs[0]!.summary.operationsWallet;
-      };
-      const wallet = operations.publicKey.toBase58();
-      const alert = async () =>
-        OperatorAlertList.parse(await (await fetch(`${own.url}/v1/operator/alerts`, { headers: operator() })).json()).alerts.filter((a) => a.kind === "operations_low");
-      const posted = () => own.hook.received.filter((a) => a.alert.kind === "operations_low");
-
-      // Above the floor nothing is raised, and the run says what the wallet holds.
-      expect(await watch()).toEqual({ wallet, lamports: String(LAMPORTS_PER_SOL), floorLamports: String(FLOOR), low: false });
-      expect(await alert()).toEqual([]);
-
-      // One lamport short is short: the alert names the wallet, what it holds and the floor, and reaches the webhook.
-      await drainTo(1);
-      expect(await watch()).toEqual({ wallet, lamports: String(FLOOR - 1), floorLamports: String(FLOOR), low: true });
-      const [raised, ...others] = await alert();
-      expect(others).toEqual([]);
-      expect(raised).toMatchObject({ kind: "operations_low", subject: "solana", resolvedAt: null });
-      expect(raised!.message).toBe(
-        `The Operations Wallet ${wallet} holds ${sol(FLOOR - 1)}, under its floor of ${sol(FLOOR)}: it pays for every Graduation and every job's transactions, which fail once it runs out. Send it SOL.`,
-      );
-      expect(posted()).toHaveLength(1);
-      expect(posted()[0]).toMatchObject({ text: raised!.message, alert: { subject: "solana", raisedAt: raised!.raisedAt } });
-
-      // While it stays short it is the same alert: its message follows the balance, and it is not posted again.
-      await drainTo(40_000_000);
-      expect(await watch()).toMatchObject({ lamports: String(FLOOR - 40_000_000), low: true });
-      const [still, ...more] = await alert();
-      expect(more).toEqual([]);
-      expect(still).toMatchObject({ raisedAt: raised!.raisedAt, resolvedAt: null });
-      expect(still!.message).toContain(`holds ${sol(FLOOR - 40_000_000)}, under its floor of ${sol(FLOOR)}`);
-      expect(posted()).toHaveLength(1);
-
-      // Funded back to the floor exactly, it is no longer short, and the run that finds it so resolves the alert.
-      await airdrop(40_000_000);
-      expect(await watch()).toEqual({ wallet, lamports: String(FLOOR), floorLamports: String(FLOOR), low: false });
-      const [resolved] = await alert();
-      expect(resolved!.resolvedAt).not.toBeNull();
-      expect(resolved!.raisedAt).toBe(raised!.raisedAt);
-      expect(posted()).toHaveLength(1);
-
-      // Short a second time, it is raised anew and the operator hears of it again.
-      await drainTo(5_000_000);
-      expect(await watch()).toMatchObject({ low: true });
-      const [again, ...rest] = await alert();
-      expect(rest).toEqual([]);
-      expect(again!.resolvedAt).toBeNull();
-      expect(Date.parse(again!.raisedAt)).toBeGreaterThan(Date.parse(raised!.raisedAt));
-      expect(posted()).toHaveLength(2);
-      expect(posted()[1]!.alert.raisedAt).toBe(again!.raisedAt);
-    } finally {
-      await own.stop();
-    }
-  }, 240_000);
-
-  it("refuses a floor that is not under the sweep's float, which every sweep would leave the wallet short of", async () => {
-    const h = env();
-    const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, OPERATIONS_FLOOR_LAMPORTS: h.sweepFloatLamports } });
+    const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, KEEPER_MIN_LAMPORTS: h.sweepFloatLamports } });
     try {
       expect((await fetch(`${api.url}/health`)).status).toBe(500);
-      await expect.poll(() => api.log(), { timeout: 10_000 }).toContain(`OPERATIONS_FLOOR_LAMPORTS (${h.sweepFloatLamports}) must be below SWEEP_FLOAT_LAMPORTS (${h.sweepFloatLamports})`);
+      await expect.poll(() => api.log(), { timeout: 10_000 }).toContain(`KEEPER_MIN_LAMPORTS (${h.sweepFloatLamports}) must be below SWEEP_FLOAT_LAMPORTS (${h.sweepFloatLamports})`);
     } finally {
       await api.stop();
+    }
+    // One lamport under the float is a floor a sweep leaves the wallet above.
+    const under = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, KEEPER_MIN_LAMPORTS: (BigInt(h.sweepFloatLamports) - 1n).toString() } });
+    try {
+      expect((await fetch(`${under.url}/health`)).status).toBe(200);
+    } finally {
+      await under.stop();
     }
   }, 120_000);
 });
