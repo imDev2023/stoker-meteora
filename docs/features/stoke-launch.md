@@ -1,7 +1,7 @@
 # Stoke Launch
 
 - In one line: The third launch type: a coin whose whole tax, the Stoke Tax, is added to the coin's own pool as locked liquidity, and whose holders are paid nothing from it.
-- Venue: LaunchLab, then the Raydium CPMM pool and Raydium's lock program
+- Venue: LaunchLab, then the Raydium CPMM pool and Raydium's lock program; DBC, then DAMM v2, for a coin launched on Meteora
 
 "Stoke Launch" and "Stoke Tax" are display names that may change; in code, the contract, the database and the Ledger it is a Liquidity Launch (`liquidity`, `liquidityTax`).
 
@@ -80,7 +80,8 @@ The type has no module of its own: it is one branch of the Reward Engine and one
 - `tests/ui/src/taxedCoins.spec.ts`: a trade's result on a coin of each taxed type.
 - The tax locked after Graduation for a Stoke Launch: not tested by name; `tests/backend/src/reward-launch.test.ts` proves the job on a Reward Launch, and the job does not read the kind.
 - The Holder Dividends refusal holding in the database (the `launches_tax_kind` check): not tested apart from prepare's refusal.
-- An addition to a pool paired with a Quote Asset other than SOL: not tested.
+- An addition to a pool paired with a Quote Asset other than SOL: not tested for a Stoke Launch; the same addition is tested for a Reward Liquidity share on a Meteora pool paired with USDC (`tests/backend/src/meteora-liquidity.test.ts`).
+- On Meteora: `tests/backend/src/meteora-liquidity.test.ts`, the three tests under "a Stoke Launch on Meteora" and the one that cannot take liquidity back out, hold the launch, the kept harvest, the addition to the coin's one locked position and the minimum.
 - A Stoke Launch with a Creator Lock, and the tax on its claim: not tested.
 
 ## How to change it
@@ -98,7 +99,8 @@ The type has no module of its own: it is one branch of the Reward Engine and one
   It depends on the Reward Launch (the coin, the rates, the lock job) and on the Reward Liquidity (the account, the addition, the Ledger kind, the Fee Key).
 - What cannot change: a launched coin's kind and rate, and liquidity already locked.
 - The column `reward_tax_bps` names the rate for either kind; renaming it was left out on purpose, since every transfer-fee calculation reads it.
-- When the Meteora slices move this feature (ADR 0031): a Stoke Launch has no Creator Lock, its tax is fixed for good by its config, and its additions go to the coin's one permanently locked position.
+- On Meteora (ADR 0031): a Stoke Launch launches since issue #15, on the config of its tax step, which a Reward Launch of that step shares (`configOptions` in `apps/api/src/venues/meteora/configs.ts`); it has no Creator Lock, its tax is fixed for good by its config, and its additions go to the coin's one permanently locked position (`docs/features/locked-liquidity-meteora.md`).
+  To close the type on Meteora alone, refuse `taxKind` `liquidity` in `launchConfig` in `apps/api/src/venues/meteora/launch.ts`, where it was refused until issue #15.
 
 ## History
 
@@ -106,3 +108,4 @@ The type has no module of its own: it is one branch of the Reward Engine and one
 - 2026-11-17, PR stoker#225: a taxed coin's trade result and First Buy name the wallet's amounts, for this type too (stoker#221).
 - 2026-11-24, PR stoker#268: the Stoke Tax on EVM chains, through the Tax Vault (stoker#245).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
+- 2026-12-10, #15: a Stoke Launch launches on Meteora, and its tax joins the coin's one locked position.

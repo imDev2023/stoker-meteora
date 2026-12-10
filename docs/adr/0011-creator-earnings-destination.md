@@ -6,6 +6,8 @@ A first draft of this record sat on the unmerged PR #116 with three destinations
 Note (2026-12-10, issue #53 of `imDev2023/stoker-meteora`): amended by ADR 0022 (2026-11-12), which says so itself and was never named here.
 Where the decision below says the holders are paid "pro rata", read by their Weighted Holding at the round's snapshot (`roundPayouts` and `weightedHolding` in `apps/api/src/rewards/weights.ts`, which the snapshot in `apps/api/src/rewards/snapshot.ts` calls for a round of either source), which is pro rata only while the rules in force have no Holding Weight steps.
 The rest of the decision is unchanged.
+Note (2026-12-10, issue #15 of `imDev2023/stoker-meteora`): a `liquidity` pot whose Quote Asset the Quote Registry has no price for waits, where the code had let any amount of an unpriced asset pass the addition's minimum; the owner's triage of issue #43 asked for it, since the minimum is what keeps positions affordable and cannot be held against an amount nobody can value.
+On Meteora (ADR 0031) an addition joins the coin's one locked position, so it costs no position's rent and no collection of its own; the minimum still stands, as the bound on how often a job trades in a coin's pool.
 
 ## The decision
 

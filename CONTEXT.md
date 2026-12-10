@@ -148,6 +148,7 @@ _Avoid_: Protocol fee (that is Raydium's cut)
 **Fee Key**:
 The NFT Raydium mints when liquidity is locked in a pool, which entitles its holder to the trading fees that locked position earns; the platform holds every one.
 A pool has the one from its Graduation and one more for every liquidity addition a Creator's earnings or the Burn's or the Flywheel's budget paid for (ADR 0011, #184).
+On Meteora (ADR 0031) a graduated coin has one locked position for good, the platform's, made by its Graduation: every liquidity addition joins it and is locked in the addition's own transaction, so no addition makes a Fee Key, and what collects the position's fees is the NFT the position belongs to.
 _Avoid_: LP NFT, position NFT
 
 **Creator Fee**:
@@ -266,6 +267,7 @@ _Avoid_: Tax burn, auto-burn, deflation fee, Burn (on its own: that is the Platf
 **Reward Liquidity**:
 The share of every harvested Reward Tax that a Reward Launch adds to its own pool as locked liquidity instead of paying out, chosen by its Creator at launch from the same steps as the Reward Burn and never changed; the two together are half of every harvest at most, so holders keep at least half (#214).
 It is kept apart in the transaction that withdraws the tax, waits until the coin has graduated and is worth a locked position, and is then added, part sold for the Quote Asset half, with the operations wallet holding the Fee Key; every addition is on the Ledger, and it is the holders' tax, never revenue.
+On Meteora it is added to the coin's one locked position and locked in the same transaction; on every venue it waits while its Quote Asset has no price, since nobody can then say whether it is worth the minimum.
 _Avoid_: Auto-liquidity, LP tax, liquidity fee, protocol-owned liquidity (that is the Burn's and the Flywheel's, #184)
 
 **Stoke Launch**:
@@ -275,7 +277,7 @@ The name is display only and may change: in code, the contract, the database and
 _Avoid_: Liquidity Launch (in copy; it is the identifier), LP launch, auto-LP coin, Reward Launch (it pays no rewards)
 
 **Stoke Tax**:
-The percentage withheld from every transfer of a Stoke Launch's coin, in that same coin, at the rates a Reward Tax may have; collected by the Reward Engine, kept until the coin has graduated and added to its pool as the Reward Liquidity is, with the operations wallet holding the Fee Key.
+The percentage withheld from every transfer of a Stoke Launch's coin, in that same coin, at the rates a Reward Tax may have; collected by the Reward Engine, kept until the coin has graduated and added to its pool as the Reward Liquidity is, with the operations wallet holding the Fee Key (on Meteora, into the coin's one locked position).
 It is the pool's, never the holders' and never revenue.
 _Avoid_: Reward Tax (that pays holders), liquidity tax (in copy; `liquidityTax` is the identifier), LP tax, transfer fee (the chain's mechanism)
 

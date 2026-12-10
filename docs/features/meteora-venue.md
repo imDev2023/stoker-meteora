@@ -48,6 +48,7 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/creatorLock.ts`: the Locker's escrow of a Creator Lock decoded, a config's lock, and the claim.
 - `packages/chain/src/meteora/state.ts`: the four accounts decoded, and where a curve stands (`curveStatus`, `graduationStep`).
 - `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
+- `packages/chain/src/meteora/liquidity.ts`: an addition to a locked position planned from a pool as it stands (`planAdditionWithQuote`, `planAdditionWithCoins`, with `poolAfterSwap` for the pool the addition's own swap leaves) and a landed one read back (`decodeLockedAddition`); the record is `docs/features/locked-liquidity-meteora.md`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
 - `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`, `curveCoinReserve`, `curveCoinsSold`.
 - `packages/chain/src/meteora/quoteMint.ts`: `quoteMintStanding`, whether DBC takes a mint as a Quote Asset by itself, by Meteora's token badge or never, from the mint's account and the epoch; `isTokenBadge`; `tokenBadgeData`, a badge's bytes for a local chain. A badged Quote Asset's badge is the account after `createConfigIx`'s and `launchIx`'s own (`quoteBadged`), at `meteoraPdas.dbc.tokenBadge`.
@@ -64,6 +65,7 @@ Since #12: `packages/chain/src/meteora/claims.ts` (what a curve and a position h
 
 - `packages/chain/test/meteora/instructions.test.ts`: every builder against the SDK's own transaction for the same call (accounts, flags and bytes, over a recording of devnet) and against the transaction devnet took in the spike.
 - `packages/chain/test/meteora/quotes.test.ts`: every quote against what a devnet trade really paid, on the curve and on the pool, standard and taxed, the completing buy's partial fill included; a liquidity addition against what devnet added.
+- `packages/chain/test/meteora/liquidity.test.ts`: the pool a swap leaves behind against devnet's own reserves, the two plans of an addition against the rules a job relies on, and the read-back refusing an addition sent without its lock.
 - `packages/chain/test/meteora/creatorLock.test.ts`: the escrow devnet made for the spike's locked coin, and the claim against the lock SDK's own transaction.
 - `packages/chain/test/meteora/decode.test.ts`: every record against the spike's devnet transactions and the amounts its README states; all 47 transactions decode.
   And against nine mainnet transactions of 2026-12-10 (`packages/chain/test/fixtures/mainnet`, named in `packages/chain/test/fixtures/transactions.ts`): trades through Jupiter and three other programs on DBC and DAMM v2, four of version 0 and five of version 1, each held to the transaction's own token balances; a router that swaps from an account of its own, for two different wallets; two swaps in one transaction; and the payer left as the trader where no one signer's coins moved.

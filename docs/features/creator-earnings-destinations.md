@@ -1,7 +1,7 @@
 # Creator Earnings Destinations
 
 - In one line: On the launch form a Creator chooses where their share of the platform's revenue on the coin goes (wallet, holders, burn or liquidity), and the choice never changes.
-- Venue: LaunchLab and CPMM; on DBC and DAMM v2 the pots and the burn since #12, the liquidity rule with #15
+- Venue: LaunchLab and CPMM; on DBC and DAMM v2 the pots and the burn since #12, the liquidity rule since #15
 
 ## What it does
 
@@ -49,6 +49,7 @@ Nothing is bought while the curve is `graduating`, when the curve has no coins l
 
 `liquidity`: before Graduation there is no pool, so the share waits in the pot and is never spent on the curve; the coin's page says it is waiting.
 After Graduation the pot must also be worth `LIQUIDITY_ADD_MIN_LAMPORTS`, because every addition is a locked position of its own.
+A pot whose Quote Asset the Quote Registry has no price for waits, whole, since issue #15: this minimum, unlike the forward's, cannot be met by an amount nobody can value, and the job's summary names the missing price.
 One transaction then buys the coin in its pool with about half of what it uses (1% buy slippage), deposits the coins with the matching Quote Asset for an exact number of LP tokens (sized with 1% slack), and locks those LP tokens with Raydium's lock program, which mints the new position's Fee Key to the operations wallet.
 The position can never be withdrawn; its fees are collected by the Fee Collector with the Fee Key, 25 positions a run, and are platform revenue (`fee_key`), never shared.
 Coins the deposit leaves stay in an account of the rule's own (a seeded address, not the wallet's associated account) and go into the coin's next addition.
@@ -80,7 +81,9 @@ The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Sup
 A coin's pot accrues from the same figures as a wallet coin's forwards: its Creator's share of what the platform collected on it, less its Graduation Fee, less what its rule has used.
 The `holders` rule opens its earnings rounds as on LaunchLab, and the Reward Engine pays them.
 The `burn` rule buys an exact number of coins in the coin's own market, on the curve before Graduation and in the pool after, with DBC's and DAMM v2's own exact-out swap (`planExactBuy` in `apps/api/src/venues/meteora/market.ts`), and burns them in the same transaction.
-The `liquidity` rule waits: an addition to the coin's one locked position is #15's, and until then the rule answers "a liquidity addition is not built for coins on Meteora yet" in the job's summary while the pot keeps growing.
+The `liquidity` rule adds to the coin's one locked position since issue #15: one transaction buys an exact number of coins in the coin's DAMM v2 pool with about half of the pot, adds them beside the Quote Asset that is left to the position Graduation made, and locks exactly what it added.
+No position and no Fee Key is made: the buyback's row names the coin's one position and the NFT it belongs to, and the position's fees stay the pool's fees the Fee Collector already claims as `pool_fee`.
+The addition itself, its limits and what guards it are in `docs/features/locked-liquidity-meteora.md`.
 
 ## The rule it follows
 
@@ -193,6 +196,7 @@ Not tested:
 - The EVM Destinations in the backend suite were not read for this record (`tests/backend/src/evm-jobs.test.ts` is named for them in `docs/agents/code-map.md`).
 
 On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts`: a coin of each Destination accrues its pot from its Creator's share of what was collected on it, a `burn` coin's buyback burns what it bought on the curve, a buyback left `sending` is settled by the next run, and one that failed or expired frees its budget.
+On Meteora (#15), `tests/backend/src/meteora-liquidity.test.ts`: a `liquidity` coin's pot waits for Graduation, then adds to the coin's one locked position on a pool paired with SOL and on one paired with USDC, and waits while its Quote Asset has no price.
 
 ## How to change it
 
@@ -270,3 +274,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: a Destination's buy and its liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); every rule, pot and record is unchanged.
 - 2026-12-10, #12: pots on Meteora, and the burn rule's exact buy on DBC and DAMM v2; the liquidity rule waits for #15.
+- 2026-12-10, #15: the liquidity rule on Meteora adds to the coin's one locked position (`docs/features/locked-liquidity-meteora.md`); on every venue a `liquidity` pot with no price of its Quote Asset waits.

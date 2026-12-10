@@ -165,6 +165,9 @@ The Fee Key is put on record as the addition lands, and the Fee Collector collec
 - A Quote Asset payout with a Reward Liquidity sells less into its own chart through Reward Sales, though each addition sells part of its coins into the pool.
 - The keep costs two instructions in a transaction the engine sent anyway; each addition costs a transaction and a locked position's rent, which the minimum keeps rare.
 
+Note (2026-12-10, issue #15 of `imDev2023/stoker-meteora`): the minimum holds for a Quote Asset the Quote Registry has no price for too. The code had let any amount of an unpriced asset pass, so nothing kept such a coin's additions rare; what is kept now waits until the asset has a price, on LaunchLab and on Meteora alike (the owner's triage of issue #43).
+On Meteora (ADR 0031) an addition joins the coin's one locked position and is locked in the same transaction, so it costs a transaction and no position's rent, and the position's fees are the pool's fees the Creator already has a share of.
+
 ## Amendment (2026-11-16, #215): the Liquidity Launch, shown as a Stoke Launch
 
 The owner, after choosing the two rows of #214, asked for a launch type of its own "later": a coin whose whole tax deepens its own pool, with no holder rewards.
