@@ -12,11 +12,27 @@ The text is the original's, one sentence a line.
   The Fee Collector sweeps only with `TREASURY_WALLET` set (required on mainnet).
   The dev API also needs `PLATFORM_ADMIN` (the admin from `state.json`; `PLATFORM_CONFIG` must be its PDA).
 
+## Meteora's programs on the local chain
+
+- Every local chain (`pnpm localnet`, both suites' stacks, CI's) carries DBC (`dbcij3LW...`), DAMM v2 (`cpamdpZC...`) and the Locker (`LocpQguc...`) as devnet runs them, beside Raydium's programs from the fixtures (ADR 0031; the record is `docs/features/local-chain-meteora-programs.md`).
+  They are never in git: the chain fetches them from devnet when it starts, into the ignored `tools/localnet/.cache/meteora` (three `.so` files, 4.2 MB, and `cache.json` with each program's deployment slot and hash), and `pnpm lint` fails when git holds one (`scripts/meteora-binaries.mjs`).
+  The list of what is fetched is `tools/localnet/meteora.json`: the three programs, DAMM v2's customizable migration config (`A8gMrEPJ...`, cloned), and DBC's pool authority (`FhVo3mqL...`, given 100 SOL, since it fronts a graduated pool's rent and `migration_damm_v2` fails when it holds none).
+- A first start in a checkout needs devnet: about a second and three downloads on the public RPC.
+  Every later start asks devnet only when each program was last deployed (one small request, under a second) and downloads a program again when devnet redeployed it, saying so in one line (`local chain: fetched from devnet ...`).
+  With devnet out of reach a warm cache starts the chain and says `devnet could not be reached ...; starting on Meteora's programs as cached on <date>`; a cold cache stops it with the reason.
+- `LOCALNET_DEVNET_RPC_URL` names another devnet RPC (a provider's URL carries a key: the environment only, and only its host is ever printed); an RPC of another cluster is refused by its genesis hash.
+  `LOCALNET_PROGRAM_CACHE` moves the cache, for one cache shared by every worktree.
+- When devnet redeploys a program nothing is to be done by hand: the next start of any chain fetches it.
+  If a suite fails right after such a line, the program changed under the code, on devnet as on the local chain: read Meteora's changelog and the knowledge base, move the SDK and the code, and if DBC now stores a config differently record `tests/backend/src/fixtures/dbc-standard-config.json` again from a config made on the new program.
+  The cache holds one version, so the old program cannot be brought back; CI has no cache at all and fetches on every run.
+- The programs run the same on both runtimes: the spike's whole flow (46 transactions: configs, launches, trades, the tax, `create_locker`, `migration_damm_v2`, additions to a locked position) passed on `solana-test-validator` and on Surfpool on 2026-12-10 (#8).
+  Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), so it needs no file at all; the cache is kept because it is what starts a chain offline.
+
 ## The suites
 
 - Tests: `pnpm test:backend` and `pnpm test:ui`, each on its own throwaway stack; the chain takes a free block of ports, so checkouts and agents can run suites side by side (`TEST_RPC_PORT` pins it).
   `pnpm lint`, `pnpm typecheck`; CI runs both plus the backend suite.
-  The lint also runs four checks of its own: the web's type scale and contrast (`apps/web/scripts`), `CLAUDE.md`'s size, and Row-Level Security on every table of the latest migration snapshot (`scripts/row-security.mjs`, #201).
+  The lint also runs checks of its own: the web's type scale and contrast (`apps/web/scripts`), `CLAUDE.md`'s size, Row-Level Security on every table of the latest migration snapshot (`scripts/row-security.mjs`, #201), and that git holds no program of Meteora's nor any program file outside the fixtures (`scripts/meteora-binaries.mjs`, #8).
   Without docker, `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres` makes the stack create a throwaway database on that server instead (the user a superuser, since the stack gives each database to a plain owner role, `launchpad_stack`, that the migrations and the API use, #201; the Hyperdrive binding refuses a URL without a password); `STACK_LOG_DIR` keeps each process's log.
   The backend suite takes about eight minutes on Surfpool.
   `UNITS_REPORT=<file> pnpm test:backend` also writes, as the suite ends, what every kind of transaction used of its compute-unit limit (`tests/backend/src/units.ts`, #282): run it after Raydium upgrades a program or a builder gains an instruction, and read `docs/agents/traps/chain.md` before sizing a limit from it.
