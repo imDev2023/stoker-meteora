@@ -5,9 +5,9 @@
 // nothing to resolve, and a branch that kept the cap alone is refused once another has landed.
 // Nothing here uses the suite's stack: the checks are started as `pnpm lint` starts them, on another repository.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -16,13 +16,14 @@ const RUNNER = join(REPO, "scripts", "lint.mjs");
 const SIZE_CHECK = join(REPO, "scripts", "checks", "claude-md-size.mjs");
 const HISTORY_CHECK = join(REPO, "scripts", "checks", "history-entries.mjs");
 
-// Git as a runner has it: no configuration of the machine's, no hook, no signing, no prompt. Its usual folder goes
-// first on the PATH: a name is looked for in every folder before the one that has it, and on the owner's Mac (28
-// folders before /usr/bin) each of those misses slows the next `node` to start by about 20 ms, half a second for
-// every `git` and four minutes over this file.
+// Git's own folder goes first on the PATH, for this file's two hundred starts of it and for the checks, which start
+// it by name: a program found late on the PATH is slow to start on the owner's Mac (docs/agents/traps/backend-tests.md),
+// and this file took four minutes there before, thirty seconds since.
+const GIT_FOLDER = (process.env.PATH ?? "").split(delimiter).find((folder) => isAbsolute(folder) && existsSync(join(folder, "git")));
+// Git as a runner has it: no configuration of the machine's, no hook, no signing, no prompt.
 const GIT_ENV = {
   ...process.env,
-  PATH: `/usr/bin:/bin:${process.env.PATH}`,
+  ...(GIT_FOLDER ? { PATH: `${GIT_FOLDER}${delimiter}${process.env.PATH}` } : {}),
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_TERMINAL_PROMPT: "0",
@@ -233,21 +234,27 @@ describe("CLAUDE.md's cap", () => {
     return lines.join("\n");
   };
   const bytesOf = (root: string) => statSync(join(root, "CLAUDE.md")).size;
+  /** A repository whose main holds a file of `bytes` bytes, on a branch of its own: where a change is made. */
+  const onBranch = (bytes: number, options?: { remote: boolean }) => {
+    const repo = repository({ "CLAUDE.md": sized(bytes) }, options);
+    repo.git("checkout", "--quiet", "-b", "change");
+    return repo;
+  };
 
   it("lets a change add the margin at most and leave the file a margin under the cap, and refuses a byte more of either", () => {
-    const repo = repository({ "CLAUDE.md": sized(CAP - 2 * MARGIN) });
+    const repo = onBranch(CAP - 2 * MARGIN);
     repo.write({ "CLAUDE.md": grown(repo.read("CLAUDE.md"), 10, MARGIN) });
     const most = repo.run(SIZE_CHECK);
     expect(most.said).toContain(`CLAUDE.md: ${CAP - MARGIN} of ${CAP} bytes`);
     expect(most.status).toBe(0);
 
-    const far = repository({ "CLAUDE.md": sized(CAP - 3 * MARGIN) });
+    const far = onBranch(CAP - 3 * MARGIN);
     far.write({ "CLAUDE.md": grown(far.read("CLAUDE.md"), 10, MARGIN + 1) });
     const tooMuch = far.run(SIZE_CHECK);
     expect(tooMuch.said).toContain(`This change adds ${MARGIN + 1} bytes to CLAUDE.md (${CAP - 3 * MARGIN} to ${CAP - 2 * MARGIN + 1}): one change may add ${MARGIN} at most`);
     expect(tooMuch.status).toBe(1);
 
-    const near = repository({ "CLAUDE.md": sized(CAP - MARGIN - 500) });
+    const near = onBranch(CAP - MARGIN - 500);
     near.write({ "CLAUDE.md": grown(near.read("CLAUDE.md"), 10, 501) });
     const tooHigh = near.run(SIZE_CHECK);
     expect(tooHigh.said).toContain(`This change grows CLAUDE.md from ${CAP - MARGIN - 500} to ${CAP - MARGIN + 1} bytes: a change may grow it only while it stays at ${CAP - MARGIN} or under`);
@@ -256,7 +263,7 @@ describe("CLAUDE.md's cap", () => {
 
   it("never passes the cap, and fails nobody for a file an earlier merge left over the margin", () => {
     // What two merges at once could leave on main before the margin: over it, under the cap.
-    const repo = repository({ "CLAUDE.md": sized(CAP - 500) });
+    const repo = onBranch(CAP - 500);
     const untouched = repo.run(SIZE_CHECK);
     expect(untouched.said).toContain("the next change to it must shrink it");
     expect(untouched.status).toBe(0);
@@ -265,7 +272,7 @@ describe("CLAUDE.md's cap", () => {
     repo.write({ "CLAUDE.md": grown(sized(CAP - 500), 10, 1) });
     expect(repo.run(SIZE_CHECK).status).toBe(1);
 
-    const over = repository({ "CLAUDE.md": sized(CAP + 100) }).run(SIZE_CHECK);
+    const over = onBranch(CAP + 100).run(SIZE_CHECK);
     expect(over.said).toContain(`CLAUDE.md is ${CAP + 100} bytes, over the ${CAP} byte cap.`);
     expect(over.status).toBe(1);
   });
@@ -320,11 +327,46 @@ describe("CLAUDE.md's cap", () => {
     expect(main.status).toBe(0);
   });
 
+  it("in CI's checkout of a pull request, one commit, measures the merge against the main it was made with", () => {
+    const base = sized(CAP - MARGIN - 100);
+    const repo = repository({ "CLAUDE.md": base });
+    repo.branch("one", { "CLAUDE.md": grown(base, 10, 200) });
+    // The merge GitHub makes for a pull request, under a name of its own on the remote.
+    repo.git("checkout", "--quiet", "-b", "pull-merge", "main");
+    repo.git("merge", "--quiet", "--no-ff", "--no-edit", "one");
+    repo.git("push", "--quiet", "origin", "pull-merge");
+    // Another pull request lands before the run reads main: main's tip is now larger than this merge's file.
+    repo.git("checkout", "--quiet", "main");
+    repo.commit({ "CLAUDE.md": grown(base, 150, 300) });
+    repo.git("push", "--quiet", "origin", "main");
+
+    const ci = `${repo.root}-ci`;
+    execFileSync("git", ["clone", "--quiet", "--depth", "1", "--branch", "pull-merge", `file://${repo.root}-origin.git`, ci], { env: GIT_ENV });
+    const run = spawnSync(process.execPath, [SIZE_CHECK, "--root", ci], { env: GIT_ENV, encoding: "utf8" });
+    const said = run.stdout + run.stderr;
+    // Against main's tip (19,200 bytes) this merge's 19,100 would look like no growth at all.
+    expect(said).toContain(`This change grows CLAUDE.md from ${CAP - MARGIN - 100} to ${CAP - MARGIN + 100} bytes`);
+    expect(said).toContain("this checkout is the merge into main at ");
+    expect(run.status).toBe(1);
+  });
+
+  it("holds main's own checkout to the cap alone, whatever landed after the commit it is at", () => {
+    // main was left over the margin, and a later commit shrank the file: CI's run of the earlier commit stays green.
+    const repo = repository({ "CLAUDE.md": sized(CAP - 500) });
+    const ci = `${repo.root}-ci`;
+    execFileSync("git", ["clone", "--quiet", "--depth", "1", "--branch", "main", `file://${repo.root}-origin.git`, ci], { env: GIT_ENV });
+    repo.commit({ "CLAUDE.md": sized(CAP - 3 * MARGIN) });
+    repo.git("push", "--quiet", "origin", "main");
+    const run = spawnSync(process.execPath, [SIZE_CHECK, "--root", ci], { env: GIT_ENV, encoding: "utf8" });
+    expect(run.stdout + run.stderr).toContain(`CLAUDE.md: ${CAP - 500} of ${CAP} bytes (this checkout is main itself)`);
+    expect(run.status).toBe(0);
+  });
+
   it("holds the file to the margin where there is no main to read", () => {
-    const within = repository({ "CLAUDE.md": sized(CAP - MARGIN) }, { remote: false }).run(SIZE_CHECK);
+    const within = onBranch(CAP - MARGIN, { remote: false }).run(SIZE_CHECK);
     expect(within.said).toContain("no origin/main to read");
     expect(within.status).toBe(0);
-    const past = repository({ "CLAUDE.md": sized(CAP - MARGIN + 1) }, { remote: false }).run(SIZE_CHECK);
+    const past = onBranch(CAP - MARGIN + 1, { remote: false }).run(SIZE_CHECK);
     expect(past.said).toContain(`origin/main could not be read to see whether this change grew it: without that it is held to ${CAP - MARGIN}`);
     expect(past.status).toBe(1);
   });

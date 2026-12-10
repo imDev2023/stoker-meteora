@@ -14,6 +14,8 @@
 // `main` is read from the remote: the check fetches `origin/main` (a few bytes when nothing moved), so the answer
 // holds for whatever landed a moment ago, and run just before a squash it is the check on the merge's own result.
 // Offline it reads the `origin/main` the checkout has, and with none at all it holds the file to the margin.
+// In CI the checkout of a pull request is the merge already, and is measured against the commit it was merged with;
+// the checkout of `main` itself is held to the cap alone.
 //
 // `--root <dir>` checks another repository's CLAUDE.md, with these figures.
 /* global console, process */
@@ -92,36 +94,53 @@ function selfCheck() {
 const git = (...args) => spawnSync("git", args, { cwd: root, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: 30_000 });
 const text = (run) => (run.status === 0 ? run.stdout.toString().trim() : null);
 
-/** main's commit, fetched now when the remote answers, and its copy of the file (null when it has none). */
-function readMain() {
-  const ref = `refs/remotes/${REMOTE}/${BRANCH}`;
+/**
+ * What this checkout would do to `main`'s copy of the file: `result`, the file's size once the checkout is merged in,
+ * `main`, its size there now (null when `main` cannot be read), and `said`, how the two were found.
+ */
+function measure(ours) {
+  const asItIs = { result: ours.length, main: ours.length };
+  // main's own checkout, as CI has it when it runs a push to main: nothing is being landed, so only the cap holds.
+  // Without this a commit of main would be measured against a later one, and fail for what that one took out.
+  if (text(git("symbolic-ref", "--short", "--quiet", "HEAD")) === BRANCH) return { ...asItIs, said: `this checkout is ${BRANCH} itself` };
+
   // A shallow checkout (CI's) stays shallow; a whole one must never be given a depth, which would cut its history.
   const shallow = text(git("rev-parse", "--is-shallow-repository")) === "true";
+  if (shallow) {
+    // CI's checkout of a pull request is one commit, the merge of the branch into main that GitHub made. Its first
+    // parent is the main it was merged with, and that commit is the one to measure against: main's tip of a minute
+    // later may hold another landing, which this merge does not.
+    const header = (text(git("cat-file", "commit", "HEAD")) ?? "").split("\n\n")[0];
+    const parents = [...header.matchAll(/^parent ([0-9a-f]+)$/gm)].map((match) => match[1]);
+    if (parents.length === 2 && git("fetch", "--quiet", "--no-tags", "--depth=1", REMOTE, parents[0]).status === 0) {
+      const file = git("cat-file", "blob", `${parents[0]}:${FILE}`);
+      const main = file.status === 0 ? file.stdout.length : 0;
+      return { result: ours.length, main, said: `this checkout is the merge into ${BRANCH} at ${parents[0].slice(0, 8)}: ${main} bytes there` };
+    }
+  }
+
+  const ref = `refs/remotes/${REMOTE}/${BRANCH}`;
   const fetched = git("fetch", "--quiet", "--no-tags", ...(shallow ? ["--depth=1"] : []), REMOTE, `+refs/heads/${BRANCH}:${ref}`).status === 0;
   const commit = text(git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`));
-  if (!commit) return null;
+  if (!commit) return { result: ours.length, main: null, said: `no ${REMOTE}/${BRANCH} to read` };
   const file = git("cat-file", "blob", `${commit}:${FILE}`);
-  return { commit, fetched, file: file.status === 0 ? file.stdout : null };
-}
+  const main = file.status === 0 ? file.stdout.length : 0;
+  const said = `${REMOTE}/${BRANCH} at ${commit.slice(0, 8)}${fetched ? "" : ", not fetched now"}: ${main} bytes`;
 
-/**
- * The file as `main` would hold it once this checkout is merged in: the file as it is here when the checkout holds
- * all of `main` (or when the history between them cannot be read, as in CI, whose checkout of a pull request is the
- * merge already), and the three-way merge of the two when `main` has moved since.
- */
-function mergedInto(main, ours) {
+  // The checkout holds all of main, or main has no such file, or the history between them cannot be read: as it is.
   const head = text(git("rev-parse", "--verify", "--quiet", "HEAD^{commit}"));
-  const base = head && text(git("merge-base", head, main.commit));
-  if (!base || base === main.commit || main.file === null) return { bytes: ours.length, how: null };
+  const base = head && text(git("merge-base", head, commit));
+  if (!base || base === commit || file.status !== 0) return { result: ours.length, main, said };
+  // main has moved since: the three-way merge of the file here with main's, which is what a merge would leave.
   const baseFile = git("cat-file", "blob", `${base}:${FILE}`);
   const folder = mkdtempSync(join(tmpdir(), "claude-md-size-"));
   try {
     writeFileSync(join(folder, "base"), baseFile.status === 0 ? baseFile.stdout : "");
-    writeFileSync(join(folder, "main"), main.file);
+    writeFileSync(join(folder, "main"), file.stdout);
     const merge = git("merge-file", "-p", "--quiet", resolve(root, FILE), join(folder, "base"), join(folder, "main"));
-    if (merge.status === 0) return { bytes: merge.stdout.length, how: `${merge.stdout.length} merged into ${REMOTE}/${BRANCH}` };
-    // A conflict: the pull request cannot land until `main` is merged in, and the check runs again on that merge.
-    return { bytes: ours.length, how: `in conflict with ${REMOTE}/${BRANCH}'s, so measured as it is here until ${BRANCH} is merged in` };
+    if (merge.status === 0) return { result: merge.stdout.length, main, said, how: `${merge.stdout.length} merged into ${REMOTE}/${BRANCH}` };
+    // A conflict: the pull request cannot land until main is merged in, and the check runs again on that merge.
+    return { result: ours.length, main, said, how: `in conflict with ${REMOTE}/${BRANCH}'s, so measured as it is here until ${BRANCH} is merged in` };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -129,18 +148,15 @@ function mergedInto(main, ours) {
 
 const problems = selfCheck().map((what) => `scripts/checks/claude-md-size.mjs: the check no longer holds, ${what}`);
 const ours = readFileSync(resolve(root, FILE));
-const main = readMain();
-const merged = main ? mergedInto(main, ours) : { bytes: ours.length, how: null };
-const mainBytes = main?.file ? main.file.length : main ? 0 : null;
-const refused = refusal({ result: merged.bytes, main: mainBytes });
+const measured = measure(ours);
+const refused = refusal(measured);
 if (refused) problems.push(refused);
 
-const against = main ? `${REMOTE}/${BRANCH} at ${main.commit.slice(0, 8)}${main.fetched ? "" : ", not fetched now"}: ${mainBytes} bytes` : `no ${REMOTE}/${BRANCH} to read`;
 if (problems.length > 0) {
   for (const problem of problems) console.error(problem);
-  console.error(`(${FILE}: ${ours.length} bytes here${merged.how ? `, ${merged.how}` : ""}; ${against}.)`);
+  console.error(`(${FILE}: ${ours.length} bytes here${measured.how ? `, ${measured.how}` : ""}; ${measured.said}.)`);
   process.exit(1);
 }
-const room = Math.max(0, Math.min(CAP - MARGIN - merged.bytes, MARGIN));
-const size = merged.how ? `${ours.length} here, ${merged.how},` : `${ours.length}`;
-console.log(`${FILE}: ${size} of ${CAP} bytes (${against}); ${room > 0 ? `a change may add ${room}` : "the next change to it must shrink it"}.`);
+const room = Math.max(0, Math.min(CAP - MARGIN - measured.result, MARGIN));
+const size = measured.how ? `${ours.length} here, ${measured.how},` : `${ours.length}`;
+console.log(`${FILE}: ${size} of ${CAP} bytes (${measured.said}); ${room > 0 ? `a change may add ${room}` : "the next change to it must shrink it"}.`);
