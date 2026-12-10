@@ -4,7 +4,7 @@ import { listLaunches, listQuotes } from "@/lib/api";
 import { ASSETS_DIRECTORY } from "@/lib/assets";
 import { evmChainsOf, PUBLIC_CHAINS } from "@/lib/chains";
 import { siteOrigin } from "@/lib/origin";
-import { API_LINK, ASSETS_LINK, CONTRACTS_LINK, SITE_PAGES } from "@/lib/site";
+import { ASSETS_LINK, CONTRACTS_LINK, SITE_PAGES } from "@/lib/site";
 
 /** The API pages its list by offset up to here, so a sitemap names the newest ten thousand coins. */
 const COINS_MAX = 10_000;
@@ -30,8 +30,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const at = (path: string) => ({ url: `${origin}${path}` });
   return [
     at("/"),
+    // Every page the landing's footer links to, the API's reference among them.
     ...SITE_PAGES.map((p) => at(p.href === ASSETS_LINK.href ? ASSETS_DIRECTORY : p.href)),
-    at(API_LINK.href),
     // The contracts page is a page only where an EVM chain is public (#256).
     ...(evmChainsOf(PUBLIC_CHAINS).length > 0 ? [at(CONTRACTS_LINK.href)] : []),
     ...coins.map((mint) => at(`/coin/${mint}`)),

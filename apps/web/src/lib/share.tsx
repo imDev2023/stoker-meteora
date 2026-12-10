@@ -8,14 +8,17 @@ import { OG_FONTS } from "./ogFonts";
  */
 export const SHARE_SIZE = { width: 1200, height: 630 };
 
-/** Teal's dark block of globals.css, fixed here. */
+/**
+ * Teal's dark block of globals.css, written out again because Satori reads no stylesheet. The block is the source:
+ * `apps/web/scripts/card.mjs` fails the lint when a colour here is not the token it copies.
+ */
 export const CARD = {
   canvas: "#05090e",
   surface: "#0b1219",
-  line: "rgba(255, 255, 255, 0.1)",
+  line: "rgba(255, 255, 255, 0.08)",
   ink: "#eaf3f5",
-  ink2: "#a3b4bc",
-  ink3: "#768a94",
+  ink2: "#d1dadf",
+  ink3: "#b5c2c9",
   accent: "#2fd3c0",
   heatLow: "#ffb020",
   heatHigh: "#ff5a1f",
@@ -48,6 +51,12 @@ const RING_SVG =
   `<circle cx="16" cy="16" r="8.6" fill="none" stroke="url(#h)" stroke-width="4.2" filter="url(#b)" opacity="0.6"/>` +
   `<circle cx="16" cy="16" r="8.6" fill="none" stroke="url(#h)" stroke-width="4.2"/></svg>`;
 
+/** A hex colour of `CARD` at an alpha, as the `rgba()` Satori reads. */
+function alpha(hex: string, a: number) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
 /** The heating ring as an image Satori can place. */
 export const RING = `data:image/svg+xml;base64,${btoa(RING_SVG)}`;
 
@@ -71,7 +80,7 @@ export function ShareFrame({ children }: { children: ReactNode }) {
       <div
         style={{
           position: "absolute", left: -180, top: -320, width: 860, height: 760, display: "flex",
-          background: "radial-gradient(circle at 50% 50%, rgba(47, 211, 192, 0.22) 0%, rgba(47, 211, 192, 0) 62%)",
+          background: `radial-gradient(circle at 50% 50%, ${alpha(CARD.accent, 0.22)} 0%, ${alpha(CARD.accent, 0)} 62%)`,
         }}
       />
       {children}

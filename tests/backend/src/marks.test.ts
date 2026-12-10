@@ -186,7 +186,12 @@ describe("The mentions job", () => {
 
     const host = new URL(env().apiVars.WEB_ORIGIN!).host;
     const author = (n: number) => ({ id: String(1000 + n), userName: `poster_${n}_${symbol.toLowerCase()}`.slice(0, 15), name: `Poster ${n}` });
-    const id = () => String(BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000)));
+    // A post's id is this test's own millisecond and then a counter, so no two can ever be equal: with a random
+    // thousandth in its place two of the five posts shared an id about one run in a hundred, the job stored the pair
+    // once, as it should, and the count below came out one short (#51).
+    const firstId = BigInt(Date.now()) * 1000n;
+    let made = 0n;
+    const id = () => String(firstId + made++);
     const posts = [
       { id: id(), text: `Just found ${mint} on Stoker`, author: author(1) },
       { id: id(), text: `$${symbol} is cooking`, author: author(2) },

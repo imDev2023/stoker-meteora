@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PlatformInfo } from "@launchpad/contract";
 import { API_URL } from "@/lib/api";
-import { excludedRegions, excludedRegionsShort, RISK_SENTENCE } from "@/lib/legal";
+import { EXCLUDED_REGIONS, EXCLUDED_REGIONS_SHORT, RISK_SENTENCE } from "@/lib/legal";
 import { evmChainsOf } from "@/lib/chains";
 import { COMPACT_FOOTER_LINKS, CONTRACTS_LINK, FOOTER_GROUPS, type NavLink } from "@/lib/site";
 import { Address } from "./Address";
@@ -87,8 +87,8 @@ export function SiteFooter({ platform }: { platform: PlatformInfo }) {
           <Status cluster={platform.cluster} />
           {/* One row at 1440 with the links beside it (the risk page is among them), under them when the row is full. */}
           <p className={styles.line}>
-            {/* One text node, as the line was before #256, so a Solana-only footer draws exactly as it did. */}
-            <strong>Coins launched here can lose all their value.</strong>{` Not for ${excludedRegionsShort(chains)}.`}
+            {/* The site's one risk sentence (src/lib/legal.ts), as the landing's footer and the risk page say it. */}
+            <strong>{RISK_SENTENCE}</strong>{` Not for ${EXCLUDED_REGIONS_SHORT}.`}
           </p>
         </div>
       </footer>
@@ -134,7 +134,7 @@ export function SiteFooter({ platform }: { platform: PlatformInfo }) {
         <div className={`col-12 ${styles.legal}`}>
           <p>
             <strong>{RISK_SENTENCE}</strong> Stoker is an interface to Raydium&apos;s LaunchLab program on Solana and never holds your funds. Fees
-            are set on-chain and shown on every page. The site is not available to people in {excludedRegions(chains)}, and nothing on it is financial
+            are set on-chain and shown on every page. The site is not available to people in {EXCLUDED_REGIONS}, and nothing on it is financial
             advice. <Link href="/risk">Read the risk disclosure</Link>.
           </p>
         </div>
