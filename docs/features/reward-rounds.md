@@ -63,7 +63,7 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 | The shortest lead time any deployment may set | `REWARD_RULES_LEAD_SECONDS_MIN` in `packages/contract/src/rewards.ts` | 60 seconds | A deploy |
 | The shortest lead time mainnet may set | `REWARD_RULES_LEAD_MAINNET_MIN_SECONDS` in `apps/api/src/env.ts` | 86,400 seconds, the day ADR 0006 promises holders: `config()` refuses mainnet with less (#39) | A code change, and the ADR's promise with it |
 | Payouts per transaction | `PAYOUT_BATCH` in `apps/api/src/rewards/engine.ts` | 6 | A deploy |
-| The failures a payout is set aside for | `RECIPIENT_FAULTS` in `apps/api/src/rewards/engine.ts`, the only place they are named | Three, each the instruction that failed, its program's error code and a check of the two accounts: the associated token program's 0 on opening the holder's account, which another key owns; the token program's 17 on the transfer, with our own account not frozen; Token-2022's 36 on the transfer, with the holder's account asking for a memo | A deploy |
+| The failures a payout is set aside for | `RECIPIENT_FAULTS` in `apps/api/src/recipientFaults.ts`, the only place they are named, and the Creator Forward's list too (#76) | Three, each the instruction that failed, its program's error code and a check of the two accounts: the associated token program's 0 on opening the holder's account, which another key owns; the token program's 17 on the transfer, with our own account not frozen; Token-2022's 36 on the transfer, with the holder's account asking for a memo | A deploy |
 | Payouts per run | The default of `maxPayouts` on `runRewardRounds` in `apps/api/src/rewards/engine.ts`, for the cron's runs | 200 | A deploy; the operator's manual run names its own |
 | When a paying round counts as stalled | `ROUND_STALL_SECONDS` in `apps/api/src/rewards/engine.ts` | 3,600 seconds | A deploy |
 | The treasury, counted once | `TREASURY_WALLET` in `apps/api/wrangler.jsonc`, per environment | Empty in both environments, so no wallet is counted once; required on mainnet | The owner |
@@ -79,6 +79,8 @@ The Reward Engine, `apps/api/src/rewards/engine.ts`, owns a round from its openi
 Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` and `taxWaiting`.
 
 - Inside the engine a round's payouts are `payRound`'s: `sendPayouts` simulates one transaction of them, claims its payouts and sends it, `recipientFault` reads a failed payout's error against `RECIPIENT_FAULTS`, and `setAsideUnpaid` marks a payout `returned`.
+- `apps/api/src/recipientFaults.ts` (since #76; it was the engine's own until then): `recipientFault` and the list it reads, `RECIPIENT_FAULTS`, which say whether a token payment failed on its recipient's own account.
+  The Creator Forward asks the same function, so a failure is added or dropped for both at once (see [Creator Earnings](creator-earnings.md)).
 - `apps/api/src/rewards/snapshot.ts`: `snapshotRound`, the one snapshot both sources take.
 - `apps/api/src/rewards/holders.ts`: `readCoinAccounts`, `walletBalances` and `eligibleHolders`, which leave out program-owned accounts and the operations wallet.
 - `apps/api/src/rewards/weights.ts`: `roundPayouts`, the split of a pot.
@@ -139,7 +141,8 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
   The same ten-minute string also starts the EVM Keeper, the EVM Reward Engine and the mentions job.
   Three more copies follow the schedule by hand: `REWARD_ROUNDS_CRON` in `tools/stack/src/index.ts`, which the suites fire, and the words "about once every ten minutes" in `apps/web/src/components/RewardsCard.tsx` and "about every ten minutes" in `apps/web/src/app/(terminal)/rewards/page.tsx`.
 - Change what happens to a payout that cannot land (#62): all of it is `payRound` in `apps/api/src/rewards/engine.ts` and what it calls.
-  - Set one more kind of failure aside, or stop setting one aside: one entry of `RECIPIENT_FAULTS`, the instruction, the error code and the check that tells the holder's account from ours, with a test in `tests/backend/src/reward-engine-faults.test.ts` that brings the failure about on a local chain.
+  - Set one more kind of failure aside, or stop setting one aside: one entry of `RECIPIENT_FAULTS` in `apps/api/src/recipientFaults.ts`, the instruction, the error code and the check that tells the holder's account from ours, with a test in `tests/backend/src/reward-engine-faults.test.ts` that brings the failure about on a local chain.
+    The list is the Creator Forward's too (#76), so the same entry makes a Creator's forward wait or stop waiting, and `tests/backend/src/creator-forward-faults.test.ts` wants its twin.
     An error left off the list stalls a round loudly, as before #62; one wrongly on it leaves holders unpaid with no alert, so the check is not optional.
     With the list empty every such payout fails its run again.
   - Try a payout set aside again in a later round, or keep its amount for that wallet: not built, and the owner's to decide.
@@ -166,3 +169,4 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - 2026-12-10, #52: tests for a failed payout, two rounds on one payout transaction and the stalled-round alert; #62 filed for a token payout that cannot land.
 - 2026-12-10, #14: rounds pay Reward Launches on Meteora, in the coin and in the Quote Asset (`tests/backend/src/meteora-reward.test.ts`); nothing of a round changed.
 - 2026-12-10, #62: a payout its holder's own account refuses is set aside and the others of its batch are paid in the same run; a payout transaction is simulated before its payouts are claimed; the round's page says the SOL reason for a SOL payout alone, and "Finished" in place of "Paid in full" over a round with a payout returned.
+- 2026-12-10, #76: the list of failures and the function that reads it moved out of the engine to `apps/api/src/recipientFaults.ts`, shared with the Creator Forward; nothing of a round changed.

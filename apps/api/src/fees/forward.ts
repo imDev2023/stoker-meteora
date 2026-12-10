@@ -1,10 +1,11 @@
-import { Connection, PublicKey, SendTransactionError, type Keypair } from "@solana/web3.js";
+import { Connection, PublicKey, SendTransactionError, VersionedTransaction, type Keypair, type TransactionError } from "@solana/web3.js";
 import { and, eq, sql } from "drizzle-orm";
 import { creatorForwardInstructions, readTokenHoldings, signedTransaction, WSOL_MINT, type SweepToken } from "@launchpad/chain";
 import { creatorForwards, ledgerEntries, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction } from "../indexer";
 import { JobFailure } from "../jobs";
+import { recipientFault } from "../recipientFaults";
 import { owedToCreators } from "./creatorShares";
 import { revenueHeld } from "./held";
 import { withholdGraduationFees, type Withheld } from "./graduationFee";
@@ -21,6 +22,15 @@ type Outcome = "paid" | "failed" | "expired";
 /** One forward the run sent, and how it ended. Amounts are strings: a summary is stored and logged as JSON. */
 type Sent = { creator: string; mint: string; amount: string; signature: string; outcome: Outcome; error?: string };
 
+/**
+ * One forward its Creator's own account cannot take (`recipientFault`), and why. `signature` is there only when a
+ * transaction went out, passed its simulation and then failed on chain for that reason.
+ */
+type Waiting = { creator: string; mint: string; amount: string; reason: string; signature?: string };
+
+/** How one forward went: sent, left waiting on the Creator's own account, or not sent because it would fail. */
+type Attempt = { sent: Sent } | { waiting: Waiting } | { problem: string };
+
 export type ForwardSummary = {
   /** Forwards of earlier runs that were still in flight, now settled. */
   settled: { signature: string; outcome: Outcome }[];
@@ -32,7 +42,13 @@ export type ForwardSummary = {
    * hold; it waits and grows.
    */
   belowMinimum: number;
-  /** What could not even be tried, such as an amount the wallet does not hold. */
+  /**
+   * Forwards the Creator's own account cannot take (stoker-meteora #76): handed to another key, frozen by the asset's
+   * issuer, or asking for a memo. Nothing was sent for one, or what was sent failed on chain; the amount stays owed, it
+   * fails no run, and the first run after the account can take it pays it.
+   */
+  waiting: Waiting[];
+  /** What could not even be tried: an amount the wallet does not hold, or a forward whose transaction would fail for a reason of ours. */
   problems: string[];
   /** The coins whose earnings go to a rule instead of the wallet (ADR 0011): what this run did for them. */
   rules: RulesSummary;
@@ -45,13 +61,15 @@ export type ForwardSummary = {
  * written down with its signature before it is sent, and what a Creator is owed counts every forward that landed or
  * may still land, so a run that dies half way, or is retried, never pays the same share twice. A landed forward goes
  * on the Ledger. One that fails does not stop the others; the run then fails with its summary, for the operator.
+ * One that its Creator's own account cannot take is no failure of ours and fails no run (stoker-meteora #76): it waits,
+ * as SOL under the rent minimum waits for an empty wallet, and the first run after the account can take it pays it.
  * A graduated coin's Graduation Fee (ADR 0015) comes out first: what the Creator is owed on it is paid less the fee.
  */
 export async function forwardCreatorShares({ db, cfg, operations }: ForwardDeps): Promise<ForwardSummary> {
   const connection = new Connection(cfg.rpcUrl, "confirmed");
   const ops = operations.publicKey;
   const summary: ForwardSummary = {
-    settled: [], graduationFees: [], sent: [], belowMinimum: 0, problems: [],
+    settled: [], graduationFees: [], sent: [], belowMinimum: 0, waiting: [], problems: [],
     rules: { settled: [], dividends: [], buybacks: [], belowMinimum: 0, skipped: [], problems: [] },
   };
 
@@ -103,7 +121,10 @@ export async function forwardCreatorShares({ db, cfg, operations }: ForwardDeps)
       revenue.set(o.mint, (revenue.get(o.mint) ?? 0n) - o.amount);
       asset = { ...token, amount: o.amount };
     }
-    summary.sent.push(await sendAndRecord(db, connection, operations, o.creator, asset));
+    const attempt = await sendAndRecord(db, connection, operations, o.creator, asset);
+    if ("sent" in attempt) summary.sent.push(attempt.sent);
+    else if ("waiting" in attempt) summary.waiting.push(attempt.waiting);
+    else summary.problems.push(attempt.problem);
   }
 
   // Then the coins with a rule, each from its own pot: a dividend round, a buyback and burn, a buyback and liquidity.
@@ -121,14 +142,29 @@ export async function forwardCreatorShares({ db, cfg, operations }: ForwardDeps)
 const min = (a: bigint, b: bigint) => (a < b ? a : b);
 
 /**
- * Signs, writes down, sends and waits for one forward. A transaction the node refuses is marked failed; one that never
- * lands before its blockhash expires, expired. Either frees the amount for the next run.
+ * Signs, simulates, writes down, sends and waits for one forward. A transaction the node refuses or that fails on
+ * chain is marked failed; one that never lands before its blockhash expires, expired. Either frees the amount for the
+ * next run.
+ *
+ * The transaction is simulated before anything is written, and one that would fail is never sent: the simulation gives
+ * the error as data, which says whose failure it is. One that fails on the Creator's own account (`recipientFault`)
+ * waits; any other is a problem of ours, for the run to fail with. A forward that passed its simulation and failed on
+ * chain is read the same way.
  */
-async function sendAndRecord(db: Db, connection: Connection, operations: Keypair, creator: string, asset: SweepToken): Promise<Sent> {
+async function sendAndRecord(db: Db, connection: Connection, operations: Keypair, creator: string, asset: SweepToken): Promise<Attempt> {
   const ops = operations.publicKey;
   const mint = asset.mint.toBase58();
   const tx = await signedTransaction(connection, operations, creatorForwardInstructions(ops, new PublicKey(creator), asset));
   const base = { creator, mint, amount: asset.amount.toString(), signature: tx.signature };
+  /** Why this forward failing with `error` is the doing of the Creator's own account; null for SOL, which has none, and for a failure of ours. */
+  const refusedByCreator = async (error: TransactionError) =>
+    mint === WSOL ? null : recipientFault(connection, { mint: asset.mint, program: asset.tokenProgram, from: ops, to: new PublicKey(creator) }, error, "Creator");
+  const simulated = await connection.simulateTransaction(VersionedTransaction.deserialize(tx.serialized), { commitment: "confirmed" });
+  if (simulated.value.err) {
+    const reason = await refusedByCreator(simulated.value.err);
+    if (reason) return { waiting: { creator, mint, amount: base.amount, reason } };
+    return { problem: `the forward of ${base.amount} of ${mint} to ${creator} would fail: ${JSON.stringify(simulated.value.err)}` };
+  }
   // The same instructions on the same blockhash sign to the same signature: a run right after a refused one meets its
   // own earlier forward here, and sends that one again instead of writing a second.
   const written = await db
@@ -143,7 +179,7 @@ async function sendAndRecord(db: Db, connection: Connection, operations: Keypair
       .where(and(eq(creatorForwards.signature, tx.signature), eq(creatorForwards.status, "failed")))
       .returning({ signature: creatorForwards.signature });
     // Already paid or still in flight under this very signature: it is counted, and must not go out again.
-    if (!again) return { ...base, outcome: "failed", error: "a forward with this signature is already recorded" };
+    if (!again) return { sent: { ...base, outcome: "failed", error: "a forward with this signature is already recorded" } };
   }
   try {
     await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
@@ -152,11 +188,16 @@ async function sendAndRecord(db: Db, connection: Connection, operations: Keypair
     // a dropped connection after the node took it, may still land, so it stays in flight for the next run to settle.
     if (!(e instanceof SendTransactionError)) throw e;
     await resolve(db, tx.signature, "failed", e.message);
-    return { ...base, outcome: "failed", error: e.message };
+    return { sent: { ...base, outcome: "failed", error: e.message } };
   }
   for (;;) {
     const settled = await settle(db, connection, ops, { ...base, assetMint: mint, assetDecimals: asset.decimals, lastValidBlockHeight: tx.lastValidBlockHeight });
-    if (settled) return { ...base, outcome: settled.outcome, ...(settled.error ? { error: settled.error } : {}) };
+    if (settled) {
+      // The account changed between the simulation and the landing: its row says failed, and the forward waits all the same.
+      const reason = settled.failure ? await refusedByCreator(settled.failure) : null;
+      if (reason) return { waiting: { creator, mint, amount: base.amount, reason, signature: tx.signature } };
+      return { sent: { ...base, outcome: settled.outcome, ...(settled.error ? { error: settled.error } : {}) } };
+    }
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
 }
@@ -164,14 +205,15 @@ async function sendAndRecord(db: Db, connection: Connection, operations: Keypair
 type InFlight = { signature: string; creator: string; assetMint: string; assetDecimals: number; amount: string; lastValidBlockHeight: number };
 
 /**
- * Where one forward stands: paid (and on the Ledger), failed on-chain, expired unlanded, or null while it may still land.
+ * Where one forward stands: paid (and on the Ledger), failed on-chain (with the chain's own error as `failure`),
+ * expired unlanded, or null while it may still land.
  */
-async function settle(db: Db, connection: Connection, ops: PublicKey, f: InFlight): Promise<{ outcome: Outcome; error?: string } | null> {
+async function settle(db: Db, connection: Connection, ops: PublicKey, f: InFlight): Promise<{ outcome: Outcome; error?: string; failure?: TransactionError } | null> {
   const { value: [status] } = await connection.getSignatureStatuses([f.signature], { searchTransactionHistory: true });
   if (status?.err) {
     const error = JSON.stringify(status.err);
     await resolve(db, f.signature, "failed", error);
-    return { outcome: "failed", error };
+    return { outcome: "failed", error, failure: status.err };
   }
   if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
     const raw = await fetchRawTransaction(connection.rpcEndpoint, f.signature);

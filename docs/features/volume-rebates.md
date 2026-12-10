@@ -136,6 +136,10 @@ Backend, `tests/backend/src/mainnet-day-lengths.test.ts`:
 
 - On a mainnet configuration the API refuses a `REBATE_WEEK_SECONDS` other than a UTC week, and starts with 604800 written out.
 
+Backend, `tests/backend/src/config.test.ts`:
+
+- "refuses a rebate minimum under what an empty wallet can hold: one such rebate could never land, and would fail the rebates of every wallet in its transaction": the API refuses `REBATE_MIN_LAMPORTS` at 890879 and starts at 890880 (#76, which asked whether a rebate can meet a wallet that cannot take it: this floor is why it cannot).
+
 Backend, `tests/backend/src/evm-ladder-rebates.test.ts` (skipped unless the stack has a fork and `ROBINHOOD_RPC_URL`, so it does not run in CI):
 
 - "a Rebate Week with trades on both families pays each trader on the chain of their trades": a week is not settled before the chain's Indexer has read through its end; a wallet that refuses ether waits while the others are paid; the Solana trader's entry is on `solana`; the EVM trader's one entry is on `robinhood`, in the native asset, from the Keeper, and the wallet's balance rose by exactly that amount; the row's spending on `GET /v1/budgets?chain=robinhood` is above zero; a second run settles and pays nothing.
@@ -166,7 +170,6 @@ Promises with no test:
 - Too little SOL in the operations wallet stops the payments and fails the run: not tested.
 - `maxWallets` and the 8-wallet batch: not tested (no test pays more than one wallet in a run).
 - More than one week settled in one run after an outage (`WEEKS_PER_RUN`): not tested.
-- `REBATE_MIN_LAMPORTS` under 890880 is refused: not tested.
 - A trade indexed after its week was settled earns nothing: not tested.
 
 On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`: a curve buy, a curve sell and a pool trade each earn by the Platform Fee they paid; trades by the admin wallet, the treasury and the operations wallet earn nothing; and a payment an earlier run left `sending` that had landed is recorded once and never paid again.
@@ -253,3 +256,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-09: as copied into this repository, no Budget Table version with a share for the row is seeded or recorded as announced in the repository; `docs/agents/history.md` says the program "pays nothing until the operator announces a Budget Table version with a share for the row".
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #12: one copy of the week's pot arithmetic for Solana and the EVM chains (`weekPot`); a test on DBC and DAMM v2 trades.
+- 2026-12-10, #76: a test for the floor of `REBATE_MIN_LAMPORTS`, the reason a rebate never meets a wallet that cannot take it; no code changed.

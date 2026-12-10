@@ -7,6 +7,11 @@ Note (2026-12-10, issue #53 of `imDev2023/stoker-meteora`): under Consequences, 
 The local chain has carried a clone of mainnet's 1% CPMM config since 2026-10-25 (`CPSWAP_CONFIG` in `tools/localnet/src/index.ts`), and the figure is half of the pool creator fee less the share Raydium keeps of it, 5% of that config's (`creatorForward.poolBps` in `apps/api/src/index.ts`).
 So the first tier's figure is 0.475% on the local chain and on mainnet alike, said as about 0.5%; `tests/backend/src/creator-forward.test.ts` reads 47.5 basis points.
 The decision below is unchanged.
+Note (2026-12-10, issue #76 of `imDev2023/stoker-meteora`, the owner's triage): ADR 0007's "a forward that fails or expires, or one the wallet cannot cover, fails the job", kept by this ADR, has one exception since.
+A forward its Creator's own account cannot take (the account at the Creator's address is another key's, its issuer froze it, or it takes no transfer without a memo) waits and fails no run, as SOL under the rent minimum waits for an empty wallet: the job has one open alert, and a Creator could otherwise hold it open for good for one transaction's fee and hide a real failure behind it.
+The first run after the account can take the forward pays it; a failure that is ours or the network's fails the job as before.
+The failures are the ones a Reward Round's payout is set aside for (ADR 0006's note of the same day), from one list.
+Whether the Creator is told, and where, is not decided.
 
 ADR 0007 split the curve's 1.00% between a 0.75% Platform Fee and a 0.25% on-chain Creator Fee, and topped the Creator up to about 0.5% by forwarding a match of that fee out of the Platform Fee; after Graduation it forwarded half of the pool creator fee.
 StonkFun sets `fee_rate` 10000 and `creator_fee_rate` 0 and pays its creators about 0.5% off-chain (`research/onchain/README.md`).

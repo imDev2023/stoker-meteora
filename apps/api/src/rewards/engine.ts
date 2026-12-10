@@ -7,20 +7,20 @@
 // to its last payout, resumable at any point, and never pays a holder twice: every payout is written down before it is
 // sent, and a run that finds a payout in flight waits for its transaction to land or expire before sending another.
 // One holder's account never holds a round up (stoker-meteora #62): a batch of payouts that cannot land is sent again
-// one payout a transaction, and a payout its holder's own account refuses (`RECIPIENT_FAULTS`) is set aside, its amount
-// back in the pot.
+// one payout a transaction, and a payout its holder's own account refuses (`recipientFault`, in `../recipientFaults`)
+// is set aside, its amount back in the pot.
 //
 // A Liquidity Launch (#215) has a tax and no holders' share of it: the engine withdraws its whole tax straight into the
 // account the Reward Liquidity keeps a coin's share in, and adds it to the coin's pool as locked liquidity once the coin
 // has graduated (`liquidity.ts`). It never sells that tax, never opens a round for it and never pays anyone from it.
 import {
-  Connection, PACKET_DATA_SIZE, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type AccountInfo, type Keypair, type TransactionError,
+  Connection, PACKET_DATA_SIZE, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type Keypair, type TransactionError,
   type TransactionInstruction,
 } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountIdempotentInstruction, createHarvestWithheldTokensToMintInstruction, createTransferCheckedInstruction,
-  createWithdrawWithheldTokensFromMintInstruction, getAssociatedTokenAddressSync, getMemoTransfer, getMint, getTransferFeeAmount, getTransferFeeConfig,
-  TOKEN_2022_PROGRAM_ID, unpackAccount, unpackMint, type Account,
+  createWithdrawWithheldTokensFromMintInstruction, getAssociatedTokenAddressSync, getMint, getTransferFeeAmount, getTransferFeeConfig,
+  TOKEN_2022_PROGRAM_ID, unpackAccount, unpackMint,
 } from "@solana/spl-token";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
@@ -29,6 +29,7 @@ import { launches, ledgerEntries, operatorAlerts, rewardPayouts, rewardRounds, r
 import type { Config } from "../env";
 import { fetchRawTransaction } from "../indexer";
 import { JobFailure } from "../jobs";
+import { recipientFault } from "../recipientFaults";
 import { holdingDay, runHoldingChecks, type HoldingChecksSummary } from "./checks";
 import { readCoinAccounts } from "./holders";
 import { snapshotRound } from "./snapshot";
@@ -64,7 +65,7 @@ export type RewardRoundsSummary = {
   paid: { round: string; payouts: number }[];
   /** Payouts no transaction could land, back in the pot: SOL under the rent minimum to a wallet holding no SOL, and every one in `setAside`. */
   returned: { round: string; payouts: number }[];
-  /** Token payouts this run set aside because the holder's own account refuses them (`RECIPIENT_FAULTS`), each with why; they are counted in `returned`. */
+  /** Token payouts this run set aside because the holder's own account refuses them (`recipientFault`), each with why; they are counted in `returned`. */
   setAside: { round: string; wallet: string; reason: string }[];
   /** Rounds that finished this run. */
   finished: string[];
@@ -453,45 +454,6 @@ type Payout = typeof rewardPayouts.$inferSelect;
 /** The token a round pays in: its mint, its token program and the operations wallet's account of it. A round that pays SOL has none. */
 type PayoutToken = { mint: PublicKey; program: PublicKey; source: PublicKey; decimals: number };
 
-/**
- * A token payout's two instructions, in this order in every payout transaction: the holder's account is opened if it
- * is not there, then the transfer. `RECIPIENT_FAULTS` names a failure by which of the two raised it.
- */
-const PAYOUT_STEPS = ["open", "transfer"] as const;
-
-/** A failed token payout's two accounts as the chain has them after the failure: ours, which pays, and the one at the holder's address; null where there is none. */
-type PayoutAccounts = { wallet: PublicKey; ours: Account | null; theirs: Account | null };
-
-/**
- * The failures a payout is set aside for (stoker-meteora #62), named here and nowhere else: the ones that are the
- * holder's own account's, which no later run of ours could mend. Each is the error the payout's own transaction ended
- * with, by the instruction that raised it and the program's error code, and what the two accounts must show for that
- * error to be the holder's side of it: a code alone can be either side's (a frozen account fails a transfer the same
- * way whether it pays or receives), or another program's under the same number.
- *
- * Everything else is ours or the network's: our balance, our own account frozen, a blockhash, a node. Such a payout
- * stays unpaid, the run fails, and the next run tries it again. An error left off this list costs a round its progress
- * until somebody adds it, loudly; one wrongly on it would leave holders unpaid in silence, so add one only with the
- * check that tells the holder's account from ours.
- */
-const RECIPIENT_FAULTS: { step: (typeof PAYOUT_STEPS)[number]; code: number; reason: string; holds: (accounts: PayoutAccounts) => boolean }[] = [
-  // The associated token program's InvalidOwner, "Associated token account owner does not match address derivation":
-  // the account at the holder's address is no longer the holder's. A classic SPL Token account can be handed to another
-  // key by its owner, for one transaction's fee; a Token-2022 account opened at that address never can.
-  {
-    step: "open", code: 0, reason: "the account at the holder's address belongs to another key",
-    holds: ({ wallet, theirs }) => theirs !== null && !theirs.owner.equals(wallet),
-  },
-  // The token program's AccountFrozen, both programs': the asset's issuer froze the holder's account, or the mint
-  // opens every new account frozen. The same error is raised when the paying account is the frozen one, which is ours.
-  { step: "transfer", code: 17, reason: "the holder's account is frozen", holds: ({ ours }) => ours !== null && !ours.isFrozen },
-  // Token-2022's NoMemo: the holder asked its account to refuse a transfer that carries no memo, and a payout carries none.
-  {
-    step: "transfer", code: 36, reason: "the holder's account takes no transfer without a memo",
-    holds: ({ theirs }) => theirs !== null && getMemoTransfer(theirs)?.requireIncomingTransferMemos === true,
-  },
-];
-
 /** The token a round pays in, or null for a round that pays in SOL. */
 async function payoutToken(connection: Connection, ops: PublicKey, round: Round): Promise<PayoutToken | null> {
   if (round.payoutMint === WSOL) return null;
@@ -501,7 +463,10 @@ async function payoutToken(connection: Connection, ops: PublicKey, round: Round)
   return { mint, program, source: getAssociatedTokenAddressSync(mint, ops, false, program), decimals: round.payoutDecimals };
 }
 
-/** One payout's instructions: plain SOL in one, a token in the two of `PAYOUT_STEPS`. */
+/**
+ * One payout's instructions: plain SOL in one, a token in two, the holder's account opened if it is not there and then
+ * the transfer. That is the order `recipientFault` reads a failed payout by (`PAYMENT_STEPS` in `../recipientFaults`).
+ */
 function payoutInstructions(ops: PublicKey, token: PayoutToken | null, payout: Payout): TransactionInstruction[] {
   const wallet = new PublicKey(payout.wallet);
   if (!token) return [SystemProgram.transfer({ fromPubkey: ops, toPubkey: wallet, lamports: BigInt(payout.amount) })];
@@ -510,24 +475,6 @@ function payoutInstructions(ops: PublicKey, token: PayoutToken | null, payout: P
     createAssociatedTokenAccountIdempotentInstruction(ops, destination, wallet, token.mint, token.program),
     createTransferCheckedInstruction(token.source, token.mint, destination, ops, BigInt(payout.amount), token.decimals, [], token.program),
   ];
-}
-
-/**
- * Why a payout whose own transaction ended with `error` failed on its holder's own account, one of `RECIPIENT_FAULTS`,
- * or null when it did not: then the failure is ours or the network's, and the payout stays owed.
- */
-async function recipientFault(connection: Connection, token: PayoutToken, payout: Payout, error: TransactionError): Promise<string | null> {
-  if (typeof error !== "object" || !("InstructionError" in error)) return null;
-  const [index, raised] = error.InstructionError as [number, unknown];
-  const code = typeof raised === "object" && raised !== null && "Custom" in raised ? raised.Custom : null;
-  const named = RECIPIENT_FAULTS.filter((f) => f.step === PAYOUT_STEPS[index] && f.code === code);
-  if (!named.length) return null;
-  const wallet = new PublicKey(payout.wallet);
-  const destination = getAssociatedTokenAddressSync(token.mint, wallet, false, token.program);
-  const [ours, theirs] = await connection.getMultipleAccountsInfo([token.source, destination], "confirmed");
-  const read = (address: PublicKey, info: AccountInfo<Buffer> | null | undefined) => (info?.owner.equals(token.program) ? unpackAccount(address, info, token.program) : null);
-  const accounts = { wallet, ours: read(token.source, ours), theirs: read(destination, theirs) };
-  return named.find((f) => f.holds(accounts))?.reason ?? null;
 }
 
 /**
@@ -552,7 +499,7 @@ async function setAsideUnpaid(db: Db, round: Round, wallets: string[]) {
  * One holder's account never holds up the others (stoker-meteora #62). A SOL payout under the rent-exempt minimum to a
  * wallet holding no SOL can never land, and is set aside before anything is sent. A batch that cannot land as one
  * transaction, refused in its simulation or failed on chain, is sent again one payout a transaction in the same run:
- * the payouts that can land are paid, and one that fails on its holder's own account (`RECIPIENT_FAULTS`) is set aside
+ * the payouts that can land are paid, and one that fails on its holder's own account (`recipientFault`) is set aside
  * (`setAsideUnpaid`). A payout that fails for any other reason stays unpaid for the next run to try again, and is the
  * `failure` returned beside what was paid and set aside, which the caller throws once it has recorded both.
  */
@@ -598,7 +545,8 @@ async function payRound(db: Db, connection: Connection, operations: Keypair, rou
         }
         if (one.outcome === "landed") paid += one.paid;
         if (one.outcome !== "failed") continue;
-        const reason = token ? await recipientFault(connection, token, payout, one.error) : null;
+        const to = new PublicKey(payout.wallet);
+        const reason = token ? await recipientFault(connection, { mint: token.mint, program: token.program, from: operations.publicKey, to }, one.error, "holder") : null;
         if (reason) {
           returned += await setAsideUnpaid(db, round, [payout.wallet]);
           setAside.push({ wallet: payout.wallet, reason });
