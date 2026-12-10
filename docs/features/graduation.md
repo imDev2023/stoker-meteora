@@ -286,3 +286,4 @@ What the Meteora rebuild moves:
 - 2026-12-09: ADR 0031 accepted by the owner; Graduation on Meteora is not built.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the watch asks the coin's venue (`Venue.graduate`) and is handed the operations key, for a venue that sends Graduation itself; LaunchLab's answer and the alert's words are unchanged.
+- 2026-12-10, #39: the `graduation-watch` job's run first reads what the Operations Wallet holds against its floor and carries it in its summary as `operationsWallet` (`apps/api/src/operationsWallet.ts`; the record is `docs/features/operator-view-jobs-and-alerts.md`); the watch itself is unchanged.

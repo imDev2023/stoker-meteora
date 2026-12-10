@@ -36,7 +36,7 @@ The order between two expressions that fall on the same minute is Cloudflare's: 
 | Cron expression | Jobs, in order |
 | --- | --- |
 | `*/5 * * * *` | `quote-registry`; then `evm-quotes` where `EVM_DEPLOYMENTS` is set; then the API keys' usage rows older than their keeping time are pruned (not a recorded job) |
-| `* * * * *` | `graduation-watch`, `reward-tax-lock`, `metadata-upload`; then, where `EVM_DEPLOYMENTS` is set, `indexer` followed by a delivery of pending alerts |
+| `* * * * *` | `graduation-watch`, whose run first reads the Operations Wallet's SOL against its floor; `reward-tax-lock`, `metadata-upload`; then, where `EVM_DEPLOYMENTS` is set, `indexer` followed by a delivery of pending alerts |
 | `15 * * * *` | `fee-collector`, `creator-forward`, `rebates`; then, where `EVM_DEPLOYMENTS` is set, `evm-ladder`, `evm-rebates` |
 | `45 * * * *` | `burn` |
 | `*/10 * * * *` | `reward-rounds`; then, where `EVM_DEPLOYMENTS` is set, `keeper`, `evm-rewards`; then `mentions`, only where `TWITTERAPI_API_KEY` is set |
@@ -49,7 +49,7 @@ Each job's own record covers what it does; this record covers only how it is run
 | Job | One line | Manual run |
 | --- | --- | --- |
 | `quote-registry` | The Quote Registry refresh and the curve rules, and the fees re-read from the chain | yes |
-| `graduation-watch` | Launches sold out but not migrated, and the new pools' backfill | no endpoint |
+| `graduation-watch` | First what the Operations Wallet holds (`operationsWallet` in the run's summary); then Launches sold out but not migrated, and the new pools' backfill | no endpoint |
 | `reward-tax-lock` | Locks the Reward Tax of graduated Reward Launches | no endpoint |
 | `metadata-upload` | The Metadata Upload to Arweave; also run right after a launch is indexed | yes |
 | `fee-collector` | The Fee Collector | yes |
@@ -77,6 +77,7 @@ The run answered is the one the request made, by its id, whatever other run of t
 | `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no migration found on chain | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
 | `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a graduated Reward Launch's tax authority is not the Operations Wallet | the same job, on the run that records the coin's tax as final: locked by the Operations Wallet once it holds the authority, or found already given up |
 | `reward_round_stalled` | the round's id | `apps/api/src/rewards/engine.ts`, for a round still `paying` an hour after it opened | the same function, once the round is no longer `paying` |
+| `operations_low` | `solana` | `apps/api/src/operationsWallet.ts`, at the start of a `graduation-watch` run that finds the Operations Wallet's SOL under `OPERATIONS_FLOOR_LAMPORTS`; the message carries the wallet's address, what it holds and the floor | a run that finds the balance at or above the floor |
 | `indexer_skipped` | the chain | `apps/api/src/chains/evm/indexer.ts`, while any transaction is set aside and not yet written; the message carries the count | the same function, when none is left (a later run or a replay wrote them) |
 | `indexer_behind` | the chain | `apps/api/src/chains/evm/indexer.ts`, when a run ends further behind the chain's head than the deployment allows | a run that ends within the limit |
 | `keeper_low` | the chain | `apps/api/src/chains/evm/keeper.ts`, while the Keeper's native balance is under the deployment's least | a run that finds the balance at or above it |
@@ -85,7 +86,7 @@ The run answered is the one the request made, by its id, whatever other run of t
 How an alert lives:
 
 - The table's primary key is (kind, subject), so there is one row per cause, raised once.
-- `job_failed`, `indexer_skipped`, `indexer_behind`, `keeper_low` and `round_root_mismatch` upsert: while the alert is open the message is kept current and neither `raised_at` nor `notified_at` moves, so it is not posted again; after it was resolved, a new raise reopens the row with a new `raised_at` and is posted again.
+- `job_failed`, `indexer_skipped`, `indexer_behind`, `keeper_low`, `round_root_mismatch` and `operations_low` upsert: while the alert is open the message is kept current and neither `raised_at` nor `notified_at` moves, so it is not posted again; after it was resolved, a new raise reopens the row with a new `raised_at` and is posted again.
 - `graduation_stuck`, `reward_tax_unlocked` and `reward_round_stalled` insert and do nothing on conflict: the first message stays, and a resolved row is never reopened.
 - Delivery is `notifyPending` in `apps/api/src/graduation.ts`: every open alert with no `notified_at` is claimed (marked notified) first, written to the log, then posted; a post that fails or answers a non-2xx status releases the claim, and the next run tries again.
 - The post is JSON with `text` and `content` (both the message, for Slack-style and Discord-style webhooks) and `alert` (`kind`, `subject`, `message`, `raisedAt`).
@@ -132,7 +133,7 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 - **The admin key is cold** (ADR 0004, `docs/adr/0004-key-custody.md`, first committed 2026-09-27): the owner keeps the PlatformConfig's admin key offline and uses it only to change PlatformConfig settings, which is why the API prepares a fee change and never signs it.
 - **The owner's part** (`docs/runbooks/mainnet.md`, "Only the owner can do"): "Choose the alert channel and who holds the operator token".
 - **The mentions job never runs without the owner's key** (ADR 0018, `docs/adr/0018-chart-marks-and-x-mentions.md`): the handler runs `mentions` only where `TWITTERAPI_API_KEY` is set.
-- **An agent's calls, not found as owner's decisions in any document:** the five cron expressions and which jobs share one, the 15 minute lease, the limits of 200 alerts and 100 runs, the page's 10 second refresh, the seven jobs the page offers, the alert thresholds' defaults (an hour for a stalled round, ten minutes for an Indexer behind, 0.01 of the native asset for the Keeper) and the choice that a manual run has no endpoint for `graduation-watch` and `reward-tax-lock`.
+- **An agent's calls, not found as owner's decisions in any document:** the five cron expressions and which jobs share one, the 15 minute lease, the limits of 200 alerts and 100 runs, the page's 10 second refresh, the seven jobs the page offers, the alert thresholds' defaults (an hour for a stalled round, ten minutes for an Indexer behind, 0.01 of the native asset for the Keeper, 0.25 SOL for the Operations Wallet's floor) and the choice that a manual run has no endpoint for `graduation-watch` and `reward-tax-lock`.
   The 24 hour default lead of a fee change and its one hour floor on mainnet are constants in `apps/api/src/env.ts` with no owner's date beside them.
 
 ## Settings
@@ -144,7 +145,8 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 | The cron expressions | `triggers.crons` in `apps/api/wrangler.jsonc`, written twice (local and `env.devnet`), and the `CRONS` constant in `apps/api/src/index.ts`, which decides the jobs of each | `* * * * *`, `*/5 * * * *`, `15 * * * *`, `*/10 * * * *`, `45 * * * *` | A code change and a deploy |
 | `LEASE_SECONDS` | One constant in `apps/api/src/jobs.ts` | 900 (15 minutes, the longest a Cron Trigger runs) | A code change |
 | The job names | The `JobName` enum in `packages/contract/src/revenue.ts` | Sixteen, listed above | A code change |
-| The alert kinds | The `kind` column's enum in `packages/db/src/schema.ts` | Eight, listed above | A code change and a migration |
+| The alert kinds | The `kind` column's list in `packages/db/src/schema.ts` and `OperatorAlert` in `packages/contract/src/index.ts` | Nine, listed above | A code change; no migration, since the column is text |
+| `OPERATIONS_FLOOR_LAMPORTS` | A Worker variable, unset in `apps/api/wrangler.jsonc`; the one default is `OPERATIONS_FLOOR_DEFAULT_LAMPORTS` in `apps/api/src/env.ts` | 250,000,000 lamports (0.25 SOL) everywhere, the throwaway stack included; `config()` refuses a floor that is not under `SWEEP_FLOAT_LAMPORTS` | A deploy |
 | `GRADUATION_ALERT_AFTER_SECONDS` | A variable in `apps/api/wrangler.jsonc`, required | 300 locally and on devnet; 5 on the throwaway stack unless a test sets another | A deploy |
 | `ROUND_STALL_SECONDS` | One constant in `apps/api/src/rewards/engine.ts` | 3600 | A code change |
 | `behindAlertSeconds` | Per deployment in `EVM_DEPLOYMENTS`; the default `BEHIND_ALERT_SECONDS` in `apps/api/src/chains/evm/indexer.ts` | 600 by default; this project's `wrangler.jsonc` names no deployment | A deploy |
@@ -175,6 +177,7 @@ The Worker's entry:
 - `apps/api/src/index.ts` - the middleware on `/v1/operator/*` (the `Authorization: Bearer` header compared with `OPERATOR_TOKEN` in constant time, 401 otherwise), `manualJob` and the fourteen `POST /v1/operator/jobs/<name>` routes, `GET /v1/operator/indexer/failures`, `POST /v1/operator/indexer/replay`, `GET /v1/operator/alerts`, the `CRONS` constant and the `scheduled` handler.
 - `apps/api/src/apiKeys.ts` - `UNMETERED`: the operator's routes are never counted against an IP's rate limit or a key's, and no key is looked up there.
 - `apps/api/wrangler.jsonc` - the Cron Triggers, and the comment naming the secrets.
+- `apps/api/src/operationsWallet.ts` - `watchOperationsWallet(db, cfg, wallet)`, the one module of the Operations Wallet's alert: it reads the balance, raises, keeps current or resolves `operations_low`, and answers what it read; `graduationWatch` in `apps/api/src/index.ts` calls it before the watch and puts its answer in the run's summary.
 
 The operator's own routes:
 
@@ -207,12 +210,16 @@ Tools:
 - `tools/stack/src/index.ts` - the throwaway stack: the alert sink (`startAlertSink`, a local HTTP server that keeps every JSON body posted to it and lists them on `GET`; its address is `alertSinkUrl` and the API's `ALERT_WEBHOOK_URL`), the stack's fixed operator token, the five cron constants tests pass to `/__scheduled?cron=`, and `--test-scheduled`.
 - `tools/stack/src/stand-ins.ts` - `pnpm stand-ins` for local development: Turbo and Jupiter only, no alert sink, so a dev API without `ALERT_WEBHOOK_URL` only logs its alerts.
 - `tools/mainnet/fee-change.ts` - announces a fee change as the operator and, where the admin is a file keypair (the local chain, a devnet rehearsal), applies it.
+- `scripts/cron-list.mjs` - the lint check that holds the cron expressions together: `CRONS` in `apps/api/src/index.ts`, every `triggers.crons` of `apps/api/wrangler.jsonc` (an environment without one inherits the top level's) and the stack's `*_CRON` constants; `--root <dir>` checks another folder's three files.
 
 ## What guards it
 
 Backend, `pnpm test:backend`:
 
 - `tests/backend/src/operator.test.ts` - the overview answers the contract's shape with a live Launch and the `quote-registry` job, and 401 without the token; a `?fail=simulated` run answers 500, opens `job_failed` for that job, and the next run resolves it; an alert raised by an API with no `ALERT_WEBHOOK_URL` stays owed through its passes and is posted once, with its message, by the first pass of an API that has the webhook; a failed manual run is answered with its own run while its alert is still being posted to a slow webhook and another API has run the same job to success; a fee change is refused 422 when announced inside the lead time, is public on `GET /v1/announcements`, is refused 422 when prepared early, then builds a transaction the admin's signature lands, after which `GET /v1/platform` shows the new fees and the announcement carries the signature.
+- `tests/backend/src/operator.test.ts`, "the Operations Wallet's balance" (#39), on an API with a wallet, a webhook and a database of its own - "raises one alert while the wallet is under its floor, posts it once, and resolves it once the wallet is funded": above the floor nothing is raised and the run's summary says what the wallet holds; one lamport under it `operations_low` is open with the exact message and posted once; drained further it is the same alert with the message current and no second post; funded back to the floor exactly it is resolved; short again it is raised anew and posted a second time. "refuses a floor that is not under the sweep's float": such an API answers 500 on `/health` and its log names both variables.
+- `tests/backend/src/cron-list.test.ts` - the cron list check passes on the repository's files and fails, naming the list, the expression and the job's name in `CRONS`, when an environment drops the Reward Engine's cron, when the wrangler file fires an expression the handler does not know, when `CRONS` moves alone (the stack's constant is named too), when an expression is listed twice and when `CRONS` can no longer be read.
+- `tests/backend/src/config.test.ts` - mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day (60 and 86,399 answer 500 on `/health`, 86,400 and 172,800 answer 200).
 - `tests/backend/src/graduation.test.ts` - "alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates": `graduation_stuck` is raised once, reaches the alert sink exactly once with the alert's message as `text`, is resolved by the indexed migration and is not posted again; "indexes a migration the webhook missed instead of alerting"; "keeps operator alerts behind the operator token" (401 with a wrong token and with none); and a run's summary read back through `GET /v1/operator/jobs?job=graduation-watch`.
 - `tests/backend/src/fee-collector.test.ts` - a Cron Trigger and a manual run at the same moment end as one `succeeded` and one `skipped` run, and collect once.
 - `tests/backend/src/creator-forward.test.ts` - the Cron Trigger and two manual runs at once pay a Creator once; `job_failed` for `creator-forward`; 401 on a manual run without the token.
@@ -235,11 +242,13 @@ UI, `pnpm test:ui`:
 - `tests/ui/src/seo.spec.ts` - `/operator` is `noindex`, disallowed in `robots.txt` and absent from the sitemap.
 - `tests/ui/src/pages.spec.ts` - the reference page has the section "The operator's endpoints".
 - `pnpm lint`, through `apps/web/scripts/api-reference.mjs` - the reference's operator section names every operator endpoint, manual job and alert kind the API has, and nothing the API lacks.
+- `pnpm lint`, through `scripts/cron-list.mjs` - the Cron Triggers of every environment, `CRONS` and the stack's constants hold the same expressions (#39).
 - The operator page has no pixel baseline under `tests/ui/screenshots`.
 
 Not tested:
 
-- That the cron expressions in `apps/api/wrangler.jsonc` are the ones `CRONS` knows: not tested (tests pass their own copies to `/__scheduled?cron=`).
+- That a `graduation-watch` run whose balance read fails still runs the watch: it does not, by design (the read comes first and its failure fails the run, raising `job_failed`); not tested.
+- `operations_low` on the suite's own API and wallet: not tested there, since the wallet's SOL is other files' to add up; the test uses an API of its own.
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
 - `reward_round_stalled` and `keeper_low`, raised or resolved: not tested.
@@ -259,7 +268,8 @@ Never edit `apps/api`, `packages` or `tools` while a backend run is in progress,
 3. Change the matching constant in `tools/stack/src/index.ts`.
 4. Change the copies listed under "Copies of one figure" below.
 5. Rerun `pnpm test:backend`.
-An expression in the wrangler file that `CRONS` does not know runs nothing but the alert delivery, and one in `CRONS` that the wrangler file lacks never fires: nothing checks the two against each other.
+An expression in the wrangler file that `CRONS` does not know runs nothing but the alert delivery, and one in `CRONS` that the wrangler file lacks never fires: `pnpm lint` fails on either, and on a stack constant `CRONS` does not know (`scripts/cron-list.mjs`, #39), so steps 1 to 3 land together or not at all.
+The tests' own literals and the docs (step 4) are still kept by hand.
 
 **Add a job.**
 
@@ -273,7 +283,7 @@ An expression in the wrangler file that `CRONS` does not know runs nothing but t
 
 **Add an alert kind.**
 
-1. Add it to the enum of `operator_alerts.kind` in `packages/db/src/schema.ts` and generate the migration (`pnpm --filter @launchpad/db generate`).
+1. Add it to the list of `operator_alerts.kind` in `packages/db/src/schema.ts`; the column is text, so `pnpm --filter @launchpad/db generate` answers "No schema changes" and there is no migration.
 2. Add it to `OperatorAlert` in `packages/contract/src/index.ts`.
 3. Raise it with an insert into `operator_alerts`, choosing between the upsert that reopens (as `job_failed` does) and do-nothing-on-conflict, and write what resolves it in the same change.
 4. Nothing else is needed for delivery: `notifyPending` posts every open alert that has not been notified.
@@ -282,6 +292,13 @@ An expression in the wrangler file that `CRONS` does not know runs nothing but t
 
 **Change an alert threshold.**
 `GRADUATION_ALERT_AFTER_SECONDS` is a variable in `apps/api/wrangler.jsonc` (both lists); `ROUND_STALL_SECONDS`, `BEHIND_ALERT_SECONDS` and the Keeper's default are single constants; an EVM deployment overrides the last two in `EVM_DEPLOYMENTS`.
+
+**Change the Operations Wallet's floor, or switch its alert off.**
+Set `OPERATIONS_FLOOR_LAMPORTS` in `apps/api/wrangler.jsonc`, once for each environment that should differ from the default, and deploy; to change it everywhere, change `OPERATIONS_FLOOR_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`, the one place the figure is written.
+It must stay under `SWEEP_FLOAT_LAMPORTS`, which `config()` checks: a sweep leaves the wallet its float, and a floor at or above it would open the alert at every sweep.
+A floor of `1` is the nearest thing to off (`0` reads as unset and gives the default): the alert then opens only for an empty wallet.
+Size it again when what the wallet pays for changes (the figures are under "The Operations Wallet's floor"): a venue whose Graduation costs more, a new job that sends many transactions, or a deployment that expects many new Launch Configs a day.
+To move the read to another job or schedule, change the one call in `graduationWatch` in `apps/api/src/index.ts`; `watchOperationsWallet` takes the database, the configuration and the wallet's address and nothing of the watch.
 
 **Change the fee-change lead time.**
 Set `FEE_CHANGE_LEAD_SECONDS` in `apps/api/wrangler.jsonc`; on mainnet `config()` refuses a value under `FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS`.
@@ -305,7 +322,7 @@ Copies of one figure (hazards, none fixed here):
 
 - The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 521, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
 - The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 30, the union in `apps/web/src/lib/api.ts` line 494, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
-- The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
+- The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all nine in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
 - `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, the table in `docs/runbooks/mainnet.md`, and a comment in `tools/stack/src/index.ts` ("production uses 300").
 - The fee change's lead "a day ahead on mainnet": the reference's `POST /operator/fees/announce` row and `docs/adr/0019-the-platform-net-and-the-budget-table.md`, beside `FEE_CHANGE_LEAD_SECONDS` and its default.
@@ -351,4 +368,5 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
+- 2026-12-10, #39: the `operations_low` alert and `OPERATIONS_FLOOR_LAMPORTS`, read at the start of every `graduation-watch` run; `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.

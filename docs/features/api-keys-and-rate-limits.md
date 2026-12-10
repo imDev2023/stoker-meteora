@@ -48,7 +48,9 @@ How a key is made and kept:
 - `GET /v1/operator/api-keys` lists the newest 200 keys (id, name, limit, issued, revoked) without the key.
 - `DELETE /v1/operator/api-keys/:id` revokes one by setting `revoked_at`; an unknown or already revoked id answers 404 `no such active key`.
 - A key's name and limit are fixed when it is issued: no endpoint edits a key or brings a revoked one back.
-- An anonymous caller's IP address is never stored: the row's id is `ip:` plus the first 32 hex characters of the address's SHA-256, with `:prepare` appended for the prepare bucket.
+- An anonymous caller's IP address is never stored: the row's id is `ip:` plus the first 32 hex characters of the address's HMAC-SHA-256 under a secret salt (`ANON_RATE_LIMIT_SALT`), with `:prepare` appended for the prepare bucket.
+  A plain hash of an address is the address in another spelling, since anyone can hash every IPv4 address there is; under the salt only its holder can say which address an id stands for, and one address stays one caller for as long as the salt does.
+- There is no limiter without the salt: with none, or one under 32 characters, `config()` throws, `GET /health` answers 500 and so does every route under `/v1`, the error in the Worker's log naming the variable.
 
 How the site calls the API:
 
@@ -75,6 +77,7 @@ How the site calls the API:
 | `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` | The same file, once per environment | 25 (local and `devnet`) | The same |
 | The fallback when either variable is unset or empty | `perMinute` calls in `config()`, `apps/api/src/env.ts` | 300 and 25; any other value must be a whole number above zero or `config()` throws | A code change |
 | The test stack's anonymous limits | `tools/stack/src/index.ts` | 1000000 for both, so no suite meets them by accident | A code change |
+| `ANON_RATE_LIMIT_SALT` | A secret of the API Worker, checked by `anonRateLimitSalt` in `apps/api/src/env.ts`; `apps/api/.dev.vars` for the dev API | Not set anywhere by this project, which has deployed nothing; at least 32 characters (`ANON_RATE_LIMIT_SALT_MIN_LENGTH` in the same file); the test stack makes a random one for each stack | The owner (a secret) |
 | `API_KEY_RATE_LIMIT_DEFAULT` | `packages/contract/src/apiKeys.ts` | 60 requests a minute | A code change |
 | `API_KEY_RATE_LIMIT_MAX` | `packages/contract/src/apiKeys.ts` | 6000 requests a minute | A code change |
 | One key's limit | `api_keys.rate_limit_per_minute`, a database row | Whatever the operator chose at issue, 1 to 6000 | Nobody through the API; issue a new key and revoke the old one |
@@ -130,6 +133,8 @@ CORS is not part of this module: it is one line of `apps/api/src/index.ts` that 
 - "refuses a caller without a key past the limit, prepare requests sooner, and lets it back in the next minute": the third prepare request gets 429 with the exact prepare sentence, a trade's prepare and a Creator Lock's claim counting in the one bucket, in either order; the prepare requests count toward the general limit; the seventh request gets 429 with the exact sentence and a `retry-after` of 1 to 60 that matches it; a key, the operator's list and both a wrong and a right Helius delivery are answered on their own while the IP is refused; `GET /health` answers 200; the next minute lets the caller back in.
 - "never counts or refuses the operator's and Helius's requests for an API key they carry": with a key past its limit of 2, the operator's list and a Helius delivery that carry it are answered on their own authentication (200, and 401 for a wrong webhook secret), as they are with a key nobody issued; the key's usage does not rise by any of them, and a made-up key is still refused with 401 on a public route.
 - "leaves the shared API, with limits out of reach, open to a burst": 40 parallel reads of the suite's own stack all answer 200.
+- "counts two requests from one address together, under a hash only the salt's holder can compute": two requests from one address and one from another leave counts of 2 and 1 in `api_key_usage` under the ids the test computes with the stack's salt, no row under either address's plain SHA-256 or under another salt, and no row that holds an address.
+- "does not start without the salt, or with a short one, and names the variable": an API started without `ANON_RATE_LIMIT_SALT`, and one with 16 characters of it, answer 500 on `/health` and on `/v1/platform`, and their log says `ANON_RATE_LIMIT_SALT must be a secret of at least 32 characters`.
 
 `tests/ui/src/operator.spec.ts`, "the operator issues an API key, sees it once, and revokes it": the card issues a key at 120 a minute, shows it once, the key answers `/v1/keys/me` with that limit, a reload lists it without the key anywhere in the page, and after Revoke the key gets 401.
 
@@ -149,8 +154,7 @@ Not tested:
 - That `GET /v1/keys/me` without a key answers 401.
 - That the usage view goes back 60 minutes and no further.
 - `pruneUsage`: nothing asserts that counts older than a day are deleted, or that the cron calls it.
-- That only the hash of a key and only a hash of an IP address reach the database: no test reads the two tables.
-- That two IP addresses are counted apart: every test calls from one address.
+- That only the hash of a key reaches the database: no test reads `api_keys`.
 - That a request without `cf-connecting-ip`, or an `OPTIONS` request, is not counted.
 - That a bad value of either variable makes `config()` throw and `GET /health` fail.
 - That the operator's list stops at 200.
@@ -183,6 +187,11 @@ Nothing finds such an endpoint by what it does, so the `/api` page's "Preparing 
 Switch the limits off: there is no switch.
 An unset variable means the default and 0 is refused, so the only way is a number out of reach, as the test stack's 1000000.
 The key check cannot be switched off.
+
+Rotate the limiter's salt: the owner writes a new `ANON_RATE_LIMIT_SALT` secret.
+Every caller is then a new caller, so a caller past its limit gets one fresh minute's allowance; nothing else reads the ids, and the old rows go with the day's pruning.
+Never shorten it under 32 characters or leave it out: the API does not start.
+A test that starts an API with variables of its own, and not the stack's `apiVars`, must name the salt (`tests/backend/src/config.test.ts` does).
 
 Change the window or how long counts are kept: `minuteOf`, `secondsLeft`, the column name `rate_limit_per_minute`, both variables' names, the three error sentences and the `/api` page all say "a minute".
 `USAGE_KEPT_MS` must stay at least `USAGE_WINDOW_MINUTES`, or `GET /v1/keys/me` shows less than it promises.
@@ -226,4 +235,5 @@ What the Meteora rebuild will move: nothing here.
 - 2026-11-16, pull request stoker#218: `tests/backend/src/api-keys.test.ts` waits when the minute is nearly over (`clearOfMinuteEnd`), after a burst straddled two minutes in CI; no API code changed.
 - 2026-12-09, #4: `apps/api/wrangler.jsonc` keeps one environment, `devnet`, of this project's own, with the limits at 300 and 25.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #39: an anonymous caller's address is hashed with HMAC-SHA-256 under `ANON_RATE_LIMIT_SALT`, and the API refuses to start without the salt; until then it was the address's plain SHA-256. The fixed UTC minute and the write for every counted request stay (#30).
 - 2026-12-10, #34: a Creator Lock's claim counts as a prepare request (`PREPARE`); the operator's and Helius's paths are passed on before any key is looked at, so a key is neither counted nor refused there; the CORS rule allows `PUT`. A separate prepare limit for a key was left to the owner (#30).

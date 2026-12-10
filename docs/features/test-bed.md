@@ -192,6 +192,7 @@ What the stack sets on the API beside the addresses, each a figure of another fe
 | `FLYWHEEL_TOP_N` | 3 | 10 |
 | `REFERRAL_SHARE_BPS` | 50 | 50 |
 | `ANON_RATE_LIMIT_PER_MINUTE`, `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` | 1,000,000 each | 300, 25 |
+| `ANON_RATE_LIMIT_SALT` | 64 random hex characters, new for each stack | a secret the owner sets; the API does not start without one (#39) |
 | `MENTIONS_COINS_MAX` | 100 | 10, the default in `apps/api/src/env.ts` |
 | `COUNTRY_HEADER` | `x-test-country` | refused on mainnet |
 | `PRICE_SOURCE`, `SOL_ROUTE_SOURCE` | `static`, `raydium-cpmm` | `jupiter`; both stack values refused on mainnet |
@@ -344,3 +345,4 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, issue #35: CI runs the backend suite in five shares, each on a stack of its own; the stack itself is unchanged (`docs/features/ci.md`).
 - 2026-12-10, #34: Surfpool takes a chosen port, so `pnpm localnet` runs on it; the local PlatformConfig names the dev web's port 3100, not another project's 3000; the SOL route pools' reserves are worked out from `LOCAL_QUOTE_PRICES_USD`; `tests/backend/src/local-chain.test.ts`.
+- 2026-12-10, #39: the stack gives its API a limiter's salt; `tests/backend/src/database.ts` (`ownDatabase`) makes a test a database of its own on the stack's server, for what must not reach the suite's (an alert every API there would resolve, a Ledger entry nothing can take back, a migration as another role).

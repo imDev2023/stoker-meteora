@@ -96,6 +96,7 @@ It prints the table's address, which is `PLATFORM_LOOKUP_TABLE`, and refuses a l
 
 1. **owner** A managed Postgres (Neon, Supabase, Crunchy or the like) reachable from Cloudflare, with a password (Hyperdrive refuses a URL without one).
 2. Run the migrations from a machine, never from the Worker: `runMigrations(directUrl)` from `@launchpad/db/migrate` applies `packages/db/migrations`, including the trigger that makes `ledger_entries` append-only. Re-run it on every deploy that adds a migration.
+   It refuses to run as a superuser or as a role with `BYPASSRLS` (stoker-meteora #39), which a host's own admin role may be: where it is, first make a plain role as that admin (`create role <name> login password '<password>' nosuperuser nobypassrls`, `alter database <database> owner to <name>`), and migrate, and connect the Hyperdrive, as that role.
 3. Create a Hyperdrive configuration for the database and put its id in `wrangler.jsonc` (`hyperdrive[0].id`, binding `HYPERDRIVE`).
    It connects as the role that ran the migrations, the tables' owner: Row-Level Security does not apply to a table's owner, and it does to every other role.
 4. **owner** Close the host's own HTTP API over the database, which we never use: on Supabase, Project Settings > Data API > off (it is on by default over the `public` schema, behind a key that is designed to be public).
@@ -131,7 +132,8 @@ The mainnet values are in the `env.production` block of `apps/api/wrangler.jsonc
 | `CREATOR_FORWARD_MIN_LAMPORTS` | `10000000` (0.01 SOL): what a Creator must be owed in one Quote Asset, at the Quote Registry's price, before the Creator Forward pays it (ADR 0009) | the job runs hourly, right after the Fee Collector |
 | `LIQUIDITY_ADD_MIN_LAMPORTS` | `250000000` (0.25 SOL): what a coin's pot must be worth before its `liquidity` rule adds it to the pool (ADR 0011) | every addition opens a locked position of its own, whose rent the platform pays; a smaller pot waits |
 | `GRADUATION_FEE_LAMPORTS` | `15000000` (0.015 SOL, owner 2026-10-30, ADR 0015): withheld from the Creator's earnings on a coin once it graduates, in the coin's Quote Asset at the Quote Registry's price, by the Fee Collector and the Creator Forward | fixed on each graduation as it is indexed; `0` charges none; the database must carry migration `0022_graduation_fee` first |
-| `FEE_CHANGE_LEAD_SECONDS`, `REWARD_RULES_LEAD_SECONDS` | `86400` | the fee lead is refused under an hour on mainnet |
+| `FEE_CHANGE_LEAD_SECONDS`, `REWARD_RULES_LEAD_SECONDS` | `86400` | the fee lead is refused under an hour on mainnet, and the rules' lead under a day (ADR 0006) |
+| `OPERATIONS_FLOOR_LAMPORTS` | unset, which is `250000000` (0.25 SOL) | under it the `operations_low` alert is open; refused unless under `SWEEP_FLOAT_LAMPORTS` |
 | `FLYWHEEL_TOP_N`, `BURN_MIN_SPEND_LAMPORTS` | `10`, `10000000` (PRD) | the Burn's and the Flywheel's shares are rows of the Budget Table, section 14, never a setting |
 | `REFERRAL_SHARE_BPS` | `50` | capped per Quote Asset by its GlobalConfig |
 | `ANON_RATE_LIMIT_PER_MINUTE`, `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` | `300`, `25` | what one IP may do each minute without an API key |
@@ -147,6 +149,7 @@ Secrets, set with `wrangler secret put <NAME> --env production`, never in the co
 | `OPERATIONS_KEY` | the operations wallet's secret key as a JSON byte array |
 | `HELIUS_WEBHOOK_SECRET` | a long random string; the same one goes into the webhook's auth header (section 7) |
 | `MINT_KEY_SECRET` | at least 32 random characters. Every launch's mint key is derived from it and a nonce, so a retry rebuilds the same coin address; never rotate it while any prepared launch could still be retried, and keep an offline copy |
+| `ANON_RATE_LIMIT_SALT` | at least 32 random characters: the anonymous rate limit hashes each caller's IP address with it, and the API does not start without it. Rotating it only makes every caller a new caller for a minute |
 | `OPERATOR_TOKEN` | a long random string; whoever holds it has the operator endpoints and the `/operator` page. **owner**: who holds it |
 | `ALERT_WEBHOOK_URL` | the chat webhook (Slack, Discord, Telegram) alerts are posted to as JSON; without it alerts are only stored. **owner**: which channel |
 | `JUPITER_API_KEY` | the owner's Jupiter key, `JUP_API_KEY` in `~/.config/env/global.env` (checked 2026-10-07: `api.jup.ag` answers it 200). Set it: without it prices use the keyless `lite-api.jup.ag` host, which Jupiter is retiring, and routes run keyless at 0.5 requests a second. Plans are $0 (measured 2026-10-14: a window of 10 requests, about ten seconds, told by `x-ratelimit-remaining` and `x-ratelimit-reset`), $25 a month (10 rps) and up. The first mainnet refresh failed in one second with `Jupiter /price/v3 failed: 429` on the free plan, since a refresh of 605 Quote Assets makes about thirty calls; since then the client waits for the window and retries a 429 (`apps/api/src/quotes/pricing.ts`), so a refresh takes about half a minute on the free plan. Raise the plan when a job run's duration or the portal's usage page says so |

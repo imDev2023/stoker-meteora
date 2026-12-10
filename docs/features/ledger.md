@@ -127,7 +127,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 - `rebate` on both families: `tests/backend/src/evm-ladder-rebates.test.ts`, "a Rebate Week with trades on both families pays each trader on the chain of their trades".
 - The chain filter: `tests/backend/src/evm-indexer.test.ts`, "every list endpoint takes a chain filter, and refuses a chain it does not know".
 - The page: `tests/ui/src/visual.spec.ts`, "stats page" (the entry count equals the API's and every entry links to `/tx/<signature>`); `tests/ui/src/empty.spec.ts`, "the revenue page before anything is collected", checks an empty stack shows no Ledger region; `tests/ui/src/earnings.spec.ts` and `tests/ui/src/rewards.spec.ts` find a dividend, a buyback and a rebate entry on `/revenue`.
-- The append-only trigger rejecting an UPDATE or DELETE: not tested (searched `tests/backend/src` and `tools/stack/src` for "append" and "ledger_entries").
+- The append-only trigger: `tests/backend/src/row-security.test.ts`, "refuses an update and a delete from the API's own role on the API's own database, whatever rows they name" and "keeps an entry as it was written through an update, a delete and a truncate by the tables' owner" (#39).
 - `burn_carry`: not tested (no test file mentions `burn_carry` or `burn-carries`).
 - EVM `dividend_claim`, `burn_funded` and `support_funded` entries being written: not seen asserted in the bodies read (`burn_funded` is asserted absent for a Destination's funding).
 - Ordering by the recorded moment within a slot: covered only indirectly by the paging test and the page's baseline.
@@ -184,3 +184,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-04, stoker#319 (stoker#315): the EVM payment split fixed (a payment went whole to the owner's oldest coin).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: revenue is decoded through the venue (`docs/features/venue-seam.md`); every entry is unchanged.
+- 2026-12-10, #39: the append-only trigger has a test; the trigger itself is as it was written on 2026-09-28.

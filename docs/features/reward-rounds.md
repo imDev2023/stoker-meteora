@@ -50,6 +50,7 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 | The threshold of tax that opens a round | `reward_rules.round_threshold` of the version in force | Version 1: 100,000 coins (100000000000 raw) | The operator, by an announced version |
 | The lead time of a rules change | `REWARD_RULES_LEAD_SECONDS` in `apps/api/wrangler.jsonc`, per environment | 86,400 seconds in both environments; 60 on a test stack | The owner, by a deploy |
 | The shortest lead time any deployment may set | `REWARD_RULES_LEAD_SECONDS_MIN` in `packages/contract/src/rewards.ts` | 60 seconds | A deploy |
+| The shortest lead time mainnet may set | `REWARD_RULES_LEAD_MAINNET_MIN_SECONDS` in `apps/api/src/env.ts` | 86,400 seconds, the day ADR 0006 promises holders: `config()` refuses mainnet with less (#39) | A code change, and the ADR's promise with it |
 | Payouts per transaction | `PAYOUT_BATCH` in `apps/api/src/rewards/engine.ts` | 6 | A deploy |
 | Payouts per run | The default of `maxPayouts` on `runRewardRounds` in `apps/api/src/rewards/engine.ts`, for the cron's runs | 200 | A deploy; the operator's manual run names its own |
 | When a paying round counts as stalled | `ROUND_STALL_SECONDS` in `apps/api/src/rewards/engine.ts` | 3,600 seconds | A deploy |
