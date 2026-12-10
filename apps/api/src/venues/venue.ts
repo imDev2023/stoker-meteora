@@ -44,6 +44,12 @@ export type LaunchQuote = {
 /** A Creator Lock as the Creator asks for it: its size in basis points of the supply and its schedule in seconds. */
 export type CreatorLockChoice = { bps: number; cliffSeconds: number; unlockSeconds: number };
 
+/**
+ * The Creator Locks a venue offers as steps and nothing between: the sizes in basis points of the supply (`lockBps`) and
+ * how long after the curve sells out a lock is released, in seconds (`lockCliffSeconds`). A launch names one of each.
+ */
+export type CreatorLockSteps = { sizesBps: number[]; cliffSeconds: number[] };
+
 /** The Creator's choices that shape the coin on-chain: its tax and what the tax is for, and its Creator Lock. */
 export type LaunchOptions = { rewardTaxBps: RewardTaxBps | null; taxKind: TaxKind | null; lock: CreatorLockChoice | null };
 
@@ -389,6 +395,8 @@ export type CreatorLockRead = {
   unlockEndsAt: number | null;
   /** The wallet's own share, what it has claimed of it, and what has unlocked of it by `now`; null for a wallet given none. */
   share: { amount: BN; claimed: BN; unlockedAt: (now: number) => BN } | null;
+  /** What every wallet has claimed of the lock together, where the venue's lock keeps that; otherwise the asked wallet's own claims are all that is known. */
+  claimed?: BN;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -431,10 +439,15 @@ export interface Venue {
   launchTerms(ctx: VenueContext, asset: QuoteAssetRow, target: bigint | null): Promise<{ blocked: string } | { creatorLockCapBps: number }>;
   /** The same from what the last Quote Registry refresh stored, without asking the chain: why the asset cannot be launched against, or null. */
   launchBlocker(asset: QuoteAssetRow): string | null;
-  /** What is wrong with a Creator Lock on a coin paired with this asset, in words for the Creator; null when it may launch. */
-  creatorLockProblem(quote: LaunchQuote, lock: CreatorLockChoice): string | null;
+  /**
+   * What is wrong with a Creator Lock on a coin paired with this asset, in words for the Creator; null when it may
+   * launch. `coin` says whether the coin carries a tax, which on some venues rules a lock out.
+   */
+  creatorLockProblem(cfg: Config, quote: LaunchQuote, lock: CreatorLockChoice, coin: Pick<LaunchOptions, "rewardTaxBps">): string | null;
   /** The shortest schedule a lock of this size may have, for a quote that names only the size. */
-  shortestLock(bps: number): CreatorLockChoice;
+  shortestLock(cfg: Config, bps: number): CreatorLockChoice;
+  /** The Creator Locks a launch may ask for, where the venue offers steps; null where it takes any lock within its limits. */
+  creatorLockSteps(cfg: Config): CreatorLockSteps | null;
   /** Prices a first buy on a coin that does not exist yet. */
   quoteFirstBuy(ctx: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">): Promise<FirstBuy & { quoteTransferFeeBps: number; rewardTaxBps: number }>;
   /**
@@ -463,7 +476,7 @@ export interface Venue {
   /** A sale of at most `held` coins, and at most `maxReserveBps` of the coins the market holds against the Quote Asset. */
   planSale(ctx: VenueContext, coin: CoinRef, seller: PublicKey, held: BN, limits: { maxReserveBps: number; slippageBps: number }): Promise<PlannedSale | Skipped>;
   /** Who holds a coin when the holder is the venue's own program: each such owner's address and what the holder list calls it. */
-  holderKinds(cfg: Config, coin: { locked: boolean; graduated: boolean }): [string, HolderKind][];
+  holderKinds(cfg: Config, coin: { pool: string; locked: boolean; graduated: boolean }): [string, HolderKind][];
 
   // -- Decode a transaction for the Indexer -----------------------------------------------------------------------------
 

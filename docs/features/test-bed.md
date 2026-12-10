@@ -348,3 +348,4 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-12-10, issue #35: CI runs the backend suite in five shares, each on a stack of its own; the stack itself is unchanged (`docs/features/ci.md`).
 - 2026-12-10, #34: Surfpool takes a chosen port, so `pnpm localnet` runs on it; the local PlatformConfig names the dev web's port 3100, not another project's 3000; the SOL route pools' reserves are worked out from `LOCAL_QUOTE_PRICES_USD`; `tests/backend/src/local-chain.test.ts`.
 - 2026-12-10, #52: the Solana RPC stand-in, for the Reward Engine's tests of a failed payout, a failed sale, a paused pool and two payouts on one blockhash.
+- 2026-12-10, issue #13: `startMeteoraApi` takes settings of its own for its API, and `tests/backend/src/meteora-lock.test.ts` uses them to shorten a Creator Lock's day.

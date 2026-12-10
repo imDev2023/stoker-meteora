@@ -4,10 +4,13 @@ export { METEORA } from "./programs";
 export { meteoraPdas } from "./pda";
 export { solveCurve, type CurveInput, type DbcCurve } from "./shape";
 export {
-  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, METEORA_FEES, readLaunchConfig,
-  validateConfig,
+  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, LOCK_DAY_SECONDS, METEORA_FEES,
+  readLaunchConfig, validateConfig,
   type BuiltConfig, type ConfigRefusal, type ConfigRequest, type CreatorLockStep, type LaunchOptions,
 } from "./config";
+export {
+  claimCreatorLockInstructions, configCreatorLock, decodeLockEscrow, lockedAmount, lockReleasedAt, lockUnlockedAt, type LockEscrow,
+} from "./creatorLock";
 export { curveStatus, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodePosition, graduationStep, type GraduationStep } from "./state";
 export {
   poolTakesSwaps, quoteCurveBuyExactOut, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolBuyExactOut, quotePoolSwap,

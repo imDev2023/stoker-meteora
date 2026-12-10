@@ -2,9 +2,8 @@
 // is told, in words its summary shows, that there is nothing it can do for the coin now, and never fails on one. A
 // trader's own path (launch, trade, Graduation, the Indexer) is in the files beside this one. Each answer names the
 // slice of ADR 0031 that replaces it; the slice deletes its lines here.
-import { HTTPException } from "hono/http-exception";
 import type { SolRoutes } from "../../solRoutes";
-import type { CreatorLockRead, LiquidityAdded, LiquidityPlan, PlannedSale, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy } from "../venue";
+import type { LiquidityAdded, LiquidityPlan, PlannedSale, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy } from "../venue";
 
 const NOT_YET = "is not built for coins on Meteora yet";
 
@@ -29,10 +28,4 @@ export const recordPosition = (): Promise<void> => Promise.resolve();
 export const planRewardLiquidity = (): Promise<RewardLiquidityPlan | { waits: string }> => Promise.resolve({ waits: `the Reward Liquidity ${NOT_YET}` });
 export function readRewardLiquidity(): Promise<RewardLiquidityAdded> {
   throw new Error("no transaction is a Reward Liquidity addition on Meteora yet");
-}
-
-/** The Creator Lock's slice. No coin launches with a lock here yet (`configOptions`), so the chain holds none to read. */
-export const creatorLock = (): Promise<CreatorLockRead | null> => Promise.resolve(null);
-export function prepareCreatorLockClaim(): Promise<{ transaction: string; lastValidBlockHeight: number }> {
-  throw new HTTPException(404, { message: "This coin has no Creator Lock." });
 }

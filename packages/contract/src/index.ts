@@ -371,6 +371,14 @@ export const PlatformInfo = z.object({
    * Creator's share of what it collects on the coin in the coin's Quote Asset; "0" when no fee is charged.
    */
   graduationFeeLamports: z.string(),
+  /**
+   * The Creator Locks a new launch may ask for, where they come in steps and nothing between (a coin on Meteora, ADR
+   * 0031): `sizesBps`, the sizes in basis points of the supply, and `cliffSeconds`, how long after the curve sells out a
+   * lock is released, all at once. A launch names one of each as `lockBps` and `lockCliffSeconds` and leaves
+   * `lockUnlockSeconds` out; a coin with a tax has no lock. Null where new launches take any lock within
+   * `CREATOR_LOCK_LIMITS` and the Quote Asset's cap (LaunchLab).
+   */
+  creatorLockSteps: z.object({ sizesBps: z.array(z.number().int()), cliffSeconds: z.array(z.number().int()) }).nullable().default(null),
   platformFeeBps: z.number(),
   /** LaunchLab's on-chain creator fee on curve trades, as the chain has it: 0 on our platform (ADR 0009). */
   creatorFeeBps: z.number(),

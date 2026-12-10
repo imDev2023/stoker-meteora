@@ -42,10 +42,10 @@ export type MeteoraApi = {
 };
 
 /**
- * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy
- * would. `vars` are settings of its own in place of the suite's (a collection minimum, say).
+ * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would.
+ * `settings` are this API's own in place of the suite's, as a file needs them (a short day for a Creator Lock's cliff).
  */
-export async function startMeteoraApi(vars: Record<string, string> = {}): Promise<MeteoraApi> {
+export async function startMeteoraApi(settings: Record<string, string> = {}): Promise<MeteoraApi> {
   const suite = env();
   const name = `launchpad_meteora_${process.pid}_${Date.now()}`;
   const admin = postgres(suite.databaseAdminUrl, { max: 1, onnotice: () => {} });
@@ -74,7 +74,7 @@ export async function startMeteoraApi(vars: Record<string, string> = {}): Promis
     await chain.confirmTransaction({ signature: seeded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
     const treasury = treasuryKey.publicKey.toBase58();
     const apiVars: Record<string, string> = {
-      ...suiteVars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), TREASURY_WALLET: treasury, ...vars,
+      ...suiteVars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), TREASURY_WALLET: treasury, ...settings,
     };
     const api = await startApi({ port, databaseUrl, vars: apiVars });
     const stack: StackEnv = {
