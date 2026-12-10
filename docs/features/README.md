@@ -51,14 +51,25 @@ Date, pull request, what changed.
 
 ## Index
 
+Rows are in alphabetical order of the record's file name.
+The venue is what the record's code runs on today; a Meteora slice changes it as it moves the feature.
+
 | Feature | Record | Venue |
 |---|---|---|
-| Advanced Charts | [advanced-charts.md](advanced-charts.md) | LaunchLab as copied (no venue code: candles come from the `trades` table) |
-| API keys and rate limits | [api-keys-and-rate-limits.md](api-keys-and-rate-limits.md) | LaunchLab as copied (no venue code) |
-| EVM chain family | [evm-chain-family.md](evm-chain-family.md) | Uniswap v4 on EVM chains; untouched by the Meteora rebuild |
-| Keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
-| Operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab |
-| Region gate and the disclaimer | [region-gate-and-disclaimer.md](region-gate-and-disclaimer.md) | LaunchLab as copied (no venue code; the legal copy names it) |
-| Row-Level Security and the database's rules | [row-level-security-and-database-rules.md](row-level-security-and-database-rules.md) | LaunchLab as copied (no venue code) |
-| Site's shell | [site-shell.md](site-shell.md) | LaunchLab as copied (no venue code; the site's description names it) |
-| Test bed: the local chain, the throwaway stack and the stand-ins | [test-bed.md](test-bed.md) | LaunchLab |
+| Advanced Charts on the coin page | [advanced-charts.md](advanced-charts.md) | Any: candles come from indexed trades |
+| API keys and rate limits | [api-keys-and-rate-limits.md](api-keys-and-rate-limits.md) | Any: names no venue |
+| Chart Marks and Mentions | [chart-marks.md](chart-marks.md) | Any: reads indexed trades |
+| Copy Protection | [copy-protection.md](copy-protection.md) | Any: reads the index alone |
+| Trading on the curve | [curve-trading.md](curve-trading.md) | LaunchLab |
+| The EVM chain family | [evm-chain-family.md](evm-chain-family.md) | Uniswap v4 on EVM chains; not touched by the Meteora rebuild |
+| Graduation | [graduation.md](graduation.md) | LaunchLab and CPMM |
+| The Indexer | [indexer.md](indexer.md) | LaunchLab and CPMM |
+| The keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
+| A Launch | [launch.md](launch.md) | LaunchLab |
+| The operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab and CPMM |
+| Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |
+| Quote Assets | [quote-assets.md](quote-assets.md) | LaunchLab |
+| The Region gate and the disclaimer | [region-gate-and-disclaimer.md](region-gate-and-disclaimer.md) | Any: no venue in its code; the legal pages' copy names Raydium |
+| Row-Level Security and the database's rules | [row-level-security-and-database-rules.md](row-level-security-and-database-rules.md) | Any: names no venue |
+| The site's shell | [site-shell.md](site-shell.md) | Any: no venue in its code; the site's description names Raydium |
+| The test bed | [test-bed.md](test-bed.md) | LaunchLab and CPMM; Uniswap v4 on the EVM fork |

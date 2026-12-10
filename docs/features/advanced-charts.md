@@ -153,7 +153,7 @@ Marks plug into the datafeed: it answers `supports_marks`, and its `getMarks` re
 `apps/web/src/lib/chartMarks.ts` turns the answer into the library's marks: a ring in the up or down colour for a Trade Mark, the accent for a Mention, a picture inside, a sentence as the tooltip, at most `MARKS_PER_CANDLE` on a bar.
 A click on a Mention's mark opens the post on X.
 The Trade Marks are live; the Mentions stay built but off, because `TWITTERAPI_API_KEY` is unset, is never set from a session, and the mentions code is never removed.
-The mentions job (`apps/api/src/mentions.ts`) is another record's.
+The marks themselves, the Mentions and the mentions job (`apps/api/src/mentions.ts`) have a record of their own, `docs/features/chart-marks.md`.
 
 The API side that serves candles:
 
