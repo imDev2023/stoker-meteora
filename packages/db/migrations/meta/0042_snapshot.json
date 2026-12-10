@@ -1,5 +1,5 @@
 {
-  "id": "23408b99-133b-471a-a193-dd0c996cddd6",
+  "id": "ecd34b96-61fa-490d-a607-96598006a865",
   "prevId": "cf5657b1-21c1-4b59-adea-37dd60730758",
   "version": "7",
   "dialect": "postgresql",
@@ -2571,6 +2571,50 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.followed_accounts": {
+      "name": "followed_accounts",
+      "schema": "",
+      "columns": {
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cursor": {
+          "name": "cursor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "polled_at": {
+          "name": "polled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
     "public.graduations": {
       "name": "graduations",
       "schema": "",
@@ -2611,6 +2655,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "sender": {
+          "name": "sender",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "price": {
           "name": "price",
@@ -4371,7 +4421,7 @@
           "name": "global_config",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "token_program": {
           "name": "token_program",
@@ -4458,12 +4508,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "launch_blocker": {
-          "name": "launch_blocker",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "max_share_fee_rate": {
           "name": "max_share_fee_rate",

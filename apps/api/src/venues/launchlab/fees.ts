@@ -130,8 +130,9 @@ async function findMigrationFeeKeys(db: Db, connection: Connection, cfg: Config,
     .from(graduations)
     // Our own additions are a Creator's buybacks (ADR 0011) and the Burn's and the Flywheel's (#184), whose locked
     // position is the destination of the coins' entry on the Ledger.
-    // Solana's pools alone: an EVM coin's pool has no Fee Key (ADR 0027, #252).
-    .where(sql`${graduations.chain} = 'solana' and not exists (
+    // LaunchLab's pools alone: an EVM coin's pool has no Fee Key (ADR 0027, #252), and a Meteora coin's locked position
+    // is its own venue's to find (`venues/meteora/position.ts`).
+    .where(sql`${graduations.chain} = 'solana' and exists (select 1 from ${launches} where ${launches.mint} = ${graduations.mint} and ${launches.venue} = 'launchlab') and not exists (
       select 1 from ${feeKeys} where ${feeKeys.pool} = ${graduations.pool}
         and ${feeKeys.nftMint} not in (select ${creatorBuybacks.feeKey} from ${creatorBuybacks} where ${isNotNull(creatorBuybacks.feeKey)})
         and ${feeKeys.lockedLiquidity} not in (
@@ -160,6 +161,8 @@ async function findMigrationFeeKeys(db: Db, connection: Connection, cfg: Config,
  */
 async function positionsToLookAt(db: Db, limit: number) {
   const worthALook = and(
+    // LaunchLab's positions alone: the table also holds the locked position of every coin that graduated on Meteora.
+    sql`exists (select 1 from ${launches} where ${launches.mint} = ${graduations.mint} and ${launches.venue} = 'launchlab')`,
     isNotNull(graduations.priceSlot),
     sql`(${feeKeys.checkedAt} is null or ${launchMarkets.updatedAt} > ${feeKeys.checkedAt})`,
   );

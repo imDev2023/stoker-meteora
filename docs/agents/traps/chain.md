@@ -51,6 +51,12 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
 - A recording of devnet (`test/fixtures/rpc/`) answers by method and parameters, so a test that hands the SDK a random key asks for an account the recording never saw: use a fixed key wherever the SDK looks a token account up.
 - Two of the spike's taxed buys ("taxed-buy" and "taxed-buy-2") are not consecutive trades: the curve's reserve shows a sell of the run's first, interrupted attempt between them that the README does not list, so a quote for the second cannot be rebuilt from the first.
 
+- Met in #12, the fees (`docs/features/fee-collector.md`, `docs/features/fee-model.md`):
+  `claim_trading_fee` and `claim_position_fee` want a valid account of the coin even when no coin is claimed; an account that lives inside the transaction serves (`temporaryTokenAccount`), and so does one for wrapped SOL, so a claim leaves the wallet no account and no rent. Its close fails if a coin did arrive, which is why the wallet's own account is used whenever the chain says a coin is owed.
+  A curve of ours ends at its Graduation price: an exact-in `swap2` for more than the curve has left is refused whole with `InsufficientLiquidity` (6033), where a partial fill stops at the target. So a Graduation's surplus is a raw unit or two of rounding (devnet: 0, 0 and 1 lamport), and nothing that sizes or tests a surplus can count on raising one on a config of ours.
+  A locked position can claim a raw unit less than its trades paid it, about one a trade: DAMM v2 keeps fees as a figure per unit of liquidity and rounds down. A test reads what the position has waiting from the two accounts (`positionFeesWaiting`), never from the sum of the quotes.
+  A referral on DBC is a fifth of Meteora's own part of the fee (`HOST_FEE_PERCENT`), paid into the `referral_token_account` the swap names, which must exist; the event's `protocol_fee` is then Meteora's part less the referral, and `trading_fee`, the fee claimer's, is the same with or without a referrer.
+  `swap2` in exact-out mode takes the coins wanted as `amount_0` and the most Quote Asset as `amount_1`, on DBC and on DAMM v2 alike; funded from a wrapped-SOL account holding the whole budget, the account's close hands back what the swap did not take.
 - Met in #10, the tracer bullet through the API (`docs/features/meteora-api-venue.md`):
   Neither program's swap event carries the price before the trade, and DBC's carries nothing of the coin side.
   A curve's reserve before a trade follows from the event's own amounts (the fee stays in the vault and outside `quote_reserve` until it is claimed, so the Quote Asset vault's balance is no reading of the reserve), its coins sold from the coin vault's balance in the transaction's token balances, and its price before from the reserve (`packages/chain/src/meteora/prices.ts`); a graduated pool's from the reserves the swap left, with no liquidity needed.
@@ -62,6 +68,18 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   A config that names our wallet as its fee claimer proves nothing: only a config in the registry makes a coin the platform's.
   Measured on the Mac's local validator, which meters above devnet: a curve trade 50,000 to 72,000 units of its 200,000, a swap on a graduated pool 32,000 to 37,000, a launch 114,000 of 400,000, a launch with a First Buy 186,000 of 600,000 and 1,099 bytes through the Platform Lookup Table with the longest name and ticker, `migration_damm_v2` 167,000 of 600,000, `withdraw_leftover` 58,000 of 200,000 with the receiver's account opened.
   `UNITS_REPORT=<file> pnpm test:backend` lists DBC's and DAMM v2's transactions beside Raydium's since #10.
+
+- Met in #13, the Creator Lock on Meteora (`docs/features/creator-lock-meteora.md`):
+  A lock's clock starts at the buy that sells the curve out, not at Graduation and not when `create_locker` lands, whatever `cliff_duration_from_migration_time` is called: the escrow's `vesting_start_time` is the curve's `finish_curve_timestamp`, and devnet's escrow of the spike started 128 seconds before its `create_locker`.
+  A curve that still sells has a `finish_curve_timestamp` of 0.
+  A program stamps its own clock, which a block's time can lead by a second, so a test compares a stamped time with a block time to within one second (`stampedAt`).
+  The escrow's maker is DBC's pool authority and its cancel mode is "creator only", so no person can cancel it (DBC has no instruction that does); its update-recipient mode is "recipient only", so a Creator can hand the right to claim to another wallet, and a read must take the recipient from the escrow, never from the Launch.
+  A lock released whole is written as all but one raw unit at the cliff and one unit a second later, so a claim sent in the cliff's own second pays one raw unit short: name the release as the second after the cliff.
+  The escrow's address follows from the curve alone (`meteoraPdas.locker.escrow(pool)`), and before Graduation there is no account there: the lock is then read from the config's `locked_vesting_config` and the curve's creator.
+  The Locker's `claim_v2` names the Memo program at its fixed address, and the claim lands on both local runtimes (Surfpool offline too); it used 43,321 units on Surfpool when the transaction also opened the recipient's coin account.
+  Meteora's lock SDK (`@meteora-ag/met-lock-sdk` 1.0.1, MIT on npm, though its repository shows no licence file) exports no IDL: take it from the program it builds, `createLockProgram(connection).rawIdl`, and build an Anchor `Program` of the package's own version on it.
+  Adding it changed 22 lines of `pnpm-lock.yaml`.
+  A figure that only a test stack changes (the length of a lock's day) is part of what a config is made with, so it is part of the registry's key and of `readLaunchConfig`'s reading: a config made under a six-second day does not read back as a step under a real one.
 
 ## Transactions and web3.js
 

@@ -65,6 +65,10 @@ export async function platformFees({ db, cfg, connection }: VenueContext): Promi
     platformFeeBps: toBps(info.feeRate), creatorFeeBps: toBps(info.creatorFeeRate), poolCreatorFeeBps: toBps(creator_fee_rate),
     poolCreatorFeeShareBps: toBps(creator_fee_share_rate), raydiumCurveFeeBps: toBps(g.trade_fee_rate), raydiumPoolFeeBps: toBps(trade_fee_rate),
     raydiumPoolLpShareBps: 10_000 - toBps(protocol_fee_rate) - toBps(fund_fee_rate),
+    // Raydium's fee is its own rate beside the platform's, and it takes nothing of a Graduation's liquidity or raise.
+    venueFeeShareBps: null, graduationLiquidityFeeBps: 0, graduationSurplusShareBps: 0, taxedRaiseShare: false,
+    // The share fee a referred trade pays on top, our own rate (`REFERRAL_SHARE_BPS`), capped per Quote Asset by its GlobalConfig.
+    referralBps: cfg.referralShareBps, referralPaidBy: "trader",
   };
 }
 

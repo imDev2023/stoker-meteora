@@ -319,4 +319,4 @@ What the Meteora rebuild still moves:
 - 2026-12-08, stoker#329: the assets section opens on an asset's page with a picker; the directory moves to `/assets/all` (stoker#325).
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the curve rules and the GlobalConfig listing moved behind the venue seam (`apps/api/src/venues/launchlab/rules.ts` and `apps/api/src/venues/launchlab/quotes.ts`); the registry's rows and every refusal are unchanged.
-- 2026-12-10, #11: Meteora's half. The list is the price source's own, a mint is paired by DBC's rule for Token-2022 and Meteora's token badge, each asset has one offered target with a 5% band, a refresh with no SOL price changes nothing and alerts, and a stored price goes stale after `QUOTE_PRICE_MAX_AGE_SECONDS`. Migration `0042`.
+- 2026-12-10, #11: Meteora's half. The list is the price source's own, a mint is paired by DBC's rule for Token-2022 and Meteora's token badge, each asset has one offered target with a 5% band, a refresh with no SOL price changes nothing and alerts, and a stored price goes stale after `QUOTE_PRICE_MAX_AGE_SECONDS`. Migration `0043`.

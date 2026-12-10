@@ -114,9 +114,7 @@ beforeAll(async () => {
   // Listed, and the source cannot price it.
   market.tokens.set(BULLWHALE.toBase58(), verified(10_000, ["verified", "meme"]));
   api = await startMeteoraApi({
-    vars: {
-      PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(env().meteoraSolRoutes.pools),
-    },
+    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(env().meteoraSolRoutes.pools),
   });
 }, 240_000);
 afterAll(async () => {
@@ -134,7 +132,7 @@ describe("Quote Assets on Meteora", () => {
       expect(offered.map((q) => q.mint)).toEqual([WSOL, USDC, JTO, NVDAx, plain.mint].map(String));
       for (const a of [usdc, jto, nvdax, plain]) {
         const q = quotes.find((x) => x.mint === a.mint.toBase58())!;
-        expect(q).toMatchObject({ launchable: true, reason: null, tokenProgram: a.program.toBase58(), decimals: a.decimals, creatorLockCapBps: 0 });
+        expect(q).toMatchObject({ launchable: true, reason: null, tokenProgram: a.program.toBase58(), decimals: a.decimals, creatorLockCapBps: 2_000 });
         expect(q.graduationTarget!.raw).toBe(targetAt(a, a.usd).toString());
         // What the registry can make, not what exists: the config has an address and nobody has paid for it.
         expect(await connection().getAccountInfo(new PublicKey(q.globalConfig!), "confirmed")).toBeNull();

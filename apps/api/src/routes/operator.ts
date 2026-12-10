@@ -24,6 +24,9 @@ export const FEE_SETTINGS = {
   raydiumCurve: "raydium_curve_fee_bps", raydiumPool: "raydium_pool_fee_bps",
   // The share of the CPMM config's trade fee that stays with the liquidity providers (what is left after its protocol and fund rates), in basis points of the fee.
   raydiumPoolLp: "raydium_pool_lp_share_bps",
+  // What the venue of new launches keeps beside its part of each trade, and its referral (`PlatformFees`): an empty value is "none".
+  venueFeeShare: "venue_fee_share_bps", graduationLiquidityFee: "graduation_liquidity_fee_bps", graduationSurplusShare: "graduation_surplus_share_bps",
+  taxedRaiseShare: "taxed_raise_share", referral: "referral_bps", referralPaidBy: "referral_paid_by",
 } as const;
 
 export const operatorViewRoutes = new Hono<AppEnv>();
@@ -195,14 +198,15 @@ export async function platformFees(db: Db, cfg: Config): Promise<PlatformFees> {
   const keys = Object.values(FEE_SETTINGS);
   const rows = await db.select().from(platformSettings).where(inArray(platformSettings.key, keys));
   const value = (key: string) => rows.find((r) => r.key === key)?.value;
-  const [platform, creator, poolCreator, poolCreatorShare, raydiumCurve, raydiumPool, raydiumPoolLp] = keys.map(value);
-  if (
-    platform !== undefined && creator !== undefined && poolCreator !== undefined && poolCreatorShare !== undefined && raydiumCurve !== undefined &&
-    raydiumPool !== undefined && raydiumPoolLp !== undefined
-  )
+  const of = (setting: keyof typeof FEE_SETTINGS) => value(FEE_SETTINGS[setting]);
+  // Every figure, or the chain is read again: a database from before a figure was kept lacks its row.
+  if (keys.every((key) => value(key) !== undefined))
     return {
-      platformFeeBps: Number(platform), creatorFeeBps: Number(creator), poolCreatorFeeBps: Number(poolCreator), poolCreatorFeeShareBps: Number(poolCreatorShare),
-      raydiumCurveFeeBps: Number(raydiumCurve), raydiumPoolFeeBps: Number(raydiumPool), raydiumPoolLpShareBps: Number(raydiumPoolLp),
+      platformFeeBps: Number(of("platform")), creatorFeeBps: Number(of("creator")), poolCreatorFeeBps: Number(of("poolCreator")),
+      poolCreatorFeeShareBps: Number(of("poolCreatorShare")), raydiumCurveFeeBps: Number(of("raydiumCurve")), raydiumPoolFeeBps: Number(of("raydiumPool")),
+      raydiumPoolLpShareBps: Number(of("raydiumPoolLp")), venueFeeShareBps: of("venueFeeShare") === "" ? null : Number(of("venueFeeShare")),
+      graduationLiquidityFeeBps: Number(of("graduationLiquidityFee")), graduationSurplusShareBps: Number(of("graduationSurplusShare")),
+      taxedRaiseShare: of("taxedRaiseShare") === "true", referralBps: Number(of("referral")), referralPaidBy: of("referralPaidBy") === "venue" ? "venue" : "trader",
     };
   const fees = await feesOnChain(db, new Connection(cfg.rpcUrl, "confirmed"), cfg);
   await recordPlatformFees(db, fees);
@@ -211,19 +215,21 @@ export async function platformFees(db: Db, cfg: Config): Promise<PlatformFees> {
 
 /** Writes the fees as the chain has them, from a fresh read or a change the Indexer saw land (which names the curve's two). */
 export async function recordPlatformFees(db: Db, fees: { platformFeeBps: number; creatorFeeBps: number } & Partial<PlatformFees>) {
+  const optional = <K extends keyof PlatformFees>(key: string, field: K, write: (v: NonNullable<PlatformFees[K]>) => string = String) =>
+    fees[field] === undefined ? [] : [[key, fees[field] === null ? "" : write(fees[field] as NonNullable<PlatformFees[K]>)] as const];
   const values = [
-    [FEE_SETTINGS.platform, fees.platformFeeBps], [FEE_SETTINGS.creator, fees.creatorFeeBps],
-    ...(fees.poolCreatorFeeBps === undefined ? [] : [[FEE_SETTINGS.poolCreator, fees.poolCreatorFeeBps] as const]),
-    ...(fees.poolCreatorFeeShareBps === undefined ? [] : [[FEE_SETTINGS.poolCreatorShare, fees.poolCreatorFeeShareBps] as const]),
-    ...(fees.raydiumCurveFeeBps === undefined ? [] : [[FEE_SETTINGS.raydiumCurve, fees.raydiumCurveFeeBps] as const]),
-    ...(fees.raydiumPoolFeeBps === undefined ? [] : [[FEE_SETTINGS.raydiumPool, fees.raydiumPoolFeeBps] as const]),
-    ...(fees.raydiumPoolLpShareBps === undefined ? [] : [[FEE_SETTINGS.raydiumPoolLp, fees.raydiumPoolLpShareBps] as const]),
-  ] as const;
+    [FEE_SETTINGS.platform, String(fees.platformFeeBps)] as const, [FEE_SETTINGS.creator, String(fees.creatorFeeBps)] as const,
+    ...optional(FEE_SETTINGS.poolCreator, "poolCreatorFeeBps"), ...optional(FEE_SETTINGS.poolCreatorShare, "poolCreatorFeeShareBps"),
+    ...optional(FEE_SETTINGS.raydiumCurve, "raydiumCurveFeeBps"), ...optional(FEE_SETTINGS.raydiumPool, "raydiumPoolFeeBps"),
+    ...optional(FEE_SETTINGS.raydiumPoolLp, "raydiumPoolLpShareBps"), ...optional(FEE_SETTINGS.venueFeeShare, "venueFeeShareBps"),
+    ...optional(FEE_SETTINGS.graduationLiquidityFee, "graduationLiquidityFeeBps"), ...optional(FEE_SETTINGS.graduationSurplusShare, "graduationSurplusShareBps"),
+    ...optional(FEE_SETTINGS.taxedRaiseShare, "taxedRaiseShare"), ...optional(FEE_SETTINGS.referral, "referralBps"), ...optional(FEE_SETTINGS.referralPaidBy, "referralPaidBy"),
+  ];
   for (const [key, value] of values)
     await db
       .insert(platformSettings)
-      .values({ key, value: String(value) })
-      .onConflictDoUpdate({ target: platformSettings.key, set: { value: String(value), updatedAt: new Date() } });
+      .values({ key, value })
+      .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedAt: new Date() } });
 }
 
 /** Reads the fees from the chain and records them; the Quote Registry refresh does this every run. */

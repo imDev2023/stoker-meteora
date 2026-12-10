@@ -29,7 +29,11 @@ export const METEORA_FEES = {
   creatorTradingFeePercentage: 0,
 } as const;
 
-const DAY_SECONDS = 86_400;
+/**
+ * How long a day of a Creator Lock's cliff lasts, in seconds. A deployment may shorten it for a test stack, so a lock's
+ * release can be seen within a test; everywhere else a day is a day.
+ */
+export const LOCK_DAY_SECONDS = 86_400;
 
 /** The Creator Lock's steps on this venue (ADR 0031): a lock is a config's, so the launch form offers steps, not a range. */
 export const CREATOR_LOCK_STEPS = {
@@ -90,6 +94,8 @@ export type ConfigRequest = LaunchOptions & {
    * standard coin's collects in the Quote Asset. It is here so that the one wrong pairing is refused by name.
    */
   graduatedPool?: "quote" | "compounding";
+  /** How long a day of a Creator Lock's cliff lasts, in seconds: `LOCK_DAY_SECONDS` unless a test stack shortens it. */
+  lockDaySeconds?: number;
 };
 
 export type BuiltConfig = {
@@ -127,7 +133,7 @@ export function launchCurve(target: bigint, options: LaunchOptions = {}, compoun
  * Compounding pool. Throws `ConfigRefusedError` for the combinations DBC or the ADR refuses.
  */
 export function buildConfig(request: ConfigRequest): BuiltConfig {
-  const { target, taxBps, creatorLock } = request;
+  const { target, taxBps, creatorLock, lockDaySeconds = LOCK_DAY_SECONDS } = request;
   const taxed = Boolean(taxBps);
   if (target <= 0n) throw new ConfigRefusedError("TargetNotPositive", "A Graduation Target is a positive number of the Quote Asset's raw units.");
   if (taxBps && !(REWARD_TAX_BPS as readonly number[]).includes(taxBps)) {
@@ -179,7 +185,7 @@ export function buildConfig(request: ConfigRequest): BuiltConfig {
     // The whole lock is released at the cliff. DBC refuses a lock with no period (`InvalidVestingParameters`), so it is
     // written as the cliff amount less one raw unit, plus one period of one raw unit a second later, as the SDK writes it.
     lockedVesting: creatorLock
-      ? { amountPerPeriod: bn(1), cliffDurationFromMigrationTime: bn(creatorLock.cliffDays * DAY_SECONDS), frequency: bn(1), numberOfPeriod: bn(1), cliffUnlockAmount: bn(locked - 1n) }
+      ? { amountPerPeriod: bn(1), cliffDurationFromMigrationTime: bn(creatorLock.cliffDays * lockDaySeconds), frequency: bn(1), numberOfPeriod: bn(1), cliffUnlockAmount: bn(locked - 1n) }
       : { amountPerPeriod: bn(0), cliffDurationFromMigrationTime: bn(0), frequency: bn(0), numberOfPeriod: bn(0), cliffUnlockAmount: bn(0) },
     migrationFeeOption: migrated.migrationFeeOption,
     tokenSupply: { preMigrationTokenSupply: LAUNCH_SHAPE.supply, postMigrationTokenSupply: LAUNCH_SHAPE.supply },
@@ -222,17 +228,18 @@ const isCreatorLockStep = (lock: { shareBps: number; cliffDays: number }): lock 
 /**
  * What a config on chain is, when it is exactly one `buildConfig` makes: its Graduation Target and launch options, or
  * null for any other config. Who made a config proves nothing (anyone can create one that names our wallet as its fee
- * claimer), so this compares every field that decides how a coin on it launches, trades and graduates.
+ * claimer), so this compares every field that decides how a coin on it launches, trades and graduates. A Creator Lock's
+ * cliff is read in the days of the deployment that asks (`lockDaySeconds`).
  */
-export function readLaunchConfig(stored: PoolConfig): { target: bigint; options: LaunchOptions } | null {
+export function readLaunchConfig(stored: PoolConfig, lockDaySeconds = LOCK_DAY_SECONDS): { target: bigint; options: LaunchOptions } | null {
   const target = big(stored.migrationQuoteThreshold);
   const taxBps = stored.transferFeeFlag === 1 ? stored.transferFeeBasisPoints : 0;
   const v = stored.lockedVestingConfig;
   const lockedAmount = big(v.cliffUnlockAmount) + big(v.amountPerPeriod) * big(v.numberOfPeriod);
-  const lock = lockedAmount > 0n ? { shareBps: Number((lockedAmount * 10_000n) / SUPPLY), cliffDays: Number(big(v.cliffDurationFromMigrationTime) / BigInt(DAY_SECONDS)) } : null;
+  const lock = lockedAmount > 0n ? { shareBps: Number((lockedAmount * 10_000n) / SUPPLY), cliffDays: Number(big(v.cliffDurationFromMigrationTime) / BigInt(lockDaySeconds)) } : null;
   let expected: BuiltConfig;
   try {
-    expected = buildConfig({ target, taxBps: (taxBps || null) as LaunchOptions["taxBps"], creatorLock: lock as CreatorLockStep | null });
+    expected = buildConfig({ target, taxBps: (taxBps || null) as LaunchOptions["taxBps"], creatorLock: lock as CreatorLockStep | null, lockDaySeconds });
   } catch {
     return null;
   }

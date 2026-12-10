@@ -20,7 +20,8 @@ _Avoid_: Dev, deployer, owner
 
 **Graduation**:
 The moment a Launch's curve sells out and its liquidity moves to its Venue's pool (a Raydium CPMM pool, or on Meteora a DAMM v2 pool), after which it trades like any other coin.
-On LaunchLab only Raydium can send it; on Meteora it is ours to send, and the graduation watch does, with the Operations Wallet (ADR 0031).
+On LaunchLab only Raydium can send it; on Meteora it is ours to send, and the graduation watch does, as the keeper, with the Operations Wallet (ADR 0031).
+On Meteora any other wallet may send it too, so a Graduation is stored with its sender, and the graduated liquidity is the platform's whoever that was.
 _Avoid_: Migration (that is the Venue's mechanism), bonding, completion
 
 **Venue**:
@@ -43,14 +44,26 @@ The platform's record of the Launch Configs it has made on Meteora, one for each
 A coin on Meteora is the platform's when its Launch Config is in the registry, whoever sent its launch.
 _Avoid_: Config list, whitelist, partner registry
 
+**Followed Account**:
+An account whose history the Indexer reads again from its own cursor, on a schedule, beside the webhook: every Launch Config of the registry, which each transaction of its curves names, and every graduated pool (`docs/features/indexer.md`).
+It is how a coin launched or traded by a call straight to the Venue is found, and how a transaction the webhook never delivered is indexed all the same.
+_Avoid_: Watched address (that is the webhook's own list), subscription, tracked wallet
+
+**Replay**:
+The operator's indexing of one transaction again, which sets the rows it wrote to what the decoder gives for it now and never writes to the Ledger.
+A delivery of the same transaction (the webhook's, the site's, the poll's) only ever adds what is missing.
+_Avoid_: Reindex, resync, backfill (a backfill reads what was never indexed)
+
 **Launch Shape**:
 What every new Launch's coin and curve are, pinned on-chain by our curve rules: a supply of 1 trillion coins at 6 decimals, 793.1 billion of them sold on the curve, the rest moving to the pool at Graduation, with no vesting (since #166; coins launched before it keep the 1 billion shape, 793.1 million sold).
 A coin with a Creator Lock sells that many fewer coins on the curve; its supply and the pool's share are the same.
 _Avoid_: Tokenomics, curve settings
 
 **Creator Lock**:
-Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after Graduation, and the Creator's own wallet claims what has unlocked (ADR 0023, #186).
-At most a fifth of the supply, lasting at least seven days after Graduation, all of it the Creator's and fixed at launch.
+Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked (ADR 0023, #186).
+The clock starts at the buy that sells the curve out, on LaunchLab and on Meteora alike, never at Graduation, which follows it.
+At most a fifth of the supply, lasting at least seven days from the sell-out, all of it the Creator's and fixed at launch.
+On Meteora (ADR 0031) a lock is one of the steps, 5%, 10% or 20% of the supply released all at once 7 or 30 days after the sell-out, on a standard coin alone: the coins wait in the curve's vault and move at Graduation to an escrow of the Locker (Jupiter Lock) in the Creator's name.
 _Avoid_: Vesting (LaunchLab's word for the mechanism), team allocation, dev supply, locked liquidity (that is the pool's, behind a Fee Key)
 
 **Quote Asset**:
@@ -338,6 +351,7 @@ _Avoid_: Claim (nobody has to), withdrawal, harvest
 
 **Keeper**:
 Our server wallet on an EVM chain that makes the calls anyone can make, on a schedule, and has no power of its own.
+On Solana the word names no wallet: the graduation watch is the keeper of Meteora's Graduations, which it sends with the Operations Wallet (ADR 0031), and the `keeper_low` alert for `solana` is that wallet's.
 _Avoid_: Bot, operator, relayer, Operations Wallet (that is Solana's, and holds revenue)
 
 **Tax Vault**:

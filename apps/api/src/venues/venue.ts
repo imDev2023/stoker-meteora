@@ -44,6 +44,12 @@ export type LaunchQuote = {
 /** A Creator Lock as the Creator asks for it: its size in basis points of the supply and its schedule in seconds. */
 export type CreatorLockChoice = { bps: number; cliffSeconds: number; unlockSeconds: number };
 
+/**
+ * The Creator Locks a venue offers as steps and nothing between: the sizes in basis points of the supply (`lockBps`) and
+ * how long after the curve sells out a lock is released, in seconds (`lockCliffSeconds`). A launch names one of each.
+ */
+export type CreatorLockSteps = { sizesBps: number[]; cliffSeconds: number[] };
+
 /** The Creator's choices that shape the coin on-chain: its tax and what the tax is for, and its Creator Lock. */
 export type LaunchOptions = { rewardTaxBps: RewardTaxBps | null; taxKind: TaxKind | null; lock: CreatorLockChoice | null };
 
@@ -187,8 +193,8 @@ export type CurveTradeIndexed = Landed & {
   curve: { realQuote: BN; realBase: BN; status: CurveStatus; before: { realQuote: BN; realBase: BN } };
 };
 
-/** A sold-out curve of this platform moved into its pool. */
-export type GraduationIndexed = Landed & { kind: "graduation"; mint: PublicKey; pool: PublicKey };
+/** A sold-out curve of this platform moved into its pool, by the wallet that sent the Graduation. */
+export type GraduationIndexed = Landed & { kind: "graduation"; mint: PublicKey; pool: PublicKey; sender: PublicKey };
 
 /**
  * One swap in a pool of this venue, whoever's pool it is: the Indexer keeps those in pools our Launches graduated into,
@@ -225,8 +231,12 @@ export type GraduationState = {
 // Collect fees
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The Ledger's revenue kinds a venue's claims and the sweep are recorded under. */
-export type RevenueKind = "platform_fee" | "pool_fee" | "fee_key" | "sweep";
+/**
+ * The Ledger's revenue kinds a venue's claims and the sweep are recorded under: the Platform Fee of curve trades, a
+ * graduated pool's fees that the Creator has a share of, a locked position's fees that are the platform's alone, and
+ * the platform's part of what a curve raised above its Graduation Target.
+ */
+export type RevenueKind = "platform_fee" | "pool_fee" | "fee_key" | "graduation_surplus" | "sweep";
 
 /** One claim of platform revenue the Fee Collector can send now. */
 export type FeeClaim = {
@@ -259,11 +269,18 @@ export type RevenueMovement = Landed & {
   destination: PublicKey;
   /** The graduated pool that paid it, for a pool's fees. */
   pool: PublicKey | null;
+  /**
+   * The curve that paid it, on a venue whose curves are claimed from one by one: the Ledger then names the coin, and a
+   * curve trade's fee counts as collected by its own coin's claims. Absent where one vault serves every coin of a Quote Asset.
+   */
+  curve?: PublicKey | null;
 };
 
 /**
- * The fees as the chain has them, in basis points: what `GET /v1/platform` answers and `/fees` shows. The names are the
- * contract's of today, which were written for LaunchLab and CPMM; the fees slice of ADR 0031 reshapes them.
+ * The fees as the chain has them, in basis points: what `GET /v1/platform` answers and `/fees` shows. The first seven
+ * names are the contract's oldest, written for LaunchLab and CPMM, and each venue fills them with its own figures; the
+ * read API also states them in words no venue owns (`feeModel`, `fees/model.ts`). What a venue keeps beside its part of
+ * each trade follows them.
  */
 export type PlatformFees = {
   platformFeeBps: number;
@@ -279,6 +296,21 @@ export type PlatformFees = {
   raydiumPoolFeeBps: number;
   /** The share of that pool fee the liquidity providers keep, in basis points of the fee, which reaches the platform through its locked positions. */
   raydiumPoolLpShareBps: number;
+  /**
+   * The venue's part of every trading fee, in basis points of the fee, where that is one figure for every trade
+   * (Meteora's fifth, ADR 0031); null where the venue's fee is a rate of its own beside the platform's (LaunchLab).
+   */
+  venueFeeShareBps: number | null;
+  /** The venue's part of the liquidity a Graduation moves into the pool, both sides, in basis points; 0 where it takes none. */
+  graduationLiquidityFeeBps: number;
+  /** The venue's part of what a curve raised above its Graduation Target, in basis points of that surplus; 0 where there is no surplus. */
+  graduationSurplusShareBps: number;
+  /** Whether, on a taxed coin, the venue keeps the tax rate's share of the raise at Graduation. */
+  taxedRaiseShare: boolean;
+  /** What a referred curve trade pays its referrer, in basis points of the trade, where the Quote Asset allows one. */
+  referralBps: number;
+  /** Who gives the referral up: the trader pays it on top (LaunchLab's share fee), or the venue pays it out of its own part (Meteora). */
+  referralPaidBy: "trader" | "venue";
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -379,6 +411,8 @@ export type CreatorLockRead = {
   unlockEndsAt: number | null;
   /** The wallet's own share, what it has claimed of it, and what has unlocked of it by `now`; null for a wallet given none. */
   share: { amount: BN; claimed: BN; unlockedAt: (now: number) => BN } | null;
+  /** What every wallet has claimed of the lock together, where the venue's lock keeps that; otherwise the asked wallet's own claims are all that is known. */
+  claimed?: BN;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -424,10 +458,15 @@ export interface Venue {
   launchTerms(ctx: VenueContext, asset: QuoteAssetRow, target: bigint | null, built: boolean): Promise<{ blocked: string } | { creatorLockCapBps: number; target: bigint }>;
   /** The same from what the last Quote Registry refresh stored, without asking the chain: why the asset cannot be launched against, or null. */
   launchBlocker(asset: QuoteAssetRow): string | null;
-  /** What is wrong with a Creator Lock on a coin paired with this asset, in words for the Creator; null when it may launch. */
-  creatorLockProblem(quote: LaunchQuote, lock: CreatorLockChoice): string | null;
+  /**
+   * What is wrong with a Creator Lock on a coin paired with this asset, in words for the Creator; null when it may
+   * launch. `coin` says whether the coin carries a tax, which on some venues rules a lock out.
+   */
+  creatorLockProblem(cfg: Config, quote: LaunchQuote, lock: CreatorLockChoice, coin: Pick<LaunchOptions, "rewardTaxBps">): string | null;
   /** The shortest schedule a lock of this size may have, for a quote that names only the size. */
-  shortestLock(bps: number): CreatorLockChoice;
+  shortestLock(cfg: Config, bps: number): CreatorLockChoice;
+  /** The Creator Locks a launch may ask for, where the venue offers steps; null where it takes any lock within its limits. */
+  creatorLockSteps(cfg: Config): CreatorLockSteps | null;
   /** Prices a first buy on a coin that does not exist yet. */
   quoteFirstBuy(ctx: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">): Promise<FirstBuy & { quoteTransferFeeBps: number; rewardTaxBps: number }>;
   /**
@@ -456,7 +495,7 @@ export interface Venue {
   /** A sale of at most `held` coins, and at most `maxReserveBps` of the coins the market holds against the Quote Asset. */
   planSale(ctx: VenueContext, coin: CoinRef, seller: PublicKey, held: BN, limits: { maxReserveBps: number; slippageBps: number }): Promise<PlannedSale | Skipped>;
   /** Who holds a coin when the holder is the venue's own program: each such owner's address and what the holder list calls it. */
-  holderKinds(cfg: Config, coin: { locked: boolean; graduated: boolean }): [string, HolderKind][];
+  holderKinds(cfg: Config, coin: { pool: string; locked: boolean; graduated: boolean }): [string, HolderKind][];
 
   // -- Decode a transaction for the Indexer -----------------------------------------------------------------------------
 
@@ -467,6 +506,12 @@ export interface Venue {
    * is why it is handed the database.
    */
   decode(ctx: Pick<VenueContext, "db" | "cfg">, tx: RawTransaction): Promise<IndexEvent[]>;
+  /**
+   * The accounts whose history holds every launch, curve trade and Graduation of this venue's coins, for the Indexer's
+   * poll to read beside the webhook (`apps/api/src/poll.ts`): on Meteora, the registry's configs, which each of those
+   * transactions names. None on a venue whose transactions the webhook alone brings.
+   */
+  followedAccounts(ctx: Pick<VenueContext, "db">): Promise<string[]>;
 
   // -- Graduate -------------------------------------------------------------------------------------------------------
 
@@ -475,17 +520,28 @@ export interface Venue {
    * every run; where it is not, only once a curve has waited past the alert threshold.
    */
   readonly sendsGraduation: boolean;
-  /** Moves a sold-out curve into its pool, when that is the venue's to send, and says where the coin stands. */
-  graduate(ctx: VenueContext, coin: CoinRef, operations: Keypair): Promise<GraduationState>;
+  /**
+   * Moves a sold-out curve into its pool, when that is the venue's to send, and says where the coin stands. `keeper` is
+   * the wallet that sends and pays; null while the deployment's keeper is switched off (`GRADUATION_KEEPER`), and the
+   * venue then only reads where the coin stands.
+   */
+  graduate(ctx: VenueContext, coin: CoinRef, keeper: Keypair | null): Promise<GraduationState>;
 
   // -- Collect fees ---------------------------------------------------------------------------------------------------
 
   /**
+   * How a curve trade's Platform Fee reaches the platform: through one vault for every coin of a Quote Asset, emptied
+   * by one claim, or out of each coin's own curve, by a claim of that coin's. It decides which claim has collected a
+   * trade's fee, and so when a Creator's share of it is owed (`fees/creatorShares.ts`).
+   */
+  readonly curveClaims: "per-quote-asset" | "per-coin";
+  /**
    * Every claim of platform revenue on this venue's coins that has something waiting, one at a time: the collector
    * sends or leaves each before the next is read from the chain. What could not even be looked at goes to `problems`.
-   * Returns how many positions it takes turns over were left for later runs.
+   * Returns how many claims it takes turns over (locked positions, or coins) were left for later runs, and how many
+   * it knew to be worth too little yet without reading the chain for them.
    */
-  feeClaims(ctx: VenueContext, operationsWallet: PublicKey, problems: string[]): AsyncGenerator<FeeClaim, { positionsLeftForLater: number }>;
+  feeClaims(ctx: VenueContext, operationsWallet: PublicKey, problems: string[]): AsyncGenerator<FeeClaim, { positionsLeftForLater: number; leftToGrow?: number }>;
   /** The platform revenue a confirmed transaction moved: this venue's claims, and the sweep. */
   decodeRevenue(cfg: Config, operationsWallet: PublicKey, tx: RawTransaction): RevenueMovement[];
 

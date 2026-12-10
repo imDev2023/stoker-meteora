@@ -43,13 +43,16 @@ export function launchBlocker(asset: QuoteAssetRow) {
  * Checks a Creator Lock against our limits (ADR 0023) and the Quote Asset's cap, which is what our curve rule for it
  * admits on-chain: a lock above it would be refused by the chain.
  */
-export function creatorLockProblem(quote: LaunchQuote, lock: CreatorLockChoice) {
+export function creatorLockProblem(_cfg: Config, quote: LaunchQuote, lock: CreatorLockChoice) {
   if (quote.creatorLockCapBps === 0) return `A coin paired with ${quote.ticker} can't have a Creator Lock. Launch without one.`;
   return lockProblem(lockOf(lock), quote.creatorLockCapBps);
 }
 
 /** A lock of this size with no cliff, unlocking over the shortest time our limits allow. */
-export const shortestLock = (size: number): CreatorLockChoice => ({ bps: size, cliffSeconds: 0, unlockSeconds: CREATOR_LOCK.minSeconds });
+export const shortestLock = (_cfg: Config, size: number): CreatorLockChoice => ({ bps: size, cliffSeconds: 0, unlockSeconds: CREATOR_LOCK.minSeconds });
+
+/** LaunchLab takes any lock within the limits and the asset's cap (`CREATOR_LOCK`): it offers no steps. */
+export const creatorLockSteps = () => null;
 
 /** A first buy quote in the contract's terms: amounts as decimal strings, prices in whole units. */
 function firstBuyToContract(q: FirstBuyQuote, quoteDecimals: number, quoteTransferFeeBps: number, rewardTaxBps: number): TradeQuote {

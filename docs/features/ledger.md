@@ -57,6 +57,14 @@ Two kinds name a transaction in which the amount did not move: `graduation_fee` 
 
 Ordering: newest first by slot, then by the microsecond the Ledger recorded the entry, then by signature and index; the page cursor carries all four.
 
+### On Meteora (ADR 0031, #12)
+
+A `platform_fee` entry on Meteora names its coin: the fees were claimed from that coin's own curve, where LaunchLab's come from one vault for every coin of a Quote Asset and name none.
+A `pool_fee` entry is the fees of the coin's one locked position, and there is no `fee_key` entry on Meteora.
+One kind is new: `graduation_surplus`, the platform's part of what a coin's curve raised above its Graduation Target, claimed once after Graduation, revenue like the others and nothing a Creator has a share of.
+On a config of ours it is a raw unit of rounding at most (see [the Fee Collector](fee-collector.md)), so most coins never have one.
+`GET /v1/revenue` counts it with the curves' stream (`platformFee`), so the Stats page needs no new column.
+
 ## The rule it follows
 
 - `CONTEXT.md`, "Ledger": "The append-only public record of every movement of platform revenue, each tied to its transaction signature".
@@ -102,6 +110,8 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
   The API reference (`apps/web/src/app/(terminal)/api/reference.tsx`) documents `GET /revenue` and `GET /ledger`.
 - `GET /v1/launches/:mint/ledger` has no caller in `apps/web` (searched `apps/web/src` for `/ledger`) and is not in the API reference.
 
+Since #12: a venue's revenue movement may name the curve that paid it (`curve` on `RevenueMovement` in `apps/api/src/venues/venue.ts`), and `recordRevenue` in `apps/api/src/fees/ledger.ts` ties the entry to that curve's coin; `REVENUE_KINDS` in `apps/api/src/fees/budget.ts` holds `graduation_surplus`.
+
 ## What guards it
 
 - Each revenue entry matches what moved on chain, field by field: `tests/backend/src/fee-collector.test.ts`, "claims exactly what curve trades paid into the SOL vault, as plain SOL, and records it on the Ledger" (`platform_fee`), "claims a USDC vault in USDC and sweeps it on to the treasury" (`platform_fee`, `sweep`, `creator_forward`), "collects the pool creator fee and the Fee Key's LP fees of a SOL pool, exactly as the chain pays them" (`pool_fee`, `fee_key` in both tokens, `sweep`), "moves the operations wallet's SOL above its float to the treasury once it holds more than the threshold" (`sweep` in SOL).
@@ -133,6 +143,8 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 - EVM `dividend_claim`, `burn_funded` and `support_funded` entries being written: not seen asserted in the bodies read (`burn_funded` is asserted absent for a Destination's funding).
 - Ordering by the recorded moment within a slot: covered only indirectly by the paging test and the page's baseline.
 
+On Meteora (#12), `tests/backend/src/meteora-fees.test.ts` reads every entry a claim writes: its kind, amount, source, destination and coin.
+
 ## How to change it
 
 - Add a kind: add it to `LedgerKind` in `packages/contract/src/revenue.ts` with its doc line, write it with `onConflictDoNothing` on the transaction's own signature and an index no other writer of that signature uses, add its label to `KIND` in `apps/web/src/components/LedgerList.tsx` (the type forces it) and decide whether it is in `OUT`, `NEITHER`, `BUYBACK` or a coin count there.
@@ -145,6 +157,8 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 - Depends on the Ledger: what Creators are owed (`creatorShares`), the Sweep, the Budget Table and the Burn's budgets, the Graduation Fee's accounting, the creator page, the Stats, Burns and Fees pages.
 - Cannot be changed: a row already written, including its `event_index`; the meaning of the index ranges 900, 901 and 1000 for rows that exist.
 - Hazards from `docs/agents/traps/api-jobs.md`: every Solana read of the Ledger by kind selects `chain = 'solana'`; a `sweep` entry is what left the wallet; order by the recorded moment, never by signature alone; a burn that closes the wallet's coin account gets rent back and the "SOL spent" adds it back; the Burn's swap surplus stays in the wallet outside the Ledger; a correlated subquery inside a one-table Drizzle select compares a column with itself (stoker#315); an EVM payment is split by what the indexed trades credited, so `trades.creator_credit` must be written for every EVM trade.
+
+A new revenue kind needs four places, as `graduation_surplus` took: `LedgerKind` in `packages/contract/src/revenue.ts`, `REVENUE_KINDS` in `apps/api/src/fees/budget.ts`, the stream it is counted under in `apps/api/src/routes/revenue.ts`, and its label in `apps/web/src/components/LedgerList.tsx`.
 
 ### Repeated figures (hazards)
 
@@ -185,4 +199,5 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-04, stoker#319 (stoker#315): the EVM payment split fixed (a payment went whole to the owner's oldest coin).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: revenue is decoded through the venue (`docs/features/venue-seam.md`); every entry is unchanged.
+- 2026-12-10, #12: `graduation_surplus`; on Meteora a `platform_fee` entry names its coin.
 - 2026-12-10, #11: `launch_config`, what a launch config on Meteora cost the operations wallet (`docs/features/config-registry.md`); a cost, in no total and no budget. Guarded by `tests/backend/src/meteora-quotes.test.ts`.

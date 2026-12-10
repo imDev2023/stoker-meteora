@@ -12,6 +12,7 @@ const KIND: Record<LedgerKind, string> = {
   platform_fee: "Platform Fee from curves",
   pool_fee: "Platform Fee from a pool",
   fee_key: "Fee Key LP fees",
+  graduation_surplus: "Raised above a Graduation Target",
   sweep: "Swept to treasury",
   creator_forward: "Forwarded to a Creator",
   burn: "Platform Token burn",

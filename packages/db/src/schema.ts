@@ -367,6 +367,11 @@ export const graduations = pgTable("graduations", {
   signature: text("signature").notNull(),
   slot: bigint("slot", { mode: "number" }).notNull(),
   graduatedAt: timestamp("graduated_at", { withTimezone: true }).notNull(),
+  /**
+   * The wallet that sent the Graduation (stoker-meteora #16): on Meteora any wallet may, ours as the keeper or anyone
+   * else's; on LaunchLab, Raydium's migrate wallet. Null for a row from before the column, and on an EVM chain.
+   */
+  sender: text("sender"),
   /** Price of one whole coin in whole Quote Asset units after the latest indexed pool trade; null before the first. */
   price: doublePrecision("price"),
   /** Slot of the pool trade the price is from. */
@@ -374,7 +379,10 @@ export const graduations = pgTable("graduations", {
   indexedAt: timestamp("indexed_at", { withTimezone: true }).notNull().defaultNow(),
   /** The newest of the pool's transactions the pool backfill has read; the next pass resumes after it. Null before the first. */
   backfilledUntil: text("backfilled_until"),
-  /** When the pool backfill made its last pass: the pool's trades arrive through the webhook alone from then on. Null while it runs. */
+  /**
+   * When the pool backfill made its last pass. From then on the pool's trades arrive through the webhook, and the pool is
+   * one of the Indexer's followed accounts (`followed_accounts`), read again from this cursor now and then. Null while it runs.
+   */
   backfillClosedAt: timestamp("backfill_closed_at", { withTimezone: true }),
   /**
    * The Graduation Fee (ADR 0015): what the platform charges for this Graduation, in lamports, as `GRADUATION_FEE_LAMPORTS`
@@ -392,6 +400,24 @@ export const graduations = pgTable("graduations", {
    * pool traded at least the ladder's floor. Every page reads this figure; a coin on the top tier is no longer counted.
    */
   activeDays: integer("active_days").notNull().default(0),
+}).enableRLS();
+
+/**
+ * The accounts the Indexer's poll follows beside the webhook (stoker-meteora #16): each one's history is read again
+ * from its cursor now and then, so a transaction the webhook never delivered is indexed all the same. A venue's
+ * accounts that name every launch, curve trade and Graduation of its coins (on Meteora, the registry's configs) are
+ * followed from the first poll that finds them; a graduated pool, of any venue, from the moment its pool backfill closes.
+ * Only `apps/api/src/poll.ts` reads and writes it.
+ */
+export const followedAccounts = pgTable("followed_accounts", {
+  address: text("address").primaryKey(),
+  /** What the account is: a venue's `config`, or a graduated `pool`. */
+  kind: text("kind", { enum: ["config", "pool"] }).notNull(),
+  /** The newest of the account's transactions the poll has read; the next poll resumes after it. Null before the first. */
+  cursor: text("cursor"),
+  /** When the poll last read the account through to its newest transaction; null until it has, so it is read first. */
+  polledAt: timestamp("polled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
 /**

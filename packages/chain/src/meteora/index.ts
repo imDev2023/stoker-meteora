@@ -4,29 +4,34 @@ export { METEORA } from "./programs";
 export { meteoraPdas } from "./pda";
 export { solveCurve, type CurveInput, type DbcCurve } from "./shape";
 export {
-  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, METEORA_FEES, readLaunchConfig,
-  validateConfig,
+  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, LOCK_DAY_SECONDS, METEORA_FEES,
+  readLaunchConfig, validateConfig,
   type BuiltConfig, type ConfigRefusal, type ConfigRequest, type CreatorLockStep, type LaunchOptions,
 } from "./config";
+export {
+  claimCreatorLockInstructions, configCreatorLock, decodeLockEscrow, lockedAmount, lockReleasedAt, lockUnlockedAt, type LockEscrow,
+} from "./creatorLock";
 export { curveStatus, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodePosition, graduationStep, type GraduationStep } from "./state";
 export {
-  poolTakesSwaps, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
-  type CurveQuote, type CurveTrade, type DepositQuote, type PoolQuote, type PoolTrade,
+  poolTakesSwaps, quoteCurveBuyExactOut, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolBuyExactOut, quotePoolSwap,
+  type CurveQuote, type CurveTrade, type DepositQuote, type ExactBuyQuote, type PoolQuote, type PoolTrade,
 } from "./quotes";
 export {
-  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchInstructions,
+  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveBuyExactOutIx, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchInstructions,
   launchIx,
   withdrawLeftoverIx, withdrawSurplusIx,
   type CurveKeys, type CurveSwap, type LaunchKeys,
 } from "./instructions";
 export {
-  addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolSwapIx,
+  addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolBuyExactOutIx, poolSwapIx,
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
 export { isTokenBadge, quoteMintStanding, tokenBadgeData, type QuoteMintStanding } from "./quoteMint";
 export { openRoutePool, routePoolAccounts, routePoolAddress } from "./routePool";
 export { curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
-export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, type FeeSplit } from "./fees";
+export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, METEORA_SHARES, type FeeSplit } from "./fees";
+export { CLAIM_COMPUTE_UNITS, curveClaimInstructions, curveClaimsWaiting, positionClaimInstructions, positionFeesWaiting, type FeesWaiting } from "./claims";
+export { decodeMeteoraClaims, type MeteoraClaim } from "./revenue";
 export {
   decodeMeteoraTransaction, meteoraInstructionName,
   type MeteoraEvent, type MeteoraGraduation, type MeteoraLaunch, type MeteoraPoolSwap, type MeteoraTrade,

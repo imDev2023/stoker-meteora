@@ -3,23 +3,25 @@
 import { HTTPException } from "hono/http-exception";
 import { PublicKey } from "@solana/web3.js";
 import { WSOL_MINT } from "@launchpad/chain";
-import { curveFeeBps, graduatedPoolFeeBps } from "@launchpad/chain/meteora";
+import { curveFeeBps, graduatedPoolFeeBps, METEORA_SHARES } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
 import type { PlatformFees, VenueContext } from "../venue";
 import { loadConfig } from "./chain";
-import { builtConfig, findConfig } from "./configs";
+import { builtConfig, configDay, findConfig } from "./configs";
 
 /** Nothing of this venue's settings can contradict another: it has none of its own. */
 export function checkConfig() {}
 
 /** The key of the config a standard coin paired with SOL launches on, at the deployment's Graduation Target. */
-const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {} });
+const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {}, ...configDay(cfg) });
 
 /**
- * The fees as the chain has them, under the contract's names of today (the fees slice reshapes them): what the platform
- * collects of a curve trade and of a graduated pool's trade, and Meteora's own part of each, which a trader pays on
- * top. They are read from the config standard coins paired with SOL launch on, once it exists; until the first launch
- * makes it, from what that config will be made with, which is the same figures.
+ * The fees as the chain has them: what the platform collects of a curve trade and of a graduated pool's trade, and
+ * Meteora's own part of each, which a trader pays on top, under the contract's oldest names. They are read from the
+ * config standard coins paired with SOL launch on, once it exists; until the first launch makes it, from what that
+ * config will be made with, which is the same figures. Meteora's shares are DBC's own constants, as its SDK carries
+ * them (`METEORA_SHARES`): no account holds them, and `tests/backend/src/meteora-fees.test.ts` holds each to what the
+ * programs really pay.
  */
 export async function platformFees({ db, cfg, connection }: VenueContext): Promise<PlatformFees> {
   const key = solStandard(cfg);
@@ -39,6 +41,12 @@ export async function platformFees({ db, cfg, connection }: VenueContext): Promi
     // Meteora's own part of a pool trade, none of which reaches the pool's positions.
     raydiumPoolFeeBps: pool.venue,
     raydiumPoolLpShareBps: 0,
+    venueFeeShareBps: METEORA_SHARES.feeShareBps,
+    graduationLiquidityFeeBps: METEORA_SHARES.graduatedLiquidityBps,
+    graduationSurplusShareBps: METEORA_SHARES.surplusShareBps,
+    taxedRaiseShare: true,
+    referralBps: Math.floor(curve.referral),
+    referralPaidBy: "venue",
   };
 }
 
@@ -49,5 +57,11 @@ export function prepareFeeChange(): Promise<never> {
   });
 }
 
-/** No referred trade pays a referrer here yet: the fees slice brings DBC's own referral account. */
-export const referralShare = () => ({ allowed: false, bps: 0 });
+/**
+ * What a referred curve trade pays its referrer, whatever the Quote Asset: DBC's own share of the fee the configs new
+ * launches use carry, out of Meteora's part (`market.ts`). A coin on an older config is quoted its own config's figure.
+ */
+export const referralShare = (cfg: Config) => ({
+  allowed: true,
+  bps: Math.floor(curveFeeBps(builtConfig(solStandard(cfg)).params.poolFees.baseFee.cliffFeeNumerator).referral),
+});

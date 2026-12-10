@@ -5,6 +5,10 @@ It replaces Raydium LaunchLab and CPMM as the venue of every Solana launch in th
 It amends ADR 0005 (curve rules become configs), ADR 0009 (the figures the platform nets), ADR 0015 (who sends Graduation) and ADR 0023 (the Creator Lock's sizes, and no lock on taxed coins).
 The EVM ADRs (0024 to 0030) are untouched.
 
+Note (2026-12-10, issue #13): the Creator Lock is built, and its days are counted from the buy that sells the curve out, not from Graduation.
+DBC starts a lock's clock at the curve's own finish time, whatever its field's name says of the migration, as devnet's escrow of the spike shows; where this ADR says "after Graduation" of a lock, read "after the curve sells out", which the keeper follows within a minute.
+The record is `docs/features/creator-lock-meteora.md`.
+
 The owner had the project copied on 2026-12-09 to rebuild Stoker's Solana side on Meteora without risk to the original.
 `spike/meteora-dbc-devnet/README.md` is the evidence for every line below: 47 transactions on devnet, a read of mainnet, and a local clone of devnet's programs.
 Four questions went to the owner that day, each with the spike's recommendation, and the owner took the recommendation on all four; they are marked "owner" below.

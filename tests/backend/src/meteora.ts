@@ -8,10 +8,12 @@
 // trade's fee as collected once any claim of its Quote Asset has landed) and the Flywheel would pick the coin, and the
 // files that assert those figures to the lamport would fail by the order they ran in. A wallet of its own, because it
 // pays for every config and every Graduation here, with no entry on the suite's Ledger, out of a balance other files
-// add up. The slices that bring the Fee Collector and the Burn to Meteora take this fixture further, or the shared
-// database once their jobs tell venues apart.
-import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
+// add up. A treasury of its own, so its sweeps never move the one the suite's files add up either. The Fee Collector,
+// the Creator Forward and the rebates tell venues apart since #12; the Burn and the Flywheel do with #17, and the
+// shared database is then a choice.
+import { Connection, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from "@solana/web3.js";
 import postgres from "postgres";
+import { JobRun } from "@launchpad/contract";
 import { freePort, GRADUATION_WATCH_CRON, QUOTE_REGISTRY_CRON, runMigrations, startApi, type StackEnv } from "@launchpad/stack";
 import { env, onStack } from "./client";
 
@@ -29,14 +31,24 @@ export type MeteoraApi = {
   refreshQuotes: () => Promise<{ ok: boolean; status: number; text: string }>;
   /** This API's database, as its owner. */
   sql: ReturnType<typeof postgres>;
+  /** This API's operations wallet: the fee claimer of its configs, the keeper of its Graduations, the payer of its jobs. */
+  operations: Keypair;
+  /** This API's treasury, where its Fee Collector sweeps; a key of its own, so a test can trade as the treasury. */
+  treasury: Keypair;
+  /**
+   * Runs one of this API's jobs once, through the operator's endpoint, and answers the run as the operator sees it,
+   * failed or not: `fee-collector`, `creator-forward` or `rebates`, each of which the Fee Collector's Cron Trigger runs in turn.
+   */
+  job: (name: "fee-collector" | "creator-forward" | "rebates", query?: string) => Promise<JobRun>;
   stop: () => Promise<void>;
 };
 
 /**
  * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would.
- * `vars` replace the suite's own settings for this API: its price source, its SOL route source.
+ * `settings` are this API's own in place of the suite's, as a file needs them (a short day for a Creator Lock's cliff,
+ * a price source the file moves by hand, a SOL route source).
  */
-export async function startMeteoraApi(opts: { vars?: Record<string, string> } = {}): Promise<MeteoraApi> {
+export async function startMeteoraApi(settings: Record<string, string> = {}): Promise<MeteoraApi> {
   const suite = env();
   const name = `launchpad_meteora_${process.pid}_${Date.now()}`;
   const admin = postgres(suite.databaseAdminUrl, { max: 1, onnotice: () => {} });
@@ -52,17 +64,26 @@ export async function startMeteoraApi(opts: { vars?: Record<string, string> } = 
     const port = await freePort();
     const apiUrl = `http://127.0.0.1:${port}`;
     // Solana alone: the suite's own API indexes the fork of Robinhood Chain, and a second reader of it has no part here.
-    const { EVM_DEPLOYMENTS: _evm, ROBINHOOD_RPC_URL: _rpc, ...vars } = suite.apiVars;
+    const { EVM_DEPLOYMENTS: _evm, ROBINHOOD_RPC_URL: _rpc, ...suiteVars } = suite.apiVars;
     void _evm;
     void _rpc;
     const operations = Keypair.generate();
     const chain = new Connection(suite.rpcUrl, "confirmed");
     const funded = await chain.requestAirdrop(operations.publicKey, OPERATIONS_SOL * LAMPORTS_PER_SOL);
     await chain.confirmTransaction({ signature: funded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
-    const apiVars = { ...vars, ...opts.vars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)) };
+    const treasuryKey = Keypair.generate();
+    // A little SOL of its own, so a test can trade as the treasury before any sweep has reached it.
+    const seeded = await chain.requestAirdrop(treasuryKey.publicKey, LAMPORTS_PER_SOL);
+    await chain.confirmTransaction({ signature: seeded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
+    const treasury = treasuryKey.publicKey.toBase58();
+    const apiVars: Record<string, string> = {
+      ...suiteVars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), TREASURY_WALLET: treasury, ...settings,
+    };
     const api = await startApi({ port, databaseUrl, vars: apiVars });
     const stack: StackEnv = {
-      ...suite, apiUrl, databaseUrl, databaseAdminUrl: withDatabase(suite.databaseAdminUrl, name), evm: null, apiVars,
+      ...suite, apiUrl, databaseUrl, databaseAdminUrl: withDatabase(suite.databaseAdminUrl, name), evm: null, apiVars, treasury,
+      sweepThresholdLamports: apiVars.SWEEP_THRESHOLD_LAMPORTS!, sweepFloatLamports: apiVars.SWEEP_FLOAT_LAMPORTS!, collectMinLamports: apiVars.COLLECT_MIN_LAMPORTS!,
+      creatorForwardMinLamports: apiVars.CREATOR_FORWARD_MIN_LAMPORTS!, graduationFeeLamports: apiVars.GRADUATION_FEE_LAMPORTS!,
       platform: { ...suite.platform, operationsWallet: operations.publicKey.toBase58() },
     };
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
@@ -88,6 +109,13 @@ export async function startMeteoraApi(opts: { vars?: Record<string, string> } = 
         return { ok: res.ok, status: res.status, text: await res.text() };
       },
       sql,
+      operations,
+      treasury: treasuryKey,
+      job: async (job, query = "") => {
+        const res = await fetch(`${apiUrl}/v1/operator/jobs/${job}${query}`, { method: "POST", headers: { authorization: `Bearer ${suite.operatorToken}` } });
+        // A failed run answers 500 with the run's own record, which a test of a failure reads.
+        return JobRun.parse(await res.json());
+      },
       stop: async () => {
         await sql.end();
         await api.stop();
@@ -97,6 +125,36 @@ export async function startMeteoraApi(opts: { vars?: Record<string, string> } = 
   } catch (e) {
     await dropDatabase();
     throw e;
+  }
+}
+
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+/** A transaction that never was, as a job wrote it down before a send that never reached the chain: a signature nothing has, long past its last block. */
+export function neverLanded() {
+  let n = BigInt(`0x${Buffer.from(crypto.getRandomValues(new Uint8Array(64))).toString("hex")}`);
+  let signature = "";
+  for (; n > 0n; n /= 58n) signature = BASE58[Number(n % 58n)] + signature;
+  return { signature, lastValidBlockHeight: 1 };
+}
+
+/** A transaction that landed and failed on the chain: a transfer of more SOL than its fresh payer holds, sent without a preflight. */
+export async function failedOnChain() {
+  const chain = new Connection(env().rpcUrl, "confirmed");
+  const payer = Keypair.generate();
+  const funded = await chain.requestAirdrop(payer.publicKey, LAMPORTS_PER_SOL / 100);
+  await chain.confirmTransaction({ signature: funded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
+  const { blockhash, lastValidBlockHeight } = await chain.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ feePayer: payer.publicKey, blockhash, lastValidBlockHeight }).add(
+    SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: Keypair.generate().publicKey, lamports: LAMPORTS_PER_SOL }),
+  );
+  tx.sign(payer);
+  const signature = await chain.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+  for (;;) {
+    const { value: [status] } = await chain.getSignatureStatuses([signature]);
+    if (status?.err) return { signature, lastValidBlockHeight };
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") throw new Error(`the transaction meant to fail landed: ${signature}`);
+    await new Promise((r) => setTimeout(r, 300));
   }
 }
 

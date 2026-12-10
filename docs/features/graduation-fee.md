@@ -88,6 +88,9 @@ On an EVM chain there is no Graduation Fee (ADR 0027), and the EVM section of th
 - A Creator with two coins on one Quote Asset, where the cap by the coin's own earnings matters: not tested.
 - The copy on the coin's page, the Creator's page, the launch review and the earnings card: not tested by an assertion found (searched `tests/ui/src` for "Graduation Fee" and "Kept as"; only the two specs above matched); pixel baselines may show them.
 
+On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts`: the fee is withheld once from a DBC coin's Creator, out of the first forward after its Graduation, and nothing more afterwards.
+Since #12 the fee is withheld from `owedToCreators` (`apps/api/src/fees/creatorShares.ts`), the same sum the Creator Forward pays from, where each file had a copy before.
+
 ## How to change it
 
 - Change the figure: set `GRADUATION_FEE_LAMPORTS` in `apps/api/wrangler.jsonc` for the environment and deploy.
@@ -126,3 +129,4 @@ On an EVM chain there is no Graduation Fee (ADR 0027), and the EVM section of th
 - 2026-11-23, ADR 0027 (stoker#235): no Graduation Fee on EVM chains.
 - 2026-11-25, stoker#272 (stoker#252): the withholding selects Solana's coins alone.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #12: withheld from the one copy of what a Creator is owed (`owedToCreators`); a test on a DBC coin.

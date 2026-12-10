@@ -103,3 +103,30 @@ export const DEVNET_TRANSACTIONS = {
 } as const;
 
 export type DevnetTransaction = keyof typeof DEVNET_TRANSACTIONS;
+
+// Mainnet transactions of 2026-12-10, sampled from the newest of DBC's and of DAMM v2's (public RPC, read-only), for
+// what the spike never sent: a trade that reaches the program through a router, and a version 1 transaction. Of 69
+// DBC transactions sampled, 27 went through a router and 22 were version 1; of 40 of DAMM v2's, 8 and 5. `fetch.ts`
+// saved each as `mainnet/<name>.json`. The coins and pools are strangers': only the shape of the call is ours to read.
+export const MAINNET_TRANSACTIONS = {
+  // Jupiter (JUP6...) sells a coin on its curve for SOL, version 0, the wallet the swap's payer
+  "dbc-jupiter-v0-sell": "5HCbu4rADSWQ2BEKgc5jB1nCjoeWqFDxm6bqQGL7kuaGWdD86KtypC1kxsQG3eUeaNmwTKkaD44NuNcjpY3FzNN7",
+  // Jupiter buys a coin paired with USDC, version 0, the network fee paid by another signer
+  "dbc-jupiter-v0-buy-relayed": "2F3keqVrxsEVaaqFa9wfcoJtrGuhPyL3dnvnpX2jiMWgPUR79oUXL7QVZ7bV4HsuWTneiqHb2tt3e8ZK2DbNj7sw",
+  // Jupiter sells a coin for SOL, version 1: every account key inline, no lookup table
+  "dbc-jupiter-v1-sell": "2DP7XFt9c8M3iLU3zFq8oWsu1zocdkDjMqQQzP7To7MBiMXxce4VbL2T9dnFYTNAgBjCByJRFrAHcKabQwBa4JuQ",
+  // another router (DF1ow...) sells a coin for SOL, version 0
+  "dbc-router-v0-sell": "3SHiaomWjs5AbBGQgBwG48zkeZ82vRgXNgLWRtKHy2MJ4SCo7nCQbfuVmdGG6uo9v7NVCFWizzs6mXYBkSRBGHzi",
+  // a router (proVF...) that swaps from an account of its own buys a coin for a wallet that paid in USDC, version 1
+  "dbc-router-v1-buy-own-account": "2tyzVhMUMSUuJN71BvJQ2987W6CGPTijihgHVxWdyixBhCYgkNqbYaJPhzrYerLuxCGHfPCMijNFy7qGfZiKvAy5",
+  // the same router, the same account of its own, another wallet
+  "dbc-router-v1-buy-own-account-2": "39YgbmTW6qw8SLekXwSCRj9PJQP3ZPBghWcXhbh2Bq3Vh1VQ5eKVjWYsNig8Q7HiUC9NQh1BjqFonhPaRc5YG3hf",
+  // Jupiter sells a coin on a DAMM v2 pool for SOL, version 0
+  "damm-jupiter-v0": "3XDP1x1KmEzFtBKpXN2PgDzikrZWwL8caGheEJDK2zkSeqfqCHFZpmKtST2cnfaQkRCx4MSQje6MRrGaFvwoBGBv",
+  // Jupiter buys a coin on a DAMM v2 pool with SOL, version 1
+  "damm-jupiter-v1": "4hK8jW4D9NDAH1aw6zWkX12eCEkfatByGU6VYQJHCjoZt1bh7izXwxYLQa2ikqnfKqPSuNmhrEMsQQAGt9DQGDGk",
+  // a program of somebody's own (Wwtnr...) buys a coin on one DAMM v2 pool and sells it on another, version 1
+  "damm-router-v1": "2grCtSRbC6DaHNn4nWsGdUENjX6CnzgRjGHq4djuHM13e82NENPgEVgy6y5zVNnHvpDg5f24BAWzzG3Bfv37AAGV",
+} as const;
+
+export type MainnetTransaction = keyof typeof MAINNET_TRANSACTIONS;

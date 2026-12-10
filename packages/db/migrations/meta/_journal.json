@@ -299,8 +299,15 @@
     {
       "idx": 42,
       "version": "7",
-      "when": 1796900560840,
-      "tag": "0042_quote_asset_offers",
+      "when": 1796900915839,
+      "tag": "0042_indexer_follows",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796910630613,
+      "tag": "0043_quote_asset_offers",
       "breakpoints": true
     }
   ]
