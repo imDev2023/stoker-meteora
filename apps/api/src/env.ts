@@ -360,9 +360,10 @@ const FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS = 60 * 60;
 const REWARD_RULES_LEAD_MAINNET_MIN_SECONDS = 24 * 60 * 60;
 /**
  * 0.25 SOL: the Operations Wallet's floor unless `OPERATIONS_FLOOR_LAMPORTS` says otherwise. Sized on the local chain
- * (stoker-meteora #39, `docs/features/operator-view-jobs-and-alerts.md` has the measurements): a day of every job's
- * network fees and the Graduations of a busy day fit in it several times over, so the alert opens with days in hand,
- * and it is a quarter of the sweep's float, so a sweep never opens it.
+ * (stoker-meteora #39, `docs/features/operator-view-jobs-and-alerts.md` has the measurements): it pays a day in which
+ * every run of every job sends a transaction (0.024 SOL), one top-up of Turbo (0.05 SOL) and still some nineteen
+ * Graduations at mainnet's rent, so the alert opens while a day's work is paid for; and it is a quarter of the
+ * sweep's float, so a sweep never opens it.
  */
 export const OPERATIONS_FLOOR_DEFAULT_LAMPORTS = 250_000_000n;
 
