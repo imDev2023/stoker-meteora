@@ -1,6 +1,8 @@
 # Stoke Launch
 
-The third launch type: a coin whose whole tax, the Stoke Tax, is added to the coin's own pool as locked liquidity, and whose holders are paid nothing from it.
+- In one line: The third launch type: a coin whose whole tax, the Stoke Tax, is added to the coin's own pool as locked liquidity, and whose holders are paid nothing from it.
+- Venue: LaunchLab, then the Raydium CPMM pool and Raydium's lock program
+
 "Stoke Launch" and "Stoke Tax" are display names that may change; in code, the contract, the database and the Ledger it is a Liquidity Launch (`liquidity`, `liquidityTax`).
 
 ## What it does

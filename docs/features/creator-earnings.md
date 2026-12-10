@@ -1,5 +1,8 @@
 # Creator Earnings and the Creator Forward
 
+- In one line: A Creator earns a share of what the platform collects on the trades of their coins, and the platform pays it to them off-chain with nothing to claim.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 A Creator earns a share of what the platform collects on the trades of the coins they launched, and the platform pays it to them with nothing to claim.

@@ -1,5 +1,8 @@
 # Chart Marks and Mentions
 
+- In one line: Circles on a coin's candles that say who traded at what market cap (the Trade Marks, live) and which post on X named the coin (the Mentions, built and switched off).
+- Venue: Any: reads indexed trades
+
 ## What it does
 
 A coin's chart carries Chart Marks: circles on the candles, each with a picture in it, that say who traded at what market cap and which post on X named the coin.

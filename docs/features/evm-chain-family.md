@@ -1,6 +1,8 @@
 # The EVM chain family
 
-This is a map record: one page for the whole of Stoker on EVM chains, pointing at the long forms.
+- In one line: A map record: one page for the whole of Stoker on EVM chains, pointing at the long forms.
+- Venue: Uniswap v4 on EVM chains; not touched by the Meteora rebuild
+
 The long forms are `contracts/README.md` (the contracts, rule by rule), `contracts/GATE.md` (what stands in an audit's place), `docs/runbooks/evm-mainnet.md` (the owner's deployment runbook), `docs/adr/` (ADR 0024 to 0030) and `docs/evm/research`.
 
 ## What it does

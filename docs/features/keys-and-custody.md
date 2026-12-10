@@ -1,5 +1,8 @@
 # The keys and their custody
 
+- In one line: The four keys of the platform's own on Solana and the two server secrets that make or guard keys: what each signs, what it cannot do and how it is kept.
+- Venue: LaunchLab
+
 This record holds no secret, no key material and no location of a key or secret file.
 Where a key or secret file is meant, this record says "kept outside the repository"; no tracked document gives the location either, since 2026-12-10 (issue #32 of this repository).
 
