@@ -1,5 +1,8 @@
 # The Platform Net and the Budget Table
 
+- In one line: The Platform Net is what the platform keeps of its revenue, and the Budget Table is the one table that divides it.
+- Venue: Any: divides what the Ledger shows was collected
+
 ## What it does
 
 The Platform Net is what the platform keeps of its revenue.

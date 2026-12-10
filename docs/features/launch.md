@@ -1,5 +1,8 @@
 # A Launch
 
+- In one line: A Creator fills in one form and signs one transaction, and the coin exists with its bonding curve.
+- Venue: LaunchLab
+
 ## What it does
 
 A Creator fills in one form (a name, a ticker, a description, an image, up to seven links, the Quote Asset, the launch type, where the earnings go, an optional Creator Lock and an optional First Buy), signs one transaction, and the coin exists with its bonding curve.

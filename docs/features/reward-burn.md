@@ -1,7 +1,9 @@
 # Reward Burn
 
-The share of every harvested Reward Tax that a Reward Launch burns instead of paying out.
-It has nothing to do with the Burn of the Platform Token, which spends the platform's own revenue.
+- In one line: The share of every harvested Reward Tax that a Reward Launch burns instead of paying out.
+- Venue: LaunchLab coins; the burn itself is Token-2022's
+
+The Reward Burn has nothing to do with the Burn of the Platform Token, which spends the platform's own revenue.
 
 ## What it does
 

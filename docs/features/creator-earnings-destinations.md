@@ -1,5 +1,8 @@
 # Creator Earnings Destinations
 
+- In one line: On the launch form a Creator chooses where their share of the platform's revenue on the coin goes (wallet, holders, burn or liquidity), and the choice never changes.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 On the launch form a Creator chooses where their share of the platform's revenue on the coin goes, and the choice never changes.

@@ -1,5 +1,8 @@
 # Copy Protection
 
+- In one line: For a window after a coin launches nobody but its Creator may launch its name, its ticker or its image; afterwards a copy carries a label naming the original.
+- Venue: Any: reads the index alone
+
 ## What it does
 
 For a window after a coin launches on Stoker, nobody but its Creator may launch another coin with its name, its ticker or its image, on any chain Stoker runs on.

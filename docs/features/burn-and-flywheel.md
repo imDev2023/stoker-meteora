@@ -1,5 +1,8 @@
 # The Burn, the Flywheel and the budget destinations
 
+- In one line: The platform's own two budgets: the Burn buys the Platform Token and destroys it, the Flywheel buys the top graduated coins and burns them, and either can go to locked liquidity instead.
+- Venue: CPMM
+
 ## What it does
 
 This record is about the platform's own two budgets.
