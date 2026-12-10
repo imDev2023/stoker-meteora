@@ -10,13 +10,15 @@ import { revenueHeld } from "./held";
 import { withholdGraduationFees, type Withheld } from "./graduationFee";
 import { applyEarningsRules, type RulesSummary } from "./rules";
 import { valuer } from "./value";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { recipientFault } from "../rewards/engine";
 
 const WSOL = WSOL_MINT.toBase58();
 const POLL_MS = 400;
 
 export type ForwardDeps = { db: Db; cfg: Config; operations: Keypair };
 
-type Outcome = "paid" | "failed" | "expired";
+type Outcome = "paid" | "failed" | "expired" | "fault";
 
 /** One forward the run sent, and how it ended. Amounts are strings: a summary is stored and logged as JSON. */
 type Sent = { creator: string; mint: string; amount: string; signature: string; outcome: Outcome; error?: string };
@@ -110,7 +112,7 @@ export async function forwardCreatorShares({ db, cfg, operations }: ForwardDeps)
   summary.rules = await applyEarningsRules({ db, cfg, operations, connection });
 
   const failed = [
-    ...summary.sent.filter((s) => s.outcome !== "paid").map((s) => `forward to ${s.creator} of ${s.mint}: ${s.outcome}${s.error ? ` (${s.error})` : ""}`),
+    ...summary.sent.filter((s) => s.outcome !== "paid" && s.outcome !== "fault").map((s) => `forward to ${s.creator} of ${s.mint}: ${s.outcome}${s.error ? ` (${s.error})` : ""}`),
     ...summary.problems,
     ...summary.rules.problems,
   ];
@@ -151,8 +153,20 @@ async function sendAndRecord(db: Db, connection: Connection, operations: Keypair
     // Only a transaction the node refused (its preflight failed) is known not to have gone out. Anything else, such as
     // a dropped connection after the node took it, may still land, so it stays in flight for the next run to settle.
     if (!(e instanceof SendTransactionError)) throw e;
-    await resolve(db, tx.signature, "failed", e.message);
-    return { ...base, outcome: "failed", error: e.message };
+    let errorMsg = e.message;
+    let isFault = false;
+    if (asset.mint.toBase58() !== WSOL) {
+      const source = getAssociatedTokenAddressSync(asset.mint, ops, false, asset.tokenProgram);
+      const token = { mint: asset.mint, program: asset.tokenProgram, source, decimals: asset.decimals };
+      const payout = { wallet: creator, amount: asset.amount.toString() };
+      const reason = await recipientFault(connection, token, payout as any, e);
+      if (reason) {
+        isFault = true;
+        errorMsg = reason;
+      }
+    }
+    await resolve(db, tx.signature, "failed", errorMsg);
+    return { ...base, outcome: isFault ? "fault" : "failed", error: errorMsg };
   }
   for (;;) {
     const settled = await settle(db, connection, ops, { ...base, assetMint: mint, assetDecimals: asset.decimals, lastValidBlockHeight: tx.lastValidBlockHeight });

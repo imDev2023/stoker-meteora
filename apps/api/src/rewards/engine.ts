@@ -448,10 +448,10 @@ async function openRound(db: Db, cfg: Config, connection: Connection, operations
   return { id, holders: payouts.length, amount: distributable.toString() };
 }
 
-type Payout = typeof rewardPayouts.$inferSelect;
+export type Payout = typeof rewardPayouts.$inferSelect;
 
 /** The token a round pays in: its mint, its token program and the operations wallet's account of it. A round that pays SOL has none. */
-type PayoutToken = { mint: PublicKey; program: PublicKey; source: PublicKey; decimals: number };
+export type PayoutToken = { mint: PublicKey; program: PublicKey; source: PublicKey; decimals: number };
 
 /**
  * A token payout's two instructions, in this order in every payout transaction: the holder's account is opened if it
@@ -516,7 +516,7 @@ function payoutInstructions(ops: PublicKey, token: PayoutToken | null, payout: P
  * Why a payout whose own transaction ended with `error` failed on its holder's own account, one of `RECIPIENT_FAULTS`,
  * or null when it did not: then the failure is ours or the network's, and the payout stays owed.
  */
-async function recipientFault(connection: Connection, token: PayoutToken, payout: Payout, error: TransactionError): Promise<string | null> {
+export async function recipientFault(connection: Connection, token: PayoutToken, payout: Payout, error: TransactionError): Promise<string | null> {
   if (typeof error !== "object" || !("InstructionError" in error)) return null;
   const [index, raised] = error.InstructionError as [number, unknown];
   const code = typeof raised === "object" && raised !== null && "Custom" in raised ? raised.Custom : null;
