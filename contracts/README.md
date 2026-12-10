@@ -17,7 +17,7 @@ Graduation by the Graduation Hold, with a Creator Lock a launch may set (#244).
 The three Launch types, with the Reward Tax and the Stoke Tax spent by the Tax Vault (#245), never at a price only just reached: every pool keeps a Reference Price (#271; every pool for its whole life, a standard coin's too, since #248).
 The Opening Fee on every Launch's first buys, all of it the coin's Support Liquidity (#246).
 Beside them, the Distributor, which pays Holder Rewards from Round Roots after the Round Delay, with the Guard able to cancel a root inside it (#247).
-And what puts the set on a chain (#251): one command that deploys all nine contracts in order and checks them there, a rehearsal of every path, and the gate CI runs on every push.
+And what puts the set on a chain (#251): one command that deploys all nine contracts in order and checks them there, a rehearsal of every path, and the gate CI's `foundry` job runs when a push changes the EVM side or CI itself, and on `main`.
 
 
 | File | What it is |
@@ -346,7 +346,7 @@ The issue's table, the wallet's result in the mock Stock Token (the whole supply
 After the fix the wallet loses its round trip whatever lands: the pieces go under the reference, which has hardly moved in 40 minutes, and the buys wait.
 `TaxVaultHeldPrice.t.sol` asserts a loss in every case of that table for all three calls, with the coin as currency0, as currency1 and paired with the native asset, and a control proves each call goes through on the same coin when nobody lifts the price; `ForkHeldPrice.t.sol` does the same against NVDA and native ETH through both Universal Routers.
 `TaxVaultHeldPriceFuzz.t.sol` fuzzes lifts from a thousandth of the pool's depth to twenty times it, holds of up to two hours, the calls made and their spacing, and a second lift partway, on six busy coins (a Reward Launch with every path and a Stoke Launch, each in all three pool kinds); a wallet that starts and ends with no coins never ends with more of the Quote Asset than it began with beyond 1,000 raw units.
-It passed 60,000 runs (10,000, then 50,000 on another seed); CI runs 1,024 on every push.
+It passed 60,000 runs (10,000, then 50,000 on another seed); CI's `foundry` job runs 1,024 each time it runs: when a push changes the EVM side or CI itself, and on `main`.
 
 What a caller can still do, measured (`TaxReferenceMeasured.t.sol`, the mock Stock Token, the pool's depth about 25.8):
 
@@ -543,7 +543,7 @@ REGISTRY=0x... ACTION=list QUOTE=0x... OPENING_VALUE=5000000000 MULTIPLE=20 CAP_
 - `ROBINHOOD_RPC_URL` must be an archive endpoint: the fork tests pin L2 block 120,800,000 (2026-11-22), which the public RPC no longer serves.
   In the owner's shell it comes from the global env (Alchemy's free tier); from a worktree, `direnv exec "/Volumes/Farhan/Work Folder/Dev/AI/stoker-meteora" sh -c 'cd contracts && forge test --match-path "test/fork/**"'`.
   The first run reads the chain; later runs read Foundry's cache under `~/.foundry/cache/rpc/4663/`.
-- CI (`.github/workflows/ci.yml`, job `contracts`) checks the format, builds with sizes, lints `src`, and runs every test that needs no RPC on every push, with deeper fuzz and invariant campaigns (`FOUNDRY_PROFILE=ci`); it runs the fork tests only where the repository has the `ROBINHOOD_RPC_URL` secret.
+- CI (`.github/workflows/ci.yml`, job `foundry`, whose verdict is the `contracts` check) checks the format, builds with sizes, lints `src`, and runs every test that needs no RPC when a push changes `contracts/`, `packages/evm/` or CI itself, and on every push to `main` that changes more than Markdown (`docs/features/ci.md`), with deeper fuzz and invariant campaigns (`FOUNDRY_PROFILE=ci`); it runs the fork tests only where the repository has the `ROBINHOOD_RPC_URL` secret.
   Since #251 it also runs `script/gate.sh` after the tests: an error from solhint, a Slither finding outside `slither.db.json`, or one item of the security standards' gate left failing or unanswered fails the push.
 - The security standards (`lib/evm-security-standards`, public, pinned in `script/deps.sh`) give the gate and the four property mixins the whole-set campaign inherits (conservation, solvency, access control, rounding direction); their own forge-std is not fetched, so the build has one `Test`.
   Their fifth, monotonicity, is not inherited: it keeps its last observation where a campaign does not keep it (gotcha 53), so the campaign's handler keeps the series itself.
@@ -997,7 +997,7 @@ On this slice's code: `TaxVault._takeFunding`'s `transferFrom` from the funding 
 The rest of the rise is dead-code findings of the same gap, helpers of functions it could not read.
 The Distributor's two pots per coin were first two mappings chosen through a helper returning a storage pointer, which Slither read as four state variables never written; they are one mapping keyed by the pot's source, written plainly.
 `forge lint src` reports nothing for #248: each finding it raised (the cast of a Credit to the book's width, the events after our own contracts' calls, the exact equalities of a hand-over and of funding, the `transferFrom` above) is annotated in the code with its reason.
-Running Slither and the security standards' gate in CI was #251's: `script/gate.sh`, a step of the `contracts` job.
+Running Slither and the security standards' gate in CI was #251's: `script/gate.sh`, a step of the job that was `contracts` then and is `foundry` now, with `contracts` the name of its verdict.
 With the Round Delay made a deployment's setting (2026-11-28) Slither reports the same 90: the Distributor's three comparisons of the time and its three uses of assembly moved with its source and were read again, and the constructor's bound and the immutable raised nothing.
 That change also showed two faults in the gate's Slither step, both mended: the standards' config (`fail_on: medium`) outranked `--fail-pedantic`, so the six moved findings, low and informational, were printed and passed; and a build of only what changed left Slither two records to read.
 The step now builds `src` from nothing and counts what Slither lists outside the triaged set itself, failing on any, of any severity.

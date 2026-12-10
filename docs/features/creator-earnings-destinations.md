@@ -105,7 +105,7 @@ The `liquidity` rule waits: an addition to the coin's one locked position is #15
 | The burn's slippage allowance | `SLIPPAGE_BPS` in `apps/api/src/fees/rules/burn.ts` | `100` (1%) | A code change |
 | The liquidity buy's slippage | `LIQUIDITY_BUY_SLIPPAGE_BPS` in `packages/chain/src/liquidity.ts` | `100` | A code change; shared with the Reward Liquidity and the budgets' liquidity |
 | The deposit's slack | `LIQUIDITY_DEPOSIT_SLACK_BPS` in `packages/chain/src/liquidity.ts` | `100` | A code change; shared as above |
-| Slots to wait after extending the lookup table | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/fees/rules/liquidity.ts` | `64` | A code change |
+| Slots to wait after extending the lookup table | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/venues/launchlab/liquidity.ts` | `64` | A code change |
 | The Platform Lookup Table | Env var `PLATFORM_LOOKUP_TABLE` | `""` in both wrangler blocks (not deployable yet) | The owner |
 | Locked positions looked at per Fee Collector run | `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/venues/launchlab/fees.ts` | `25` | A code change |
 | How long a sent buyback is watched before the run reports it pending | `apps/api/src/fees/rules/buyback.ts` | 150 blocks past its last valid block height | A code change |
@@ -113,7 +113,7 @@ The `liquidity` rule waits: an addition to the coin's one locked position is #15
 | The minimum holding for a Holder Dividend | The Reward Round rules version in force (`rulesInForce` in `apps/api/src/rewards/engine.ts`) | Per rules version | The operator, by announcing a rules version |
 | When rules run, and when earnings rounds are paid | Crons `15 * * * *` and `*/10 * * * *` in `apps/api/wrangler.jsonc` and `CRONS` in `apps/api/src/index.ts` | Hourly, and every ten minutes | The owner |
 | The burn destination on the Ledger | `BURN_DESTINATION` in `apps/api/src/burn/decode.ts` | The tests read it as the system program's default address | A code change |
-| EVM: the Destination contracts | `destinations` in `EVM_DEPLOYMENTS` (`apps/api/wrangler.jsonc`, `env.devnet`) | Three addresses for `holders`, `burn`, `liquidity` on `robinhood-testnet` | The owner; the lint holds the block to `packages/evm/deployments/46630.json` |
+| EVM: the Destination contracts | `destinations` of a deployment in `EVM_DEPLOYMENTS`, which no block of `apps/api/wrangler.jsonc` sets since #34 (stoker's rehearsal block was taken out of `env.devnet`) | None in this project's settings; stoker's record `packages/evm/deployments/46630.json` holds three addresses for `holders`, `burn`, `liquidity` on `robinhood-testnet` | The owner; the lint holds the block to `packages/evm/deployments/46630.json` |
 | EVM: the Keeper's least | `keeperMinLamports` on a deployment, else `CREATOR_FORWARD_MIN_LAMPORTS` | Not set in the devnet block | The owner |
 
 ## Where the code lives
@@ -234,22 +234,23 @@ Hazards from the traps:
 
 ### Repeated figures (hazards)
 
-- The four Destinations: `packages/contract/src/launchModes.ts:80`; `packages/db/src/schema.ts:72` and `:407` (`enum: ["wallet", "holders", "burn", "liquidity"]`); the literal `'wallet'` in `apps/api/src/fees/creatorShares.ts:65` and `:258`; `["holders", "burn", "liquidity"]` in `apps/api/src/chains/evm/keeper.ts:190`; the records keyed by Destination in `apps/web/src/lib/earnings.ts:11`, `:37`, `:47` and `:54`; the refusal text "Choose your wallet, a burn or liquidity." in `apps/api/src/launch.ts:148`.
-- 1% slippage and slack: `apps/api/src/fees/rules/burn.ts:24` `const SLIPPAGE_BPS = 100;`; `packages/chain/src/liquidity.ts:33` `LIQUIDITY_BUY_SLIPPAGE_BPS = 100` and `:41` `LIQUIDITY_DEPOSIT_SLACK_BPS = 100`; the test bound `tests/backend/src/earnings-burn.test.ts:166` `(coin.waiting * 98n) / 100n`; "a 1% slippage allowance" in `docs/adr/0011-creator-earnings-destination.md`.
-- 64 slots: `apps/api/src/venues/launchlab/liquidity.ts:92` `const LOOKUP_SETTLE_SLOTS = 64;` and `tests/backend/src/earnings-liquidity.test.ts:484` `lastExtendedSlot + 64`.
-- 0.25 SOL: `apps/api/src/env.ts:322`, `apps/api/wrangler.jsonc:29` (and `:130` for devnet's 0.005), `tools/stack/src/index.ts:527`, `docs/runbooks/mainnet.md:132`, `docs/agents/settled.md` and `docs/adr/0011-creator-earnings-destination.md` ("0.25 SOL on mainnet").
-- Ten listed: `apps/api/src/routes/creatorEarnings.ts:156` `const EARNINGS_LIST = 10;` and the words "the latest ten" in `packages/contract/src/creatorEarnings.ts:146` and `:148`.
-- Transaction sizes asserted to the byte: `tests/backend/src/earnings-liquidity.test.ts:294` (1195), `:344` (1065), `:429` (1226), `:451` (1156), and "1,226 bytes" in `docs/agents/traps/backend-tests.md`.
-- 25 positions a run: `apps/api/src/venues/launchlab/fees.ts:24` and `docs/agents/traps/backend-tests.md`.
-- The Ledger kinds: `apps/api/src/fees/creatorShares.ts:23` beside `apps/api/src/fees/rules/buyback.ts:32` `{ burn: "creator_burn", liquidity: "creator_liquidity" }` and `apps/api/src/rewards/engine.ts:480` `kind: "holder_dividend"`.
-- "about once an hour" on the card: `apps/web/src/components/EarningsCard.tsx:14` to `:16` and `:160`, against the cron in `apps/api/wrangler.jsonc:81`.
-- The Liquidity Launch refusal is written three times: `apps/api/src/launch.ts:147` (API), `apps/web/src/components/LaunchOptions.tsx:343` and `:160` (form), `packages/db/src/schema.ts:142` and `:428` (database check).
+- The four Destinations: `EARNINGS_DESTINATIONS` in `packages/contract/src/launchModes.ts`; `earningsDestination` in `launches` and in `launchDrafts` in `packages/db/src/schema.ts` (`enum: ["wallet", "holders", "burn", "liquidity"]`); the literal `'wallet'` in `paysWallet` and, as `"wallet"`, in `rulePots` in `apps/api/src/fees/creatorShares.ts`; `["holders", "burn", "liquidity"]` in `withRule` in `keepChain` in `apps/api/src/chains/evm/keeper.ts`; the records keyed by Destination in `apps/web/src/lib/earnings.ts` (`DESTINATION_NAMES`, `DESTINATION_SUMMARY`, `DESTINATION_TAGS` and `DESTINATION_APPLIED`); the refusal text "Choose your wallet, a burn or liquidity." in `checkLiquidityLaunch` in `apps/api/src/launch.ts`.
+- 1% slippage and slack: `const SLIPPAGE_BPS = 100;` in `apps/api/src/fees/rules/burn.ts`; `LIQUIDITY_BUY_SLIPPAGE_BPS = 100` and `LIQUIDITY_DEPOSIT_SLACK_BPS = 100` in `packages/chain/src/liquidity.ts`; the test bound `(coin.waiting * 98n) / 100n` in `buyback` in `tests/backend/src/earnings-burn.test.ts`; "a 1% slippage allowance" in `docs/adr/0011-creator-earnings-destination.md`.
+- 64 slots: `const LOOKUP_SETTLE_SLOTS = 64;` in `apps/api/src/venues/launchlab/liquidity.ts` and `lastExtendedSlot + 64` in `tests/backend/src/earnings-liquidity.test.ts`, "is extended by the rule itself, and the addition then lands on a later run".
+- 0.25 SOL: `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`, `LIQUIDITY_ADD_MIN_LAMPORTS` in the top-level `vars` of `apps/api/wrangler.jsonc` (and in the `devnet` block's `vars` for devnet's 0.005), `LIQUIDITY_ADD_MIN_LAMPORTS` in `startStack` in `tools/stack/src/index.ts` (the test stack's own 0.0001), `docs/runbooks/mainnet.md`, under "5. The API Worker: production configuration checklist" (the row `LIQUIDITY_ADD_MIN_LAMPORTS`), `docs/agents/settled.md` and `docs/adr/0011-creator-earnings-destination.md` ("0.25 SOL on mainnet").
+- Ten listed: `const EARNINGS_LIST = 10;` in `apps/api/src/routes/creatorEarnings.ts` and the words "the latest ten" in the comments on `rounds` and `buybacks` in `CoinEarnings` in `packages/contract/src/creatorEarnings.ts`.
+- Transaction sizes asserted to the byte: `tests/backend/src/earnings-liquidity.test.ts`, "adds the pot to the pool as locked liquidity once the coin has graduated, in one transaction, exactly as planned from the pool" (1195), "puts the coins the first addition left into the next one" (1065), "adds a Reward Launch's coin, whose Reward Tax is withheld on the way out of the pool and paid on top on the way in" (1226) and "adds to a pool whose Quote Asset has a transfer fee of its own, paid on top of both the buy and the deposit" (1156), and "1,226 bytes" in `docs/agents/traps/backend-tests.md`.
+- 25 positions a run: `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/venues/launchlab/fees.ts` and `docs/agents/traps/backend-tests.md`.
+- The Ledger kinds: `CREATOR_PAID_KINDS` in `apps/api/src/fees/creatorShares.ts` beside `LEDGER_KIND` in `apps/api/src/fees/rules/buyback.ts` (`{ burn: "creator_burn", liquidity: "creator_liquidity" }`) and `kind: "holder_dividend"` in `markPaid` in `apps/api/src/rewards/engine.ts`.
+- "about once an hour" on the card: `NOT_YET` and `EarningsCard` ("The platform collects its fees about once an hour") in `apps/web/src/components/EarningsCard.tsx`, against the cron in the top-level `triggers` of `apps/api/wrangler.jsonc`.
+- The Liquidity Launch refusal is written three times: `checkLiquidityLaunch` in `apps/api/src/launch.ts` (API), `EarningsChoice` and `setLiquidityTax` in `apps/web/src/components/LaunchOptions.tsx` (form), `launches_tax_kind` and `launch_drafts_tax_kind` in `packages/db/src/schema.ts` (database check).
 
 ### Docs and copy that disagree with the code
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0011-creator-earnings-destination.md:14` and the comment at `packages/contract/src/launchModes.ts:75` say holders are paid "pro rata"; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
+- `docs/adr/0011-creator-earnings-destination.md`, under "The decision" in the item "**Holders**", says holders are paid "pro rata", and the comment above `EARNINGS_DESTINATIONS` in `packages/contract/src/launchModes.ts` did; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
+  Corrected on 2026-12-10 (issue #53 of this repository): the comment in place, the ADR by a dated note under its status that names ADR 0022's amendment.
 
 ## History
 

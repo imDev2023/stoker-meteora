@@ -43,7 +43,7 @@ What a tier's share is taken of is the `pool_fee` collection, which on Meteora i
 - An agent's reading, recorded as such in the ADR: the 15 and the 30 are read as Active Days and not calendar days.
 - An agent's call (per `docs/agents/settled.md`): on EVM an Active Day is 1% of the Quote Asset it took to reach the Graduation Target from the start price.
 - The 1% floor (`activeDayFloorBps` 100) is in the ADR and the migration; the settled text does not attribute the figure to the owner by name.
-- The settled line: `docs/agents/settled.md` under "Fees and Creator Earnings", the Creator Ladder bullet; EVM under ADR 0027.
+- The settled line: `docs/agents/settled.md`, under "Fees and Creator Earnings", the Creator Ladder bullet; EVM under ADR 0027.
 - On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the tiers and their rules are unchanged, and each tier's share is a share of what the platform collects after Meteora's 20% of each trading fee; issue #12 of this repository moves it.
 
 ## Settings
@@ -94,13 +94,19 @@ UI:
 - The Fees page shows three rungs with shares from the API, "After N Active Days", what a pool trade then pays, the floor, "a tier, once reached, is never lost", asserts the shares are `[5000, 6000, 7000]`, and `/announcements` says "The ladder has not changed since the start.": `tests/ui/src/pages.spec.ts`, "the Fees page lists every fee from the platform facts, and the landing's footer leads to it".
 - A graduated coin's page names the tier in words with "N of 15 Active Days to the second", no "%", and links to `/fees#creator-ladder`: `tests/ui/src/visual.spec.ts`, "coin page after graduation".
 
+Backend, `tests/backend/src/creator-ladder-versions.test.ts`, on the suite's own stack:
+
+- Two quick versions whose shares differ (6000 and 7000, then 6500 and 8000) and the first ladder again: five collections of one coin are shared at 5000, 6000, 6500, 8000 and 7000 bps, each at its tier's share under the version in force when it landed; a version taking effect moves nothing collected before it, a tier reached under one version earns the next version's share from that version's start, and the Creator Forward pays exactly those shares less the Graduation Fee: "shares each collection at the share of the version in force when it landed, and moves nothing collected before it".
+
+Backend, `tests/backend/src/mainnet-day-lengths.test.ts`:
+
+- On a mainnet configuration the API refuses an `ACTIVE_DAY_SECONDS` other than a UTC day, and starts with 86400 written out.
+
 Not tested:
 
-- That a collection is shared at a different version's share: the test's two versions carry the same shares (6000 and 7000), so it proves the tier survives a version change, not that the new version's figure is applied.
 - A stored count falling for a coin below the top tier when a version raises the floor: not tested.
 - A coin that graduated before the ladder existed: not tested as its own case.
 - The Postgres check constraints on `creator_ladders` and `creator_tiers` directly: not tested (the API's zod refusals are).
-- The API refusing to start on mainnet with `ACTIVE_DAY_SECONDS` set: not found in `tests/` (searched for `ACTIVE_DAY_SECONDS`).
 - `/announcements` listing a version after the first, and the Fees page's `upcoming` line: not tested (the UI stack never announces one).
 - The EVM job's waiting path without a ladder key, and the top tier on EVM: not tested in the backend suite; the contracts' own tests under `contracts/test` were not read for this record.
 
@@ -138,22 +144,23 @@ Hazards:
 
 ### Repeated figures (hazards)
 
-- Version 1's five figures: the seed in `packages/db/migrations/0026_creator_ladder.sql` (`VALUES (1, 6000, 15, 7000, 30, 100, 'first ladder', now(), now())`); `tests/backend/src/creator-ladder.test.ts:28` `const FIRST: Rule = { secondBps: 6000, secondActiveDays: 15, topBps: 7000, topActiveDays: 30, activeDayFloorBps: 100 };`; `tests/ui/src/pages.spec.ts:175` `toEqual([5000, 6000, 7000])`; `tests/ui/src/visual.spec.ts:378` `of 15 Active Days to the second`; `tests/backend/src/evm-ladder-rebates.test.ts:170` `(fee!.args.fee * 6_000n) / 10_000n`.
-- The same shares for EVM: `tools/stack/src/evm.ts:25` to `:27` (`5_000`, `6_000`, `7_000`); `contracts/script/config/decided.json:3` to `:5`; `contracts/script/config/robinhood.json:13` to `:15`; `contracts/script/config/robinhood-testnet.json:13` to `:15`; `packages/evm/deployments/46630.json:65` to `:67`.
-- The same figures in prose: `CONTEXT.md` (Creator Ladder, Active Day), this repository's `CLAUDE.md`, `docs/agents/settled.md`, `docs/adr/0020-the-creator-ladder.md`, and the comments in `apps/web/src/lib/ladder.ts:14` and `:19` ("4 of 15 Active Days").
-- The floor 5000 under the second tier: `packages/db/src/schema.ts:670` `${t.secondBps} > 5000` beside the constant in `packages/contract/src/ladder.ts:17`.
-- The top tier's number: `apps/api/src/fees/ladder.ts:15` `const TOP_TIER = 3;`; `apps/api/src/chains/evm/ladder.ts:18` `const TOP_TIER = 3;`; `contracts/src/StokerHook.sol:119` `uint8 public constant TOP_TIER = 3;`; the literals in `apps/api/src/fees/ladder.ts:78` (`when 3 then cl.top_bps when 2 then cl.second_bps`) and `:110`; `packages/db/src/schema.ts:697` `${t.tier} in (2, 3)`.
-- The lead time "a day": `apps/api/src/env.ts:329`, `apps/api/wrangler.jsonc:48` and `:141`, and in copy `apps/web/src/app/(terminal)/fees/page.tsx:341` ("at least a day ahead") and `apps/web/src/app/(terminal)/announcements/page.tsx:61`.
-- The day's length: `apps/api/src/env.ts:331` `export const ACTIVE_DAY_DEFAULT_SECONDS = 86_400;` and `tools/stack/src/index.ts:607` `activeDaySeconds: opts.activeDaySeconds ?? 86_400`.
-- "Hourly": `apps/web/src/app/(terminal)/fees/page.tsx:340` ("before each hourly collection") and the comment in `packages/contract/src/ladder.ts:82`.
-- The Active Day count has two implementations with the same shape: `countActiveDays` in `apps/api/src/fees/ladder.ts:90` and in `apps/api/src/chains/evm/ladder.ts:79`.
+- Version 1's five figures: the seed in `packages/db/migrations/0026_creator_ladder.sql` (`VALUES (1, 6000, 15, 7000, 30, 100, 'first ladder', now(), now())`); `tests/backend/src/creator-ladder.test.ts` `const FIRST: Rule = { secondBps: 6000, secondActiveDays: 15, topBps: 7000, topActiveDays: 30, activeDayFloorBps: 100 };`; `tests/ui/src/pages.spec.ts` `toEqual([5000, 6000, 7000])`; `tests/ui/src/visual.spec.ts` `of 15 Active Days to the second`; `tests/backend/src/evm-ladder-rebates.test.ts` `(fee!.args.fee * 6_000n) / 10_000n`.
+- The same shares for EVM: `CREATOR_SHARE_BPS`, `SECOND_TIER_SHARE_BPS` and `TOP_TIER_SHARE_BPS` in `tools/stack/src/evm.ts` (`5_000`, `6_000`, `7_000`); `creatorShareBps`, `secondTierShareBps` and `topTierShareBps` in `contracts/script/config/decided.json`; the same three keys in `contracts/script/config/robinhood.json`, in `contracts/script/config/robinhood-testnet.json` and, under `settings`, in `packages/evm/deployments/46630.json`.
+- The same figures in prose: `CONTEXT.md` (Creator Ladder, Active Day), this repository's `CLAUDE.md`, `docs/agents/settled.md`, `docs/adr/0020-the-creator-ladder.md`, and the comments above `tierProgress` and `tierCount` in `apps/web/src/lib/ladder.ts` ("4 of 15 Active Days").
+- The floor 5000 under the second tier: the check `creator_ladders_shares_climb` in `packages/db/src/schema.ts` (`${t.secondBps} > 5000`) beside the constant `CREATOR_SHARE_FLOOR_BPS` in `packages/contract/src/ladder.ts`.
+- The top tier's number: `apps/api/src/fees/ladder.ts` `const TOP_TIER = 3;`; `apps/api/src/chains/evm/ladder.ts` `const TOP_TIER = 3;`; `contracts/src/StokerHook.sol` `uint8 public constant TOP_TIER = 3;`; the literals in `poolShareBps` (`when 3 then cl.top_bps when 2 then cl.second_bps`) and `tierFor` in `apps/api/src/fees/ladder.ts`; the check `creator_tiers_tier` in `packages/db/src/schema.ts` (`${t.tier} in (2, 3)`).
+- The lead time "a day": `FEE_CHANGE_LEAD_DEFAULT_SECONDS` in `apps/api/src/env.ts`, `FEE_CHANGE_LEAD_SECONDS` in `apps/api/wrangler.jsonc` (the top-level `vars` and `env.devnet.vars`), and in copy `FeesPage` in `apps/web/src/app/(terminal)/fees/page.tsx` ("A change to the ladder is announced at least a day ahead") and `AnnouncementsPage` in `apps/web/src/app/(terminal)/announcements/page.tsx` ("A new ladder is announced here at least a day ahead").
+- The day's length: `apps/api/src/env.ts` `export const ACTIVE_DAY_DEFAULT_SECONDS = 86_400;` and `startStack` in `tools/stack/src/index.ts` (`activeDaySeconds: opts.activeDaySeconds ?? 86_400`).
+- "Hourly": `FeesPage` in `apps/web/src/app/(terminal)/fees/page.tsx` ("before each hourly collection") and the comment above `activeDays` in `CoinCreatorTier`, `packages/contract/src/ladder.ts`.
+- The Active Day count has two implementations with the same shape: `countActiveDays` in `apps/api/src/fees/ladder.ts` and in `apps/api/src/chains/evm/ladder.ts`.
 
 ### Docs and copy that disagree with the code
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0020-the-creator-ladder.md:35` and `CONTEXT.md` ("Active Day") say the count of Active Days only grows; `recordCreatorTiers` in `apps/api/src/fees/ladder.ts` recounts every day since Graduation under the floor in force and stores the result, so a version with a higher floor can lower a stored count.
+- `docs/adr/0020-the-creator-ladder.md`, under "Active Days" (the bullet that starts "Days need not follow one another"), says the count of Active Days only grows, and `CONTEXT.md` ("Active Day") said so; `recordCreatorTiers` in `apps/api/src/fees/ladder.ts` recounts every day since Graduation under the floor in force and stores the result, so a version with a higher floor can lower a stored count.
   The tier does not fall, which is the promise that matters; no test covers the falling count.
+  Corrected on 2026-12-10 (issue #53 of this repository): `CONTEXT.md` in place, the ADR by a dated note under its status.
 
 ## History
 
@@ -164,4 +171,5 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-27: stoker#278 (for stoker#248, commit b6fdfc3): the ladder key and `raiseTier` in `StokerHook`, the Admin refused by name and no raise before Graduation after the review.
 - 2026-11-28: stoker#293 (for stoker#254, commit b855e65a): `apps/api/src/chains/evm/ladder.ts`, the `evm-ladder` job, `creator_tiers` written from `CreatorTierRaised`.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #52: a test of collections across versions whose shares differ, and of mainnet refusing another Active Day.
 - 2026-12-10, #12: the ladder holds on Meteora with no change of rule; a test climbs a DBC coin to the second tier.

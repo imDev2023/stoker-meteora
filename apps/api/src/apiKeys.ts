@@ -41,23 +41,33 @@ const secondsLeft = (minute: Date) => Math.max(1, Math.ceil((minute.getTime() + 
 
 /** The header Cloudflare sets to the caller's address; a request that reaches the Worker without it is not counted. */
 const IP_HEADER = "cf-connecting-ip";
-/** Endpoints with their own authentication, which an IP limit must never cut off: Helius's deliveries and the operator. */
+/**
+ * Endpoints with their own authentication, which no limit must ever cut off: Helius's deliveries and the operator. A
+ * request to one is nobody's to identify or count, with a key or without.
+ */
 const UNMETERED = /^\/v1\/(webhooks|operator)\//;
-const PREPARE = /\/prepare$/;
+/**
+ * The prepare requests, by the end of their path on `POST`: every request that has the API build a transaction for a
+ * wallet. All but one end in `/prepare`; a Creator Lock's claim (`/launches/:mint/lock/claim`) is the one that does not.
+ */
+const PREPARE = /\/(prepare|lock\/claim)$/;
 
 /**
  * Identifies the caller by the key in `x-api-key`, when there is one: an unknown or revoked key is refused, a known
  * one has this minute's request counted and is refused past its limit with 429 and how long to wait.
  * A request without a key is counted against its IP address instead, kept only as a hash: past the anonymous limit,
  * or the tighter one for prepare requests, it is refused the same way.
+ * The unmetered paths are passed straight on: a key sent there is neither looked up nor counted (it was, and a key
+ * past its limit or unknown was refused before the path's own authentication, until stoker-meteora #34).
  */
 export const apiKeyMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (UNMETERED.test(c.req.path)) return next();
   const key = c.req.header(API_KEY_HEADER);
   const db = c.get("db");
   const minute = minuteOf(new Date());
   if (!key) {
     const ip = c.req.header(IP_HEADER);
-    if (!ip || c.req.method === "OPTIONS" || UNMETERED.test(c.req.path)) return next();
+    if (!ip || c.req.method === "OPTIONS") return next();
     const cfg = c.get("cfg");
     const caller = `ip:${(await sha256(ip)).slice(0, 32)}`;
     const limits: [string, number, string][] = [[caller, cfg.anonRateLimitPerMinute, "requests"]];

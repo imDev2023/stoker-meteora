@@ -30,7 +30,7 @@ Two halves, one stance: the site is open in every country, it says plainly whom 
 
 ### The disclaimer and the welcome
 
-- The disclaimer is the site's country notice (the glossary's word for it, in `CONTEXT.md` under "Unaudited statement"): it names the excluded regions and blocks nobody.
+- The disclaimer is the site's country notice (the glossary's word for it, in `CONTEXT.md`, under "Unaudited statement"): it names the excluded regions and blocks nobody.
 - The excluded regions are the United States, the United Kingdom, Canada, Switzerland and sanctioned countries: one list for the whole site and every visitor, whatever chains they are shown.
 - The welcome opens on a visitor's first page, in any country: a modal dialog (a sheet from the foot of the window on a phone, under 768 pixels) with a picture, the title "Welcome to Stoker", three lines (the open half of the pitch, one risk sentence, the excluded regions), one "Continue" button, and a caption linking Terms, the Privacy notice and the Risk disclosure, each in a new tab, with "confirm you are over 18".
 - The welcome blocks nothing: Continue, Escape and a press outside the dialog all accept it.
@@ -92,7 +92,7 @@ What the documents do not attribute to the owner by name (the mechanism of ADR 0
 
 The Region gate:
 
-- `apps/api/src/region.ts` owns it: `regionGates(db)` reads the table (a stored value that is JSON of another shape counts as empty and is logged), `saveRegionGates(db, gates)` replaces it, `visitorCountry(req, cfg)` reads the country, `regionOf(country, gates)` builds the answer.
+- `apps/api/src/region.ts` owns it: `regionGates(db)` reads the table (a stored value that does not parse, JSON of another shape or text that is not JSON at all, counts as empty and is logged), `saveRegionGates(db, gates)` replaces it, `visitorCountry(req, cfg)` reads the country, `regionOf(country, gates)` builds the answer.
 - `apps/api/src/routes/region.ts` - `GET /v1/region`, `GET /v1/operator/region-gates`, `PUT /v1/operator/region-gates` (400 with the zod issues for a table that does not parse).
 - `apps/api/src/index.ts` - mounts both routers; the middleware on `/v1/operator/*` answers 401 without the operator token.
 - `apps/api/src/env.ts` - `COUNTRY_HEADER`, read into `countryHeader`, and its refusal on mainnet in `refuseLocalOnlySettingsOnMainnet`.
@@ -124,6 +124,8 @@ No job and no Indexer code touches this feature.
 
 - "answers the visitor's country and withholds only what the operator gated there": the table starts empty; the country comes back as named, a lowercase header in capitals; no header withholds nothing; a `PUT` is answered with the table and read back the same; each country is withheld exactly its rows' features and another country none; the table is replaced whole.
 - "refuses a malformed table and anyone without the operator token": 400 for a name that is not a slug, a three-letter country, an array and a missing `gates`; 401 for `GET` and `PUT` without the token; the table is unchanged afterwards.
+- "is saved from the operator page: a browser's preflight of the cross-origin PUT is allowed": an `OPTIONS` request from the web's origin asking for `PUT` with the `authorization` and `content-type` headers answers 204, names the origin and lists `GET`, `POST`, `PUT` and `DELETE`; the `PUT` that follows is answered with the origin allowed; another origin is not allowed.
+- "counts a stored table that is not JSON as empty, and every page still gets its answer": with the row set to text that is not JSON, to an empty string, to JSON of another shape, to `null` and to an array, `GET /v1/region` and `GET /v1/operator/region-gates` answer 200 with nothing gated, and the operator's next save works.
 
 `tests/ui/src/evmSite.spec.ts` (the first two need the stack's EVM chain and the preview cookie; the third runs on any stack):
 
@@ -192,24 +194,23 @@ Switching the gate off is an empty table, which is how it starts.
 
 Hazards: the same figure written more than once.
 
-- The excluded countries are written twice in `apps/web/src/lib/legal.ts`, in full as `EXCLUDED_REGIONS` (line 14) and in short as `EXCLUDED_REGIONS_SHORT` (line 17); `WELCOME.lines` builds its last line from the first.
-  Copies outside the file: `tests/ui/src/empty.spec.ts` (line 31), `tests/ui/src/flows.spec.ts` (line 82), `tests/ui/src/evmSite.spec.ts` (lines 312, 436 and 440), `docs/agents/settled.md` and the project's `CLAUDE.md`, and `docs/adr/0014-region-gate.md`, which gives the list as it was when that decision was made, before ADR 0028 added Switzerland.
+- The excluded countries are written twice in `apps/web/src/lib/legal.ts`, in full as `EXCLUDED_REGIONS` and in short as `EXCLUDED_REGIONS_SHORT`; `WELCOME.lines` builds its last line from the first.
+  Copies outside the file: `tests/ui/src/empty.spec.ts`, "is welcomed once, and Continue is remembered"; `tests/ui/src/flows.spec.ts`, "a browser without the welcome's record meets the disclaimer before a first launch, and is not asked again"; `tests/ui/src/evmSite.spec.ts`, "the disclaimer names Switzerland when the site shows an EVM chain" and "a visitor shown Solana alone reads Switzerland in the disclaimer too, and has no contracts page" (`regions`, and the footer's short form); `docs/agents/settled.md` and the project's `CLAUDE.md`; and `docs/adr/0014-region-gate.md`, which gives the list as it was when that decision was made, before ADR 0028 added Switzerland.
 - The risk sentence: `RISK_SENTENCE` is the full footer's, the one-row footer's and `/risk`'s; `tests/ui/src/pages.spec.ts` quotes it once. The welcome's second line and the disclaimer's second paragraph say the risk in words of their own.
-- The storage key `launchpad.disclaimer.v1`: home `apps/web/src/lib/legal.ts` (line 27); copies in `tests/ui/src/fixtures.ts` (line 26), `tests/ui/src/empty.spec.ts` (lines 43 and 61) and `docs/agents/code-map.md`.
-  The value `accepted` is a literal twice in `apps/web/src/components/Disclaimer.tsx` (lines 9 and 18) and again in `tests/ui/src/fixtures.ts` (line 511) and `tests/ui/src/empty.spec.ts`.
-- The feature name `chart-marks`: home `apps/web/src/components/CoinChart.tsx` (line 58); the copy in `tests/ui/src/evmSite.spec.ts` (line 331) would keep passing its first half against a renamed feature only by accident, so change both.
-- The slug's shape: `FeatureName` in `packages/contract/src/region.ts` (line 16) and the input's `pattern` in `apps/web/src/components/RegionGatesEditor.tsx` (line 76).
-- The country's shape: `CountryCode` in `packages/contract/src/region.ts` (line 12) and the same expression in `visitorCountry`, `apps/api/src/region.ts` (line 38).
-- The test header `x-test-country`: home `tools/stack/src/index.ts` (line 534); copies in `tests/backend/src/region.test.ts` (line 12) and `tests/ui/src/evmSite.spec.ts` (line 329).
+- The storage key `launchpad.disclaimer.v1`: home `DISCLAIMER_KEY` in `apps/web/src/lib/legal.ts`; copies in `tests/ui/src/fixtures.ts` (`DISCLAIMER_KEY`); `tests/ui/src/empty.spec.ts`, "is welcomed once, and Continue is remembered" and "Escape continues too: the welcome is a notice, never a gate"; and `docs/agents/code-map.md`.
+  The value `accepted` is a literal twice in `apps/web/src/components/Disclaimer.tsx` (`hasAcceptedDisclaimer` and `acceptDisclaimer`) and again in `tests/ui/src/fixtures.ts` (the `context` fixture) and `tests/ui/src/empty.spec.ts`.
+- The feature name `chart-marks`: home `CHART_MARKS_FEATURE` in `apps/web/src/components/CoinChart.tsx`; the copy in `tests/ui/src/evmSite.spec.ts`, "a row in the region gate hides the chart's marks on a coin of either family, and nowhere else", would keep passing its first half against a renamed feature only by accident, so change both.
+- The slug's shape: `FeatureName` in `packages/contract/src/region.ts` and the input's `pattern` in `RegionGatesEditor`, `apps/web/src/components/RegionGatesEditor.tsx`.
+- The country's shape: `CountryCode` in `packages/contract/src/region.ts` and the same expression in `visitorCountry`, `apps/api/src/region.ts`.
+- The test header `x-test-country`: home `COUNTRY_HEADER` in `startStack`, `tools/stack/src/index.ts`; copies in `tests/backend/src/region.test.ts` (`region`) and `tests/ui/src/evmSite.spec.ts`, "a row in the region gate hides the chart's marks on a coin of either family, and nowhere else" (`visitFrom`).
 - The setting's key `region_gates`: home `apps/api/src/region.ts`; named in `docs/adr/0014-region-gate.md` and `docs/design/principles.md`.
 - `apps/web/src/components/Welcome.tsx` takes Terms, Privacy and Risk from `LEGAL_LINKS` by position, so reordering `LEGAL_LINKS` in `apps/web/src/lib/site.ts` silently relabels the welcome's links.
 - "Last updated 29 October 2026." is a literal in all three legal pages, and the pages' text has changed since then.
 
 Things to know before relying on it:
 
-- The operator view saves with a `PUT` from the browser, and the API's CORS middleware in `apps/api/src/index.ts` allows `GET`, `POST` and `DELETE` only; no UI test opens the section, so whether "Save the table" works from a browser on another origin is not established.
-  The backend test's `PUT` is not a browser's and proves nothing about it.
-- `regionGates` calls `JSON.parse` before it checks the shape, so a stored value that is not JSON at all throws instead of reading as empty.
+- The operator view saves with a `PUT` from the browser, across origins, so the API's CORS rule in `apps/api/src/index.ts` must name `PUT` (it does since #34; it named `GET`, `POST` and `DELETE` alone, and every browser refused to send the save).
+  A method the web starts sending from a browser must be added to that rule, and the backend test asks as a browser does, with a preflight; no UI test opens the section itself.
 - `docs/agents/code-map.md` and `docs/design/principles.md` said features compose `Gated`, and none did; both were corrected on 2026-12-10, with a dated note under ADR 0014's status, on the owner's verdict of that day that the gate is applied in the web alone (issue #30 of this repository), and #33 removed the export.
 
 What depends on this feature: the Chart Marks (ADR 0018) read the gate; every page carries the footer; the launch forms and trade panels of both chain families wait on the acceptance; the UI suite's fixture depends on the key; `/privacy` describes both the stored acknowledgement and the country read.
@@ -230,3 +231,4 @@ An acceptance already recorded in a browser stays until the key changes or the v
 - 2026-11-29, PR stoker#307 (stoker#256): `excludedRegions` and `excludedRegionsShort` name Switzerland where an EVM chain is shown; the chart's marks become the first feature behind the gate (`chart-marks`); the three tests of `tests/ui/src/evmSite.spec.ts` above.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #33 (owner's verdicts of the same day on #30): Switzerland is on the one list every visitor reads, `EXCLUDED_REGIONS` with `EXCLUDED_REGIONS_SHORT` beside it, and `excludedRegions`, `excludedRegionsShort` and `welcomeLines` are gone; the one-row footer says `RISK_SENTENCE`; the unused `Gated` is removed.
+- 2026-12-10, #34: the API's CORS rule allows `PUT`, so the operator view's save passes a browser's preflight, and `regionGates` reads a stored value that is not JSON as empty; two tests in `tests/backend/src/region.test.ts`.

@@ -188,7 +188,7 @@ A new candle interval:
 4. Add it to `RESOLUTION` in `apps/web/src/lib/datafeed.ts` and to `INTERVAL_LABEL` in `apps/web/src/components/CoinChart.tsx`, and to the list on the API page, `apps/web/src/app/(terminal)/api/reference.tsx`.
 5. The chart's head shows the intervals, so the UI baselines change.
 
-The Snipe Window: set `SNIPE_WINDOW_SLOTS` in `apps/api/wrangler.jsonc` for the environment and deploy.
+The Snipe Window: add `SNIPE_WINDOW_SLOTS` to the environment's `vars` of `apps/api/wrangler.jsonc`, which does not set it today, and deploy.
 Nothing is stored, so every coin's figures, old and new, are recomputed with the new window on the next request, and the chart's marks follow.
 The card's words carry the window from the API, so no copy changes.
 

@@ -72,7 +72,7 @@ export type TaxKind = z.infer<typeof TaxKind>;
 /**
  * Where a Creator's earnings on a coin go (ADR 0011, #113, #184), chosen on the launch form and fixed for the coin's life:
  * - `wallet`: to the Creator's wallet, as Creator Forwards (ADR 0009);
- * - `holders`: to the coin's holders, pro rata in the Quote Asset, through Reward Rounds;
+ * - `holders`: to the coin's holders, by their Weighted Holding (ADR 0022) in the Quote Asset, through Reward Rounds;
  * - `burn`: into a buyback of the coin in its own market, on the curve or in its pool, that burns what it buys;
  * - `liquidity`: into a buyback that pairs what it buys with the Quote Asset and adds the pair to the coin's pool as
  *   locked liquidity, once the coin has graduated.

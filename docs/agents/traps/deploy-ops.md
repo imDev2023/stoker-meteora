@@ -66,7 +66,7 @@ The text is the original's, one sentence a line.
 
 ## EVM chains' RPC endpoints (#320)
 
-- The devnet API reads testnet 46630 through two endpoints since #320 (owner, 2026-12-08): `ROBINHOOD_RPC_URL`, the secret holding Alchemy's Robinhood testnet URL, for every call but logs, and `ROBINHOOD_LOGS_RPC_URL`, the chain's public RPC as a plain var, for every `eth_getLogs`.
+- Stoker's devnet API, as copied (this project's `env.devnet` names no EVM deployment and no logs endpoint since stoker-meteora #34, and the lint refuses stoker's contracts in a wrangler file), reads testnet 46630 through two endpoints since #320 (owner, 2026-12-08): `ROBINHOOD_RPC_URL`, the secret holding Alchemy's Robinhood testnet URL, for every call but logs, and `ROBINHOOD_LOGS_RPC_URL`, the chain's public RPC as a plain var, for every `eth_getLogs`.
   Neither endpoint can do the whole job alone (measured 2026-12-04 and 06): the public RPC takes a log read of 100,000 blocks but answered 429 to the volume of point reads once the Keeper, the ladder and the Reward Engine ran beside the Indexer, the evm-quotes job and the site; Alchemy's free tier takes the point reads but refuses `eth_getLogs` over 10 blocks, about 27 reads a minute at the testnet's 4.44 blocks a second just to keep pace.
 - A Worker secret cannot share a plain var's name, so a deploy from `main` with the var gone and before the owner's `wrangler secret put ROBINHOOD_RPC_URL` leaves the API on Solana alone: `/v1/chains` lists no EVM chain and the `indexer` job says `ROBINHOOD_RPC_URL is not set`.
   The secret goes on right after that deploy, never before it (the var still holds the name until then).

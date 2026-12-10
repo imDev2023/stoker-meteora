@@ -157,13 +157,17 @@ async function buyAndBurn(
   // A Reward Launch's coin account stays open: the buy's own Reward Tax is withheld in it, which stops it closing, and
   // it is where the Reward Engine keeps the tax it has harvested for the holders. The burn takes only what was bought.
   const taxed = (await transferFeeBps(connection, mint, tokenProgram)) > 0;
+  // So does an account that already holds some of the coin (stoker-meteora #52): a Creator's share of fees collected in
+  // it, revenue not swept yet, or a unit anyone sent the wallet. An account with a balance cannot be closed, so closing
+  // it would fail the whole buy, run after run; the burn takes what was bought and leaves the rest where it was.
+  const held = BigInt((await connection.getTokenAccountBalance(account, "confirmed").catch(() => null))?.value.amount ?? 0);
   const instructions: TransactionInstruction[] = [
     ...s.setup,
     createAssociatedTokenAccountIdempotentInstruction(ops, account, ops, mint, tokenProgram),
     ...s.swap,
     createBurnCheckedInstruction(account, mint, ops, BigInt(amount.toString()), decimals, [], tokenProgram),
-    // Otherwise the wallet never keeps any of the coin: an empty account closes, giving its rent back.
-    ...(taxed ? [] : [createCloseAccountInstruction(account, ops, ops, [], tokenProgram)]),
+    // Otherwise the wallet keeps none of the coin: the account is empty again after the burn and closes, giving its rent back.
+    ...(taxed || held > 0n ? [] : [createCloseAccountInstruction(account, ops, ops, [], tokenProgram)]),
     ...s.cleanup,
   ];
   const tx = await signedTransaction(connection, operations, instructions, s.lookupTables.length ? await lookupTables(connection, s.lookupTables) : []);

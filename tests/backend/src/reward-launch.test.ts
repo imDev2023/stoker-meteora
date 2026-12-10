@@ -2,11 +2,13 @@
 // LaunchLab's own authority holds the coin's fee-config authority until Graduation, so nobody can change the tax; the
 // migration hands it to the operations wallet, which gives it up for good.
 import { describe, expect, it } from "vitest";
-import { PublicKey } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync, getMint, getTransferFeeConfig } from "@solana/spl-token";
+import { PublicKey, Transaction, sendAndConfirmTransaction, type Keypair } from "@solana/web3.js";
+import {
+  AuthorityType, TOKEN_2022_PROGRAM_ID, createSetAuthorityInstruction, getAssociatedTokenAddressSync, getMint, getTransferFeeConfig,
+} from "@solana/spl-token";
 import { launchlabPdas } from "@launchpad/chain";
-import { LaunchSummary, PreparedLaunch, REWARD_TAX_RATES, type RewardTaxBps, TradeQuote } from "@launchpad/contract";
-import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
+import { LaunchSummary, OperatorAlertList, PreparedLaunch, REWARD_TAX_RATES, type RewardTaxBps, TradeQuote } from "@launchpad/contract";
+import { LOCAL_QUOTES, localnetKeys, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { connection, deliverWebhook, env, fundedWallet, getLaunch, prepare, quote, signAndSend, tokenBalance, trade } from "./client";
 
 const withheld = (amount: bigint, bps: number) => (amount * BigInt(bps) + 9_999n) / 10_000n;
@@ -141,5 +143,55 @@ describe("a Reward Launch", () => {
     }
     expect(pooled!.venue).toBe("pool");
     expect(pooled!.transferFeeBps.base).toBe(100);
+  });
+
+  it("alerts the operator while someone else holds a graduated coin's tax authority, and the alert ends once the tax is final", async () => {
+    const { mint, pool } = await rewardCoin(100);
+    const trader = await fundedWallet(10);
+    const buyout = await trade(trader, mint, "buy", 2_000_000_000n);
+    await deliverWebhook([buyout.signature]);
+    const migration = await migrateCurve(connection(), pool);
+    await deliverWebhook([migration.signature]);
+
+    // The authority is someone else's before the lock runs: here the operations wallet hands it on, which nothing of
+    // ours ever does, so the job meets what it would meet had the migration named another wallet.
+    const stranger = await fundedWallet(1);
+    const handOn = (from: Keypair, to: PublicKey | null) =>
+      sendAndConfirmTransaction(
+        connection(),
+        new Transaction().add(createSetAuthorityInstruction(new PublicKey(mint), from.publicKey, AuthorityType.TransferFeeConfig, to, [], TOKEN_2022_PROGRAM_ID)),
+        [from],
+        { commitment: "confirmed" },
+      );
+    await handOn(localnetKeys().operations, stranger.publicKey);
+    const runLock = async () => expect((await fetch(`${env().apiUrl}/__scheduled?cron=${encodeURIComponent("* * * * *")}`)).ok).toBe(true);
+    const alert = async () => {
+      const res = await fetch(`${env().apiUrl}/v1/operator/alerts`, { headers: { authorization: `Bearer ${env().operatorToken}` } });
+      return OperatorAlertList.parse(await res.json()).alerts.find((a) => a.kind === "reward_tax_unlocked" && a.subject === mint);
+    };
+    const posted = async () =>
+      ((await (await fetch(env().alertSinkUrl)).json()) as { alert: { kind: string; subject: string } }[]).filter((a) => a.alert.kind === "reward_tax_unlocked" && a.alert.subject === mint);
+
+    await runLock();
+    const raised = await alert();
+    expect(raised).toMatchObject({ resolvedAt: null });
+    expect(raised!.message).toContain(stranger.publicKey.toBase58());
+    expect(LaunchSummary.parse((await getLaunch(mint)).launch).rewardTax!.locked).toBeNull();
+    expect(await posted()).toHaveLength(1);
+    // Still someone else's on the next run: the one alert stays open and is not posted again.
+    await runLock();
+    expect(await alert()).toMatchObject({ raisedAt: raised!.raisedAt, resolvedAt: null });
+    expect(await posted()).toHaveLength(1);
+
+    // The holder gives the authority up for good. The next run finds the tax final and records it, and the alert's
+    // cause is gone (#34: nothing resolved it, so the operator's count of open alerts never came back to zero).
+    await handOn(stranger, null);
+    expect((await taxConfig(mint))!.transferFeeConfigAuthority.toBase58()).toBe(PublicKey.default.toBase58());
+    await runLock();
+    expect(LaunchSummary.parse((await getLaunch(mint)).launch).rewardTax!.locked).not.toBeNull();
+    const over = await alert();
+    expect(over!.resolvedAt).not.toBeNull();
+    expect(over!.raisedAt).toBe(raised!.raisedAt);
+    expect(await posted()).toHaveLength(1);
   });
 });

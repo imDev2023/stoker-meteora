@@ -51,6 +51,16 @@ The text is the original's, one sentence a line.
   The suite's own API is handed nothing of a Meteora coin: its registry does not hold the config, and its Indexer answers a DBC transaction with nothing indexed.
   The local chain's LaunchLab curve and a DAMM v2 pool both charge 25 and 100 basis points, so a fee never tells the two venues apart in a test; a coin's `venue` does.
   A quote on a Meteora coin is taken from the chain at the moment it is asked, and `completesCurve` with an `amountIn` under what was offered is the buy that sells the curve out.
+- Some promises cannot be tested on the suite's stack at all (#52, 2026-12-10), and a file that needs one of these starts a stack of its own (`startStack` in a `beforeAll`, `onStack` around each test), with `STACK_EVM=off` set around the start when it needs no fork.
+  `burn.test.ts` counts the suite's burns from nothing (`spent: "0"`, two `burn` entries on the Ledger), so no other file may name a Platform Token or run the Burn with one named there: `budget-minimum.test.ts` has its own stack.
+  A coin that can have a Reward Round is checked again in every ten-second Holding Day, 25 a run, so the 26 coins `reward-engine-faults.test.ts` launches to meet that bound would slow every later run and make `holding-weight.test.ts` wait longer for its own coin's check.
+  A Reward Engine run that fails on purpose leaves a failed `reward-rounds` run and a `job_failed` alert, and a payout that cannot land fails every run after it until its cause is mended: both stay on that file's stack.
+- The API sends every job transaction with the node's preflight, so on a local chain a transaction that would fail never lands: the node refuses it, the job fails with "Simulation failed", and the row written before the send stays `sending` until its blockhash runs out.
+  To see a transaction fail on chain, put a second API behind the Solana RPC stand-in with `skipPreflight` on (`startSolanaRpcStandIn` and `startApiBehind` in `tests/backend/src/solana-rpc.ts`); the same stand-in runs a test's own trade between a transaction's signing and its landing (`beforeSend`), answers an account's data as changed (`accounts`, a pool read as paused) and signs a whole run on one blockhash (`pinBlockhash`).
+  A payout fails on chain when its holder's USDC account was handed to another key (`handOver` in `reward-engine-faults.test.ts`: USDC is a classic SPL Token, whose accounts can change owner, which a coin's own Token-2022 account cannot); a test that fails before it hands the account back would fail every later test of the file, so the file's `mine` wrapper hands back whatever is still out.
+  A round's page (`GET /v1/rewards/rounds/:id`) shows a payout's `signature` only once it is paid: a payout in flight reads `sending` with `signature: null`.
+- A share's files are a new mix whenever a file is added or a time is recorded in `tests/backend/shares.json` (#52, 2026-12-10): `burn.test.ts` failed in CI the first time it ran in a share behind `earnings-burn.test.ts`, whose graduated coin the Flywheel picked while the operations wallet still held the Creator's share of it.
+  That one was a defect of the Burn and is fixed; a file that only fails in one share is read the same way, as an order the unsplit suite could always have run in, and `BACKEND_SHARE=<n>/5 pnpm test:backend` runs that share on a Mac.
 
 ## The EVM side (#252)
 
@@ -91,6 +101,9 @@ The text is the original's, one sentence a line.
 - A backend test may start a whole second stack (`startStack()` in `evm-robustness.test.ts`, about a minute, with `onStack` in `client.ts` pointing every helper at it) when it must run jobs that spend what other files assert, or move a fork's clock.
 
 ## What a test must set up
+
+- An alert raised through an API started without `ALERT_WEBHOOK_URL` stays owed to the webhook (#34), and the suite's own API posts it to the shared alert sink on its next delivery pass, which any manual job or cron run makes: such a test resolves its alert before it ends (`operator.test.ts` runs the job again), and a test that counts what the sink received filters by its own kind, subject and `raisedAt`.
+- A second chain inside a test file goes on Surfpool on a port pair of its own (`local-chain.test.ts` sets `LOCALNET_RUNTIME` for the one call and puts it back): a `solana-test-validator` takes a block of some sixty ports and a minute.
 
 - The Snipe Window is 40 slots on the backend stack (`startStack`'s `snipeWindowSlots`; a buy inside it, then one after a wait of about 16 s, `trust.test.ts`) and 100,000 on the UI stack (`global-setup.ts`), so every seeded trade is a snipe and the coin baselines never depend on how long the seed took; the card prints whatever window the API reports ("the launch's first 100,000 slots (about 11 hours)" in the shots).
   Three buys sent at once on a fresh curve fail two of them with 6004 at the default 1% slippage, since each was quoted before the others landed: make a test's snipes one after another.

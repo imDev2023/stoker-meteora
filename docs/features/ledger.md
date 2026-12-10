@@ -161,23 +161,23 @@ A new revenue kind needs four places, as `graduation_surplus` took: `LedgerKind`
 
 ### Repeated figures (hazards)
 
-- The kind list: `packages/contract/src/revenue.ts:78` (the enum, 30 kinds), `packages/db/src/schema.ts:491` (a comment listing 19 kinds "so far", without the EVM kinds), `apps/web/src/components/LedgerList.tsx:11` (`KIND`, typed against the enum), and prose in `apps/web/src/app/(terminal)/api/reference.tsx:165`.
-- The revenue kinds: `apps/api/src/fees/budget.ts:17`, `apps/api/src/routes/revenue.ts:53` (`in ('platform_fee', 'pool_fee', 'fee_key')`), `apps/api/src/routes/revenue.ts:23`, `tests/backend/src/fee-collector.test.ts:581`, and prose in `docs/adr/0019-the-platform-net-and-the-budget-table.md:14`.
-- The Creator-paid kinds: `apps/api/src/fees/creatorShares.ts:23` and `tests/backend/src/fee-collector.test.ts:599` (`["creator_forward", "holder_dividend", "creator_burn", "creator_liquidity"]`).
-- Which kinds are money out, on the page only: `apps/web/src/components/LedgerList.tsx:49` (`OUT`), `apps/web/src/components/LedgerList.tsx:52` (`NEITHER`), `apps/web/src/components/LedgerList.tsx:58` (`BUYBACK`); the API has no such flag, so the page's sign is the web's own rule.
-- Index 1000: `apps/api/src/fees/graduationFee.ts:11`, `tests/backend/src/creator-forward.test.ts:407` and `tests/backend/src/creator-forward.test.ts:477`, `docs/adr/0015-graduation-fee.md:19`, `docs/agents/settled.md:57`.
-- Indexes 900 and 901: `apps/api/src/metadata.ts:24`, named again in the comment at `apps/api/src/fees/graduationFee.ts:9` and in `docs/agents/traps/api-jobs.md:50`.
-- `PER_LOG = 100`: `apps/api/src/chains/evm/books.ts:11` and `apps/api/src/chains/evm/roots.ts:18`.
-- Page size 25: `apps/web/src/lib/api.ts:240` (`limit: "25"`) and `tests/ui/src/visual.spec.ts:768` (`limit=25`).
-- 90 days: `apps/api/src/routes/revenue.ts:21` (`REVENUE_DAYS = 90`) and the doc comment at `packages/contract/src/revenue.ts:182`.
-- The wrapped SOL mint as a literal in the web app: `apps/web/src/components/LedgerList.tsx:130` and `apps/web/src/lib/format.ts:9`, beside `packages/chain/src/programs.ts:33` (the web app may not import the chain package, ADR 0003).
-- The ordering expression is written once, in `apps/api/src/routes/revenue.ts:138`; the burns page orders its own Ledger reads by slot, signature and index (`apps/api/src/routes/burns.ts:56`).
+- The kind list: `LedgerKind` in `packages/contract/src/revenue.ts` (the enum, 30 kinds), `KIND` in `apps/web/src/components/LedgerList.tsx` (typed against the enum), and prose in `SECTIONS` in `apps/web/src/app/(terminal)/api/reference.tsx` (the entry for `["GET /revenue", "GET /ledger"]`).
+- The revenue kinds: `REVENUE_KINDS` in `apps/api/src/fees/budget.ts`, `in ('platform_fee', 'pool_fee', 'fee_key')` and `StreamSums` in `apps/api/src/routes/revenue.ts`, `tests/backend/src/fee-collector.test.ts`, "adds up to the revenue totals, per asset and per day", and prose in `docs/adr/0019-the-platform-net-and-the-budget-table.md`, under "The Platform Net".
+- The Creator-paid kinds: `CREATOR_PAID_KINDS` in `apps/api/src/fees/creatorShares.ts` and `tests/backend/src/fee-collector.test.ts`, "adds up to the revenue totals, per asset and per day" (`["creator_forward", "holder_dividend", "creator_burn", "creator_liquidity"]`).
+- Which kinds are money out, on the page only: `OUT`, `NEITHER` and `BUYBACK` in `apps/web/src/components/LedgerList.tsx`; the API has no such flag, so the page's sign is the web's own rule.
+- Index 1000: `EVENT_INDEX_BASE` in `apps/api/src/fees/graduationFee.ts`, `tests/backend/src/creator-forward.test.ts`, "is fixed when the coin graduates, withheld from the Creator's next forward in the Quote Asset, and on the Ledger against the graduation" and "never makes a forward negative: a fee larger than the share so far takes all of it, sends nothing, and waits for the next collection", `docs/adr/0015-graduation-fee.md`, under "Decision" (the bullet that starts "Each withholding is a `graduation_fee` entry"), `docs/agents/settled.md`, under "Fees and Creator Earnings" (the bullet that starts "The Graduation Fee (owner, 2026-10-30").
+- Indexes 900 and 901: `LEDGER_INDEX` in `apps/api/src/metadata.ts`, named again in the comment above `EVENT_INDEX_BASE` in `apps/api/src/fees/graduationFee.ts` and in `docs/agents/traps/api-jobs.md`, under "The Ledger, the fees and the Burn" (the sentence that starts "A `metadata_upload` entry is keyed").
+- `PER_LOG = 100`: `apps/api/src/chains/evm/books.ts` and `apps/api/src/chains/evm/roots.ts`.
+- Page size 25: `listLedger` in `apps/web/src/lib/api.ts` (`limit: "25"`) and `tests/ui/src/visual.spec.ts`, "stats page" (`limit=25`).
+- 90 days: `apps/api/src/routes/revenue.ts` (`REVENUE_DAYS = 90`) and the doc comment on `days` in `Revenue` in `packages/contract/src/revenue.ts`.
+- The wrapped SOL mint as a literal in the web app: `WSOL_MINT` in `apps/web/src/components/LedgerList.tsx` and in `apps/web/src/lib/format.ts`, beside `WSOL_MINT` in `packages/chain/src/programs.ts` (the web app may not import the chain package, ADR 0003).
+- The ordering expression is written once, in `ledgerPage` in `apps/api/src/routes/revenue.ts`; the burns page orders its own Ledger reads by slot, signature and index (the `/burns` handler in `apps/api/src/routes/burns.ts`).
 
 ### Docs and copy that disagree with the code
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- The comment on `kind` in `packages/db/src/schema.ts:491` lists 19 kinds "so far"; the contract's enum has 30, the EVM kinds among them.
+- The comment on `kind` in `ledgerEntries` in `packages/db/src/schema.ts` listed 19 kinds "so far" while the contract's enum has 30, the EVM kinds among them; since 2026-12-10 it names the enum as the one list and repeats none (issue #53 of this repository).
 - `GET /v1/launches/:mint/ledger` is served and tested (on the EVM fork alone) but has no caller in `apps/web` and no entry in the API reference.
 
 ## History
