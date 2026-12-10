@@ -295,14 +295,14 @@ None of these is fixed here.
 - Port 8796: home `tools/stack/src/evm-fork.ts:7`; restated in `docs/agents/run-and-test.md`.
 - Every dev port is restated in `docs/agents/run-and-test.md` and the project's instructions file, and 8793 and 3101 exist in `docs/agents/traps/dev-stacks.md` alone.
 - Port 3000, another project's, is written into the local PlatformConfig's `web` and `img` (`tools/localnet/src/index.ts:735`), while the dev web is on 3100.
-- The fork block 120,800,000: `tools/stack/src/evm.ts:20`, `contracts/test/fork/ForkBase.sol:14`, `contracts/test/fork/ForkDeploymentGate.t.sol:13`, `spike/evm-robinhood-fork/test/Base.t.sol:29`, and four cache keys in `.github/workflows/ci.yml` (lines 115, 117, 118 and 237).
+- The fork block 120,800,000: `tools/stack/src/evm.ts:20`, `contracts/test/fork/ForkBase.sol:14`, `contracts/test/fork/ForkDeploymentGate.t.sol:13`, `spike/evm-robinhood-fork/test/Base.t.sol:29`, and four cache keys in `.github/workflows/ci.yml` (lines 117, 119, 120 and 239).
 - The fork's deployment settings in `tools/stack/src/evm.ts` (tick spacing, fee and tier shares, Opening Fee, Tax Vault pieces, Reference Price, start tick, multiple, Referrer Fee cap, hook flags) repeat `contracts/test/utils/StokerTestBase.sol`.
 - The program ids: home `packages/chain/src/programs.ts:15`; copies in the fixture file names, `tools/localnet/refresh-fixtures.sh:5`, `apps/api/wrangler.jsonc:15` to 17 and 109 to 111, and, failing loudly if they drift, `tests/ui/src/graduation.spec.ts:9` and `tests/ui/src/flows.spec.ts:217`.
 - The local prices: home `LOCAL_QUOTE_PRICES_USD` (`tools/localnet/src/index.ts:153`); the route pools' reserves in `tools/localnet/src/routes.ts:23` restate SOL at 150 and JTO at 2.5 as amounts, so a changed price leaves the pools trading at the old one; comments in `tests/ui/src/fixtures.ts:50` and `tests/backend/src/pay-with-sol.test.ts:4` restate them.
 - The route pools' addresses: derived in `tools/localnet/src/routes.ts`, and written out as the dev API's default `SOL_ROUTE_POOLS` in `apps/api/wrangler.jsonc:76`.
 - The 85 SOL Graduation Target of development: `tools/localnet/src/cli.ts:10` and `GRADUATION_TARGET_LAMPORTS` in `apps/api/wrangler.jsonc:60`.
 - The cron strings: the API's triggers in `apps/api/wrangler.jsonc:81`, copied as constants in `tools/stack/src/index.ts:298`.
-- The Postgres image `postgres:17-alpine`: `docker-compose.yml`, `tools/stack/src/index.ts:244` and `.github/workflows/ci.yml` (line 86).
+- The Postgres image `postgres:17-alpine`: `docker-compose.yml`, `tools/stack/src/index.ts:244` and `.github/workflows/ci.yml` (line 88).
 - The taxed quote's 1%: home `TAXED_QUOTE_FEE_BPS`; `tests/backend/src/labels.test.ts` asserts the words "withholds 1%" beside importing the constant.
 - The EVM fork's readiness wait of two minutes: `tools/stack/src/index.ts` (`startEvmFork`, 120,000 ms) and `tools/stack/src/evm-fork.ts` (400 tries of 300 ms).
 - The test-stack figures restated in ADR 0012, 0013 and 0015 and in `docs/agents/traps/backend-tests.md`.

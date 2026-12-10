@@ -6,7 +6,7 @@ Every pull request and every push to `main` is checked by one GitHub Actions wor
 Three names are what a pull request waits for, and they never change: `check`, `backend` and `contracts`.
 Each is one line in `gh pr checks`, green when its work passed or when none was due, red when any part of it failed, was cancelled or never ran.
 
-- `check` runs `pnpm lint` and `pnpm typecheck` on every push, whatever it changes.
+- `check` runs `pnpm lint`, `pnpm typecheck` and `pnpm test:chain` on every push, whatever it changes.
 - `backend` is the verdict on the backend suite, which runs as five jobs at once, `share (1)` to `share (5)`.
   Each share has a runner, a Postgres, a local chain and an API of its own, and runs its own part of the test files.
   Every test file is in exactly one share, and a new test file is in one from its first push, with no edit to the workflow.

@@ -26,7 +26,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
   The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
-- **CI:** `check`, `backend` and `contracts` run on every push with no secret; the EVM fork tests skip without `ROBINHOOD_RPC_URL` (`docs/agents/run-and-test.md`).
+- **CI:** wait for `check`, `backend` and `contracts`: five shares, the contracts only when the EVM side changed, Markdown `check` alone (`docs/features/ci.md`).
 - **The owner owes:** what the map lists under "Open questions for the operator", and #20.
 - Check `gh pr list` and the relay's status before starting work, and push every working branch.
 
@@ -76,7 +76,7 @@ The long form is `docs/agents/run-and-test.md`.
 - Dev: `docker compose up -d` (Postgres on 5442), `pnpm localnet` (chain on 8899, writes `tools/localnet/.ledger/state.json`), `pnpm stand-ins` (8797 and 8798), the API with `pnpm exec wrangler dev --port 8791 --test-scheduled` and its `--var`s from `state.json`, the web with `pnpm dev` (3100).
   One `curl localhost:8791/__scheduled` before anything can launch.
 - Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm test:chain` (unit, seconds); `pnpm lint` and `pnpm typecheck`.
-  CI runs lint, typecheck and the backend suite on every push; run the suite a change touches locally and say so in the PR.
+  CI runs lint, typecheck and the backend suite in shares; run the suite a change touches locally and say so in the PR.
 - The UI suite and any web build need TradingView's library, fetched with `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` (ADR 0017).
 - Without Docker: `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres`; `STACK_LOG_DIR` keeps each process's log.
 - Deploys: none yet (Hard rules); `docs/agents/run-and-test.md` and `traps/deploy-ops.md` describe stoker's rehearsal, which is never redeployed from here.
