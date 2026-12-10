@@ -5,7 +5,7 @@ import { PublicKey, SendTransactionError, VersionedTransaction, type Connection,
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type {
-  LaunchSummary, PayWith, PlatformInfo, PreparedTrade, SolRoute, TradeQuote, TradeSide, TradeStep, TradeVenue,
+  LaunchSummary, PayWith, PlatformInfo, PreparedTrade, SolRoute, SolRouteSource, TradeQuote, TradeSide, TradeStep, TradeVenue,
 } from "@launchpad/contract";
 import { getQuote, prepareTrade, reportTransaction } from "@/lib/api";
 import { landedError as landedErrorOf } from "@/lib/transactions";
@@ -692,9 +692,10 @@ function buyPresets(launch: LaunchSummary, platform: PlatformInfo) {
   );
 }
 
-// ExceededSlippage of LaunchLab (the curve), of Raydium's CPMM (the pool after Graduation, and the local SOL route) and
-// Jupiter's SlippageToleranceExceeded, as a transaction error and as the RPC's preflight log writes them.
-const SLIPPAGE_CODES: Record<TradeVenue | "raydium-cpmm" | "jupiter", number> = { curve: 6004, pool: 6005, "raydium-cpmm": 6005, jupiter: 6001 };
+// ExceededSlippage of LaunchLab (the curve), of Raydium's CPMM (the pool after Graduation, and the local SOL route), of
+// Meteora's DAMM v2 (the local SOL route of a deployment on Meteora) and Jupiter's SlippageToleranceExceeded, as a
+// transaction error and as the RPC's preflight log writes them.
+const SLIPPAGE_CODES: Record<TradeVenue | SolRouteSource, number> = { curve: 6004, pool: 6005, "raydium-cpmm": 6005, "meteora-damm-v2": 6002, jupiter: 6001 };
 const hasCode = (text: string, code: number) => text.includes(`"Custom":${code}`) || text.includes(`0x${code.toString(16)}`);
 
 /**

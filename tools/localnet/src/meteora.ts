@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
+import { meteoraPdas, quoteMintStanding, tokenBadgeData } from "@launchpad/chain/meteora";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -273,4 +274,42 @@ export async function meteoraPrograms(source: MeteoraSource = {}): Promise<Meteo
     log(`local chain: ${LISTED.cluster} could not be reached at ${hostOf(rpcUrl)} (${reason}); starting on Meteora's programs as cached on ${have.cached.fetchedAt}`);
     return { from: "cache", programs: have.programs, accounts: accountFiles(cacheDir) };
   }
+}
+
+/**
+ * Meteora's token badges for the chain's quote mints, written to `dir` as account files by address.
+ *
+ * DBC pairs a coin with a Token-2022 mint that has issuer extensions (every tokenized stock: a permanent delegate, a
+ * pause switch, a transfer hook slot) only when Meteora's operator has made a token badge for it, and on mainnet it has
+ * for most of them, by whole issuer catalogs. Nothing on a local chain can call that operator, so the chain stands in
+ * for it the way it stands in for Raydium's admin with the GlobalConfigs: it plants the badge account itself, for every
+ * quote mint among `mints` (account files by address) that needs one and charges no transfer fee. A mint that charges
+ * a fee gets none, as the taxed quote the chain makes for itself gets none, so both cases can be tested: badged, and in
+ * need of a badge it does not have.
+ */
+export function tokenBadgeFixtures(dir: string, mints: Map<string, string>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [address, path] of mints) {
+    const fixture = JSON.parse(readFileSync(path, "utf8")) as { account: { data: [string, string]; owner: string } };
+    const mint = new PublicKey(address);
+    let standing;
+    try {
+      // The epoch only matters to a transfer fee that is scheduled, and a mint with any fee config beyond zero gets no badge here.
+      standing = quoteMintStanding(mint, { owner: new PublicKey(fixture.account.owner), data: Buffer.from(fixture.account.data[0], "base64") }, 0);
+    } catch {
+      continue; // not a mint: a Metaplex metadata account among the quote files
+    }
+    if (standing.pairs !== "badge" || standing.transferFee) continue;
+    const data = tokenBadgeData(mint);
+    const badge = meteoraPdas.dbc.tokenBadge(mint).toBase58();
+    const file: AccountFile = {
+      pubkey: badge,
+      // Rent-exempt at the rate every cluster has had since genesis, with room to spare.
+      account: { lamports: (data.length + 128) * 6_960 * 3, data: [data.toString("base64"), "base64"], owner: METEORA_PROGRAMS.dbc.toBase58(), executable: false, rentEpoch: 0, space: data.length },
+    };
+    const target = join(dir, `token_badge_${badge}.json`);
+    writeFileSync(target, JSON.stringify(file));
+    out.set(badge, target);
+  }
+  return out;
 }

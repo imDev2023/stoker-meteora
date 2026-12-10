@@ -200,7 +200,7 @@ export default async function AssetPage({ params }: Props) {
             <span className={styles.aside}>{quote.decimals} decimals</span>
           </dd>
         </div>
-        {([["Mint", quote.mint], ["Raydium GlobalConfig", quote.globalConfig]] as const).map(([label, value]) => (
+        {[["Mint", quote.mint] as const, ...(quote.globalConfig ? [["Raydium GlobalConfig", quote.globalConfig] as const] : [])].map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>

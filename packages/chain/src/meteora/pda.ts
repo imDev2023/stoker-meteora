@@ -5,7 +5,7 @@ import { PublicKey } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
   deriveBaseKeyForLocker, deriveDammV2PoolAddress, deriveDbcEventAuthority, deriveDbcPoolAddress, deriveDbcPoolAuthority, deriveDbcTokenVaultAddress,
-  deriveLockerEscrowAddress,
+  deriveLockerEscrowAddress, deriveTokenBadgeAddress,
 } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import { derivePoolAuthority, derivePositionAddress, derivePositionNftAccount, deriveTokenVaultAddress } from "@meteora-ag/cp-amm-sdk";
 import { metadataPda } from "../pda";
@@ -26,6 +26,8 @@ export const meteoraPdas = {
     vault: (pool: PublicKey, mint: PublicKey) => deriveDbcTokenVaultAddress(pool, mint),
     /** Metaplex's metadata account of an SPL coin; a Token-2022 coin carries its metadata in the mint. */
     coinMetadata: (baseMint: PublicKey) => metadataPda(baseMint),
+    /** Meteora's badge for a Token-2022 Quote Asset whose extensions DBC does not take by itself; there only when Meteora made one. */
+    tokenBadge: (quoteMint: PublicKey) => deriveTokenBadgeAddress(quoteMint),
     /** `migration_damm_v2` still names it, though nothing creates it any more. */
     migrationMetadata: (pool: PublicKey) => find([seed("damm_v2"), pool.toBuffer()], METEORA.dbc),
   },

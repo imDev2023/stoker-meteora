@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import { bootstrapPlatform, startCrank, startLocalnet, type QuoteSet } from "./index";
-import { createSolRoutes } from "./routes";
+import { createMeteoraSolRoutes, createSolRoutes } from "./routes";
 
 const graduationSol = Number(process.env.GRADUATION_TARGET_SOL ?? 85);
 const quotes = process.env.LOCALNET_QUOTES ?? "mainnet";
@@ -16,8 +16,10 @@ const net = await startLocalnet({ rpcPort: Number(process.env.RPC_PORT ?? 8899),
 const platform = await bootstrapPlatform(net.connection, net.rpcUrl, new BN(graduationSol * LAMPORTS_PER_SOL), { quotes: quotes as QuoteSet });
 // Pools to route buys paid with SOL through, added to the Platform Lookup Table.
 const { ready, ...solRoutes } = await createSolRoutes(net.connection);
-await ready;
-const state = { ...platform, solRoutes };
+// The same on Meteora's DAMM v2, for an API whose `SOL_ROUTE_SOURCE` is "meteora-damm-v2".
+const { ready: meteoraReady, ...meteoraSolRoutes } = await createMeteoraSolRoutes(net.connection, ready);
+await meteoraReady;
+const state = { ...platform, solRoutes, meteoraSolRoutes };
 const out = new URL("../.ledger/", import.meta.url);
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL("state.json", out), JSON.stringify(state, null, 2));

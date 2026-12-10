@@ -38,7 +38,7 @@ The agent's calls, made on #21 with the owner away, each of them the owner's to 
 - A Launch's `config` on LaunchLab is its Quote Asset's GlobalConfig, which `launches.global_config` already held, so migration 0040 renames the column instead of adding a second copy of the address.
 - An EVM coin has no venue (`venue` and `config` are null): its chain's Uniswap v4 pool is reached through `packages/evm`, never through this seam.
 - A draft keeps the venue it was prepared on, so a retry after the setting changed still rebuilds the launch the Creator reviewed.
-- The Quote Registry lists the Quote Assets of the venue new launches use; how two venues' assets share `quote_assets` is the config registry's slice (#11).
+- The Quote Registry lists the Quote Assets of the venue new launches use. Issue #11 left `quote_assets` one table for one venue at a time: a row is the venue of new launches', so two APIs on different venues must not refresh one database.
 - `GET /v1/platform` and the stored fee figures keep their LaunchLab names (`raydiumFee`, `poolCreatorFeeBps`); the fees slice (#12) reshapes them.
 
 ## Settings
@@ -64,6 +64,13 @@ The one module is `apps/api/src/venues`.
 
 Three methods changed when the second venue arrived (issue #10), because a venue whose configs are its own needs what LaunchLab never did:
 
+Since issue #11 the Quote Registry's four methods carry what a venue whose config pins a Graduation Target needs:
+
+- `quoteAssets` is handed `listed`, the mints the price source's own list offers: a venue that can pair any mint has no list on chain.
+- `syncLaunchRules` is handed each asset's ticker, answers its rules by mint, and a rule may carry the venue's own offered `target`, the `config` that follows from it and why the venue cannot pair the mint (`blocked`).
+- `launchTerms` answers the Graduation Target the launch carries, which on Meteora is the offered one while the live one is within its band, and takes `built` for a draft's own target; it never writes.
+- `VenueQuoteAsset.config` may be null, and so may `quote_assets.global_config` and the contract's `QuoteAsset.globalConfig`.
+
 - `decode` is handed the database and answers a promise: Meteora tells the platform's coins by its config registry, where LaunchLab compares a transaction's PlatformConfig with a setting.
 - `launchConfig` and `quoteAssets` are handed the operations key: a config is made by that wallet, and its address derives from that key.
 - `launchAddress` is handed the draft's config: a DBC pool's address derives from it.
@@ -72,7 +79,7 @@ The interface, by what it is for:
 
 | Capability | Methods | LaunchLab today | What a second venue must do |
 |---|---|---|---|
-| The deployment | `checkConfig`, `solRouteSource`, `solRoutes`, `platformFees`, `prepareFeeChange` | The PlatformConfig derives from its admin; CPMM pools are the local SOL route; fees read from the PlatformConfig, SOL's GlobalConfig and the CPMM config | Check its own settings; serve a SOL route from its own pools or none; read its fees from its configs |
+| The deployment | `checkConfig`, `solRouteSource`, `solRoutes`, `platformFees`, `prepareFeeChange` | The PlatformConfig derives from its admin; CPMM pools are the local SOL route (`raydium-cpmm`; Meteora's is `meteora-damm-v2`, DAMM v2 pools); fees read from the PlatformConfig, SOL's GlobalConfig and the CPMM config | Check its own settings; serve a SOL route from its own pools or none; read its fees from its configs |
 | Prepare a launch | `launchTerms`, `launchBlocker`, `creatorLockProblem`, `shortestLock`, `creatorLockSteps`, `quoteFirstBuy`, `launchConfig`, `launchAddress`, `prepareLaunch` | Our curve rule on-chain admits a band of Graduation Targets and a Creator Lock cap; the config is the Quote Asset's GlobalConfig | Say whether a pairing can launch and with what lock; make or find the config for a pairing and its options in `launchConfig`, on first use; build the launch |
 | Quote and prepare a trade, read a pool | `tradeMarket`, `planExactBuy`, `planSolBuy`, `planSale`, `holderKinds` | The curve while it is live, the CPMM pool after | Read where the coin trades now and price and build a trader's trade, a Destination's exact buy, the Burn's buy with SOL and a Reward Sale |
 | Decode for the Indexer | `decode`, `followedAccounts` | LaunchLab's and CPMM's events on our PlatformConfig; no account for the Indexer's poll to follow | Turn a confirmed transaction into `IndexEvent`s: launches, curve trades and Graduations of ours (a Graduation with the wallet that sent it), and every swap in a pool of the venue; name the accounts whose history holds every transaction of its curves, for the poll to read beside the webhook (Meteora: the registry's configs) |
@@ -80,7 +87,7 @@ The interface, by what it is for:
 | Collect fees | `feeClaims`, `decodeRevenue`, `recordPosition` | Platform Fee vaults, pool creator fees, Fee Keys in turns | Yield each claim with what it is worth; decode what a claim moved; keep its positions on record |
 | Harvest a tax | `taxFinalFrom`, `lockTax` | Final from Graduation: gives up the fee-config authority the migration hands us | Say from when its coins' tax is final (`launch` or `graduation`), and answer from the coin's mint whether it is; Meteora's is final from launch and sends nothing (`docs/features/reward-launch-meteora.md`). Harvesting itself is Token-2022's and venue-neutral (`apps/api/src/rewards/engine.ts`) |
 | Add liquidity | `graduatedPool`, `planLiquidityAdd`, `decodeLiquidityAdd`, `planRewardLiquidity`, `readRewardLiquidity` | A new locked position per addition, with a Fee Key | Add to its locked position and lock the addition in one transaction |
-| The Quote Registry | `quoteAssets`, `syncLaunchRules`, `referralShare` | Every GlobalConfig is a Quote Asset; curve rules are written to follow the price | List what it can launch against and what it admits for each |
+| The Quote Registry | `quoteAssets`, `syncLaunchRules`, `referralShare` | Every GlobalConfig is a Quote Asset; curve rules are written to follow the price (Meteora lists the price source's mints and answers each one's offered target) | List what it can launch against and what it admits for each |
 | The Creator Lock | `creatorLock`, `prepareCreatorLockClaim` | LaunchLab's vesting on the curve | Read the lock and build its claim; Meteora reads the Locker's escrow (`docs/features/creator-lock-meteora.md`) |
 
 Who calls it:
@@ -129,7 +136,8 @@ What cannot change: the venue and the config of a coin already launched. A coin 
 
 Known limits a second venue meets, each for the slice named:
 
-- `quote_assets.global_config` is required and unique, and the contract's `QuoteAsset.globalConfig` is a required address: a venue whose config depends on the launch's options has no single config per Quote Asset. Meteora puts there the config a standard coin paired with the asset launches on, by its address, made or not; the config registry's slice (#11) decides the real shape.
+- `quote_assets.global_config` is unique and, since #11, may be null: a venue whose config depends on the launch's options and its target has no single config per Quote Asset. Meteora puts there the config a standard coin paired with the asset launches on at its offered target, by its address, made or not, and null for an asset it cannot pair.
+- A SOL route source of pools belongs to one venue (`solRouteSource`), but a route is not tied to the coin's venue: a LaunchLab coin's buy can be routed through DAMM v2 pools and a Meteora coin's through CPMM pools, since a route only delivers the Quote Asset.
 - `LAUNCH_VENUE` is one value per deployment, and the backend suite shares one stack: a test that launches on Meteora starts a second API with a database and an operations wallet of its own (`tests/backend/src/meteora.ts` says why). `newLaunchVenue` is called in five places: the prepare endpoint, the first-buy quote, `GET /v1/quotes`, the Quote Registry refresh and the operator's fees.
 - The Quote Registry refresh writes the rows of the venue new launches use over the table, so two APIs on different venues must not refresh one database.
 - Jobs that run over every coin do not tell venues apart: the Creator Forward counts a curve trade's fee as collected once any claim of its Quote Asset has landed (`apps/api/src/fees/creatorShares.ts`), and the Flywheel picks by volume alone. Until the fees slice (#12) and the Burn's (#17), a Meteora coin in a database with LaunchLab coins would be paid from LaunchLab's claims and picked for a buy its venue cannot plan.
@@ -146,3 +154,4 @@ Known limits a second venue meets, each for the slice named:
 - 2026-12-10, issue #13: the Creator Lock on Meteora. `creatorLockProblem` and `shortestLock` are handed the deployment's settings, and the first also whether the coin carries a tax; `creatorLockSteps` is new (the steps a venue offers, or null); `holderKinds` is handed the coin's curve, since Meteora's lock sits in an escrow of the coin's own; `CreatorLockRead` may say what every wallet claimed together (`claimed`).
 - 2026-12-10, #12: `curveClaims`, `graduation_surplus`, a movement's `curve`, and a venue's own shares on `PlatformFees`.
 - 2026-12-10, issue #14: Reward Launches on Meteora. `taxFinalFrom` is new (from when a venue's tax is final, which the lock job asks by); a decoded Graduation carries `venueKept`, what the venue kept of the raise, null where it reads none; Meteora's `planSale` and `lockTax` are built.
+- 2026-12-10, issue #11: `quoteAssets` handed the price source's list, `syncLaunchRules` the tickers and answering by mint with an offered target, `launchTerms` answering the target a launch carries; `global_config` may be null (migration 0044); Meteora serves a SOL route source, `meteora-damm-v2`.
