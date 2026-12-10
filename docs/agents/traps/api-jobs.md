@@ -130,5 +130,5 @@ The text is the original's, one sentence a line.
   Read the accounts before calling a failure the recipient's (`recipientFault` in `apps/api/src/rewards/engine.ts`), or a failure of ours is filed as theirs and nobody is paid, in silence.
 - A job that must learn why a transaction would fail simulates it itself (`simulateTransaction` gives the error as data) before it writes the row that claims the work: the node's own preflight answers with words to parse, and by then the row is `sending` until its blockhash runs out.
   The Reward Engine's payouts do.
-  The Creator Forward sends one Creator's payment a transaction on the node's preflight, so one Creator's account holds up no other, but a forward that cannot land is marked failed and fails the job on every run (`sendAndRecord` in `apps/api/src/fees/forward.ts`): read from the code for #62, not run, and filed as an issue of its own.
+  The Creator Forward sends one Creator's payment a transaction on the node's preflight, so one Creator's account holds up no other, but a forward that cannot land is marked failed and fails the job on every run (`sendAndRecord` in `apps/api/src/fees/forward.ts`): read from the code for #62, not run, and filed as #76.
   The rebates pay several wallets a transaction, in SOL alone and never under 0.01 SOL, so no token account is in their way.
