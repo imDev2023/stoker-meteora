@@ -127,7 +127,7 @@ How the contrast script decides:
 - A pair whose colours the variant does not define is skipped without a line.
   The dark variants take only the rules whose selector carries `data-scheme="dark"`, and `--on-plate`, `--on-up-bg`, `--on-down-bg`, `--on-caution-bg`, `--on-tile` and `--tile` are declared only in rules without it, so those five pairs are checked in light and skipped in dark.
   A run of the script on 2026-12-10 shows it: "teal light" prints 39 lines and "teal dark" 34, with no `on-plate`, `on-up-bg`, `on-down-bg`, `on-caution-bg` or `on-tile` line among them.
-  The same run prints the accent and the up colour 32 degrees of hue apart in light and 33 in dark, where `docs/agents/settled.md` says 31.
+  The same run prints the accent and the up colour 32 degrees of hue apart in light and 33 in dark, which is what `docs/agents/settled.md` says since 2026-12-10 (it said 31).
 
 `RULES` of the type lint, applied to every file ending `.module.css` under the web app's `src` folder (so `apps/web/src/app/globals.css` is exempt), one single-line declaration at a time:
 
@@ -314,7 +314,7 @@ Hazards: the same figure written in a second place.
 - The type families: their home is `apps/web/src/app/layout.tsx:24`; copies are `DISPLAY` and `BODY` at `apps/web/src/lib/share.tsx:24` and `FACES` at `apps/web/scripts/og-fonts.py:24`.
 - The site's name: its home is `SITE_NAME` (`apps/web/src/lib/meta.ts:5`); copies are `SITE_TITLE` and `SITE_CARD`'s alt in the same file, the wordmark at `apps/web/src/lib/share.tsx:80`, the coin card's alt at `apps/web/src/app/(terminal)/coin/[mint]/opengraph-image.tsx:17`, the label in `apps/web/public/icon.svg`, the heading of `apps/web/public/llms.txt`, and `SITE_TITLE` at `tests/ui/src/seo.spec.ts:9`.
 - The site's domain: the origin is read from the request and has no constant, but `stoker.markets` is drawn on every card at `apps/web/src/lib/share.tsx:82` and is in the contact address at `apps/web/src/lib/site.ts:12`, so a deployment on another host still shows that domain on its cards.
-- The contrast floors: their home is `PAIRS` and `LINES` in `apps/web/scripts/contrast.mjs`; restatements are the script's own header comment, `docs/design/principles.md:229`, `docs/design/principles.md:230` and `docs/agents/settled.md:177`, none of which names the Lc 45 of `on-accent`.
+- The contrast floors: their home is `PAIRS` and `LINES` in `apps/web/scripts/contrast.mjs`; restatements are the script's own header comment, `docs/design/principles.md:230`, `docs/design/principles.md:231` and `docs/agents/settled.md:179`, none of which names the Lc 45 of `on-accent`.
 - The slogan and the lede: `SITE_DESCRIPTION` in `apps/web/src/lib/meta.ts`, and written again as the card's lines at `apps/web/src/app/opengraph-image.tsx:22` and `apps/web/src/app/opengraph-image.tsx:27`.
 - The API page's address in the sitemap: `SITE_PAGES` already holds `/api` (the footer's Platform group in `apps/web/src/lib/site.ts`), and `apps/web/src/app/sitemap.ts` adds `API_LINK.href` again, so `/sitemap.xml` lists `/api` twice; the test only asks that it be there.
 - The Creator's share, in words: "half of what the platform collects" at `apps/web/src/app/opengraph-image.tsx:27`, `apps/web/public/llms.txt:11` and `apps/web/src/app/(terminal)/coin/[mint]/page.tsx:60`; its home is the Creator Earnings feature, and nothing reads it from `GET /v1/platform` here.

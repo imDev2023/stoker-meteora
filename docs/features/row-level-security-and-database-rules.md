@@ -69,7 +69,7 @@ The standing rules beside it, and where each is written:
 | Migrations so far | `packages/db/migrations/meta/_journal.json` | 40 entries, `0000` to `0039`, each with a snapshot | grows by one per generated migration |
 | Checked relation kinds at migrate time | the query in `tablesWithoutRowSecurity`, `packages/db/src/migrate.ts` | ordinary and partitioned tables (`relkind in ('r', 'p')`) of the `public` schema | a PR |
 | Snapshot the lint reads | `latestSnapshot` in `scripts/row-security.mjs` | the journal's highest `idx`, today `packages/db/migrations/meta/0039_snapshot.json`; a path given as the first argument replaces it | a PR |
-| Lint wiring | `lint` script in the root `package.json` | `node scripts/row-security.mjs` runs as the fourth of six checks after `eslint .` | a PR |
+| Lint wiring | `lint` script in the root `package.json` | `node scripts/row-security.mjs` runs as the fourth of seven checks after `eslint .` | a PR |
 | Hyperdrive binding name | `hyperdrive[0].binding` in `apps/api/wrangler.jsonc`, top level and `env.devnet` | `HYPERDRIVE` | a PR; see the copies under "How to change it" |
 | Hyperdrive id | `hyperdrive[0].id` in `apps/api/wrangler.jsonc`, top level and `env.devnet` | all zeros in both: this project has no database of its own yet | the owner, once the database exists |
 | Local database for `wrangler dev` | `localConnectionString` in `apps/api/wrangler.jsonc`, top level | the dev database of `docker-compose.yml`: user `launchpad`, database `launchpad`, host port 5442 | a PR |

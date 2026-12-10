@@ -194,7 +194,7 @@ Switching the gate off is an empty table, which is how it starts.
 Hazards: the same figure written more than once.
 
 - The excluded countries are written four times in `apps/web/src/lib/legal.ts`: `EXCLUDED_REGIONS` (line 12), again in full with Switzerland inside `excludedRegions` (line 20), and twice in short form inside `excludedRegionsShort` (line 25); `WELCOME.lines` also builds its last line from `EXCLUDED_REGIONS`, which `welcomeLines` then replaces.
-  Copies outside the file: `tests/ui/src/empty.spec.ts` (line 31), `tests/ui/src/evmSite.spec.ts` (lines 312 and 436), `docs/agents/settled.md` (line 112), `docs/adr/0014-region-gate.md` (line 27) and the project's `CLAUDE.md`.
+  Copies outside the file: `tests/ui/src/empty.spec.ts` (line 31), `tests/ui/src/evmSite.spec.ts` (lines 312 and 436), `docs/agents/settled.md` (line 113), `docs/adr/0014-region-gate.md` (line 31) and the project's `CLAUDE.md`.
 - Switzerland: ADR 0028 says the list gains it "for the whole site" once the EVM version is live; the code names it only to a visitor shown an EVM chain, so a Solana-only visitor of the same site never sees it.
 - The risk sentence: `RISK_SENTENCE` is used by the full footer and `/risk`, but the one-row footer in `apps/web/src/components/SiteFooter.tsx` (line 91) hard-codes a shorter sentence, "Coins launched here can lose all their value.", and the welcome's second line and the disclaimer's second paragraph say the risk in words of their own.
 - The storage key `launchpad.disclaimer.v1`: home `apps/web/src/lib/legal.ts` (line 36); copies in `tests/ui/src/fixtures.ts` (line 26), `tests/ui/src/empty.spec.ts` (lines 43 and 61) and `docs/agents/code-map.md`.
@@ -212,7 +212,7 @@ Things to know before relying on it:
 - The operator view saves with a `PUT` from the browser, and the API's CORS middleware in `apps/api/src/index.ts` allows `GET`, `POST` and `DELETE` only; no UI test opens the section, so whether "Save the table" works from a browser on another origin is not established.
   The backend test's `PUT` is not a browser's and proves nothing about it.
 - `regionGates` calls `JSON.parse` before it checks the shape, so a stored value that is not JSON at all throws instead of reading as empty.
-- `docs/agents/code-map.md` and `docs/design/principles.md` say features compose `Gated`; none does.
+- `docs/agents/code-map.md` and `docs/design/principles.md` said features compose `Gated`, and none does; both were corrected on 2026-12-10, with a dated note under ADR 0014's status, on the owner's verdict of that day that the gate is applied in the web alone (issue #30 of this repository).
 
 What depends on this feature: the Chart Marks (ADR 0018) read the gate; every page carries the footer; the launch forms and trade panels of both chain families wait on the acceptance; the UI suite's fixture depends on the key; `/privacy` describes both the stored acknowledgement and the country read.
 
