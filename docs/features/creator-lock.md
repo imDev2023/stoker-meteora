@@ -1,7 +1,7 @@
 # Creator Lock
 
-Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after Graduation, and the Creator's own wallet claims what has unlocked.
-This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contract of its own (`contracts/src/StokerCreatorLock.sol`) with the same limits.
+Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked.
+This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contract of its own (`contracts/src/StokerCreatorLock.sol`), with its limits in `contracts/src/StokerFactory.sol`, a day apart from Solana's on the four years.
 
 ## What it does
 
@@ -18,12 +18,15 @@ This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contrac
 - A claim is signed and paid for by the Creator's own wallet; nothing goes through the operations key.
   `POST /v1/launches/:mint/lock/claim` prepares it and refuses, in words, a wallet with no share (403), a claim before Graduation, while the cliff runs, and when nothing new has unlocked (409 each).
 - A Reward Launch's coin withholds its Reward Tax on a claim as on any transfer, and the claim's answer says what reaches the wallet (`received`).
-- `GET /v1/launches/:mint/lock` reads the lock from the chain on every request: the terms, when the unlock starts and ends, and the Creator's share with what has unlocked, been claimed and is claimable; 404 for a coin without a lock.
+  A Stoke Launch may carry a lock too, since nothing refuses `liquidityTax` with `lockBps`, and its tax is withheld on a claim the same way: `received` is worked out from the coin's tax rate, whichever kind it is.
+- `GET /v1/launches/:mint/lock` answers the terms as the Indexer stored them, and reads from the chain on every request the curve's status, when the unlock starts and ends, and the Creator's share with what has unlocked, been claimed and is claimable; 404 for a coin whose Launch has no lock.
 - A Quote Asset's cap is `creatorLockCapBps` on `GET /v1/quotes`: the least of our fifth, Raydium's own limit on a lock, and what the sale can give up before it falls under Raydium's least sale.
   Where it is 0, prepare refuses a lock.
 - Where a Quote Asset allows a lock, both of its curve rule groups give the sale and the lock a range each; a rule cannot hold the two to one sum, so the Indexer does.
   A coin sent straight to the chain whose sale and lock do not add up, or whose lock is shorter than seven days, is never listed; a coin with a lock we accept is listed whoever built it.
-- LaunchLab's vault is a program's account, so the Holding Check, a Reward Round's snapshot, the board's holder count and the trust figures leave it out; the holder list labels it `lock` once the coin has graduated.
+- LaunchLab's vault is a program's account, so the Holding Check and a Reward Round's snapshot leave it out, and the trust figures do too.
+  The board's holder count is by trades, so neither the vault nor a claim counts in it.
+  The holder list labels the vault `lock` once the coin has graduated.
 - The coin's page shows a fourth trust mark, in words for each stage (before the sell-out, during the cliff, while it unlocks, once all has unlocked).
   The Creator's wallet, and no other, sees what is locked, claimed and claimable and claims with one signature.
   The board's card and the share card carry the lock's size as a badge.
@@ -48,7 +51,7 @@ This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contrac
 | The sizes the form offers | `LOCK_SIZE_STEPS` in `apps/web/src/lib/creatorLock.ts` | 500, 1,000, 1,500, 2,000 basis points | A deploy of the web |
 | The lock times the form offers | `LOCK_TIME_STEPS` in `apps/web/src/lib/creatorLock.ts` | 7, 14, 30, 90, 180 days, 365 days | A deploy of the web |
 | The cliff of a gradual unlock | `GRADUAL_AFTER_SECONDS` in `apps/web/src/lib/creatorLock.ts` | 7 days | A deploy of the web |
-| The lock time the form starts on | `LOCK_TIME_STEPS[2]` in `apps/web/src/components/LaunchOptions.tsx` | 30 days | A deploy of the web |
+| The lock time the form starts on | `LOCK_TIME_STEPS[2]`, an index written in `apps/web/src/components/LaunchOptions.tsx` and again in `apps/web/src/components/EvmLaunchOptions.tsx` | 30 days | A deploy of the web |
 | The claim's compute-unit limit | `CLAIM_COMPUTE_UNITS` in `packages/chain/src/creatorLock.ts` | 250,000 | A deploy |
 | One coin's lock | The curve's account on chain; copied to `launches.locked_amount`, `lock_cliff_seconds` and `lock_unlock_seconds` by the Indexer, and kept as `launch_drafts.creator_lock_bps` and its two schedule columns from prepare | Per coin | Nobody |
 
@@ -82,29 +85,38 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
   - the launch: it fits one transaction with the longest name and a First Buy, gives the Creator the whole lock, and prices the First Buy on the smaller sale; a lock we do not launch is refused before anything is built; a coin with a lock of ours is listed whoever built it;
   - what each side holds: the rule refuses a lock above the cap and a cliff past four years; the rule cannot refuse a sum that does not add up or a lock under seven days, and the decoder does; LaunchLab refuses a schedule without a lock;
   - the claim: the clock starts at the sell-out, the coins stay in LaunchLab's vault through Graduation, and the Creator is paid what has unlocked; a Creator whose account has an unlucky address is paid; a Reward Launch's tax is withheld on a claim;
-  - the API: the four refusals at prepare with their words; the lock built, kept for a retry and listed; 404 without a lock; a claim refused while the cliff runs, before Graduation and for a wallet with no share; the vault out of the holder count, the trust figures, the holder list's people, the Holding Check and the Reward Round.
+  - the API: the four refusals at prepare with their words; the lock built and listed, and a retry of the landed coin answering 409; 404 without a lock; a claim refused while the cliff runs, before Graduation and for a wallet with no share; the vault out of the holder count, the trust figures, the holder list's people, the Holding Check and the Reward Round.
 - `tests/ui/src/creatorLock.spec.ts`: a lock from the form on chain, in the API and on the page; the gradual unlock as a 7-day cliff and a linear unlock; no lock without the choice; a refused lock stopped before the wallet signs; the mark at each stage and no claim for another wallet; the Creator's claim after Graduation; the badges.
 - The API's refusal of a claim when nothing new has unlocked since the last claim: not tested.
+- A retry that rebuilds a draft's lock before the coin has landed: not tested.
+- A Stoke Launch with a lock: not tested.
 - A pair whose cap is 0 leaving the form's section out and refusing at prepare: not tested on the local chain, whose GlobalConfigs are devnet's loose ones; the cap is checked by arithmetic.
 - Mainnet's limits (Raydium's 15% floor for the pool, its least sale): checked by arithmetic in the cap's test, never by a launch that fails.
 
 ## How to change it
 
 - Change the largest lock or the shortest lock.
-  The limits are written in five places, and this is the hazard:
+  The limits are written in many places, and this is the hazard:
   - `CREATOR_LOCK` in `packages/chain/src/shape.ts`, the home;
   - `CREATOR_LOCK_LIMITS` in `packages/contract/src/launchModes.ts`, a copy for clients that the web reads;
   - the check `launch_drafts_creator_lock` in `packages/db/src/schema.ts`, which says "between 1 and 2000" (a migration);
   - `LOCK_SIZE_STEPS` in `apps/web/src/lib/creatorLock.ts`, whose last step is the cap;
-  - `MAX_CREATOR_LOCK_BPS` and `MIN_CREATOR_LOCK_TIME` in `contracts/src/StokerFactory.sol`, the EVM factory's own.
+  - `MAX_CREATOR_LOCK_BPS` and `MIN_CREATOR_LOCK_TIME` in `contracts/src/StokerFactory.sol`, the EVM factory's own;
+  - `lockBps` capped at 2,000 in the EVM prepare fields of `packages/contract/src/evm.ts`;
+  - in words: "Lock a fifth of the supply at most, for seven days at least." in `apps/api/src/evm/launch.ts`, and "four years each at most" in `creatorLockProblem`, where the other two refusals are worked out from the constants;
+  - the form's shortest lock time and its gradual cliff, both 7 days in `apps/web/src/lib/creatorLock.ts`: a higher floor would leave the form offering a time the API refuses;
+  - `tests/backend/src/creator-lock.test.ts`, which holds the cap to 2,000 by hand.
   A new cap also means one rewrite of each curve rule that allows a lock, which the Quote Registry's next refresh does, as a shape change is written (ADR 0005).
 - The four years disagree by a day between the chains: Solana's `maxCliffSeconds` and `maxUnlockSeconds` are 1,461 days, and the EVM factory's `MAX_CREATOR_LOCK_PART` is `4 * 365 days`, 1,460.
 - Offer other sizes or lock times on the form: the three constants in `apps/web/src/lib/creatorLock.ts`; the API already accepts anything within the limits.
   The EVM launch form reads the same steps (`apps/web/src/components/EvmLaunchOptions.tsx`).
+  Two things do not follow the constants: the button's words "Gradually after 7 days", written out in both forms, and the starting lock time, an index into the list in both, so a step added before it moves the default without a word.
+  `tests/ui/src/creatorLock.spec.ts` asserts both lists and the 30-day start.
 - Hold the API to the form's steps: a check in `checkCreatorLock`; the Indexer would still list a coin with any size up to the cap that was sent straight to the chain, by the session's call.
 - Switch the lock off for new coins: there is no switch.
   The Quote Registry writes each rule with what `creatorLockCapBps` answers, so `CREATOR_LOCK.maxBps` at 0 pins every rule to no lock on the next refresh and makes every cap 0; the form then leaves the section out and prepare refuses.
   Coins already launched keep their locks and their claims.
+  One caveat, not covered by a test: the decoder's shape rule reads the same constant, so at 0 a launch with a lock that lands before the refresh has rewritten its rule would never be listed.
 - What depends on it: the First Buy's price (the launch quote takes `lockBps`), the Quote Registry's rules, the Indexer's shape rule, the trust marks, and every figure that reads a coin's own sale (`totalBaseSell` is the coin's, never the shape's).
 - What cannot change: a launched coin's lock, its schedule and who holds its share; the clock's start, which is the program's; and a rule's group count, which is why there is no group per lock size.
 - When the Meteora slices move this feature (ADR 0031): a standard coin's lock is DBC's locked vesting, released by Jupiter Lock after Graduation; a Reward Launch and a Stoke Launch have none; the size and cliff are a config's, so the form offers 5%, 10% or 20% for 7 or 30 days and nothing between.

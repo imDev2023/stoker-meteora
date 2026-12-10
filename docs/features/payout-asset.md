@@ -5,7 +5,8 @@ The Reward Sale belongs to this record, since only a Quote Asset payout has one.
 
 ## What it does
 
-- The Creator of a Reward Launch chooses the Payout Asset on the launch form, beside the Reward Tax: the coin (the default) or the Quote Asset.
+- The Creator of a Reward Launch chooses the Payout Asset on the launch form: the coin (the default) or the Quote Asset.
+  On the form the choice is which launch type's row is picked, "Reward Launch, paid in the coin" or "Reward Launch, paid in" the pair's asset; the second is disabled until a Quote Asset is chosen.
 - The choice is fixed at launch and never changes.
   It is kept with the launch draft, copied to the Launch by the Indexer, rebuilt unchanged by a retry, and no endpoint ever updates it.
 - A Reward Launch created on our PlatformConfig without our API has no draft and pays in the coin.
@@ -14,10 +15,10 @@ The Reward Sale belongs to this record, since only a Quote Asset payout has one.
   Nothing is ever sold.
 - A Quote Asset payout sells the collected tax into the coin's own market through Reward Sales:
   - one slice per coin per run of the Reward Engine, so one every ten minutes at most;
-  - at most 0.5% of the coins the market holds against the Quote Asset: on the curve the constant-product coin reserve, and never more than the curve has sold; in the pool its coin vault;
+  - at most 0.5% of the coins the market holds against the Quote Asset: on the curve the constant-product coin reserve, and never more than the curve has sold; in the pool its tradeable coin reserve, the vault less the fees held in it;
   - with a slippage limit of 1% under its quote, so a sale that would fill worse fails whole;
   - on the curve before Graduation and in the Raydium pool after it, and nothing while Raydium is moving the coin, while the pool is paused or before it opens;
-  - nothing while an earlier sale may still land.
+  - nothing while an earlier sale may still land, and nothing while the coin's own tax round is still paying.
 - A sale is a sell like any other: it pays Raydium's fee and the Platform Fee, and the coin's own Reward Tax is withheld from the coins going in.
 - Every sale is written down with its signature before it is sent, settled by its signature, recorded on the Ledger as two `reward_sale` entries (the coins out, the Quote Asset in) and indexed as a trade of the coin.
 - The pot of a Quote Asset payout is what the landed sales brought in, less every payout paid, in flight or still to be sent; a `returned` payout stays in.
@@ -36,12 +37,12 @@ The Reward Sale belongs to this record, since only a Quote Asset payout has one.
 
 | Setting | Home | Today | Who may change it |
 |---|---|---|---|
-| The assets a launch may choose | `RewardPayoutAsset` in `packages/contract/src/launchModes.ts` | `coin` and `quote` | A deploy and a migration |
+| The assets a launch may choose | `RewardPayoutAsset` in `packages/contract/src/launchModes.ts` | `coin` and `quote` | A deploy; the column is plain text with no database check, so no migration |
 | What a Reward Launch pays in when nothing was chosen | `saveDraft` in `apps/api/src/launch.ts` | `coin` | A deploy; new coins only |
 | The largest slice of one sale | `REWARD_SALE_MAX_RESERVE_BPS` in `packages/contract/src/rewards.ts` | 50 basis points of the market's coins | A deploy |
 | A sale's slippage limit | `REWARD_SALE_SLIPPAGE_BPS` in `packages/contract/src/rewards.ts` | 100 basis points under its quote | A deploy |
 | Sales per coin per run | The shape of `runRewardRounds` in `apps/api/src/rewards/engine.ts`, which calls `sellSlice` once | One | A deploy |
-| How often a slice is sold | `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes, so 144 a day at most | A deploy |
+| How often a slice is sold | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes, so 144 a day at most | A deploy |
 | The coins that must be sold before a round opens | `reward_rules.round_threshold` of the version in force | See [Reward Rounds](reward-rounds.md) | The operator, by an announced version |
 | One coin's Payout Asset | `launches.reward_payout`, from `launch_drafts.reward_payout` | Per coin | Nobody |
 
@@ -72,6 +73,7 @@ Its interface is `sellSlice`, `settlePendingSales`, `quotePot`, `unassignedSales
   - "sells in the coin's Raydium pool once it has graduated, and nothing while Raydium is moving it".
 - `tests/backend/src/reward-burn.test.ts` and `tests/backend/src/reward-liquidity.test.ts`: a sale sells only what the burn and the kept share left.
 - `tests/backend/src/fee-collector.test.ts`: the sweep's amount leaves the reward pots behind (its `rewardPots` helper, in the SOL sweep's test).
+- `tests/backend/src/earnings-holders.test.ts`: with a tax round paying, nothing more is sold or opened.
 - `tests/backend/src/liquidity-launch.test.ts`: a Payout Asset on a Stoke Launch is refused.
 - `tests/ui/src/rewards.spec.ts`: a Reward Launch paid in SOL from the form, and the coin page saying so.
 - A coin launched without our API paying in the coin: not tested.
@@ -83,18 +85,22 @@ Its interface is `sellSlice`, `settlePendingSales`, `quotePot`, `unassignedSales
 ## How to change it
 
 - Change a sale's bound or its slippage limit: the one constant in `packages/contract/src/rewards.ts`.
-  The engine, the API's answer, the launch form's hint, the Rewards page and the coin's card all read it.
+  The engine, the API's answer, the Rewards page and the coin's card read both; the launch form's hint reads the bound alone.
+  Two tests carry the figures by hand and fail on a change: `tests/backend/src/reward-rounds.test.ts` (the slippage limit) and `tests/ui/src/rewards.spec.ts` (the bound, in the card's words), with the baselines that show the card and the form.
   ADR 0006 states both figures in words, and they are published as rules, so tell holders before the deploy.
-- Sell more than one slice a run, or on another schedule: `runRewardRounds`, and the cron, which is written in `CRONS` in `apps/api/src/index.ts` and in both `triggers.crons` lists of `apps/api/wrangler.jsonc`.
-  The coin card's words "about once every ten minutes" in `apps/web/src/components/RewardsCard.tsx` are a copy of that schedule in prose.
-- Add a third Payout Asset: the choices are written in three places, and this is the hazard: `RewardPayoutAsset` in `packages/contract/src/launchModes.ts`, and the `reward_payout` column's list on both `launches` and `launch_drafts` in `packages/db/src/schema.ts`.
+- Sell more than one slice a run, or on another schedule: `runRewardRounds`, and the cron, which is written in both `triggers.crons` lists of `apps/api/wrangler.jsonc` and again in `CRONS` in `apps/api/src/index.ts`; the two must be the same string, or the job stops firing.
+  The schedule is copied in prose twice, "about once every ten minutes" in `apps/web/src/components/RewardsCard.tsx` and "about every ten minutes" in `apps/web/src/app/(terminal)/rewards/page.tsx`, and once more as `REWARD_ROUNDS_CRON` in `tools/stack/src/index.ts`.
+- Add a third Payout Asset: the choices are written in many places, and this is the hazard: `RewardPayoutAsset` in `packages/contract/src/launchModes.ts`; the `reward_payout` column's list on both `launches` and `launch_drafts` in `packages/db/src/schema.ts`; the engine's own type in `apps/api/src/rewards/engine.ts`; `payoutAssets` in `apps/api/src/evm/options.ts`; and the API reference's words in `apps/web/src/app/(terminal)/api/reference.tsx`.
+  The two-way branch is in `openRound` in the engine, in the rewards read and in `rewardPotLamports` as well.
   `payoutRef` in `apps/api/src/routes/rewards.ts` tells the two apart by comparing mints, and `quotePot` by `payout_mint <> mint`, so a third asset needs both rewritten.
-- The fallback `coin` is written four times: `saveDraft` and `resolveLaunchModes` in `apps/api/src/launch.ts`, the Launch row in `apps/api/src/indexer.ts`, and the coin list of `runRewardRounds` in `apps/api/src/rewards/engine.ts`.
-- Switch Quote Asset payouts off for new coins: take the choice off the form and refuse `rewardPayout` `quote` in `resolveLaunchModes`; the engine must keep selling for the coins that have it.
+- The fallback `coin` is written six times: `saveDraft` and `resolveLaunchModes` in `apps/api/src/launch.ts`, the Launch row in `apps/api/src/indexer.ts`, the coin list of `runRewardRounds` in `apps/api/src/rewards/engine.ts`, the coin summary in `apps/api/src/routes/launches.ts`, and the EVM launch in `apps/api/src/evm/launch.ts`.
+  The rewards read takes anything that is not `quote` for the coin.
+- Switch Quote Asset payouts off for new coins: take that launch type's row off the form and refuse `rewardPayout` `quote` in `resolveLaunchModes`; the engine must keep selling for the coins that have it.
 - What depends on it: Reward Rounds (the pot and the threshold's meaning), the Reward Burn and the Reward Liquidity (they shrink what is sold), the Fee Collector's sweep, the coin's trade history (a sale is a trade), and the Platform Fee a sale pays.
 - What cannot change: a launched coin's Payout Asset.
   A sale goes through the venue's own sell, so its fees are the venue's and the platform's, never waived.
-- When the Meteora slices move this feature (ADR 0031): a sale is a sell on DBC before Graduation and in the DAMM v2 pool after it, and the reserve the bound is a share of is read from those.
+- When the Meteora slices move this feature: ADR 0031 names the venue and says nothing of Reward Sales.
+  This record's reading, and no decision: a sale would be a sell on DBC before Graduation and in the DAMM v2 pool after it, with the bound's reserve read from those.
 
 ## History
 

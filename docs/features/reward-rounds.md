@@ -13,7 +13,8 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 - A coin has at most one tax round paying at a time, and while it pays, the coin's tax is not collected again.
   A tax round and an earnings round of the same coin can pay side by side.
 - The snapshot counts every wallet that holds at least the rules' minimum holding.
-  An account owned by a program (the curve's vault, the pool's vault, a Creator Lock's vault) never counts, and neither does the operations wallet.
+  An account whose owner is not a wallet's key never counts: any program-derived address, so the curve's vault, the pool's vault and a Creator Lock's vault, and equally a multisig's or a smart wallet's vault.
+  Neither does the operations wallet.
   The treasury counts like any other holder, and every coin of it counts once whatever its age.
 - A payout is `pot * weightedHolding / weightedTotal`, rounded down.
   A share that rounds to nothing is no payout, and what the rounding leaves stays in the pot for the next round.
@@ -48,11 +49,11 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 | The lead time of a rules change | `REWARD_RULES_LEAD_SECONDS` in `apps/api/wrangler.jsonc`, per environment | 86,400 seconds in both environments; 60 on a test stack | The owner, by a deploy |
 | The shortest lead time any deployment may set | `REWARD_RULES_LEAD_SECONDS_MIN` in `packages/contract/src/rewards.ts` | 60 seconds | A deploy |
 | Payouts per transaction | `PAYOUT_BATCH` in `apps/api/src/rewards/engine.ts` | 6 | A deploy |
-| Payouts per run | The default of `maxPayouts` on `runRewardRounds` in `apps/api/src/rewards/engine.ts` | 200 | A deploy; the operator's manual run names its own |
+| Payouts per run | The default of `maxPayouts` on `runRewardRounds` in `apps/api/src/rewards/engine.ts`, for the cron's runs | 200 | A deploy; the operator's manual run names its own |
 | When a paying round counts as stalled | `ROUND_STALL_SECONDS` in `apps/api/src/rewards/engine.ts` | 3,600 seconds | A deploy |
 | The treasury, counted once | `TREASURY_WALLET` in `apps/api/wrangler.jsonc`, per environment | Empty in both environments, so no wallet is counted once; required on mainnet | The owner |
 | The wallet that pays and never counts | The Worker's `OPERATIONS_KEY` secret | Not set: nothing is deployed | The owner |
-| How often rounds are opened and paid | `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes | A deploy |
+| How often rounds are opened and paid | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes | A deploy |
 
 This project has no database yet, so no version is in force anywhere; a new database starts on version 1.
 The Holding Weight's steps are part of a version too, and are in that feature's record.
@@ -103,11 +104,16 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
   Both figures are raw units of a 6-decimal coin and are not shares of the supply: version 1's were written for the 1 billion shape and are a thousandth of the intended share on a 1 trillion coin.
 - Change the lead time: `REWARD_RULES_LEAD_SECONDS` in `apps/api/wrangler.jsonc`, once per environment.
   The same 86,400 is the fallback `REWARD_RULES_LEAD_DEFAULT_SECONDS` in `apps/api/src/env.ts`, a second copy that applies when the variable is unset.
+  The Rewards page says it in words, "A change is announced at least a day before it applies" (`apps/web/src/app/(terminal)/rewards/page.tsx`), and the API reference says the floor as "never under a minute" (`apps/web/src/app/(terminal)/api/reference.tsx`).
+  A test stack's 60 seconds is in `tools/stack/src/index.ts`.
   Nothing refuses a short lead time on mainnet beyond the 60-second floor, unlike the fee change's lead time.
 - Leave the treasury out of rounds: there is no switch.
   It is a code change in `eligibleHolders` in `apps/api/src/rewards/holders.ts`, and by the owner's verdict it goes out as an announced rule change; the Rewards page's sentence about it changes with it.
 - Pay more holders a run or a transaction: `maxPayouts` and `PAYOUT_BATCH`; a transaction's size bounds the second.
-- Run more or less often: the cron is written in `CRONS` in `apps/api/src/index.ts` and in both `triggers.crons` lists of `apps/api/wrangler.jsonc`.
+  The 200 is written twice: the default on `runRewardRounds`, and the manual job's own fallback in `apps/api/src/index.ts`, which is what the operator's run takes when it names none.
+- Run more or less often: the cron is written in both `triggers.crons` lists of `apps/api/wrangler.jsonc` and again in `CRONS` in `apps/api/src/index.ts`, which compares the firing cron with its own string, so a change to one alone stops the job.
+  The same ten-minute string also starts the EVM Keeper, the EVM Reward Engine and the mentions job.
+  Three more copies follow the schedule by hand: `REWARD_ROUNDS_CRON` in `tools/stack/src/index.ts`, which the suites fire, and the words "about once every ten minutes" in `apps/web/src/components/RewardsCard.tsx` and "about every ten minutes" in `apps/web/src/app/(terminal)/rewards/page.tsx`.
 - Switch rounds off for one coin: there is no switch; a coin's kind and its Creator Earnings Destination are fixed at launch.
 - What depends on it: the Payout Asset's pots, the Reward Burn and the Reward Liquidity (what is left of a harvest is what a round pays), the Holding Weight (how a pot is split), the `holders` Creator Earnings Destination, the Fee Collector's sweep (it leaves a SOL pot behind), and the EVM Reward Engine, which reads the same `reward_rules`.
 - What cannot change: a round already written.

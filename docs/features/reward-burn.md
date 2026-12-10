@@ -20,14 +20,14 @@ It has nothing to do with the Burn of the Platform Token, which spends the platf
 - Each landed burn is one `reward_burn` Ledger entry on the withdrawal's signature: the coins destroyed, from the operations wallet to the burn address, under the coin.
   It is the holders' tax: never revenue, never a spending of a Budget Table row, and never listed among the Burn's or the Flywheel's burns.
 - The launch form offers the steps; the launch summary, the coin's facts and its Holder Rewards card say the share in words ("a quarter of every reward"), the card with what has been burned and each burn's transaction.
-  The steps as percentages are on `/fees`.
+  The launch form's buttons and `/fees` show the steps as percentages.
 
 ## The rule it follows
 
 - ADR 0006's second amendment (2026-11-13, stoker#183), from the owner's read of an outside critique of StonkFun's reward bot: burning part of the tax is the cheapest way to shrink a Quote Asset payout's standing sell pressure.
 - The steps (none, a tenth, a quarter, half) are the amendment's.
 - That the two shares together are half at most is the owner's (2026-11-15, stoker#214).
-- Fee figures live on `/fees` alone (owner, 2026-10-30), which is why every other page says the share in words.
+- Fee figures live on `/fees` (owner, 2026-10-30), which is why the summary, the coin's facts, the tag and the card say the share in words; the form's own buttons show the steps as percentages.
 
 ## Settings
 
@@ -67,25 +67,32 @@ The same file carries the Reward Liquidity's move in the same transaction, and `
   - "burns its share of every harvest in the withdrawal ...": the supply falls by exactly the share, one `reward_burn` entry to the burn address, nothing in revenue, no Budget Table row's spending moves, the round's pot is the harvest less the share, and the coin's rewards list the burn; a coin without a share burns nothing;
   - "sells only the kept share of a Quote Asset payout's tax".
 - `tests/backend/src/reward-liquidity.test.ts`, "is a Reward Launch's choice among the offered shares, with the Reward Burn at most half, fixed with the draft": the sum above half is refused.
-- `tests/backend/src/liquidity-launch.test.ts`: a Reward Burn on a Stoke Launch is refused, "0" included, at prepare and at the launch quote.
-- `tests/ui/src/visual.spec.ts`: the coin page's Holder rewards card.
+- `tests/backend/src/liquidity-launch.test.ts`: a Reward Burn on a Stoke Launch is refused at prepare, "0" included, and at the launch quote, in words, for a share of 1000.
+- `tests/ui/src/rewards.spec.ts`: the form's steps and lines, the summary's words, the tag, the coin's facts, and the card's sentence and "Burned so far".
+- `tests/ui/src/visual.spec.ts`: the launch form with a quarter burned (`launch-reward.png` and `launch-signing-reward.png`); the coin page's card in `coin-rewards.png` is a coin with no burn.
+- `tests/ui/src/creatorLock.spec.ts`: the board's tag "3% tax, a tenth burned".
 - A burn left in flight by a run that died, settled by the next run, and the coin not collected meanwhile: not tested (the Reward Liquidity's addition has such a test; the withdrawal has none).
 - Tax harvested by someone else between the read and the withdrawal going to holders whole: not tested.
 - A Reward Launch created without our API burning nothing: not tested.
 - A transaction the node refuses being marked failed: not tested.
+- The launch quote refusing a Reward Burn without a Reward Tax: not tested (`tests/backend/src/reward-liquidity.test.ts` asks it for the Reward Liquidity and for the sum).
 
 ## How to change it
 
 - Add, remove or move a step.
-  The steps are written five times in `packages/contract/src/launchModes.ts`, and this is the hazard: `REWARD_BURN_SHARES`, the `RewardBurnBps` union, and the list of strings in the `rewardBurn` field of both `LaunchModeFields` and `FirstBuyQuoteQuery`.
+  The steps are written four times in `packages/contract/src/launchModes.ts`, and this is the hazard: `REWARD_BURN_SHARES`, the `RewardBurnBps` union, and the list of strings in the `rewardBurn` field of both `LaunchModeFields` and `FirstBuyQuoteQuery`.
   A new step also needs its words in `WORDS` in `apps/web/src/lib/rewardBurn.ts`, or the site says nothing for it.
-  The EVM launch options answer `REWARD_BURN_SHARES` as the steps of both shares (`apps/api/src/evm/options.ts`).
+  The EVM launch options answer `REWARD_BURN_SHARES` as the steps of both shares (`apps/api/src/evm/options.ts`), but the EVM factory does not read them: `_onStep` in `contracts/src/StokerFactory.sol` writes 0, 1,000, 2,500 and 5,000 out, one list for both shares.
+  The API reference says the steps in words (`apps/web/src/app/(terminal)/api/reference.tsx`), and three tests carry them by hand: `tests/ui/src/rewards.spec.ts`, `tests/backend/src/evm-launch.test.ts` and `contracts/test/unit/TaxTerms.t.sol`.
 - Raise or lower the half: `REWARD_SHARES_MAX_BPS`, and the same 5000 in four database checks in `packages/db/src/schema.ts` (`launches_reward_burn_bps`, `launches_reward_liquidity_bps`, `launch_drafts_reward_burn_bps`, `launch_drafts_reward_liquidity_bps`), which need a migration.
   A step above the cap can never be chosen, so the largest step and the cap move together.
+  The half is also `BPS / 2` in `contracts/src/StokerFactory.sol`, "more than `5000`" in the API reference, and words in three places: the API's refusal in `apps/api/src/launch.ts`, the form's in `apps/web/src/components/LaunchOptions.tsx`, and "holders always keep at least half" on the Rewards page; tests assert those words.
+- The fallback of 0 for a share nothing was chosen for is written in six places, for this share and the Reward Liquidity alike: `resolveLaunchModes` and `saveDraft` in `apps/api/src/launch.ts`, the Launch row in `apps/api/src/indexer.ts`, the coin list of `runRewardRounds` in `apps/api/src/rewards/engine.ts`, the coin summary in `apps/api/src/routes/launches.ts`, and the rewards read in `apps/api/src/routes/rewards.ts`.
 - Switch the Reward Burn off for new coins: leave only 0 in the steps; the engine keeps burning for the coins that have a share.
 - What depends on it: Reward Rounds and Reward Sales (they see what is left), the Reward Liquidity (it shares the withdrawal's transaction, the `reward_split` purpose and the cap), the Ledger's kinds, and the coin's supply on every page that shows it.
 - What cannot change: a launched coin's share, and a burn that has landed.
-- When the Meteora slices move this feature (ADR 0031): the burn is Token-2022's own and rides the same withdrawal; nothing of the venue is in it.
+- When the Meteora slices move this feature: ADR 0031 says nothing of the Reward Burn.
+  This record's reading, and no decision: the burn is Token-2022's own and rides the withdrawal, so nothing of the venue is in it.
 
 ## History
 

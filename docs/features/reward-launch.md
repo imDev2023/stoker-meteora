@@ -14,6 +14,7 @@ What the harvested tax becomes is in the records of the [Payout Asset](payout-as
   The migration hands it to the operations wallet, and the `reward-tax-lock` job gives it up for good on the next every-minute run, recording the transaction on the coin (`rewardTax.locked` on the coin's summary).
 - The operations wallet is the coin's withdraw-withheld authority from the launch.
   Every ten minutes the Reward Engine harvests the tax withheld in the coin's accounts to the mint, and withdraws what the mint holds to the operations wallet's associated account of the coin.
+  It does neither while the coin's tax round is still paying, nor while an earlier withdrawal that burns or keeps a share may still land.
 - Every quote shows the tax (`transferFeeBps.base` and `transferFees.base`), and a trade's slippage limit is counted on what reaches the wallet after it.
 - A First Buy's coins lose the tax on the way to the Creator, and the launch summary and the coin's About row say the share that reached the wallet.
 - A coin with a tax launched on our PlatformConfig without our API is listed as a Reward Launch when its rate is one of the five: it pays in the coin and burns and keeps nothing.
@@ -35,12 +36,12 @@ What the harvested tax becomes is in the records of the [Payout Asset](payout-as
 |---|---|---|---|
 | The rates a launch may ask for | `REWARD_TAX_RATES` in `packages/contract/src/launchModes.ts` | 100, 200, 300, 400, 500 basis points | The owner, by a deploy |
 | The rates the Indexer accepts from the chain | `REWARD_TAX_BPS` in `packages/chain/src/shape.ts` | The same five | The owner, by a deploy |
-| The highest rate the chain takes | LaunchLab's program | 5% | Raydium |
+| The highest rate the chain takes | LaunchLab's program, as the comments in `packages/chain/src/shape.ts` and `packages/chain/src/instructions.ts` record it | 5% | Raydium |
 | The most one transfer can withhold | `REWARD_TAX_MAXIMUM_FEE` in `packages/chain/src/launch.ts` | The largest 64-bit number, so no cap | A deploy; new coins only |
 | The rule group a Reward Launch is held to | `RULE_GROUP.reward` in `packages/chain/src/shape.ts`, written on chain per Quote Asset by the Quote Registry | Group 1 | A deploy and a rewrite of every rule |
-| Who receives the fee-config authority at Graduation, and withdraws the tax | The PlatformConfig's `transfer_fee_extension_authority`, on chain | The operations wallet, as `createPlatformConfigIx` builds it; this project has created no PlatformConfig | The cold admin key, when it creates the PlatformConfig |
-| How often the tax is harvested | `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes | A deploy |
-| How soon after Graduation the tax is locked | `CRONS.graduationWatch` in `apps/api/src/index.ts` | The next every-minute run | A deploy |
+| Who receives the fee-config authority at Graduation, and withdraws the tax | The PlatformConfig's `transfer_fee_extension_authority`, on chain | The operations wallet, as `createPlatformConfigIx` builds it; this project has created no PlatformConfig | The cold admin key: when it creates the PlatformConfig, and afterwards through `update_platform_config`, which carries the same field |
+| How often the tax is harvested | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes | A deploy |
+| How soon after Graduation the tax is locked | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.graduationWatch` in `apps/api/src/index.ts` | The next every-minute run | A deploy |
 | Accounts harvested per transaction | `HARVEST_BATCH` in `apps/api/src/rewards/engine.ts` | 20 | A deploy |
 | One coin's rate | The coin's mint on chain; copied to `launches.reward_tax_bps` by the Indexer, and kept as `launch_drafts.reward_tax_bps` from prepare | Per coin | Nobody |
 
@@ -68,13 +69,14 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - `apps/web/src/components/LaunchOptions.tsx`: the launch type and the rate on the form.
 - `apps/web/src/lib/coinTax.ts`: a coin's rate and what reaches a wallet after it, for the coin's page.
 - `apps/web/src/components/RewardsCard.tsx`: the coin page's Holder Rewards card.
-- `apps/web/src/app/(terminal)/fees/page.tsx`: the rates as figures, the only page that shows them.
+- `apps/web/src/app/(terminal)/fees/page.tsx`: the offered rates as figures.
+  The launch form shows them as buttons, and a coin's own rate is on its page, its Holder Rewards card and its cards.
 
 ## What guards it
 
 - `tests/backend/src/reward-launch.test.ts`:
   - each of the five rates launches on SOL as a Token-2022 coin, with LaunchLab's authority as the fee-config authority and the operations wallet as the withdraw-withheld authority;
-  - a trade withholds the tax, the quote shows it, and the wallet's balance is the quote's `amountOut` on a buy and a sell;
+  - a trade withholds the tax, the quote shows it, and the wallet's coins are the quote's `amountOut` on a buy; a sell at zero slippage lands at the amount quoted beforehand and empties the wallet's coins;
   - a rate of 250, 600 or text is refused with 400;
   - a Reward Launch works on USDC with a First Buy whose exact fill allows for the tax;
   - after Graduation one every-minute run gives the authority up, the rate is unchanged, `rewardTax.locked` names a landed transaction, and the pool's quote shows the tax.
@@ -84,20 +86,25 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - The Indexer ignoring a taxed coin at a rate we do not offer: not tested.
 - The `reward_tax_unlocked` alert, raised when a graduated coin's authority is held by someone else: not tested.
 - The harvest of more than 20 accounts in batches: not tested.
+- LaunchLab refusing a rate above 5%: not tested.
 
 ## How to change it
 
 - Add or remove a rate.
   The five rates are written in four places, and this is the hazard: `REWARD_TAX_RATES`, the `RewardTaxBps` union and `rewardTaxField`'s list of strings, all three in `packages/contract/src/launchModes.ts`, and `REWARD_TAX_BPS` in `packages/chain/src/shape.ts`.
   The EVM factory holds its own copy as a range, `taxBps` from 100 to 500 in steps of 100, in `contracts/src/StokerFactory.sol`.
+  The rates are also said in words: "`100` to `500` basis points in steps of 100" in `apps/web/src/app/(terminal)/api/reference.tsx`, and "A tax is 1% to 5% in whole percents." in `apps/api/src/evm/launch.ts`.
+  Two tests carry the list by hand and fail on a change: `tests/ui/src/rewards.spec.ts` and `tests/backend/src/evm-launch.test.ts`.
   To stop offering a rate, take it out of the contract's three and leave `REWARD_TAX_BPS` alone: the decoder reads old launches by it, and a coin launched at a rate it no longer lists would be dropped on a backfill.
-  A rate above 5% is refused by LaunchLab.
+  A rate above 5% is LaunchLab's to refuse, by the code's comments; no test sends one to the chain.
   The form, `/fees` and the EVM launch options read `REWARD_TAX_RATES`, so they follow.
   `tests/backend/src/reward-launch.test.ts` launches every rate in the list.
 - Cap the tax per transfer: `REWARD_TAX_MAXIMUM_FEE`, for coins launched after the deploy; `afterCoinTax` in `apps/web/src/lib/coinTax.ts` and `receivedAfterTax` in `apps/web/src/lib/creatorLock.ts` assume no cap and would then be wrong.
 - The rounding of the tax (up, to a whole unit) is Token-2022's and is written three times: `withheldFee` in `packages/chain/src/transferFee.ts`, `afterCoinTax` in `apps/web/src/lib/coinTax.ts` and `receivedAfterTax` in `apps/web/src/lib/creatorLock.ts`.
   The web cannot import the chain package (ADR 0003), which is why it has its own; the two in the web are one more than it needs.
-- Harvest more or less often: the cron is written in `CRONS` in `apps/api/src/index.ts` and in both `triggers.crons` lists of `apps/api/wrangler.jsonc`, and they must agree.
+- Harvest more or less often: the cron is written in both `triggers.crons` lists of `apps/api/wrangler.jsonc` and again in `CRONS` in `apps/api/src/index.ts`, which compares the firing cron with its own string, so a change to one alone stops the job.
+  The same ten-minute string also starts the EVM Keeper, the EVM Reward Engine and the mentions job.
+  Three more copies follow the schedule by hand: `REWARD_ROUNDS_CRON` in `tools/stack/src/index.ts`, which the suites fire, and the words "about once every ten minutes" in `apps/web/src/components/RewardsCard.tsx` and "about every ten minutes" in `apps/web/src/app/(terminal)/rewards/page.tsx`.
   The Reward Sale's "one slice per run" and the Holding Checks' 25 coins a run ride on the same schedule.
 - Switch the launch type off: take the Reward Launch out of the form's launch type rows in `apps/web/src/components/LaunchOptions.tsx` and refuse `rewardTax` in `taxChoice`; the engine keeps serving the coins that exist.
 - What depends on it: the Payout Asset, the Reward Burn, the Reward Liquidity and Reward Rounds read the harvest; the Stoke Launch shares the rates, the coin program, the rule group and the lock job; a Creator Lock's claim pays the tax; every quote reads the coin's transfer fee.

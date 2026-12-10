@@ -16,9 +16,10 @@ The [Stoke Launch](stoke-launch.md) uses the same account and the same addition 
 - Nothing else holds the share, so the account's balance is the share waiting, read from the chain; no table records it.
 - Everything after it sees only what is left: a coin payout's round pays what remains, and a Quote Asset payout's Reward Sales sell only that.
 - Before Graduation the share waits, since the curve has no pool.
-- After Graduation, once what is kept is worth the minimum for a locked position, one transaction sells part of the kept coins in the coin's own pool for its Quote Asset (at most 1% under its quote), deposits the pair for an exact number of LP tokens, and locks them for good with Raydium's lock program.
+- After Graduation, once what is kept is worth the minimum for a locked position (a Quote Asset the Quote Registry has no price for passes at any amount), one transaction sells part of the kept coins in the coin's own pool for its Quote Asset (at most 1% under its quote), deposits the pair for an exact number of LP tokens, and locks them for good with Raydium's lock program.
   The position's Fee Key goes to the operations wallet, and the Fee Collector collects its fees as `fee_key` revenue from its next run.
 - Any Quote Asset works, since the sale is in the coin's own pool and needs no route.
+- An addition also waits while the pool's swaps or deposits are paused, before the pool opens, until the Platform Lookup Table holds the addition's addresses and they have settled, and while what is kept adds no liquidity at all.
 - The deposit draws only on the Reward Liquidity's own two accounts, the coin account and a Quote Asset account opened by the first addition and kept.
   What a deposit leaves of either stays there for the next addition, so the holders' tax never mixes with the platform's money.
 - An addition is written to `job_transactions` before it is sent and settled by its signature; while one may still land the coin adds nothing more.
@@ -77,8 +78,10 @@ The keep is in `apps/api/src/rewards/burns.ts`: `withdrawAndBurn` with `keep`, a
   - "sells only what is left of a Quote Asset payout's tax, and burns nothing without a burn";
   - "adds what is kept to the pool once the coin has graduated, in one transaction, exactly as planned from the pool": the LP supply grows by the plan's amount, the locked position holds it, the Fee Key is the operations wallet's and on record, the leftovers stay in the two accounts, the three Ledger entries are exact, and neither revenue nor a Budget Table row moves;
   - "adds nothing while an earlier addition may still land, and goes on once it has expired".
-- `tests/backend/src/liquidity-launch.test.ts`: a Reward Liquidity share on a Stoke Launch is refused, "0" included.
-- `tests/ui/src/visual.spec.ts`: the coin page's Holder rewards card.
+- `tests/backend/src/liquidity-launch.test.ts`: a Reward Liquidity share on a Stoke Launch is refused at prepare, "0" included.
+- `tests/ui/src/rewards.spec.ts`: the form's steps, the sum's refusal on the form, the summary, and the card's "Kept for the pool" and "Added to the pool so far".
+- `tests/ui/src/launchChecks.spec.ts`: the sum's refusal in the summary.
+- `tests/ui/src/visual.spec.ts`: the launch form with a quarter kept (`launch-reward.png`); the coin page's card in `coin-rewards.png` is a coin with no share.
 - An addition waiting because what is kept is worth less than the minimum: not tested by name (the test stack's minimum is 100,000 lamports).
 - An addition that fails on chain leaving the round to be paid all the same: not tested.
 - An addition refused while the pool is paused or before it opens: not tested.
@@ -92,15 +95,18 @@ The keep is in `apps/api/src/rewards/burns.ts`: `withdrawAndBurn` with `keep`, a
   They are the Reward Burn's steps by decision, yet a separate list, and two readers use the burn's list for this share: `/fees` prints `REWARD_BURN_SHARES` for both (`apps/web/src/app/(terminal)/fees/page.tsx`), and the EVM launch options answer `REWARD_BURN_SHARES` as the steps of both (`apps/api/src/evm/options.ts`).
   Change one list without the other and those two say the wrong steps.
   The words come from `WORDS` in `apps/web/src/lib/rewardBurn.ts`.
+  The EVM factory writes the steps out itself, one list for both shares (`_onStep` in `contracts/src/StokerFactory.sol`); the API reference says "the same steps" in words; and `tests/ui/src/rewards.spec.ts` carries them by hand.
+- The fallback of 0 for a share nothing was chosen for is written in six places, for this share and the Reward Burn alike: `resolveLaunchModes` and `saveDraft` in `apps/api/src/launch.ts`, the Launch row in `apps/api/src/indexer.ts`, the coin list of `runRewardRounds` in `apps/api/src/rewards/engine.ts`, the coin summary in `apps/api/src/routes/launches.ts`, and the rewards read in `apps/api/src/routes/rewards.ts`.
 - Raise or lower the half: see the [Reward Burn](reward-burn.md); the cap is one constant and four database checks.
 - Change the minimum worth of an addition: `LIQUIDITY_ADD_MIN_LAMPORTS` in `apps/api/wrangler.jsonc`, once per environment.
   The fallback of 0.25 SOL is written again as `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`.
   It moves the Creator Earnings `liquidity` rule and Protocol-Owned Liquidity with it.
-- Send the position's fees somewhere other than the platform (the call the owner may overrule): the Fee Key's holder is the operations wallet in `rewardLiquidityInstructions`, and the Fee Collector records every Fee Key's fees as `fee_key` revenue; both change, for this feature and for the Stoke Launch together.
+- Send the position's fees somewhere other than the platform (the call the owner may overrule): the Fee Key goes to the `owner` that `addRewardLiquidity` passes to `rewardLiquidityInstructions`, the operations wallet, and the lock instruction has no separate receiver, so it needs one; the Fee Collector records every Fee Key's fees as `fee_key` revenue; both change, for this feature and for the Stoke Launch together.
 - Switch the Reward Liquidity off for new coins: leave only 0 in the steps; the engine keeps adding for the coins that have a share.
 - What depends on it: the Stoke Launch (the same account, the same addition, the same Ledger kind), Reward Rounds and Reward Sales (they see what is left), the Fee Collector (the new Fee Keys), and the Platform Lookup Table, which an addition needs to fit one transaction.
 - What cannot change: a launched coin's share; a locked position, which is locked for good; and the kept accounts' addresses, which are derived and already hold coins.
-- When the Meteora slices move this feature (ADR 0031): the kept coins are added to the coin's one permanently locked DAMM v2 position and locked in the same transaction, so a coin never has a second position, and there is no Fee Key.
+- When the Meteora slices move this feature (ADR 0031): the kept coins are added to the coin's one permanently locked DAMM v2 position and locked in the same transaction, so a coin never has a second position.
+  That there is then no Fee Key is this record's reading; the ADR does not say it.
 
 ## History
 
