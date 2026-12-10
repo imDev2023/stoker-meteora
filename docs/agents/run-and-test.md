@@ -48,6 +48,7 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
 - A sold-out curve is graduated by the graduation watch, the every-minute Cron Trigger: `curl 'localhost:<port>/__scheduled?cron=*+*+*+*+*'` runs it now.
   The operations wallet pays, so it needs SOL; the local chain's has it from bootstrap.
 - In the backend suite, a file that launches on Meteora starts that API for itself with `startMeteoraApi()` (`tests/backend/src/meteora.ts`) and runs its steps inside `api.on(...)`, which points the helpers of `tests/backend/src/client.ts` at it.
+  It takes settings of that API's own, as `startMeteoraApi({ vars: { GRADUATION_KEEPER: "off", INDEXER_POLL_SECONDS: "1" } })` (#16).
   It adds about twenty seconds and one more `wrangler dev` to the file; the chain and the stand-ins are the suite's, the database and the operations wallet its own.
 
 ## The suites

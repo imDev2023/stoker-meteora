@@ -105,8 +105,16 @@ async function watch(): Promise<Watch> {
 const alerts = async () => OperatorAlertList.parse(await (await fetch(`${env().apiUrl}/v1/operator/alerts`, { headers: operator() })).json()).alerts;
 const alertsSentFor = async (subject: string) =>
   ((await (await fetch(env().alertSinkUrl)).json()) as { text: string; alert: { kind: string; subject: string } }[]).filter((a) => a.alert.subject === subject);
-const watched = async () =>
-  ((await (await fetch(`${env().heliusApiUrl}/v0/webhooks/${env().heliusWebhookId}?api-key=${env().heliusApiKey}`)).json()) as { accountAddresses: string[] }).accountAddresses;
+const heliusWebhook = () => `${env().heliusApiUrl}/v0/webhooks/${env().heliusWebhookId}?api-key=${env().heliusApiKey}`;
+const watched = async () => ((await (await fetch(heliusWebhook())).json()) as { accountAddresses: string[] }).accountAddresses;
+/** Takes one address off the webhook's list, as an edit by hand or a webhook made anew would leave it. */
+async function unwatch(address: string) {
+  const webhook = (await (await fetch(heliusWebhook())).json()) as { accountAddresses: string[] };
+  const put = await fetch(heliusWebhook(), {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...webhook, accountAddresses: webhook.accountAddresses.filter((a) => a !== address) }),
+  });
+  expect(put.ok).toBe(true);
+}
 
 const quoted = async (mint: string, side: TradeSide, amount: bigint) => {
   const res = await quote(mint, { side, amount: amount.toString(), slippageBps: "100" });
@@ -283,6 +291,9 @@ describe("the Indexer on DBC and DAMM v2, with nothing sent through the API", ()
       const before = (await trades(coin.mint)).map((t) => t.signature);
       expect(before).toContain(first.signature);
       expect(before).not.toContain(second.signature);
+      // And the webhook has lost the config's address, which is one way trades come to be undelivered.
+      await unwatch(coin.config.toBase58());
+      expect(await watched()).not.toContain(coin.config.toBase58());
 
       const run = await watch();
       expect(run.followed).toMatchObject({ launched: 0, traded: 2, graduated: 0 });
@@ -293,8 +304,8 @@ describe("the Indexer on DBC and DAMM v2, with nothing sent through the API", ()
       expect((await watch()).followed).toMatchObject({ launched: 0, traded: 0, graduated: 0 });
       expect(await (await deliverWebhook([first.signature, second.signature, third.signature])).json()).toEqual({ launched: 0, traded: 0, graduated: 0, airdropped: 0 });
       expect((await trades(coin.mint)).map((t) => t.signature).sort()).toEqual(made.map((m) => m.signature).sort());
-      // What the poll found that the webhook had not delivered, it put to the webhook again: the config is still watched.
-      expect(await watched()).toContain(coin.config.toBase58());
+      // What the poll found that the webhook had not delivered, it put to the webhook again: the config is watched once more.
+      expect((await watched()).filter((a) => a === coin.config.toBase58())).toHaveLength(1);
     }), 180_000);
 
   /** The candles, the holders, the trust figures and the chart's marks of the coin, each against the chain and the trades the test made. */
