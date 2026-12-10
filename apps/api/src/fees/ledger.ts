@@ -1,17 +1,27 @@
 import type { PublicKey } from "@solana/web3.js";
 import { eq, inArray } from "drizzle-orm";
-import { decodeRevenue, type RawTransaction, type RevenueContext } from "@launchpad/chain";
+import type { RawTransaction } from "@launchpad/chain";
 import type { RevenueAsset } from "@launchpad/contract";
 import { evmQuoteAssets, graduations, launches, launchMetadata, ledgerEntries, quoteAssets, type Db } from "@launchpad/db";
 import type { Config } from "../env";
+import { allVenues, type RevenueMovement } from "../venues";
 
-export function revenueContext(cfg: Config, operationsWallet: PublicKey): RevenueContext {
-  return {
-    programs: { launchlab: cfg.launchlab, cpmm: cfg.cpmm, lock: cfg.lock },
-    platformConfig: cfg.platformConfig,
-    operationsWallet,
-    treasury: cfg.treasury,
-  };
+/** Whose revenue the Ledger records: the deployment's, as it reaches or leaves this operations wallet. */
+export type RevenueContext = { cfg: Config; operationsWallet: PublicKey };
+
+export const revenueContext = (cfg: Config, operationsWallet: PublicKey): RevenueContext => ({ cfg, operationsWallet });
+
+/**
+ * The platform revenue a confirmed transaction moved, as the venues decode it (`Venue.decodeRevenue`). A transaction
+ * of the Fee Collector is one venue's claim or the sweep, so the first venue that finds any movement in it has them all:
+ * the sweep, a plain transfer every venue's decoder knows, is never counted twice.
+ */
+function decodeRevenue(raw: RawTransaction, ctx: RevenueContext): RevenueMovement[] {
+  for (const venue of allVenues()) {
+    const movements = venue.decodeRevenue(ctx.cfg, ctx.operationsWallet, raw);
+    if (movements.length) return movements;
+  }
+  return [];
 }
 
 const time = (blockTime: number | null) => new Date((blockTime ?? Math.floor(Date.now() / 1000)) * 1000);

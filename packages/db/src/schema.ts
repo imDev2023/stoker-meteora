@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
-import type { HoldingWeightStep, QuoteLabel } from "@launchpad/contract";
+import { LAUNCH_VENUES, type HoldingWeightStep, type QuoteLabel } from "@launchpad/contract";
 
 /** One row per Launch on our platform, written by the Indexer from the launch transaction. */
 export const launches = pgTable(
@@ -12,8 +12,19 @@ export const launches = pgTable(
     pool: text("pool").notNull().unique(),
     creator: text("creator").notNull(),
     quoteMint: text("quote_mint").notNull(),
-    /** The LaunchLab GlobalConfig of the coin's Quote Asset on Solana; null on an EVM chain, which has none. */
-    globalConfig: text("global_config"),
+    /**
+     * The venue the coin launched on, on Solana (stoker-meteora #21): where its curve lives and the pool it graduates
+     * into. Written by the Indexer from the launch transaction and never changed, and what every endpoint and job
+     * dispatches on to reach the chain for the coin (`apps/api/src/venues`). Null on an EVM chain, whose coins trade in
+     * their chain's Uniswap v4 pool from launch.
+     */
+    venue: text("venue", { enum: LAUNCH_VENUES }),
+    /**
+     * The on-chain config the coin launched on, which pins its Quote Asset and its curve's terms at the venue: on
+     * LaunchLab the Quote Asset's GlobalConfig (the column was `global_config` until migration 0040). Null on an EVM
+     * chain, which has none.
+     */
+    config: text("config"),
     name: text("name").notNull(),
     symbol: text("symbol").notNull(),
     metadataUri: text("metadata_uri").notNull(),
@@ -130,6 +141,8 @@ export const launches = pgTable(
       "launches_tax_kind",
       sql`(${t.taxKind} is null) = (${t.rewardTaxBps} is null) and (${t.taxKind} is distinct from 'liquidity' or (${t.rewardPayout} is null and ${t.rewardBurnBps} is null and ${t.rewardLiquidityBps} is null and ${t.earningsDestination} <> 'holders'))`,
     ),
+    // A Solana coin always has the venue it launched on: every endpoint and job dispatches on it.
+    check("launches_venue", sql`${t.chain} <> 'solana' or ${t.venue} is not null`),
     check(
       "launches_creator_lock",
       sql`(${t.lockedAmount} is null and ${t.lockCliffSeconds} is null and ${t.lockUnlockSeconds} is null) or (${t.lockedAmount} > 0 and ${t.lockCliffSeconds} >= 0 and ${t.lockUnlockSeconds} >= 0)`,
@@ -364,7 +377,13 @@ export const launchDrafts = pgTable(
      * launches with a key the operator chose (`chosen_mint_keys`). */
     mintKeyNonce: text("mint_key_nonce"),
     quoteMint: text("quote_mint").notNull(),
-    globalConfig: text("global_config").notNull(),
+    /**
+     * The venue the launch was prepared on (stoker-meteora #21), as the setting stood then: a retry rebuilds the launch
+     * on the same venue whatever the setting says since. Drafts are Solana's alone.
+     */
+    venue: text("venue", { enum: LAUNCH_VENUES }).notNull().default("launchlab"),
+    /** The on-chain config the launch was prepared on at that venue: on LaunchLab the Quote Asset's GlobalConfig. */
+    config: text("config").notNull(),
     /** Raw units of the Quote Asset, fixed from its price when the launch was first prepared; a retry keeps it. */
     graduationTarget: numeric("graduation_target", { precision: 40, scale: 0 }).notNull(),
     /** The SOL, in lamports, that Graduation Target was worth then. */

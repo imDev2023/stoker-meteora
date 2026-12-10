@@ -72,7 +72,7 @@ The refresh and the curve rules:
 | Setting | Home | Today | Who may change it |
 |---|---|---|---|
 | How often the registry refreshes | the second entry of `triggers.crons` in `apps/api/wrangler.jsonc` | `*/5 * * * *`, every five minutes | the owner, by a deploy |
-| The band's width either side of the target | `BAND_BPS` in `apps/api/src/quotes/rules.ts` | 1,000 bps (10%) | a code change, then one refresh rewrites every rule |
+| The band's width either side of the target | `BAND_BPS` in `apps/api/src/venues/launchlab/rules.ts` | 1,000 bps (10%) | a code change, then one refresh rewrites every rule |
 | The drift at which a band is re-centred | `RECENTRE_BPS` in the same file | 500 bps (5%) | a code change |
 | The smallest raw target a curve can track | `MIN_TARGET_RAW` in the same file | 10,000 raw units | a code change |
 | The largest raw target | `U64_MAX` in the same file, with the band's top | the band's top must fit a u64 | fixed by LaunchLab |
@@ -111,11 +111,12 @@ The Platform Lookup Table:
 
 The module is `apps/api/src/quotes`, and other code reaches it through four things: `refreshQuoteRegistry` (the job), `priceLaunch` and `launchQuoteAsBuilt` (a launch's Quote Asset and target), `toQuoteAsset` and `toQuoteRef` (a row as the API shows it), and `relabelQuoteMints` (the Indexer's hook).
 
-- `apps/api/src/quotes/registry.ts` - `refreshQuoteRegistry`: lists the GlobalConfigs, reads the mints, prices them, computes each target, brings both rule groups of each asset in line, reads the rules back and upserts `quote_assets`.
+- `apps/api/src/quotes/registry.ts` - `refreshQuoteRegistry`: asks the venue of new launches for its Quote Assets (`Venue.quoteAssets`), reads the mints, prices them, computes each target, has the venue bring its launch rules in line and read them back (`Venue.syncLaunchRules`), and upserts `quote_assets`.
+- `apps/api/src/venues/launchlab/quotes.ts` - LaunchLab's half since #21 (`docs/features/venue-seam.md`): every GlobalConfig is a Quote Asset, and both rule groups of each asset are brought in line.
   Rule writes are packed one asset a transaction, sent four at a time with a fresh blockhash a batch, missing rules first, and the run's summary counts what landed (`ruleWrites`, `ruleWriteFailures`, `rulesMissing`).
-- `apps/api/src/quotes/assets.ts` - the read side and the launch side: `toQuoteAsset` (with `launchable` and `reason`), `byPickerOrder`, `priceLaunch` (the live price, then a read of the rule on chain, 400, 422 or 503 in words) and `launchQuoteAsBuilt` (a draft retried at the target it was prepared with).
+- `apps/api/src/quotes/assets.ts` - the read side and the launch side: `toQuoteAsset` (with `launchable` and `reason`), `byPickerOrder`, `priceLaunch` (the live price, then the venue's read of the rule on chain, `Venue.launchTerms`, 400, 422 or 503 in words) and `launchQuoteAsBuilt` (a draft retried at the target it was prepared with).
 - `apps/api/src/quotes/pricing.ts` - the `QuoteMarket` interface with its two sources, `jupiterMarket` and `staticMarket`, the exact decimal arithmetic and `graduationTargetRaw`.
-- `apps/api/src/quotes/rules.ts` - the band arithmetic: `bandAround`, `needsRecentre`, `ruleUpdate`, `bandOf`, `lockCapOf`, `targetFits` and `launchBlocker`, the one place a refusal's words are written.
+- `apps/api/src/venues/launchlab/rules.ts` - the band arithmetic: `bandAround`, `needsRecentre`, `ruleUpdate`, `bandOf`, `lockCapOf`, `targetFits` and `launchBlocker`, the one place a refusal's words are written.
 - `apps/api/src/quotes/categories.ts` - `quoteCategory` and `quoteIssuer`.
 - `apps/api/src/quotes/labels.ts` - `mintLabels`, `listLabels`, `sortLabels` and `relabelQuoteMints`.
 - `apps/api/src/quotes/markets.ts` - `quoteMarket`.
@@ -211,7 +212,7 @@ Changing the Graduation Target:
 
 Changing a band or the drift:
 
-- Change `BAND_BPS` or `RECENTRE_BPS` in `apps/api/src/quotes/rules.ts`; the drift must stay well inside the band, since the room between them is what covers a price move between two refreshes.
+- Change `BAND_BPS` or `RECENTRE_BPS` in `apps/api/src/venues/launchlab/rules.ts`; the drift must stay well inside the band, since the room between them is what covers a price move between two refreshes.
 - A narrower drift multiplies the writes: at 2.5% mainnet rewrote 4,000 to 5,900 rules a day (ADR 0005).
 - Changing how often the refresh runs is the cron in `apps/api/wrangler.jsonc`, with the copies below.
 
@@ -270,3 +271,4 @@ What the Meteora rebuild moves:
 - 2026-11-25, stoker#272: every row carries its `chain` (stoker#252).
 - 2026-12-08, stoker#329: the assets section opens on an asset's page with a picker; the directory moves to `/assets/all` (stoker#325).
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
+- 2026-12-10, #21: the curve rules and the GlobalConfig listing moved behind the venue seam (`apps/api/src/venues/launchlab/rules.ts` and `apps/api/src/venues/launchlab/quotes.ts`); the registry's rows and every refusal are unchanged.

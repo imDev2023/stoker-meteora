@@ -7,12 +7,8 @@ import { Connection, PublicKey, type Keypair, type TransactionInstruction } from
 import {
   createAssociatedTokenAccountIdempotentInstruction, createBurnCheckedInstruction, createCloseAccountInstruction, getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
-import BN from "bn.js";
 import { desc, eq, sql } from "drizzle-orm";
-import {
-  cpmmSolSwap, graduationPoolAddress, loadCurve, loadPool, poolSides, poolSwap, poolSwapExactOut, routedQuoteAccount, signedTransaction,
-  swapBaseOutputIx, transferFeeBps, WSOL_MINT, type SolSwap,
-} from "@launchpad/chain";
+import { signedTransaction, transferFeeBps, type SolSwap } from "@launchpad/chain";
 import { graduations, launches, platformSettings, quoteAssets, trades, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { JobFailure } from "../jobs";
@@ -20,6 +16,7 @@ import type { SolRoutes } from "../solRoutes";
 import { budgets, type Budgets, type RowBudget } from "../fees/budget";
 import { recordBurn } from "./decode";
 import { addLiquidity, budgetDestinations, landed, type Destinations } from "./liquidity";
+import { venueOf } from "../venues";
 
 export type BurnDeps = { db: Db; cfg: Config; operations: Keypair; routes: SolRoutes | null };
 
@@ -150,8 +147,9 @@ async function buyAndBurn(
   db: Db, cfg: Config, connection: Connection, operations: Keypair, routes: SolRoutes | null, mint: PublicKey, lamports: bigint, kind: "burn" | "flywheel",
 ) {
   const ops = operations.publicKey;
-  const [launch] = await db.select({ pool: launches.pool }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
-  const swap = await planSwap(cfg, connection, routes, ops, mint, launch?.pool, lamports);
+  const [launch] = await db.select({ pool: launches.pool, venue: launches.venue }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
+  // Always in the coin's own graduated pool, as its venue builds the buy (`Venue.planSolBuy`); null when there is no way.
+  const swap = launch ? await venueOf(launch.venue).planSolBuy({ db, cfg, connection }, routes, { mint: mint.toBase58(), pool: launch.pool }, ops, lamports, SLIPPAGE_BPS) : null;
   if (!swap) return null;
   const { amount, decimals, tokenProgram, build } = swap;
   const account = getAssociatedTokenAddressSync(mint, ops, false, tokenProgram);
@@ -178,68 +176,4 @@ async function buyAndBurn(
 async function lookupTables(connection: Connection, addresses: PublicKey[]) {
   const tables = await Promise.all(addresses.map((a) => connection.getAddressLookupTable(a, { commitment: "confirmed" })));
   return tables.flatMap((t) => (t.value ? [t.value] : []));
-}
-
-type PlannedSwap = {
-  /** Coins the swap buys exactly, and the burn burns. */
-  amount: BN;
-  decimals: number;
-  tokenProgram: PublicKey;
-  build: (trader: PublicKey, destination: PublicKey) => Promise<SolSwap>;
-};
-
-/**
- * How to buy the coin with SOL, always in the coin's own graduated pool, for an exact number of coins so the burn knows
- * what to burn. A coin paired with SOL is bought there directly. A coin paired with another Quote Asset takes two steps
- * in the one transaction: the route source (Jupiter on mainnet) swaps the budget into the Quote Asset, in the wallet's
- * own account for it, and the pool then sells the coins for no more than the least the route delivers. The route
- * never buys a coin itself, so no coin is left unburned; the Quote Asset the swap delivers beyond what the pool took
- * stays in the wallet, outside the Ledger's revenue, and no sweep takes it. Null when there is no such way.
- */
-async function planSwap(
-  cfg: Config, connection: Connection, routes: SolRoutes | null, ops: PublicKey, mint: PublicKey, pool: string | undefined, lamports: bigint,
-): Promise<PlannedSwap | null> {
-  if (!pool) return null;
-  const budget = new BN(lamports.toString());
-  const curve = await loadCurve(connection, new PublicKey(pool));
-  if (!curve || curve.status !== "graduated") return null;
-  const market = await loadPool(connection, await graduationPoolAddress(connection, cfg.cpmm, curve));
-  if (!market || !market.swapEnabled || market.chainTime < market.openTime) return null;
-  const { base, quote } = poolSides(market, mint);
-  const least = (coins: BN) => coins.muln(10_000 - SLIPPAGE_BPS).divn(10_000);
-  if (quote.mint.equals(WSOL_MINT)) {
-    const bought = poolSwap(market, WSOL_MINT, budget).amountOut;
-    if (bought.isZero()) return null;
-    const amount = least(bought);
-    const exact = poolSwapExactOut(market, WSOL_MINT, amount);
-    if (!exact || exact.amountIn.gt(budget)) return null;
-    return {
-      amount,
-      decimals: base.decimals,
-      tokenProgram: base.program,
-      build: cpmmSolSwap(connection, { cpmm: cfg.cpmm, pool: market, amountOut: amount, maxAmountIn: budget }),
-    };
-  }
-  // A Quote Asset with a transfer fee delivers less than the route promised, which the pool's limit can't allow for.
-  if (!routes || (await transferFeeBps(connection, quote.mint, quote.program)) > 0) return null;
-  const route = await routes.swapIn({ mint: quote.mint, tokenProgram: quote.program }, budget, ops).catch(() => null);
-  if (!route || route.minOut.isZero()) return null;
-  const bought = poolSwap(market, quote.mint, route.minOut).amountOut;
-  if (bought.isZero()) return null;
-  const amount = least(bought);
-  const exact = poolSwapExactOut(market, quote.mint, amount);
-  if (!exact || exact.amountIn.gt(route.minOut)) return null;
-  return {
-    amount,
-    decimals: base.decimals,
-    tokenProgram: base.program,
-    build: async (trader, destination) => {
-      const s = await route.swap();
-      const buy = swapBaseOutputIx(cfg.cpmm, market, {
-        payer: trader, input: quote, output: base, inputAccount: routedQuoteAccount(trader, quote.mint, quote.program), outputAccount: destination,
-        amountOut: amount, maxAmountIn: route.minOut,
-      });
-      return { ...s, swap: [...s.swap, buy], lookupTables: [cfg.lookupTable, ...s.lookupTables] };
-    },
-  };
 }

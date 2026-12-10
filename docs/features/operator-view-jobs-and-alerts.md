@@ -173,7 +173,7 @@ The Worker's entry:
 
 The operator's own routes:
 
-- `apps/api/src/routes/operator.ts` - `GET /v1/operator/overview`, `GET /v1/announcements` (public), `POST /v1/operator/fees/announce`, `POST /v1/operator/fees/prepare`, and `platformFees`, `recordPlatformFees` and `refreshPlatformFees`, which every page's fees come from.
+- `apps/api/src/routes/operator.ts` - `GET /v1/operator/overview`, `GET /v1/announcements` (public), `POST /v1/operator/fees/announce`, `POST /v1/operator/fees/prepare`, and `platformFees`, `recordPlatformFees` and `refreshPlatformFees`, which every page's fees come from. Since #21 the read of the chain and the fee change's transaction are the venue's (`Venue.platformFees`, `Venue.prepareFeeChange`; LaunchLab's in `apps/api/src/venues/launchlab/platform.ts`).
 - `apps/api/src/routes/revenue.ts` - `GET /v1/operator/jobs`.
 - `apps/api/src/graduation.ts` - `notifyPending` and `notify`, the delivery of every alert.
 - `apps/api/src/indexer.ts` - `indexPlatformConfigUpdate` records the new fees and marks the earliest unapplied announcement naming those rates as applied, with the transaction's signature.
@@ -318,7 +318,7 @@ What cannot be changed:
 - An announcement cannot be edited or withdrawn through the API: there is no route for either.
 - A `job_runs` row and a resolved alert are the record and are never deleted by the code.
 
-What the Meteora rebuild will move, as far as the code shows: `POST /v1/operator/fees/prepare`, `currentPlatformInfo` and `feesOnChain` in `apps/api/src/routes/operator.ts` decode LaunchLab's `PlatformConfig` and `GlobalConfig` and the CPMM `AmmConfig` and build LaunchLab's `update_platform_config`; the `FEE_SETTINGS` keys name Raydium's fees; `graduation_stuck` and its message are about Raydium's crank; the handler's comments name Raydium.
+What the Meteora rebuild will move, as far as the code shows: `currentPlatformInfo`, `platformFees` and `prepareFeeChange` in `apps/api/src/venues/launchlab/platform.ts` (behind the venue seam since #21) decode LaunchLab's `PlatformConfig` and `GlobalConfig` and the CPMM `AmmConfig` and build LaunchLab's `update_platform_config`, and a second venue answers the same two methods; the `FEE_SETTINGS` keys name Raydium's fees; `graduation_stuck` and its message are about Raydium's crank; the handler's comments name Raydium.
 The job runner, the leases, the alerts table and the delivery name no DEX.
 
 ## History
@@ -340,3 +340,4 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-11-29, stoker#301 (stoker#255): the `evm-rewards` job and the `round_root_mismatch` alert.
 - 2026-12-08, stoker#322 (stoker#312): a mismatched Round Root past its Round Delay is worded as past cancelling.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.

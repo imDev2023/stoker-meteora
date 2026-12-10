@@ -3,24 +3,25 @@ import { HTTPException } from "hono/http-exception";
 import { Connection, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import { eq } from "drizzle-orm";
-import { prepareCreatorLockClaim, readCreatorLock, rewardTaxFee, unlockedAmount, unlockEndsAt, withheldFee, type CreatorLockState } from "@launchpad/chain";
+import { rewardTaxFee, withheldFee } from "@launchpad/chain";
 import { CreatorLockClaimRequest, type CreatorLockStatus, type PreparedCreatorLockClaim } from "@launchpad/contract";
 import { launches, type Db } from "@launchpad/db";
 import type { AppEnv } from "../env";
 import { creatorLockTerms } from "./launches";
 import { evmCreatorLock, prepareEvmLockClaim } from "../evm/coinReads";
+import { venueOf, type CreatorLockRead, type VenueContext } from "../venues";
 
 /**
  * A coin's Creator Lock (ADR 0023, #186): what the chain holds for the Creator and what has unlocked, and the claim of
- * it, which the Creator's own wallet signs and pays for (ADR 0003). Read from the chain on each request: LaunchLab keeps
- * the schedule and every claim, so nothing here is stored.
+ * it, which the Creator's own wallet signs and pays for (ADR 0003). Read from the chain on each request, through the
+ * coin's venue: the venue's program keeps the schedule and every claim, so nothing here is stored.
  */
 export const creatorLockRoutes = new Hono<AppEnv>();
 
 async function lockedLaunch(db: Db, mint: string) {
   const [launch] = await db
     .select({
-      mint: launches.mint, pool: launches.pool, creator: launches.creator, supply: launches.supply, rewardTaxBps: launches.rewardTaxBps,
+      mint: launches.mint, pool: launches.pool, venue: launches.venue, creator: launches.creator, supply: launches.supply, rewardTaxBps: launches.rewardTaxBps,
       lockedAmount: launches.lockedAmount, lockCliffSeconds: launches.lockCliffSeconds, lockUnlockSeconds: launches.lockUnlockSeconds,
     })
     .from(launches)
@@ -29,13 +30,15 @@ async function lockedLaunch(db: Db, mint: string) {
   if (!launch) throw new HTTPException(404, { message: "launch not found" });
   const terms = creatorLockTerms(launch);
   if (!terms) throw new HTTPException(404, { message: "This coin has no Creator Lock." });
-  return { ...launch, terms };
+  return { ...launch, terms, on: venueOf(launch.venue) };
 }
 
 /** Reads the lock and `wallet`'s share of it, with the chain's time to count what has unlocked at. */
-async function readLock(connection: Connection, program: PublicKey, pool: string, wallet: PublicKey) {
+async function readLock(ctx: VenueContext, launch: Awaited<ReturnType<typeof lockedLaunch>>, wallet: PublicKey) {
+  const { connection } = ctx;
+  const pool = launch.pool;
   const [lock, now] = await Promise.all([
-    readCreatorLock(connection, program, new PublicKey(pool), wallet),
+    launch.on.creatorLock(ctx, launch, wallet),
     connection.getSlot("confirmed").then((slot) => connection.getBlockTime(slot)),
   ]).catch((e: unknown) => {
     console.error("reading a Creator Lock failed", e);
@@ -46,9 +49,9 @@ async function readLock(connection: Connection, program: PublicKey, pool: string
 }
 
 /** What a share has unlocked by `now`, and what a claim would pay: nothing before Graduation, when a claim can't land. */
-function shareFigures(lock: CreatorLockState, now: number) {
+function shareFigures(lock: CreatorLockRead, now: number) {
   if (!lock.share) return null;
-  const unlocked = unlockedAmount(lock.share.amount, lock, now);
+  const unlocked = lock.share.unlockedAt(now);
   const claimable = lock.status === "graduated" && unlocked.gt(lock.share.claimed) ? unlocked.sub(lock.share.claimed) : new BN(0);
   return { amount: lock.share.amount, unlocked, claimed: lock.share.claimed, claimable };
 }
@@ -62,7 +65,7 @@ creatorLockRoutes.get("/launches/:mint/lock", async (c) => {
   if (EVM_COIN.test(c.req.param("mint"))) return c.json(await evmCreatorLock(c, c.req.param("mint")));
   const cfg = c.get("cfg");
   const launch = await lockedLaunch(c.get("db"), c.req.param("mint"));
-  const { lock, now } = await readLock(new Connection(cfg.rpcUrl, "confirmed"), cfg.launchlab, launch.pool, new PublicKey(launch.creator));
+  const { lock, now } = await readLock({ db: c.get("db"), cfg, connection: new Connection(cfg.rpcUrl, "confirmed") }, launch, new PublicKey(launch.creator));
   const share = shareFigures(lock, now);
   const body: CreatorLockStatus = {
     mint: launch.mint,
@@ -70,7 +73,7 @@ creatorLockRoutes.get("/launches/:mint/lock", async (c) => {
     terms: launch.terms,
     curve: lock.status,
     unlockStartsAt: iso(lock.unlockStartsAt),
-    unlockEndsAt: iso(unlockEndsAt(lock)),
+    unlockEndsAt: iso(lock.unlockEndsAt),
     asOf: new Date(now * 1000).toISOString(),
     creatorShare: share && {
       amount: share.amount.toString(), unlocked: share.unlocked.toString(), claimed: share.claimed.toString(), claimable: share.claimable.toString(),
@@ -93,15 +96,15 @@ creatorLockRoutes.post("/launches/:mint/lock/claim", async (c) => {
   if (!request.success) return c.json({ error: "invalid claim request", details: request.error.issues }, 400);
   const launch = await lockedLaunch(c.get("db"), c.req.param("mint"));
   const wallet = new PublicKey(request.data.wallet);
-  const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const { lock, now } = await readLock(connection, cfg.launchlab, launch.pool, wallet);
+  const ctx = { db: c.get("db"), cfg, connection: new Connection(cfg.rpcUrl, "confirmed") };
+  const { lock, now } = await readLock(ctx, launch, wallet);
   const share = shareFigures(lock, now);
   if (!share) return c.json({ error: "This wallet has no share of the coin's Creator Lock." }, 403);
   if (lock.status !== "graduated") return c.json({ error: "Locked coins can be claimed once the coin has graduated." }, 409);
   if (lock.unlockStartsAt !== null && now < lock.unlockStartsAt)
     return c.json({ error: `Nothing unlocks until ${iso(lock.unlockStartsAt)}.`, details: { unlockStartsAt: iso(lock.unlockStartsAt) } }, 409);
   if (share.claimable.isZero()) return c.json({ error: "Nothing new has unlocked since the last claim. Try again later." }, 409);
-  const prepared = await prepareCreatorLockClaim(connection, { program: cfg.launchlab, pool: new PublicKey(launch.pool), wallet });
+  const prepared = await launch.on.prepareCreatorLockClaim(ctx, launch, wallet);
   const body: PreparedCreatorLockClaim = {
     ...prepared,
     amount: share.claimable.toString(),

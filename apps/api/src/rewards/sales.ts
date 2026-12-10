@@ -3,18 +3,16 @@
 // Reward Engine. Every sale is written down with its signature before it is sent and settled by it, recorded on the
 // Ledger and indexed as the trade it is, so a run that dies never sells the same coins twice or loses what a sale
 // brought in. The pot a round pays from is what the landed sales brought in, less what earlier rounds paid.
-import { Connection, PublicKey, type Keypair, type TransactionInstruction } from "@solana/web3.js";
+import { Connection, PublicKey, type Keypair } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import {
-  graduationPoolAddress, loadCurve, loadPool, minAmountOut, poolSides, poolTradeInstructions, quotePoolTrade, quoteTrade, signedTransaction,
-  tradeInstructions, WSOL_MINT, type RawTransaction,
-} from "@launchpad/chain";
-import { REWARD_SALE_MAX_RESERVE_BPS, REWARD_SALE_SLIPPAGE_BPS } from "@launchpad/contract";
+import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
+import { REWARD_SALE_MAX_RESERVE_BPS, REWARD_SALE_SLIPPAGE_BPS, type LaunchVenue } from "@launchpad/contract";
 import { graduations, launches, ledgerEntries, rewardPayouts, rewardRounds, rewardSales, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction, indexTransactions } from "../indexer";
+import { venueOf } from "../venues";
 
 const WSOL = WSOL_MINT.toBase58();
 const POLL_MS = 400;
@@ -25,7 +23,7 @@ export type RewardSaleRow = typeof rewardSales.$inferSelect;
 export type SaleReport = { mint: string; signature: string; venue: "curve" | "pool"; coins: string; proceeds: string | null; outcome: "landed" | "failed" | "pending" };
 
 /** A coin the engine sells tax for: what the Launch and the chain say about its market. */
-export type SaleCoin = { mint: string; symbol: string; decimals: number; pool: string; quoteMint: string };
+export type SaleCoin = { mint: string; symbol: string; decimals: number; pool: string; venue: LaunchVenue | null; quoteMint: string };
 
 /**
  * Sells one slice of the collected tax the operations wallet holds of the coin, bounded to `REWARD_SALE_MAX_RESERVE_BPS`
@@ -45,36 +43,9 @@ export async function sellSlice(
   const held = new BN((await connection.getTokenAccountBalance(source, "confirmed").catch(() => null))?.value.amount ?? "0");
   if (held.isZero()) return { sale: null, skipped: null };
 
-  const curve = await loadCurve(connection, new PublicKey(coin.pool));
-  if (!curve) throw new Error(`launch ${coin.mint} has no curve account at ${coin.pool}`);
-  const cap = (reserve: BN) => BN.min(held, reserve.muln(REWARD_SALE_MAX_RESERVE_BPS).divn(10_000));
-  let plan: { venue: "curve" | "pool"; market: PublicKey; coins: BN; quoteOut: BN; quoteDecimals: number; instructions: TransactionInstruction[] };
-  if (curve.status === "graduating") return { sale: null, skipped: "the curve sold out and Raydium is moving the coin to its pool" };
-  if (curve.status === "live") {
-    // The constant-product input reserve; the curve can't buy back more than it has sold.
-    const coins = BN.min(cap(curve.reserves.virtualBase.sub(curve.reserves.realBase)), curve.reserves.realBase);
-    if (coins.isZero()) return { sale: null, skipped: "the curve has sold nothing yet" };
-    const t = quoteTrade(curve.reserves, curve.rates, "sell", coins, { quote: curve.quoteTransferFee, base: curve.baseTransferFee });
-    if (t.amountOut.isZero()) return { sale: null, skipped: "the slice would sell for nothing" };
-    const instructions = await tradeInstructions(connection, {
-      program: cfg.launchlab, curve, trader: ops, side: "sell", amountIn: coins, minAmountOut: minAmountOut(t.amountOut, REWARD_SALE_SLIPPAGE_BPS),
-    });
-    plan = { venue: "curve", market: curve.pool, coins, quoteOut: t.amountOut, quoteDecimals: curve.quoteDecimals, instructions };
-  } else {
-    const pool = await loadPool(connection, await graduationPoolAddress(connection, cfg.cpmm, curve));
-    if (!pool) throw new Error(`launch ${coin.mint} is migrated but has no pool`);
-    if (!pool.swapEnabled) return { sale: null, skipped: "Raydium has paused trading in the pool" };
-    if (pool.chainTime < pool.openTime) return { sale: null, skipped: "the pool has not opened yet" };
-    const { base, quote } = poolSides(pool, mint);
-    const coins = cap(base.reserve);
-    if (coins.isZero()) return { sale: null, skipped: "the pool holds no coins" };
-    const t = quotePoolTrade(pool, mint, "sell", coins);
-    if (t.amountOut.isZero()) return { sale: null, skipped: "the slice would sell for nothing" };
-    const instructions = await poolTradeInstructions(connection, {
-      cpmm: cfg.cpmm, pool, baseMint: mint, trader: ops, side: "sell", amountIn: coins, minAmountOut: minAmountOut(t.amountOut, REWARD_SALE_SLIPPAGE_BPS),
-    });
-    plan = { venue: "pool", market: pool.address, coins, quoteOut: t.amountOut, quoteDecimals: quote.decimals, instructions };
-  }
+  // Where the coin trades now and how a sale there is built is its venue's (`Venue.planSale`).
+  const plan = await venueOf(coin.venue).planSale({ db, cfg, connection }, coin, ops, held, { maxReserveBps: REWARD_SALE_MAX_RESERVE_BPS, slippageBps: REWARD_SALE_SLIPPAGE_BPS });
+  if ("skipped" in plan) return { sale: null, skipped: plan.skipped };
 
   const tx = await signedTransaction(connection, operations, plan.instructions);
   // Written before it is sent: a run that dies here finds the sale on its next run and settles it, never sells again.

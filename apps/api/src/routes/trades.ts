@@ -5,23 +5,18 @@ import { HTTPException } from "hono/http-exception";
 import { Connection, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import { desc, eq, sql } from "drizzle-orm";
+import { minAmountOut, ROUTE_TOLERANCE_BPS, TransactionTooLargeError, transferFeeBps, WSOL_MINT, type PreparedTrade as ChainPreparedTrade } from "@launchpad/chain";
 import {
-  curvePrice, graduationPoolAddress, loadCurve, loadPool, minAmountOut, poolSides, preparePoolTrade, prepareRoutedBuy, prepareTrade,
-  quotePoolTrade, quoteTrade, RATE_DENOMINATOR, ROUTE_TOLERANCE_BPS, TransactionTooLargeError, transferFeeBps, WSOL_MINT,
-  type PreparedTrade as ChainPreparedTrade, type RoutedMarket,
-} from "@launchpad/chain";
-import {
-  CandleInterval, CandleQuery, PrepareTradeRequest, TradeQuoteQuery, type CandleList, type CurveProgress, type PreparedTrade, type Referral, type TradeList,
-  type TradeQuote, type TradeSide,
+  CandleInterval, CandleQuery, PrepareTradeRequest, TradeQuoteQuery, type CandleList, type CurveProgress, type PreparedTrade, type TradeList, type TradeQuote,
 } from "@launchpad/contract";
 import { curves, launches, quoteAssets, trades, type Db } from "@launchpad/db";
 import { solRoutes, type AppEnv, type Bindings, type Config } from "../env";
-import { referralShare } from "../quotes/assets";
 import { isEvmAddress, prepareEvmTrade, quoteEvmTrade } from "../evm/trade";
+import { venueOf, type ReferralPlan, type TradeMarket } from "../venues";
 
 /**
  * Trading a Launch's coin: quotes and unsigned trade transactions (ADR 0003), plus the indexed trade history and candles.
- * The same endpoints serve the curve before Graduation and the Raydium CPMM pool after.
+ * The same endpoints serve the curve before Graduation and the pool after, on whichever venue the coin launched.
  */
 export const tradeRoutes = new Hono<AppEnv>();
 
@@ -137,48 +132,21 @@ export function curveProgress(row: typeof curves.$inferSelect | null, graduated:
   };
 }
 
-/** Basis points from a rate in the 1e6 denominator LaunchLab and CPMM share. */
-const bps = (rate: BN) => (Number(rate.toString()) * 10_000) / RATE_DENOMINATOR;
-
 /** A program-side limit as the wallet would see it: scaled by what the quote's full amount lost to its transfer fee. */
 function walletSide(limit: BN, programAmount: BN, walletAmount: BN) {
   return programAmount.isZero() || programAmount.eq(walletAmount) ? limit : limit.mul(walletAmount).div(programAmount);
 }
 
-const feeBps = (fee: { bps: number } | null) => fee?.bps ?? 0;
-
 type Market = { quote: TradeQuote; prepare: (trader: PublicKey) => Promise<ChainPreparedTrade> };
 
-/** A trade priced where the coin trades now, before any slippage limit is put on it. */
-type VenueQuote = {
-  priced: Omit<TradeQuote, "minAmountOut" | "slippageBps" | "route">;
-  /** The figure the program checks the slippage limit against: what the trader actually receives, on the curve and in the pool alike. */
-  limitFrom: BN;
-  /** Builds the trade on its own, paid from and to the trader's wallet. */
-  prepare: (trader: PublicKey, amountIn: BN, minAmountOut: BN) => Promise<ChainPreparedTrade>;
-};
-
-/** The referral a quote was asked for with, resolved against where the coin trades: the rate the trade pays, if any. */
-type ReferralPlan = { referrer: PublicKey; rate: BN; referral: Referral };
-
-/** Where the coin trades now, able to price a trade of any size there. */
-type Venue = {
-  market: RoutedMarket;
-  quoteMint: PublicKey;
-  quoteTokenProgram: PublicKey;
-  /** What a referral would pay here: the share fee applies on the curve, where the Quote Asset's GlobalConfig allows one. */
-  referral: (referrer: PublicKey) => ReferralPlan;
-  price: (side: TradeSide, amount: BN, referral: ReferralPlan | null) => VenueQuote;
-};
-
 /**
- * Prices a trade where the coin trades now, read from the chain rather than the index so a lagging webhook never sends
- * a trade to the wrong place: the curve while it is live, the Raydium CPMM pool once Raydium has migrated it. A buy paid
- * with SOL on a Launch paired with anything else goes through the SOL route first.
+ * Prices a trade where the coin trades now, as its venue reads it from the chain rather than the index, so a lagging
+ * webhook never sends a trade to the wrong place: the curve while it is live, the pool once the coin has graduated. A
+ * buy paid with SOL on a Launch paired with anything else goes through the SOL route first.
  */
 async function quoteMarket(env: Bindings, db: Db, cfg: Config, mint: string, r: TradeQuoteQuery, trader: PublicKey | null = null): Promise<Market> {
   const [launch] = await db
-    .select({ pool: launches.pool, quoteSymbol: quoteAssets.symbol })
+    .select({ pool: launches.pool, venue: launches.venue, quoteSymbol: quoteAssets.symbol })
     .from(launches)
     .leftJoin(quoteAssets, eq(quoteAssets.mint, launches.quoteMint))
     .where(eq(launches.mint, mint))
@@ -186,15 +154,15 @@ async function quoteMarket(env: Bindings, db: Db, cfg: Config, mint: string, r: 
   if (!launch) throw new HTTPException(404, { message: "launch not found" });
   const connection = new Connection(cfg.rpcUrl, "confirmed");
   const symbol = launch.quoteSymbol ?? `${launch.pool.slice(0, 4)}...`;
-  const venue = await venueOf(connection, cfg, mint, new PublicKey(launch.pool), symbol);
+  const market = await venueOf(launch.venue).tradeMarket({ db, cfg, connection }, { mint, pool: launch.pool }, symbol);
   const amount = new BN(r.amount);
-  const referral = r.referrer ? venue.referral(new PublicKey(r.referrer)) : null;
+  const referral = r.referrer ? market.referral(new PublicKey(r.referrer)) : null;
 
   if (r.payWith === "sol" && r.side === "sell")
     throw new HTTPException(400, { message: "Only a buy can be paid with SOL; a sell pays out the coin's Quote Asset." });
-  if (r.payWith === "sol" && !venue.quoteMint.equals(WSOL_MINT)) return routedMarket(connection, env, cfg, venue, symbol, amount, r.slippageBps, referral, trader);
+  if (r.payWith === "sol" && !market.quoteMint.equals(WSOL_MINT)) return routedMarket(connection, env, cfg, market, symbol, amount, r.slippageBps, referral, trader);
 
-  const { priced, limitFrom, prepare } = venue.price(r.side, amount, referral);
+  const { priced, limitFrom, prepare } = market.price(r.side, amount, referral);
   const limit = minAmountOut(limitFrom, r.slippageBps);
   const quote: TradeQuote = {
     ...priced,
@@ -204,104 +172,6 @@ async function quoteMarket(env: Bindings, db: Db, cfg: Config, mint: string, r: 
     route: null,
   };
   return { quote, prepare: (trader) => prepare(trader, new BN(quote.amountIn), limit) };
-}
-
-/** A referral as a quote reports it, and the rate the trade pays, when it applies. */
-function referralPlan(cfg: Config, referrer: PublicKey, maxShareFeeRate: BN, reason: string | null): ReferralPlan {
-  const share = reason ? { allowed: false, bps: 0 } : referralShare(cfg, maxShareFeeRate.toNumber());
-  const rate = new BN(share.allowed ? (share.bps * RATE_DENOMINATOR) / 10_000 : 0);
-  return {
-    referrer,
-    rate,
-    referral: { referrer: referrer.toBase58(), applies: share.allowed, bps: share.bps, fee: "0", reason: share.allowed ? null : reason },
-  };
-}
-
-async function venueOf(connection: Connection, cfg: Config, mint: string, curveAddress: PublicKey, quoteSymbol: string): Promise<Venue> {
-  const curve = await loadCurve(connection, curveAddress);
-  if (!curve) throw new Error(`launch ${mint} has no curve account at ${curveAddress.toBase58()}`);
-
-  if (curve.status === "graduating")
-    throw new HTTPException(409, {
-      message: "This coin's curve has sold out and Raydium is moving it to its pool. Trading opens there in a few seconds.",
-    });
-
-  if (curve.status === "graduated") {
-    const pool = await loadPool(connection, await graduationPoolAddress(connection, cfg.cpmm, curve));
-    if (!pool) throw new Error(`launch ${mint} is migrated but has no pool`);
-    if (!pool.swapEnabled) throw new HTTPException(409, { message: "Raydium has paused trading in this coin's pool." });
-    if (pool.chainTime < pool.openTime) throw new HTTPException(409, { message: "This coin's pool opens in a moment. Try again in a few seconds." });
-    const { quote } = poolSides(pool, curve.baseMint);
-    return {
-      market: { venue: "pool", cpmm: cfg.cpmm, pool, baseMint: curve.baseMint, baseTokenProgram: curve.baseTokenProgram },
-      quoteMint: quote.mint,
-      quoteTokenProgram: quote.program,
-      referral: (referrer) => referralPlan(cfg, referrer, new BN(0), "This coin trades in its Raydium pool now, which pays no referral fee."),
-      price: (side, amount, referral) => {
-        const t = quotePoolTrade(pool, curve.baseMint, side, amount);
-        if (t.amountOut.isZero()) throw new HTTPException(400, { message: "amount is too small to trade" });
-        const { base } = poolSides(pool, curve.baseMint);
-        return {
-          priced: {
-            venue: "pool",
-            side,
-            amountIn: t.amountIn.toString(),
-            amountOut: t.amountOut.toString(),
-            fees: { raydium: t.fees.protocol.toString(), platform: t.fees.platform.toString(), creator: t.fees.creator.toString() },
-            feeBps: { raydium: bps(pool.rates.trade), platform: bps(pool.rates.creator), creator: 0 },
-            transferFees: { quote: t.transferFees.quote.toString(), base: t.transferFees.base.toString() },
-            transferFeeBps: { quote: feeBps(quote.transferFee), base: feeBps(base.transferFee) },
-            priceBefore: t.priceBefore,
-            priceAfter: t.priceAfter,
-            completesCurve: false,
-            referral: referral?.referral ?? null,
-          },
-          // cp-swap checks the limit against what the trader receives, transfer fee already withheld.
-          limitFrom: t.amountOut,
-          prepare: (trader, amountIn, min) =>
-            preparePoolTrade(connection, { cpmm: cfg.cpmm, pool, baseMint: curve.baseMint, trader, side, amountIn, minAmountOut: min }),
-        };
-      },
-    };
-  }
-
-  return {
-    market: { venue: "curve", program: cfg.launchlab, curve },
-    quoteMint: curve.quoteMint,
-    quoteTokenProgram: curve.quoteTokenProgram,
-    referral: (referrer) =>
-      referralPlan(cfg, referrer, curve.maxShareFeeRate, curve.maxShareFeeRate.isZero() ? `${quoteSymbol}'s LaunchLab config allows no referral fee.` : null),
-    price: (side, amount, referral) => {
-      if (side === "sell" && amount.gt(curve.reserves.realBase)) throw new HTTPException(400, { message: "amount is more than the curve has sold" });
-      const rates = { ...curve.rates, share: referral?.rate ?? new BN(0) };
-      const t = quoteTrade(curve.reserves, rates, side, amount, { quote: curve.quoteTransferFee, base: curve.baseTransferFee });
-      if (t.amountOut.isZero()) throw new HTTPException(400, { message: "amount is too small to trade" });
-      return {
-        priced: {
-          venue: "curve",
-          side,
-          amountIn: t.amountIn.toString(),
-          amountOut: t.amountOut.toString(),
-          fees: { raydium: t.fees.protocol.toString(), platform: t.fees.platform.toString(), creator: t.fees.creator.toString() },
-          feeBps: { raydium: bps(curve.rates.protocol), platform: bps(curve.rates.platform), creator: bps(curve.rates.creator) },
-          transferFees: { quote: t.transferFees.quote.toString(), base: t.transferFees.base.toString() },
-          transferFeeBps: { quote: feeBps(curve.quoteTransferFee), base: feeBps(curve.baseTransferFee) },
-          priceBefore: curvePrice(curve.reserves, curve.baseDecimals, curve.quoteDecimals),
-          priceAfter: curvePrice(t.after, curve.baseDecimals, curve.quoteDecimals),
-          completesCurve: t.after.realBase.eq(t.after.totalBaseSell),
-          referral: referral ? { ...referral.referral, fee: t.fees.share.toString() } : null,
-        },
-        // LaunchLab, like cp-swap, checks the limit against what reaches the wallet, the transfer fee already withheld
-        // (proven on the fork: a limit set at the pre-fee figure fails with ExceededSlippage).
-        limitFrom: t.amountOut,
-        prepare: (trader, amountIn, min) =>
-          prepareTrade(connection, {
-            program: cfg.launchlab, curve, trader, side, amountIn, minAmountOut: min,
-            referral: referral && !referral.rate.isZero() ? { referrer: referral.referrer, rate: referral.rate } : null,
-          }),
-      };
-    },
-  };
 }
 
 const BPS = 10_000;
@@ -316,12 +186,12 @@ const RESCALE_ROOM_BPS = 10;
  * stand-in and can't be prepared.
  */
 async function routedMarket(
-  connection: Connection, env: Bindings, cfg: Config, venue: Venue, symbol: string, lamports: BN, slippageBps: number, referral: ReferralPlan | null,
+  connection: Connection, env: Bindings, cfg: Config, market: TradeMarket, symbol: string, lamports: BN, slippageBps: number, referral: ReferralPlan | null,
   trader: PublicKey | null,
 ): Promise<Market> {
   const routes = solRoutes(env, cfg, connection);
   if (!routes) throw new HTTPException(422, { message: `Paying with SOL isn't available here. Pay in ${symbol} instead.` });
-  if ((await transferFeeBps(connection, venue.quoteMint, venue.quoteTokenProgram)) > 0)
+  if ((await transferFeeBps(connection, market.quoteMint, market.quoteTokenProgram)) > 0)
     throw new HTTPException(422, {
       message: `${symbol} charges a fee on every transfer, so it can't be bought with SOL in the same transaction yet. Pay in ${symbol} instead.`,
     });
@@ -332,11 +202,11 @@ async function routedMarket(
   };
   const taker = trader ?? cfg.platformAdmin;
   const swapIn = (amount: BN) =>
-    routes.swapIn({ mint: venue.quoteMint, tokenProgram: venue.quoteTokenProgram }, amount, taker).catch((e: unknown) => Promise.reject(unavailable(e)));
+    routes.swapIn({ mint: market.quoteMint, tokenProgram: market.quoteTokenProgram }, amount, taker).catch((e: unknown) => Promise.reject(unavailable(e)));
   let plan = await swapIn(lamports);
   if (!plan) throw noRoute();
   if (plan.minOut.isZero()) throw new HTTPException(400, { message: "amount is too small to trade" });
-  const { priced, limitFrom } = venue.price("buy", plan.minOut, referral);
+  const { priced, limitFrom } = market.price("buy", plan.minOut, referral);
   const quoteAmount = new BN(priced.amountIn);
   // The buy takes the rest of the curve for less than the SOL buys: the swap is asked again for the SOL that much
   // costs, with a little room, so the trader isn't left holding the difference. If that falls short, the first stands.
@@ -367,17 +237,14 @@ async function routedMarket(
     quote,
     prepare: async (signer) => {
       if (!trader || !signer.equals(trader)) throw new Error("a routed buy is prepared for the trader its swap was built for");
-      return prepareRoutedBuy(connection, {
+      return market.prepareRoutedBuy({
         trader,
-        market: venue.market,
-        quoteMint: venue.quoteMint,
-        quoteTokenProgram: venue.quoteTokenProgram,
         quoteAmount,
         minAmountOut: minCoins,
         swap: await route.swap(),
         // Our own shared accounts are in the Platform Lookup Table; the swap brings any tables its route needs.
         lookupTables: [cfg.lookupTable],
-        referral: referral && !referral.rate.isZero() ? { referrer: referral.referrer, rate: referral.rate } : null,
+        referral,
       }).catch((e: unknown) => {
         if (e instanceof TransactionTooLargeError)
           throw new HTTPException(422, { message: `This SOL route doesn't fit in one transaction. Pay in ${symbol} instead.` });

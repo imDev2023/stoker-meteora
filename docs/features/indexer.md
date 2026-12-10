@@ -101,10 +101,11 @@ The fast path is counted against the caller's anonymous rate limit like any othe
 The module that owns the feature is `apps/api/src/indexer.ts`.
 Its interface is three functions: `indexTransactions(db, cfg, txs)` (every way in calls it), `indexAccountHistory(db, cfg, connection, account, until, limit)` (the backfill of one account) and `fetchRawTransaction(rpcUrl, signature)` (one transaction in the shape Helius delivers).
 
-- `packages/chain/src/decode.ts` - `decodeTransaction` turns one raw transaction into `launch_created`, `trade`, `graduated`, `pool_swap` and `platform_config_updated` events in execution order, and yields nothing for a failed transaction.
+- `apps/api/src/venues/launchlab/decode.ts` - since #21 the Indexer reads a transaction through every venue's `Venue.decode` (`docs/features/venue-seam.md`), which answers venue-neutral `IndexEvent`s (`apps/api/src/venues/venue.ts`): LaunchLab's keeps the events on our PlatformConfig, drops a launch outside the Launch Shape (`standardShape`), prices each event, and passes every CPMM swap on for the Indexer to keep when its pool is ours.
+- `packages/chain/src/decode.ts` - behind that, `decodeTransaction` turns one raw transaction into `launch_created`, `trade`, `graduated`, `pool_swap` and `platform_config_updated` events in execution order, and yields nothing for a failed transaction.
   It reads LaunchLab's three `initialize` instructions, its four trade instructions with the `TradeEvent` each emits, `migrate_to_cpswap`, `update_platform_config`, and CPMM's two swap instructions paired with the `SwapEvent` lines in the log.
   `standardShape` there is the decoder's verdict on the Launch Shape (`packages/chain/src/shape.ts`), and `writableAccounts` names the accounts a transaction may have written.
-- `packages/chain/src/curve.ts` (`curvePrice`, `initialCurveReserves`) and `packages/chain/src/cpmm.ts` (`poolPrice`) - the prices the Indexer stores.
+- `packages/chain/src/curve.ts` (`curvePrice`, `initialCurveReserves`) and `packages/chain/src/cpmm.ts` (`poolPrice`) - the prices the Indexer stores, worked out in LaunchLab's `decode`.
 - `apps/api/src/market.ts` - `insertTrade`, the only writer of `trades`, which also moves the coin's `launch_markets` price; and `openMarket`, which opens a market at the curve's starting price.
 - `apps/api/src/index.ts` - the two endpoints (`POST /v1/webhooks/helius`, `POST /v1/transactions/:signature`), the 500 for a batch with failures (`indexingFailed`), the Metadata Upload started after a launch (`uploadAfterLaunch`) and the cron that runs the graduation watch.
 - `apps/api/src/graduation.ts` - the backfill: `backfillMigration` for a migration the webhook missed and `backfillPools` for a new pool's trades.
@@ -121,7 +122,7 @@ Its interface is three functions: `indexTransactions(db, cfg, txs)` (every way i
 
 The tables, all in `packages/db/src/schema.ts`:
 
-- `launches` - one row per Launch, keyed by `mint`; `pool` (the curve's address) is unique; `created_signature`, `created_slot` and `created_at` come from the launch transaction.
+- `launches` - one row per Launch, keyed by `mint`; `venue` and `config` (the venue that decoded the launch and the venue's config it was made on, #21); `pool` (the curve's address) is unique; `created_signature`, `created_slot` and `created_at` come from the launch transaction.
 - `trades` - one row per trade, keyed by (`signature`, `event_index`); `venue`, `trader`, `side`, `base_amount`, `quote_amount`, the four fees, `referrer`, `price_before`, `price_after`, `slot`, `block_time`.
 - `curves` - the latest state of each curve, keyed by `mint`: `real_quote`, `real_base`, `price`, `status`, `slot`, `completed_at`.
   It moves only to a trade from a later slot, or to the next trade of the same slot that starts where the stored state ends.
@@ -274,3 +275,4 @@ What the Meteora rebuild moves (ADR 0031, accepted 2026-12-09):
 - 2026-11-27, stoker#281: the stats are one chain's (stoker#279).
 - 2026-11-29, stoker#307: the trust figures answer for an EVM coin, with the Snipe Window in seconds there (stoker#256).
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
+- 2026-12-10, #21: the Indexer decodes through every venue (`Venue.decode`) and writes each Launch's `venue` and `config`; what it stores for a LaunchLab coin is unchanged.

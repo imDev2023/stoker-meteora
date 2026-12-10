@@ -96,4 +96,5 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 | The site's shell | [site-shell.md](site-shell.md) | Any: no venue in its code; the site's description names Raydium |
 | Stoke Launch | [stoke-launch.md](stoke-launch.md) | LaunchLab, then the Raydium CPMM pool and Raydium's lock program |
 | The test bed | [test-bed.md](test-bed.md) | LaunchLab and CPMM; Uniswap v4 on the EVM fork |
+| The venue seam: a Launch's venue and config, and the one interface the API reaches a venue through | [venue-seam.md](venue-seam.md) | Every venue; LaunchLab is the one behind it today |
 | Volume Rebates | [volume-rebates.md](volume-rebates.md) | Any: reads indexed trades |
