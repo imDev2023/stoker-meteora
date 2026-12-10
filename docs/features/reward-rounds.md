@@ -92,9 +92,10 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - `tests/ui/src/earnings.spec.ts` and `tests/ui/src/rewardsWeight.spec.ts`: a round's page.
 - `tests/ui/src/visual.spec.ts`: the coin page's Holder rewards card (`coin-rewards.png`).
 - The operations wallet left out of a snapshot: not tested by name; the eligible-holder counts of `tests/backend/src/reward-rounds.test.ts` would change if it were counted.
-- The `reward_round_stalled` alert: not tested.
-- Two rounds that sign to the same payout transaction in one run (the `twin` check in `payRound`): not tested by name.
-- A payout transaction that fails on chain going back to unpaid: not tested.
+- `tests/backend/src/reward-engine-faults.test.ts`, on a stack of its own, with a second API that reads the chain through a stand-in (`tests/backend/src/solana-rpc.ts`):
+  - "a payout transaction that fails on chain goes back to unpaid, and a later run pays it once": the payout is unpaid again with no transaction to its name in the run that sent it, and again when a later run finds a payout left in flight under a failed transaction; the next run pays it in another transaction, and the holder has received exactly what its payouts say;
+  - "two rounds of one coin that owe the same wallet the same amount never share a payout transaction": a tax round and an earnings round whose payouts would sign to one signature on one blockhash (the `twin` check in `payRound`); the tax round is paid, the earnings round waits a run and is paid in a transaction of its own, which is the one its `holder_dividend` entry names;
+  - "a round still paying an hour after it opened is an operator alert, raised once and resolved when the round is paid": no `reward_round_stalled` alert for a round minutes old, one alert and one post to the operator's webhook however many runs find it stalled, raised by a run that itself fails, and resolved by the run that finishes the round.
 - The cap of 200 payouts a run as a default: not tested; the tests name their own.
 
 ## How to change it
