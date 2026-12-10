@@ -223,4 +223,8 @@ The owner's answers to what the feature records' findings left open; each `#N` i
   The API answers `GET /v1/region` and reads the table for nothing else, so an endpoint still answers a caller in a country where its feature is withheld.
   The one gated feature, the chart's marks, reads the answer through `useRegion()`; no feature composes `Gated`, and #33 removes the unused export.
   The rule is unchanged: nothing is withheld upfront, and a feature leaves one country only by an operator's row.
-- Still open on #30: its "Gaps worth a decision", on which the owner asked for a recommendation.
+- Its "Gaps worth a decision" were decided the same day, the owner taking the main session's recommendation, and #30 is closed.
+  Built now, in #39: the Operations Wallet's balance alert, the limiter's salt, the Ledger's append-only test, the Row-Level Security check at migration and the cron list lint.
+  Folded in: Switzerland into #33, the percentages on `/risk` and `/terms` into #18, the test of `POST /v1/operator/burn-carries` into #17.
+  Before mainnet, on #20: the operations key's rotation runbook and `MINT_KEY_SECRET`'s re-encryption path.
+  Left alone: API key attribution, the key list's paging, the limiter's window and writes, the EVM config tie, a browser job in CI.
