@@ -163,6 +163,15 @@ Backend, `tests/backend/src/burn.test.ts` (the stack picks 3 coins and has minim
 - "adds to the Platform Token's pool as locked liquidity once the operator points the Burn there, and the Flywheel's picks too": the endpoint answers 401 without the credential and 400 for an unknown value, an empty body and an unknown budget; destinations default to burn; after setting both to liquidity the page and the rule say so; the run burns nothing (supply unchanged), adds coins, spends at most the budget and above 95% of it, and the row's spending rises by exactly that; the addition is not among the burn events; the locked position exists and its Fee Key is in the operations wallet; `liquidity` on the page and the two `burn_liquidity` Ledger entries match; after the next Fee Collector run `fee_keys` holds the migration's key and the addition's.
 - "runs on its Cron Trigger too, and the Fee Collector's sweep leaves the unspent budgets behind": `/__scheduled` answers OK for the burn's cron and the Fee Collector's, and the operations wallet holds at least every row's remainder.
 
+Backend on Meteora, `tests/backend/src/meteora-burn.test.ts` (#17), on a Meteora API, a database and an operations wallet of its own, with the local chain's DAMM v2 pools as the SOL route:
+
+- "launches the Platform Token on the venue with the mint key the operator chose": the Creator's next launch takes the stored key's address, a retry rebuilds the same one, the coin is a DBC curve at the address DBC derives for that mint on a config of ours, the wallet's next launch derives its address again, and naming a mint that is no coin here answers 422.
+- "buys the Platform Token on its curve before Graduation and burns exactly what it bought": with no coin graduated the Flywheel has no pick; the Burn's row is exactly 6000 basis points of the net; the buy is one DBC trade; the supply falls by exactly what the run says it burned; the wallet's coin account is closed; the two `burn` entries are LaunchLab's; the row spent at most its share and more than 98% of it; the transaction's row of `job_transactions` is closed as landed; the buy is indexed as a trade of the coin.
+- "buys in the pool after Graduation, and the Flywheel buys the top graduated coins, one of them through the SOL route": the Burn's buy is one DAMM v2 swap; the three picks are ranked by volume, each bought with an equal share, burned and recorded under `flywheel` with its coin; each supply falls by exactly what was burned; the coin paired with USDC is bought in two DAMM v2 swaps in one transaction for exactly its share of SOL, and the wallet's own USDC is not reduced.
+- "settles a run that died between its landed buy and the Ledger, once, and spends nothing twice (#31)": a second API on the same database sends the Burn's buy through the Solana RPC stand-in and is stopped once the buy has landed; the spend is on chain and not on the Ledger, with its row pending; the next run lists it under `settled` as landed and writes its two entries; that run's own buy has only what the dead run left; the two together spent no more than the row had; every coin that left the supply is on the Ledger; the run after it settles nothing and writes nothing more.
+- "closes a transaction that failed or never landed, and leaves a budget alone while one of its transactions may still land": a row whose transaction never landed is closed as expired and one that failed on chain as failed, with no Ledger entry; while a row of the Burn's may still land the Burn buys nothing and says so among the skips, the Flywheel is spent as usual, and with the row gone the Burn buys again.
+- "spends what the owner carried over from an EVM chain's Burn budget, recorded by POST /v1/operator/burn-carries" (runs only where the stack forks Robinhood Chain, so not in CI): the endpoint answers 401 without the credential and 400 for a figure the Solana transaction did not pay; a carry is one entry on each chain, once however often it is sent; the Burn's row gains exactly the lamports carried; the next run buys the Platform Token with it in its DAMM v2 pool.
+
 Backend, others:
 
 - `tests/backend/src/budget-table.test.ts`, first test: `GET /v1/burns` reads its shares from the Budget Table and its `revenueLamports` equals the net.
@@ -190,7 +199,8 @@ Promises with no test:
 - The Jupiter route itself: not run by any backend test (the local chain has no Jupiter).
 - A run with a problem fails and raises the operator's alert: not tested for the Burn.
 - The content of the Burns page: not tested, and it has no screenshot.
-- A run that dies between a landed transaction and its Ledger entry: not tested, and no recovery was found (see the hazards below).
+- A run that dies between a landed liquidity addition and its Ledger entry: the settlement is the buy's own code path with `recordAddition` in place of `recordBurn`, and has no test of its own.
+- A send that the node neither refuses nor accepts (a timeout): the row stays pending and the next run settles it, by the same code as a dead run; not tested apart from it.
 
 ## How to change it
 
@@ -230,6 +240,18 @@ Change the slippage:
 3. `ROUTE_TOLERANCE_BPS` in `packages/chain/src/route.ts` for the SOL route, shared with every buy paid with SOL.
 4. `tests/backend/src/burn.test.ts` expects a burn to spend more than 98% of its budget and an addition more than 95%.
 
+Change where a venue buys:
+
+1. The Burn off a Meteora curve: in `planSolBuy` in `apps/api/src/venues/meteora/market.ts`, answer a skip while `market.venue` is `"curve"`; the budget then waits for Graduation, as on LaunchLab.
+2. `tests/backend/src/meteora-burn.test.ts` asserts the buy on the curve, so its second test changes with it.
+3. The Flywheel onto curves is a change of the published rule, not of the buy: `flywheelPicks` joins `graduations`, and the rule's words in `ruleText` in `apps/api/src/routes/burns.ts` and on the Burns page say "graduated".
+
+Change how a dead run is settled:
+
+1. `apps/api/src/burn/sent.ts` is the whole of it: `sendWritten` for a run's own transaction, `settleSpends` for an earlier run's.
+2. A new kind of transaction of this job (a third destination, say) needs a purpose in `SpendPurpose` and a branch in `recordSpend` in `apps/api/src/burn/engine.ts`, or a landed one of an earlier run cannot be put on the Ledger.
+3. Rows written before 2026-12-10 do not exist: a run that died before then left nothing to settle.
+
 Switch it off:
 
 1. The Burn: announce a version with `burn` at 0 (the remainder already allotted would still be spent), or raise `BURN_MIN_SPEND_LAMPORTS` above any budget; there is no flag.
@@ -258,9 +280,11 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - The two-step buy leaves surplus Quote Asset in the operations wallet, outside the Ledger; `tests/backend/src/fee-collector.test.ts` subtracts it before asserting the wallet's balance.
 - The addition alone takes up to 1,226 of a transaction's 1,232 bytes (ADR 0006), which is why a route cannot ride with it.
 - `tests/backend/src/burn.test.ts`'s graduated Reward Launch flow takes about 80 seconds alone and has a 180-second timeout.
-- Observed in the code, not tested: `buyAndBurn` and `addLiquidity` send the transaction, wait for it to land, and only then write the Ledger (`sendRawTransaction`, `landed`, then `recordBurn` in `buyAndBurn` in `apps/api/src/burn/engine.ts`; `sendRawTransaction`, `landed`, then `recordAddition` in `addLiquidity` in `apps/api/src/burn/liquidity.ts`).
-  Unlike the rebates and the Reward Engine, nothing is written before the send, so a run that dies in between leaves a landed spend off the Ledger and the row's remainder too high; no settlement step for it was found.
-  Filed as issue #31 of this repository.
+- Until #31 of this repository `buyAndBurn` and `addLiquidity` wrote nothing before they sent, so a run that died after its transaction landed left the spend off the Ledger and the row's remainder too high, and the next run spent it again.
+  Both now go through `sendWritten` in `apps/api/src/burn/sent.ts`, and a run settles first.
+- A pending row whose transaction can still land stops its budget for the run: a row left behind by hand, with a block height far ahead, stops that budget until the height passes.
+- A run that is killed keeps the job's lease for fifteen minutes (`LEASE_SECONDS` in `apps/api/src/jobs.ts`), so the run that settles it is the next one after that.
+- On Meteora the Burn's buys on the curve move the Platform Token towards its Graduation like anyone's; a buy never completes a curve by itself, since it takes 1% under what the budget buys.
 
 ### Repeated figures (hazards)
 
@@ -294,4 +318,5 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - `docs/agents/history.md` records that the devnet Burn reads nothing available, because its early October burns were made before stoker#85 and already passed 60% of today's net.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the buy with SOL and the liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); what the Burn and the Flywheel buy, burn, add and record is unchanged.
+- 2026-12-10, #17 with #31: every buy and addition is written to `job_transactions` before it is sent and settled by the next run (`apps/api/src/burn/sent.ts`, migration `0045`); the buy with SOL is built on Meteora, on the DBC curve before Graduation and in the DAMM v2 pool after, through the SOL route for another Quote Asset; a Meteora coin that cannot be bought is skipped with its venue's reason; `tests/backend/src/meteora-burn.test.ts`, with the first tests of the Platform Token's chosen mint key on Meteora and of `POST /v1/operator/burn-carries`.
 - 2026-12-10, #52 (PR #65): a test of a budget waiting under `BURN_MIN_SPEND_LAMPORTS` and spent once past it; and a fix: the buy closed the wallet's coin account whatever it held, so the whole buy failed (`Non-native account can only be closed if its balance is zero`) on every run for any coin the wallet held a unit of, which anyone could bring about for the Platform Token with one transfer. Found when CI dealt `burn.test.ts` into a share behind `earnings-burn.test.ts`, whose coin the Flywheel then picked.
