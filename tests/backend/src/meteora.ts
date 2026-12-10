@@ -27,11 +27,16 @@ export type MeteoraApi = {
   watchGraduations: () => Promise<void>;
   /** This API's database, as its owner. */
   sql: ReturnType<typeof postgres>;
+  /** This API's operations wallet, which is its keeper: a test that must see it run low moves its SOL. */
+  operations: Keypair;
   stop: () => Promise<void>;
 };
 
-/** Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would. */
-export async function startMeteoraApi(): Promise<MeteoraApi> {
+/**
+ * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would.
+ * `vars` are settings of this API's own, over the suite's (a keeper switched off, a poll that comes round in a second).
+ */
+export async function startMeteoraApi(opts: { vars?: Record<string, string> } = {}): Promise<MeteoraApi> {
   const suite = env();
   const name = `launchpad_meteora_${process.pid}_${Date.now()}`;
   const admin = postgres(suite.databaseAdminUrl, { max: 1, onnotice: () => {} });
@@ -54,7 +59,7 @@ export async function startMeteoraApi(): Promise<MeteoraApi> {
     const chain = new Connection(suite.rpcUrl, "confirmed");
     const funded = await chain.requestAirdrop(operations.publicKey, OPERATIONS_SOL * LAMPORTS_PER_SOL);
     await chain.confirmTransaction({ signature: funded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
-    const apiVars = { ...vars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)) };
+    const apiVars = { ...vars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), ...opts.vars };
     const api = await startApi({ port, databaseUrl, vars: apiVars });
     const stack: StackEnv = {
       ...suite, apiUrl, databaseUrl, databaseAdminUrl: withDatabase(suite.databaseAdminUrl, name), evm: null, apiVars,
@@ -79,6 +84,7 @@ export async function startMeteoraApi(): Promise<MeteoraApi> {
       on: (work) => onStack(stack, work),
       watchGraduations: () => scheduled(GRADUATION_WATCH_CRON),
       sql,
+      operations,
       stop: async () => {
         await sql.end();
         await api.stop();

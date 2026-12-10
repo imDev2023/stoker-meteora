@@ -187,7 +187,10 @@ export async function launch(creator: Keypair, form: Omit<LaunchForm, "creator">
   return { prepared, signature };
 }
 
-/** The transaction exactly as a Helius raw webhook delivers it (the RPC `getTransaction` JSON encoding). */
+/**
+ * The transaction exactly as a Helius raw webhook delivers it (the RPC `getTransaction` JSON encoding). It asks for
+ * transactions up to version 1, as the Indexer does; the node serves a legacy and a version 0 one the same.
+ */
 export async function rawTransaction(signature: string): Promise<RawTransaction> {
   const res = await fetch(env().rpcUrl, {
     method: "POST",
@@ -196,7 +199,7 @@ export async function rawTransaction(signature: string): Promise<RawTransaction>
       jsonrpc: "2.0",
       id: 1,
       method: "getTransaction",
-      params: [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }],
+      params: [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 1 }],
     }),
   });
   const body = (await res.json()) as { result: RawTransaction | null };

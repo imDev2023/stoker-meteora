@@ -3,7 +3,7 @@
 // sell it, the curve sells out, the graduation watch graduates it into a DAMM v2 pool as the keeper, and trading goes
 // on there. Every amount is the API's quote, and the coin reads from the board, the coin endpoint, the trades and the
 // candles like any other. The file ends on the chain alone, proving which figure DBC holds a trade's floor to.
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ComputeBudgetProgram, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, Transaction, sendAndConfirmTransaction, type TransactionInstruction } from "@solana/web3.js";
 import { ACCOUNT_SIZE, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync, getMint } from "@solana/spl-token";
@@ -257,10 +257,16 @@ describe("a standard coin on Meteora, through the API", () => {
       graduated = l;
       const pool = meteoraPdas.damm.pool(new PublicKey(coin.mint), WSOL_MINT);
       expect(l.curve.status).toBe("graduated");
-      expect(l.graduation).toMatchObject({ pool: pool.toBase58(), signature: expect.any(String), price: null });
+      // The keeper is the operations wallet: the Graduation is stored as sent by it.
+      expect(l.graduation).toMatchObject({ pool: pool.toBase58(), signature: expect.any(String), price: null, sender: operations.toBase58() });
       expect(await onBoard(coin.mint)).toMatchObject({ curve: { status: "graduated" }, graduation: { pool: pool.toBase58() } });
-      // The keeper is the operations wallet: it paid the new pool's rent.
-      expect(BigInt(await connection().getBalance(operations, "confirmed"))).toBeLessThan(paidBefore);
+      // And it paid: the new pool's rent, its vaults', the position's and its NFT's, and two transactions' fees. The
+      // keeper's floor (`KEEPER_MIN_DEFAULT_LAMPORTS` in the API, a quarter of a SOL) is sized from this figure: the
+      // alert leaves room for at least five more Graduations. `TRACER_REPORT=<file>` appends what this one cost.
+      const paid = paidBefore - BigInt(await connection().getBalance(operations, "confirmed"));
+      expect(paid).toBeGreaterThan(0n);
+      expect(paid * 5n).toBeLessThan(SOL(0.25));
+      if (process.env.TRACER_REPORT) appendFileSync(process.env.TRACER_REPORT, `\n${JSON.stringify({ graduationLamports: paid.toString() })}`);
 
       const { curve } = await curveOnChain(coin.pool);
       expect(graduationStep(curve)).toBe("done");
