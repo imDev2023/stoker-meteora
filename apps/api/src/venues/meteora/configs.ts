@@ -1,0 +1,172 @@
+// The config registry (stoker-meteora #10, ADR 0031): the DBC configs the platform has made, keyed by Quote Asset,
+// launch options and Graduation Target, and the one place that makes a new one. A config pins all three for good and
+// can never be closed or changed, so a launch asks for its key and gets a config's address: the one already there, or
+// one made now, by the operations wallet, the first time the key is asked for. `docs/features/config-registry.md`.
+import { createHmac } from "node:crypto";
+import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
+import { and, eq } from "drizzle-orm";
+import { HTTPException } from "hono/http-exception";
+import { LAUNCH_SHAPE } from "@launchpad/chain";
+import {
+  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, createConfigIx, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, readLaunchConfig,
+  type BuiltConfig, type LaunchOptions as ConfigOptions,
+} from "@launchpad/chain/meteora";
+import { launchConfigs, type Db } from "@launchpad/db";
+import { watchAddresses } from "../../helius";
+import type { LaunchOptions, VenueContext } from "../venue";
+import { LandedFailure, loadConfig, sendAndLand } from "./chain";
+
+const VENUE = "meteora" as const;
+
+/** What a config is made for: a Quote Asset, the Graduation Target in its raw units, and the launch options it carries. */
+export type ConfigKey = { quoteMint: PublicKey; target: bigint; options: ConfigOptions };
+
+/** A config of the registry, as the Indexer and the read API need it: what it pins, and the curve that follows from it. */
+export type RegisteredConfig = {
+  address: string;
+  quoteMint: string;
+  target: bigint;
+  options: ConfigOptions;
+  /** The curve's start price and its one liquidity, for the price it stood at with any reserve. */
+  curve: { sqrtStartPrice: bigint; liquidity: bigint };
+  /** The coins the curve sells, raw units: the launch shape's sale to within DBC's rounding, less a Creator Lock. */
+  sold: bigint;
+};
+
+/**
+ * The launch options a Creator's choices come to on this venue, as a config carries them. The one place a choice is
+ * opened or refused: this slice launches standard coins, and the slices that bring the Creator Lock's steps and the
+ * taxed launch types (ADR 0031) open theirs here. A refusal is in words for the Creator.
+ */
+export function configOptions(o: Pick<LaunchOptions, "rewardTaxBps" | "lock">): ConfigOptions {
+  if (o.rewardTaxBps) throw new HTTPException(422, { message: "Reward Launches and Stoke Launches aren't open for new coins yet. Launch a standard coin." });
+  if (o.lock) throw new HTTPException(422, { message: "A Creator Lock isn't open for new coins yet. Launch without one." });
+  return {};
+}
+
+/** A Creator Lock as the Launch records it, from the step a config carries: released whole at the end of its cliff. */
+export const lockOf = (options: ConfigOptions) =>
+  options.creatorLock
+    ? { lockedAmount: creatorLockAmount(options.creatorLock).toString(), cliffSeconds: options.creatorLock.cliffDays * 86_400, unlockSeconds: 0 }
+    : null;
+
+/** The shortest lock a config can carry for a size: the first cliff of the steps. */
+export const SHORTEST_LOCK_SECONDS = CREATOR_LOCK_STEPS.cliffDays[0] * 86_400;
+
+/** The config for a key, as `create_config2` takes it; a key no config can be built for is refused in words for the Creator. */
+export function builtConfig(key: Pick<ConfigKey, "target" | "options">): BuiltConfig {
+  try {
+    return buildConfig({ target: key.target, ...key.options });
+  } catch (e) {
+    if (e instanceof ConfigRefusedError) throw new HTTPException(422, { message: e.message });
+    throw e;
+  }
+}
+
+const optionsNamed = (name: string) => LAUNCH_OPTIONS.find((o) => launchOptionsKey(o) === name) ?? null;
+
+function registered(row: typeof launchConfigs.$inferSelect): RegisteredConfig {
+  const options = optionsNamed(row.options);
+  if (!options) throw new Error(`the config ${row.config} is registered with launch options nobody knows, ${row.options}`);
+  const target = BigInt(row.graduationTarget);
+  const curve = launchCurve(target, options);
+  return {
+    address: row.config, quoteMint: row.quoteMint, target, options,
+    curve: { sqrtStartPrice: curve.sqrtStartPrice, liquidity: curve.point.liquidity },
+    sold: curve.swapBaseAmount,
+  };
+}
+
+// A row is never changed or deleted, so a config found once is known for as long as the Worker lives. A config that is
+// not found is asked for again: it may be made the next moment.
+const byAddress = new Map<string, RegisteredConfig>();
+
+/** The registry's config at an address, or null: the Indexer takes a launch, a trade or a Graduation for ours only on one of these. */
+export async function registeredConfig(db: Db, address: string): Promise<RegisteredConfig | null> {
+  const known = byAddress.get(address);
+  if (known) return known;
+  const [row] = await db.select().from(launchConfigs).where(and(eq(launchConfigs.venue, VENUE), eq(launchConfigs.config, address))).limit(1);
+  if (!row) return null;
+  const config = registered(row);
+  byAddress.set(address, config);
+  return config;
+}
+
+/** The registry's config for a key, or null when none has been made yet. */
+export async function findConfig(db: Db, key: ConfigKey): Promise<RegisteredConfig | null> {
+  const [row] = await db
+    .select()
+    .from(launchConfigs)
+    .where(and(
+      eq(launchConfigs.venue, VENUE), eq(launchConfigs.quoteMint, key.quoteMint.toBase58()), eq(launchConfigs.options, launchOptionsKey(key.options)),
+      eq(launchConfigs.graduationTarget, key.target.toString()),
+    ))
+    .limit(1);
+  return row ? registered(row) : null;
+}
+
+/**
+ * The key a config's account is created with: derived from the operations wallet's own key, the Quote Asset and the
+ * config's whole content, so the same wallet asked twice for the same config, by two requests at once or from two
+ * databases, arrives at one address and never pays for a second. Nobody else can create an account there, since that
+ * takes this key's signature; a change to what `buildConfig` writes (a fee, the shape) gives a new address by itself.
+ */
+export function configKeypair(operations: Keypair, quoteMint: PublicKey, built: BuiltConfig): Keypair {
+  const content = createConfigIx(built, {
+    config: PublicKey.default, feeClaimer: operations.publicKey, leftoverReceiver: operations.publicKey, quoteMint, payer: operations.publicKey,
+  }).data;
+  return Keypair.fromSeed(createHmac("sha256", operations.secretKey).update("stoker dbc config v1:").update(quoteMint.toBuffer()).update(content).digest());
+}
+
+/** The address a key's config has, or will have once it is made. */
+export const configAddress = (operations: Keypair, key: ConfigKey) => configKeypair(operations, key.quoteMint, builtConfig(key)).publicKey;
+
+/** Whether the account at an address is the config a key asks for, held by our wallet: what makes a config found on chain ours. */
+async function isOurs(connection: Connection, address: PublicKey, operations: PublicKey, key: ConfigKey) {
+  const stored = await loadConfig(connection, address);
+  if (!stored) return null;
+  const read = readLaunchConfig(stored);
+  return Boolean(
+    read && read.target === key.target && launchOptionsKey(read.options) === launchOptionsKey(key.options) && stored.quoteMint.equals(key.quoteMint) &&
+      stored.feeClaimer.equals(operations) && stored.leftoverReceiver.equals(operations),
+  );
+}
+
+/**
+ * The config for a key: the registry's, or one made now. The operations wallet pays its rent and is its fee claimer and
+ * its leftover receiver, so the fees of every coin on it and its graduated liquidity are the platform's. Safe to run
+ * twice at once: both runs derive the same address, one creates the account, and the other finds it there.
+ */
+export async function ensureConfig({ db, cfg, connection }: VenueContext, operations: Keypair, key: ConfigKey): Promise<PublicKey> {
+  const found = await findConfig(db, key);
+  if (found) return new PublicKey(found.address);
+  const built = builtConfig(key);
+  const account = configKeypair(operations, key.quoteMint, built);
+  const address = account.publicKey;
+  let signature: string | null = null;
+  if ((await isOurs(connection, address, operations.publicKey, key)) === null) {
+    const create = createConfigIx(built, {
+      config: address, feeClaimer: operations.publicKey, leftoverReceiver: operations.publicKey, quoteMint: key.quoteMint, payer: operations.publicKey,
+    });
+    signature = await sendAndLand(connection, operations, [create], [account], `creating the launch config ${address.toBase58()}`).catch((e: unknown) => {
+      // Another run created it between the look and the send: the account is then there, and checked below like any other.
+      if (e instanceof LandedFailure) return null;
+      throw e;
+    });
+  }
+  if (!(await isOurs(connection, address, operations.publicKey, key)))
+    throw new Error(`the account at ${address.toBase58()} is not the launch config ${launchOptionsKey(key.options)} for ${key.quoteMint.toBase58()} at ${key.target}`);
+  // Every launch and curve trade on the config names it, so the webhook follows the platform's coins by watching it.
+  await watchAddresses(cfg, [address.toBase58()]);
+  await db
+    .insert(launchConfigs)
+    .values({
+      config: address.toBase58(), venue: VENUE, quoteMint: key.quoteMint.toBase58(), options: launchOptionsKey(key.options),
+      graduationTarget: key.target.toString(), createdSignature: signature,
+    })
+    .onConflictDoNothing();
+  return address;
+}
+
+/** The launch shape's supply, which every config of ours fixes. */
+export const SUPPLY = LAUNCH_SHAPE.supply;

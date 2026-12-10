@@ -1,12 +1,12 @@
 // The venue seam (stoker-meteora #21, ADR 0031): the one interface through which the API reaches the chain for a
 // Solana coin. A venue is where a coin's curve lives and the pool it graduates into; a Launch records the venue it
 // launched on (`launches.venue`), and every endpoint and job asks `venueOf` (./index) for that venue instead of calling
-// a DEX's modules of `packages/chain` itself. LaunchLab (./launchlab) is the one implementation today.
+// a DEX's modules of `packages/chain` itself. There are two: LaunchLab (./launchlab) and Meteora (./meteora, ADR 0031).
 //
 // The interface speaks the product's words (`CONTEXT.md`) and the contract's types, never a DEX's: an address, a raw
 // amount, a price in whole Quote Asset units per whole coin, a fee in basis points, a reason in words. What only one DEX
 // has (a GlobalConfig, a curve rule, a Fee Key's NFT) stays behind its implementation. `pnpm lint` holds the boundary:
-// outside ./launchlab, a file of `apps/api` may import only the venue-neutral names of `@launchpad/chain`
+// outside a venue's own folder, a file of `apps/api` may import only the venue-neutral names of `@launchpad/chain`
 // (`eslint.config.js`). The feature record is `docs/features/venue-seam.md`.
 import type { AddressLookupTableAccount, Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import type BN from "bn.js";
@@ -413,11 +413,12 @@ export interface Venue {
   quoteFirstBuy(ctx: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">): Promise<FirstBuy & { quoteTransferFeeBps: number; rewardTaxBps: number }>;
   /**
    * The on-chain config a launch with these choices is made on, kept on the draft and then on the Launch. A venue whose
-   * configs are its own makes one here the first time a pairing and its options are asked for.
+   * configs are its own makes one here the first time a pairing and its options are asked for, paid by the operations
+   * wallet; it refuses, with the reason in words for the Creator, the choices it cannot carry.
    */
-  launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions): Promise<PublicKey>;
-  /** Where a draft's coin will trade once it has launched: the address whose existence says it already has. */
-  launchAddress(cfg: Config, draft: { mint: string; quoteMint: string }): PublicKey;
+  launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey>;
+  /** Where a draft's coin will trade once it has launched, on the config the draft was prepared on: the address whose existence says it already has. */
+  launchAddress(cfg: Config, draft: { mint: string; quoteMint: string; config: string }): PublicKey;
   /** Builds the launch transaction, signed by the mint's key. */
   prepareLaunch(ctx: VenueContext, request: LaunchRequest, mintKey: Keypair): Promise<BuiltLaunch>;
 
@@ -443,9 +444,10 @@ export interface Venue {
   /**
    * What a confirmed transaction did on this venue, in the order it did it: launches, curve trades and Graduations of
    * this platform alone, on the launch shape alone, and every swap in a pool of the venue. Nothing for a transaction
-   * that is not the venue's.
+   * that is not the venue's. A venue whose configs are its own tells the platform's coins by its config registry, which
+   * is why it is handed the database.
    */
-  decode(tx: RawTransaction, cfg: Config): IndexEvent[];
+  decode(ctx: Pick<VenueContext, "db" | "cfg">, tx: RawTransaction): Promise<IndexEvent[]>;
 
   // -- Graduate -------------------------------------------------------------------------------------------------------
 
@@ -501,8 +503,8 @@ export interface Venue {
 
   // -- The Quote Registry ---------------------------------------------------------------------------------------------
 
-  /** Every Quote Asset the venue can launch against. */
-  quoteAssets(ctx: VenueContext): Promise<VenueQuoteAsset[]>;
+  /** Every Quote Asset the venue can launch against. `operations` is the wallet a venue's own configs belong to. */
+  quoteAssets(ctx: VenueContext, operations: Keypair): Promise<VenueQuoteAsset[]>;
   /**
    * Brings the venue's launch rules on-chain in line with each asset's Graduation Target at the latest price (null
    * without one; `exact` for SOL, whose target needs no band), signed by the operations wallet, at most `maxWrites` of
