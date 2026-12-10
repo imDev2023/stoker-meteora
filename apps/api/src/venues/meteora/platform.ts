@@ -7,13 +7,14 @@ import { curveFeeBps, graduatedPoolFeeBps } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
 import type { LaunchRule, PlatformFees, VenueContext, VenueQuoteAsset } from "../venue";
 import { loadConfig } from "./chain";
-import { builtConfig, configAddress, findConfig } from "./configs";
+import { builtConfig, configAddress, configDay, findConfig } from "./configs";
+import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
 
 /** Nothing of this venue's settings can contradict another: it has none of its own. */
 export function checkConfig() {}
 
 /** The key of the config a standard coin paired with SOL launches on, at the deployment's Graduation Target. */
-const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {} });
+const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {}, ...configDay(cfg) });
 
 /**
  * The fees as the chain has them, under the contract's names of today (the fees slice reshapes them): what the platform
@@ -54,17 +55,18 @@ export function prepareFeeChange(): Promise<never> {
  * the one a standard coin paired with it launches on at the deployment's Graduation Target, by its address, made or not.
  */
 export function quoteAssets({ cfg }: VenueContext, operations: Keypair): Promise<VenueQuoteAsset[]> {
-  return Promise.resolve([{ mint: WSOL_MINT, config: configAddress(operations, solStandard(cfg)), maxShareFeeRate: 0, creatorLockCapBps: 0 }]);
+  return Promise.resolve([{ mint: WSOL_MINT, config: configAddress(operations, solStandard(cfg)), maxShareFeeRate: 0, creatorLockCapBps: CREATOR_LOCK_CAP_BPS }]);
 }
 
 /**
  * Nothing is written: a config is made for exactly the Graduation Target its launch carries, on first use, so there is
- * no rule on chain to keep in step with a price. Each asset admits its target and nothing else, and no Creator Lock yet.
+ * no rule on chain to keep in step with a price. Each asset admits its target and nothing else, and a Creator Lock up
+ * to the largest step, which is the coin's config's and no asset's.
  */
 export function syncLaunchRules(
   _ctx: VenueContext, _operations: Keypair, assets: { asset: VenueQuoteAsset; target: bigint | null; exact: boolean }[],
 ): Promise<{ rules: Map<string, LaunchRule>; missing: number; landed: number; failed: number }> {
-  const rules = new Map(assets.map((q): [string, LaunchRule] => [q.asset.config.toBase58(), { band: q.target === null ? null : { min: q.target, max: q.target }, creatorLockCapBps: 0 }]));
+  const rules = new Map(assets.map((q): [string, LaunchRule] => [q.asset.config.toBase58(), { band: q.target === null ? null : { min: q.target, max: q.target }, creatorLockCapBps: CREATOR_LOCK_CAP_BPS }]));
   return Promise.resolve({ rules, missing: 0, landed: 0, failed: 0 });
 }
 

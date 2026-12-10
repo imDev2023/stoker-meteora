@@ -63,6 +63,18 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   Measured on the Mac's local validator, which meters above devnet: a curve trade 50,000 to 72,000 units of its 200,000, a swap on a graduated pool 32,000 to 37,000, a launch 114,000 of 400,000, a launch with a First Buy 186,000 of 600,000 and 1,099 bytes through the Platform Lookup Table with the longest name and ticker, `migration_damm_v2` 167,000 of 600,000, `withdraw_leftover` 58,000 of 200,000 with the receiver's account opened.
   `UNITS_REPORT=<file> pnpm test:backend` lists DBC's and DAMM v2's transactions beside Raydium's since #10.
 
+- Met in #13, the Creator Lock on Meteora (`docs/features/creator-lock-meteora.md`):
+  A lock's clock starts at the buy that sells the curve out, not at Graduation and not when `create_locker` lands, whatever `cliff_duration_from_migration_time` is called: the escrow's `vesting_start_time` is the curve's `finish_curve_timestamp`, and devnet's escrow of the spike started 128 seconds before its `create_locker`.
+  A curve that still sells has a `finish_curve_timestamp` of 0.
+  A program stamps its own clock, which a block's time can lead by a second, so a test compares a stamped time with a block time to within one second (`stampedAt`).
+  The escrow's maker is DBC's pool authority and its cancel mode is "creator only", so no person can cancel it (DBC has no instruction that does); its update-recipient mode is "recipient only", so a Creator can hand the right to claim to another wallet, and a read must take the recipient from the escrow, never from the Launch.
+  A lock released whole is written as all but one raw unit at the cliff and one unit a second later, so a claim sent in the cliff's own second pays one raw unit short: name the release as the second after the cliff.
+  The escrow's address follows from the curve alone (`meteoraPdas.locker.escrow(pool)`), and before Graduation there is no account there: the lock is then read from the config's `locked_vesting_config` and the curve's creator.
+  The Locker's `claim_v2` names the Memo program at its fixed address, and the claim lands on both local runtimes (Surfpool offline too); it used 43,321 units on Surfpool when the transaction also opened the recipient's coin account.
+  Meteora's lock SDK (`@meteora-ag/met-lock-sdk` 1.0.1, MIT on npm, though its repository shows no licence file) exports no IDL: take it from the program it builds, `createLockProgram(connection).rawIdl`, and build an Anchor `Program` of the package's own version on it.
+  Adding it changed 22 lines of `pnpm-lock.yaml`.
+  A figure that only a test stack changes (the length of a lock's day) is part of what a config is made with, so it is part of the registry's key and of `readLaunchConfig`'s reading: a config made under a six-second day does not read back as a step under a real one.
+
 ## Transactions and web3.js
 
 - A SOL transfer of less than an account's rent-exempt minimum (890,880 lamports) to a wallet with no SOL fails; the Creator Forward lets such a share wait, and a Reward Round returns such a payout to the pot.

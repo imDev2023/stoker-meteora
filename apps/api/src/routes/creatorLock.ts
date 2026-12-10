@@ -12,9 +12,11 @@ import { evmCreatorLock, prepareEvmLockClaim } from "../evm/coinReads";
 import { venueOf, type CreatorLockRead, type VenueContext } from "../venues";
 
 /**
- * A coin's Creator Lock (ADR 0023, #186): what the chain holds for the Creator and what has unlocked, and the claim of
- * it, which the Creator's own wallet signs and pays for (ADR 0003). Read from the chain on each request, through the
- * coin's venue: the venue's program keeps the schedule and every claim, so nothing here is stored.
+ * A coin's Creator Lock (ADR 0023, #186; ADR 0031 on Meteora): what the chain holds for the Creator and what has
+ * unlocked, and the claim of it, which the Creator's own wallet signs and pays for (ADR 0003). Read from the chain on
+ * each request, through the coin's venue: the venue's program keeps the schedule and every claim (LaunchLab's curve, or
+ * the Locker's escrow of a coin on Meteora), so nothing here is stored. On both venues the lock's clock starts at the
+ * buy that sells the curve out, and a claim also needs the coin to have graduated.
  */
 export const creatorLockRoutes = new Hono<AppEnv>();
 
@@ -78,7 +80,8 @@ creatorLockRoutes.get("/launches/:mint/lock", async (c) => {
     creatorShare: share && {
       amount: share.amount.toString(), unlocked: share.unlocked.toString(), claimed: share.claimed.toString(), claimable: share.claimable.toString(),
     },
-    stillLocked: lock.lockedAmount.sub(share?.claimed ?? new BN(0)).toString(),
+    // Less every wallet's claims where the venue's lock keeps them, so a lock handed to another wallet still adds up.
+    stillLocked: lock.lockedAmount.sub(lock.claimed ?? share?.claimed ?? new BN(0)).toString(),
     rewardTaxBps: launch.rewardTaxBps,
   };
   return c.json(body);
