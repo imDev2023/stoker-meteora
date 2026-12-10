@@ -1,7 +1,7 @@
 # The Fee Collector and the Sweep to the Treasury
 
 - In one line: The scheduled job that claims the platform's revenue on Solana into the Operations Wallet and then sweeps the wallet into the Treasury.
-- Venue: LaunchLab and CPMM
+- Venue: LaunchLab and CPMM; DBC and DAMM v2 since #12 (ADR 0031)
 
 ## What it does
 
@@ -41,6 +41,26 @@ The same Cron Trigger then runs the Creator Forward, the Volume Rebates and, whe
 
 On an EVM chain there is no Fee Collector, no Operations Wallet and no Treasury: the hook keeps Credits, a Payout Call pays the platform's share to the Admin, and the chain's Indexer writes the Ledger (`apps/api/src/chains/evm/books.ts`).
 
+### On Meteora (ADR 0031, #12)
+
+DBC has no vault that serves every coin of a Quote Asset: a curve keeps the platform's part of its fees in itself, so there is a claim for every coin that trades.
+The run claims, coin by coin:
+
+- a curve's trading fees (`claim_trading_fee`), recorded as `platform_fee` with the coin named, which is how a Creator's share of that coin's curve trades becomes owed;
+- with the last of them, a Graduation's surplus (`partner_withdraw_surplus`), recorded as `graduation_surplus`: the platform's four fifths of what the curve raised above its Graduation Target, once per coin, which on a config of ours is a raw unit of rounding where it is anything;
+- the fees of the one locked position a graduated coin's liquidity is (`claim_position_fee`), recorded as `pool_fee` with the coin named.
+
+Meteora's fifth of every fee never arrives: it stays with the programs.
+Which coins have a claim worth sending is known before the chain is asked.
+An indexed trade says what it paid the platform, and the Ledger says what has been claimed since, so the run reads the chain only for the coins whose unclaimed fees are worth the collection minimum, the largest first, and sends at most 25 claims of each kind.
+The rest wait for the next run and are counted in `positionsLeftForLater`; coins known to hold too little yet are counted in `leftToGrow` without a read of the chain.
+A claim takes everything the curve or the position has earned by the time it lands, so a trade's fee counts as claimed once a claim of its own coin landed in its slot or later.
+SOL arrives as wrapped SOL in an account that lives inside the claim's transaction, so the wallet ends with plain SOL; the account for the coin that both programs insist on, though no coin is claimed, lives inside the transaction too and costs the wallet nothing.
+A curve of ours ends at its Graduation price, so the buy that completes it raises the target to within the raw unit DBC rounds by, and DBC refuses a buy that asks the curve for more (`InsufficientLiquidity`, 6033, seen on the local chain; devnet's three Graduations left surpluses of 0, 0 and 1 lamport).
+So no surplus is ever claimed for itself: when rounding leaves one, it rides in the transaction that claims the curve's last fees, at no cost of its own.
+When the index shows fees unclaimed and the curve holds none, and no transaction of the collector is in flight for it, the run fails with "a claim the Ledger has not recorded": somebody claimed with the operations key outside the collector, and the operator must look.
+The position is found once, in the Graduation's own transaction (its NFT's mint is a key made for that transaction, by our keeper or Meteora's), and kept in `fee_keys`, which LaunchLab's Fee Keys share.
+
 ## The rule it follows
 
 - ADR 0004 (`docs/adr/0004-key-custody.md`, committed 2026-09-27): one hot Operations Wallet for every day-to-day role, one cold admin key, and "Revenue should be swept out of the operations wallet regularly so its balance stays small".
@@ -77,6 +97,15 @@ On an EVM chain there is no Fee Collector, no Operations Wallet and no Treasury:
 | Raydium's share of a pool creator fee | On chain in the CPMM config (`creator_fee_share_rate`), shown as `poolCreatorFeeShareBps` on `GET /v1/platform` | 5% on mainnet per `CONTEXT.md` | Raydium |
 | Programs and accounts | Wrangler vars `LAUNCHLAB_PROGRAM`, `CPMM_PROGRAM`, `LOCK_PROGRAM`, `PLATFORM_CONFIG`, `RPC_URL` | Devnet program ids in both environments; `PLATFORM_CONFIG` empty | The owner |
 
+On Meteora:
+
+| Setting | Home | Value today | Who changes it |
+| --- | --- | --- | --- |
+| Claims sent per run, of each kind | `CLAIMS_PER_RUN` in `apps/api/src/venues/meteora/fees.ts` | `25` curve claims and `25` position claims | A code change |
+| A claim's compute-unit limit | `CLAIM_COMPUTE_UNITS` in `packages/chain/src/meteora/claims.ts` | `250_000` | A code change |
+| The fee claimer and the position's holder | On chain: each config's `fee_claimer` (`createConfigIx` in `packages/chain/src/meteora/instructions.ts`), and the position NFT Graduation mints to it | The Operations Wallet | Nobody: a config cannot be changed (ADR 0031) |
+| `COLLECT_MIN_LAMPORTS` | The same variable as above | Decides which coins are read and claimed at all | The owner |
+
 ## Where the code lives
 
 - Owner module: `apps/api/src/fees/collector.ts`, exporting `collectFees({ db, cfg, operations })`, `CollectorDeps` and `CollectorSummary`.
@@ -96,6 +125,14 @@ On an EVM chain there is no Fee Collector, no Operations Wallet and no Treasury:
 - Configuration: `apps/api/src/env.ts` (`config`, `operationsKey`) and `apps/api/wrangler.jsonc`.
 - Pages: the Stats page (`apps/web/src/components/StatsDashboard.tsx`, served at `/revenue`) shows the two wallets, the swept totals and the sweep rule in words; `apps/web/src/components/Holders.tsx` badges the Treasury and the Operations Wallet among a coin's holders.
 - Test stack settings: `tools/stack/src/index.ts` (`FEE_COLLECTOR_CRON`, the `fees` block).
+
+On Meteora (#12):
+
+- `apps/api/src/venues/meteora/fees.ts`: `feeClaims` (which coins are due, from the index and the Ledger, and their claims) and `decodeRevenue` (a landed claim as Ledger movements); `CLAIMS_PER_RUN`.
+- `apps/api/src/venues/meteora/position.ts`: `lockedPosition`, the one locked position of a graduated coin, read from its Graduation and kept in `fee_keys`.
+- `packages/chain/src/meteora/claims.ts`: what a curve and a position hold for the platform, read from their accounts, and each claim as a whole transaction.
+- `packages/chain/src/meteora/revenue.ts`: `decodeMeteoraClaims`, a landed claim read back from the event its program emits.
+- `apps/api/src/fees/held.ts`: `revenueHeld`, since #12 the one copy of the unswept-revenue sum, which the Sweep and the Creator Forward both read.
 
 ## What guards it
 
@@ -128,6 +165,17 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 - `SWEEP_FLOAT_LAMPORTS` at or above the threshold is refused: not tested.
 - The Stats page's wallets and sweep copy: `tests/ui/src/visual.spec.ts`, "stats page" (a pixel baseline with the swept figures masked); the copy's wording is otherwise not tested.
 
+On Meteora (#12), `tests/backend/src/meteora-fees.test.ts`:
+
+- a curve's fees are claimed from the coin's own curve, land on the Ledger as `platform_fee` under the coin, arrive as plain SOL and leave the wallet no account, with Meteora's fifth still in the curve;
+- after Graduation the last of the curve's fees and the locked position's fees are claimed, and the coin's Ledger entries sum to what its trades paid less Meteora's fifth;
+- an exact-in buy for more than a curve has left is refused by DBC, so a Graduation leaves a surplus of two raw units at most, and whatever it leaves is claimed with the curve's last fees under its own kind, never as a fee;
+- a claim a run that died left pending is settled as landed and recorded once, and one that never landed is settled as `expired` and claimed again by the same run;
+- with 26 coins due the run sends 25, the largest first, and the next run the last; a coin with too little is never claimed or read.
+
+`packages/chain/test/meteora/revenue.test.ts` holds the claim decoder to the spike's recorded devnet claims.
+Not tested on Meteora yet: a claim in a Quote Asset the registry cannot price, which needs a coin paired with something other than SOL (#11).
+
 ## How to change it
 
 - Change the threshold, the float or the minimum: edit the var in `apps/api/wrangler.jsonc` for the environment (and `tools/stack/src/index.ts` only if tests should see it), keep the float below the threshold and above 10,157,120 lamports, and deploy; `GET /v1/revenue` and the Stats page read the threshold and float from the API.
@@ -146,6 +194,12 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
   The deployed CPMM program wants the creator fee share account last in `collect_creator_fee`, beyond the published IDL.
   A locked position whose fees are under one unit makes the pool refuse with `ZeroTradingTokens`, which `simulateFeeKeyCollection` reads as nothing to collect.
 - Test hazard (`docs/agents/traps/backend-tests.md`): the cron runs two jobs, other files leave pots and surplus in the wallet, and only `tests/backend/src/fee-collector.test.ts` may launch against the unlucky Quote Asset.
+
+On Meteora:
+
+- More or fewer claims a run: `CLAIMS_PER_RUN`. A claim is a transaction sent and waited for, so the number bounds a run's subrequests and time.
+- A new kind of claim (a creator's surplus, a pool creation fee): build its transaction in `packages/chain/src/meteora/claims.ts`, decode it in `packages/chain/src/meteora/revenue.ts`, say when it is due in `claimsDue` in `apps/api/src/venues/meteora/fees.ts`, and name its Ledger kind in `decodeRevenue` there.
+- What cannot change: a config's fee claimer, and so who may claim a coin's fees, is fixed when the config is made.
 
 ### Repeated figures (hazards)
 
@@ -188,3 +242,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-28, stoker#293 (stoker#254): the unswept sums select `chain = 'solana'`; revenue is reported per chain.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the collector asks each venue for its claims (`docs/features/venue-seam.md`); the streams, the minimum, the turns and the Sweep are unchanged.
+- 2026-12-10, #12: the collector on Meteora: a curve's fees, a Graduation's surplus and the locked position's fees, claimed coin by coin from what the index and the Ledger say is due; `revenueHeld` is the one copy of the unswept sum.

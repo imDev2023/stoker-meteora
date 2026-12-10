@@ -1,7 +1,7 @@
 # Referrals and the referral share fee
 
 - In one line: A coin's page opened with `?ref=<wallet>` names a referrer, and a curve trade made from it pays that wallet the referral share fee where the Quote Asset's config allows one.
-- Venue: LaunchLab
+- Venue: LaunchLab; DBC since #12 (ADR 0031)
 
 ## What it does
 
@@ -27,6 +27,16 @@ Nothing aggregates what a referrer has earned: there is no referrer page, endpoi
 The Budget Table's `referrals` row is a different thing: an off-chain program "on every pair", paid by the platform, not built, 0 today.
 On an EVM chain the counterpart is the Referrer Fee (ADR 0027): the same `?ref=` link with an EVM address, a fee on top of the trade named in the swap's `hookData`, capped by the Launch's `referrerFeeCapBps` (copied from the Quote Asset's Listing at launch), recorded as a Credit to the referrer and paid out by a Payout Call, with a `referrer_fee` Ledger entry.
 The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `referrerFeeBps`, never above the cap.
+
+### On Meteora (ADR 0031, #12)
+
+DBC pays a referrer itself: a trade that names a referral account pays into it a fifth of Meteora's own part of the fee, which is 0.04% of a trade at today's 1.00% curve fee.
+It comes out of Meteora's part, so the trader pays exactly what an unreferred trade pays, receives the same coins, and the platform collects the same; that is all the chain allows, and there is no rate of ours to set.
+The account is the referrer's own account of the Quote Asset, opened by the trader when the referrer has none, as on LaunchLab: a referrer paid in SOL gets it wrapped there, theirs to unwrap.
+A buy and a sell both pay it, on every Quote Asset.
+After Graduation no referral is paid, as on LaunchLab, and the quote says "This coin trades in its pool now, which pays no referral fee."
+DAMM v2 could pay a referrer the same way out of Meteora's part of a pool trade; extending the referral to the pool is a product decision nobody has made, so the code keeps the rule that the referral is the curve's.
+The read API states the share from the chain: `feeModel.referral` and `referralShareBps` on `GET /v1/platform`, `referralShare` on every Quote Asset, and each quote's own `referral`.
 
 ## The rule it follows
 
@@ -55,6 +65,9 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 | EVM: cap per Listing | `QuoteRegistry` Listing field `referrerFeeCapBps`, at most `MAX_REFERRER_FEE_CAP_BPS` | Max 500; 100 on the test stack (`REFERRER_FEE_CAP_BPS` in `tools/stack/src/evm.ts`) and in the testnet rehearsal config; no cap is written in `contracts/script/config/robinhood.json` | The Admin (registry write); a launched coin keeps its own |
 | EVM: largest rate a request may name | `referrerFeeBps` in `packages/contract/src/evm.ts` | `.max(500)` | A code edit |
 
+On Meteora there is no setting: the share is DBC's own (`HOST_FEE_PERCENT` in its SDK, `METEORA_SHARES.referralShareBps` in `packages/chain/src/meteora/fees.ts`) of the fee the coin's config carries.
+`REFERRAL_SHARE_BPS` is LaunchLab's alone.
+
 ## Where the code lives
 
 - The owning function for "does it apply, and at what rate": the venue's `Venue.referralShare(cfg, maxShareFeeRate)` since #21, LaunchLab's in `apps/api/src/venues/launchlab/rates.ts`, returning `{ allowed, bps }`.
@@ -68,6 +81,9 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 - Web: `apps/web/src/app/(terminal)/coin/[mint]/page.tsx` (`referrerFrom`), `apps/web/src/components/CoinMarket.tsx` (passes it on), `apps/web/src/components/TradePanel.tsx` (drops a self-referral, sends it, adds the fee to the Fees line), `apps/web/src/lib/api.ts` (`getQuote`), `apps/web/src/app/(terminal)/assets/(asset)/[mint]/page.tsx` (the "Referral share" row), `apps/web/src/app/(terminal)/fees/page.tsx` (the "Referral share" row), `apps/web/src/app/(terminal)/api/reference.tsx` (the "Referrals" section).
 - Local chain: `globalConfigFixtures` in `tools/localnet/src/index.ts`, the snapshot's `maxShareFeeRate` in `tools/localnet/src/snapshot.ts`.
 - EVM counterpart: `contracts/src/QuoteRegistry.sol`, `contracts/src/StokerHook.sol` (`ReferrerFeeCredited`, `ReferrerFeeOverCap`, `InvalidReferrer`), `apps/api/src/evm/trade.ts` (`referrerOf`, the named rate), `packages/evm/src/fees.ts`, `apps/api/src/chains/evm/books.ts` (the `referrer_fee` Ledger entry), `apps/api/src/chains/evm/keeper.ts` (pays referrers' Credits), `apps/web/src/components/EvmTradePanel.tsx`.
+
+On Meteora (#12): `curveReferral` and `referralAccount` in `apps/api/src/venues/meteora/market.ts` (the plan a quote carries, and the account a prepared trade names), `referralShare` in `apps/api/src/venues/meteora/platform.ts` (the Quote Registry's figure), and `curveSwapIx` in `packages/chain/src/meteora/instructions.ts`, which passes the account to `swap2`.
+The Indexer stores the referrer and what they were paid from the trade's own event (`apps/api/src/venues/meteora/decode.ts`).
 
 ## What guards it
 
@@ -87,6 +103,9 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 - The asset page's "Referral share" row: no assertion found in `tests/ui/src` (it may appear in a pixel baseline; not checked).
 - EVM, briefly: `tests/backend/src/evm-trade.test.ts` ("a Reward Launch's tax and a referrer's fee are quoted as the hook books them, the referrer credited in the swap"; "a Listing whose Referrer Fee cap is nothing names nobody, and the API's own rate never passes a cap"; "a Referrer Fee named inside the window is quoted as the hook takes it: less than named at first, and never part of the Opening Fee"), `tests/backend/src/evm-indexer.test.ts` ("an exact-out buy naming a referrer appears with what the wallet paid and the Referrer Fee credited"), `tests/backend/src/evm-fees.test.ts` (the fee arithmetic), `contracts/test/unit/Referrer.t.sol` (cap, malformed `hookData`, our own contracts refused, "namingYourself_gainsNothing", payout cases) and `contracts/test/unit/NoReferrer.t.sol`.
   Of the EVM tests only the first two in `tests/backend/src/evm-trade.test.ts` were read in full for this record; the others are listed by their names.
+
+On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`, "a referred trade on Meteora": a referred buy paid with SOL and a referred sell pay the referrer what the quote said, into their wrapped-SOL account; the trader gets the same coins and pays the same fee as unreferred, and the platform's part is unchanged; the trade's event and its row in the trade list name the referrer; after Graduation the quote says no referral is paid and none is.
+Not tested on Meteora yet: a referred buy paid with SOL for a coin paired with another asset (the SOL route), which waits for #11 to bring that route to Meteora.
 
 ## How to change it
 
@@ -142,3 +161,4 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 - 2026-11-29: the Referrer Fee's cap on `/fees` and `GET /v1/platform` (stoker#256, PR stoker#307).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the share's rule and the trade's referral moved behind the venue seam (`docs/features/venue-seam.md`); nothing a referrer or a trader sees changed.
+- 2026-12-10, #12: referrals on Meteora: DBC's own referral account, a fifth of Meteora's part of a curve trade's fee, stated from the chain.

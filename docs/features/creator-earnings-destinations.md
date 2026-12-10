@@ -1,7 +1,7 @@
 # Creator Earnings Destinations
 
 - In one line: On the launch form a Creator chooses where their share of the platform's revenue on the coin goes (wallet, holders, burn or liquidity), and the choice never changes.
-- Venue: LaunchLab and CPMM
+- Venue: LaunchLab and CPMM; on DBC and DAMM v2 the pots and the burn since #12, the liquidity rule with #15
 
 ## What it does
 
@@ -74,6 +74,13 @@ The coin page's About row ends with the rule's sentence, and a coin with a rule 
 On an EVM chain the four Destinations are contracts or the wallet (ADR 0025, stoker#248): the hook credits the Creator's share to the address fixed at launch (`launches.creator_destination`), and the Keeper's `applyEarnings` call makes a Destination apply one coin's earnings.
 A deployment names its `destinations` addresses in `EVM_DEPLOYMENTS`, and the EVM prepare refuses a Destination the deployment does not offer.
 The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Support Liquidity.
+
+### On Meteora (ADR 0031, #12)
+
+A coin's pot accrues from the same figures as a wallet coin's forwards: its Creator's share of what the platform collected on it, less its Graduation Fee, less what its rule has used.
+The `holders` rule opens its earnings rounds as on LaunchLab, and the Reward Engine pays them.
+The `burn` rule buys an exact number of coins in the coin's own market, on the curve before Graduation and in the pool after, with DBC's and DAMM v2's own exact-out swap (`planExactBuy` in `apps/api/src/venues/meteora/market.ts`), and burns them in the same transaction.
+The `liquidity` rule waits: an addition to the coin's one locked position is #15's, and until then the rule answers "a liquidity addition is not built for coins on Meteora yet" in the job's summary while the pot keeps growing.
 
 ## The rule it follows
 
@@ -185,6 +192,8 @@ Not tested:
 - The database check that a Liquidity Launch's row never carries `holders`: not tested directly.
 - The EVM Destinations in the backend suite were not read for this record (`tests/backend/src/evm-jobs.test.ts` is named for them in `docs/agents/code-map.md`).
 
+On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts`: a coin of each Destination accrues its pot from its Creator's share of what was collected on it, a `burn` coin's buyback burns what it bought on the curve, a buyback left `sending` is settled by the next run, and one that failed or expired frees its budget.
+
 ## How to change it
 
 Changing a minimum: `CREATOR_FORWARD_MIN_LAMPORTS` moves the forward, every rule and the EVM Keeper's default together; `LIQUIDITY_ADD_MIN_LAMPORTS` moves only additions.
@@ -259,3 +268,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-04: stoker#319 (for stoker#315, commit a65bb6a): an EVM Destination's payment split by coin correctly.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: a Destination's buy and its liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); every rule, pot and record is unchanged.
+- 2026-12-10, #12: pots on Meteora, and the burn rule's exact buy on DBC and DAMM v2; the liquidity rule waits for #15.

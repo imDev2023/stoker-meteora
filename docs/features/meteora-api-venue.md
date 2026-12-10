@@ -24,6 +24,12 @@ What this first slice, the tracer bullet, does not do yet, each answered so that
 - A Creator Earnings Destination's buy, the Burn's and the Flywheel's buys, a Reward Sale and every liquidity addition skip a Meteora coin with the reason in the job's summary.
 - A curve trade or a swap sent straight to the programs is indexed when its transaction is delivered, and the webhook is told of each new config and each graduated pool; discovery and backfill beyond that are the Indexer's own slice.
 
+### What the fees slice added (#12)
+
+The venue now does what follows a fee: it says which claims are due and builds them (`fees.ts`, with the coin's locked position in `position.ts`), reads a landed claim back for the Ledger, pays a referred curve trade's referrer through DBC's referral account, buys an exact number of coins for a `burn` Destination (`planExactBuy` in `market.ts`), and states the fee model with Meteora's shares (`platform.ts`).
+The records are [the Fee Collector](fee-collector.md), [the fee model](fee-model.md), [Creator Earnings](creator-earnings.md) and [referrals](referrals.md).
+Still answered "nothing to do yet" in `later.ts`: a buy paid with SOL, a Reward Sale, the liquidity additions and the Creator Lock.
+
 ## The rule it follows
 
 - ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`, owner, 2026-12-09): the venue, the unchanged launch shape, what traders pay, Graduation sent by our own keeper, the graduated liquidity as one locked position of the platform's.
@@ -71,6 +77,8 @@ It is the only folder of `apps/api` that imports `@launchpad/chain/meteora`; `es
 Behind it, `packages/chain/src/meteora/index.ts` is the pure venue (`docs/features/meteora-venue.md`).
 Nothing outside the folder knows the venue: the prepare endpoints, `apps/api/src/routes/trades.ts`, `apps/api/src/indexer.ts` and `apps/api/src/graduation.ts` reach it through `Venue`.
 
+Since #12: `apps/api/src/venues/meteora/fees.ts` and `apps/api/src/venues/meteora/position.ts`.
+
 ## What guards it
 
 `tests/backend/src/meteora-tracer.test.ts`, on an API of its own whose new launches go to Meteora (`tests/backend/src/meteora.ts`), one coin from launch to its pool:
@@ -92,6 +100,8 @@ Measured on the Mac's local validator, which meters above devnet (`UNITS_REPORT`
 The launch with a First Buy, the longest name and the longest ticker is 1,099 bytes of the 1,232 a transaction may take, through the Platform Lookup Table.
 Not measured: the same on Surfpool, the runtime whose metering is devnet's.
 
+Since #12: `tests/backend/src/meteora-fees.test.ts`, `tests/backend/src/meteora-earnings.test.ts` and `tests/backend/src/meteora-rebates.test.ts`, each on an API, a database, an operations wallet and a treasury of its own (`tests/backend/src/meteora.ts`).
+
 ## How to change it
 
 - Make Meteora the venue of new launches: set `LAUNCH_VENUE` to `meteora`. A coin and a draft keep the venue they were made on.
@@ -106,3 +116,4 @@ Not measured: the same on Surfpool, the runtime whose metering is devnet's.
 ## History
 
 - 2026-12-10, issue #10: built, the tracer bullet. A standard coin paired with SOL is launched, traded, graduated and indexed on Meteora through the API.
+- 2026-12-10, #12: the fees slice: claims, the locked position, the referral, the exact buy, the fee model.

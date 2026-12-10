@@ -56,6 +56,11 @@ The EVM counterpart, briefly (`apps/api/src/chains/evm/rebates.ts`, job `evm-reb
 - No endpoint reads `evm_rebate_weeks` or `evm_rebates`: `GET /v1/rebates?chain=` of an EVM chain lists no weeks, and `GET /v1/wallets/:address/rebates` refuses an address that is not a Solana public key with 400.
   An EVM trader's rebates therefore show only as `rebate` entries on the Ledger and as the row's spending on `GET /v1/budgets?chain=`.
 
+### On Meteora (ADR 0031, #12)
+
+A trade earns by the Platform Fee it paid, which is the trade's own indexed figure: on Meteora what the platform collects of it, four fifths of a curve trade's fee and the part of a pool trade's fee its locked position can claim.
+Nothing in the rebates' code names a venue.
+
 ## The rule it follows
 
 - ADR 0021, `docs/adr/0021-volume-rebates.md`, accepted by the owner on 2026-11-12 (stoker#196).
@@ -116,6 +121,9 @@ The EVM counterpart, briefly (`apps/api/src/chains/evm/rebates.ts`, job `evm-reb
 - Test stack: `tools/stack/src/index.ts` (`rebateWeekSeconds` option, `REBATE_MIN_LAMPORTS`).
 - Runbook: section 17 of `docs/runbooks/mainnet.md`.
 
+Since #12 the week's arithmetic has one copy, in `apps/api/src/rebates/engine.ts`: `earningIn` (the stretches of a week in which trades earn, and the cap), `rebateBudget` (what the row can give) and `weekPot` (the pot and each trader's part).
+Solana's `planWeek` and an EVM chain's `settleWeek` in `apps/api/src/chains/evm/rebates.ts` both call them; the EVM side then turns each part into its native asset.
+
 ## What guards it
 
 Backend, `tests/backend/src/rebates.test.ts` (a Rebate Week is 30 seconds there; every trade in the file is a curve buy of a coin paired with SOL):
@@ -156,6 +164,9 @@ Promises with no test:
 - More than one week settled in one run after an outage (`WEEKS_PER_RUN`): not tested.
 - Mainnet refuses `REBATE_WEEK_SECONDS`, and `REBATE_MIN_LAMPORTS` under 890880 is refused: not tested (`tests/backend/src/config.test.ts` has no case for either).
 - A trade indexed after its week was settled earns nothing: not tested.
+
+On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`: a curve buy, a curve sell and a pool trade each earn by the Platform Fee they paid; trades by the admin wallet, the treasury and the operations wallet earn nothing; and a payment an earlier run left `sending` that had landed is recorded once and never paid again.
+Not tested on Meteora yet: a fee paid in a Quote Asset other than SOL, which needs a coin paired with one (#11).
 
 ## How to change it
 
@@ -236,3 +247,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-28: stoker#254 (PR stoker#293, commit b855e65a) adds the EVM counterpart, the `evm-rebates` job and migration `0037_evm_jobs`; its review fixed a rebate that could be paid twice and a refusing wallet that stopped a chain's rebates.
 - 2026-12-09: as copied into this repository, no Budget Table version with a share for the row is seeded or recorded as announced in the repository; `docs/agents/history.md` says the program "pays nothing until the operator announces a Budget Table version with a share for the row".
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #12: one copy of the week's pot arithmetic for Solana and the EVM chains (`weekPot`); a test on DBC and DAMM v2 trades.

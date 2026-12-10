@@ -1,7 +1,7 @@
 # Creator Earnings and the Creator Forward
 
 - In one line: A Creator earns a share of what the platform collects on the trades of their coins, and the platform pays it to them off-chain with nothing to claim.
-- Venue: LaunchLab and CPMM
+- Venue: LaunchLab and CPMM; DBC and DAMM v2 since #12 (ADR 0031)
 
 ## What it does
 
@@ -31,6 +31,16 @@ Money owed to Creators is not the platform's revenue: the Fee Collector's sweep 
 The Creator sees all of this on `/creator`, their own page: per Quote Asset what was earned, what a Graduation Fee kept, what was sent, what went to rules and what is still to be sent, per coin what it earned on each venue, and every payment with its transaction.
 There is no public creator page: `/creator` shows only the connected wallet's earnings, carries `noindex`, is left out of the sitemap, and the account menu offers "Your earnings" only once the wallet has launched a coin.
 On an EVM chain there is no Creator Forward: the Creator's share is a Credit the hook books in the swap and a Payout Call pays (ADR 0025), and `creatorShares` counts Solana's coins alone.
+
+### On Meteora (ADR 0031, #12)
+
+A Creator's share is a share of what the platform collects, and on Meteora the platform collects a fifth less than a trader paid.
+On the curve that is half of each trade's Platform Fee as the trade's own row carries it: four fifths of the curve's fee, so 0.40% of a trade at today's 1.00%.
+After Graduation it is the coin's Creator Tier's share of every collection from the coin's locked position, recorded as `pool_fee`: half of 1.00% of a trade on the first tier, at today's 1.25% pool fee.
+A Graduation's surplus is the platform's alone.
+A curve trade's share becomes owed when a claim of that coin's own curve has landed in the trade's slot or later, where on LaunchLab it is any claim of the Quote Asset's vault.
+Each venue says which rule is its own (`Venue.curveClaims`), so one database can hold coins of both and neither venue's claims pay for the other's trades.
+Everything after that is the same code on both venues: the forwards, the minimum, the rent rule for a wallet with no SOL, the Graduation Fee, the Destinations' pots.
 
 ## The rule it follows
 
@@ -82,6 +92,11 @@ There is no mainnet environment in `apps/api/wrangler.jsonc` today: only the top
 - Web: `apps/web/src/app/(terminal)/creator/page.tsx`, `apps/web/src/components/CreatorDashboard.tsx`, the account menu link in `apps/web/src/components/WalletButton.tsx`, the coin page's "Creator earns" row in `apps/web/src/components/CoinFacts.tsx`, the client calls `getCreatorEarnings` and `listCreatorForwards` in `apps/web/src/lib/api.ts`, and the Fees page rows in `apps/web/src/app/(terminal)/fees/page.tsx`.
 - EVM counterpart: none in this module; `apps/web/src/components/EvmCreatorEarnings.tsx` lists the EVM wallet's coins on `/creator`.
 
+Since #12:
+
+- `apps/api/src/fees/creatorShares.ts`: `claimsCoin` decides which claim has collected a curve trade's fee, by the coin's venue; `owedToCreators` is the one copy of "what a Creator is owed", which the Creator Forward pays from and a Graduation Fee is withheld from.
+- `apps/api/src/venues/venue.ts`: `curveClaims`, `per-quote-asset` on LaunchLab and `per-coin` on Meteora.
+
 ## What guards it
 
 Backend, `tests/backend/src/creator-forward.test.ts`:
@@ -121,6 +136,8 @@ Not tested (searched `tests/backend/src` for `belowMinimum`, `rent`, `expired` a
 - The `limit` query of the forwards list, and that `failed` and `expired` rows are hidden from it: not tested.
 - The order forwards are sent in (asset, then largest first): not tested.
 
+On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts`: a Creator is owed nothing before the coin's own curve is claimed, then exactly half of what the platform collected on the curve; after Graduation half of the position's first collection and six tenths of the next, once the coin has reached the second tier on a quick ladder; the Graduation Fee is withheld once, out of the first forward after Graduation; and the forwards sum to what was earned less the fee.
+
 ## How to change it
 
 Changing the minimum:
@@ -156,6 +173,8 @@ Hazards from the traps:
 - The forward sets no compute limit and relies on Solana's default (`docs/agents/traps/chain.md`).
 - A backend test that asserts the operations wallet's balance after the cron must allow for the forward (`docs/agents/traps/backend-tests.md`).
 
+On Meteora the Creator's share moves with the fee: a higher curve fee in a new config (see [the fee model](fee-model.md)) gives the Creators of coins on that config a higher share, by the same half, with no change here.
+
 ### Repeated figures (hazards)
 
 - The half, as code: `packages/contract/src/ladder.ts:17` `CREATOR_SHARE_FLOOR_BPS = 5_000`; `packages/db/src/schema.ts:670` `${t.secondBps} > 5000`; `packages/db/migrations/0026_creator_ladder.sql` the same check; `tools/stack/src/evm.ts:25` `const CREATOR_SHARE_BPS = 5_000;`; `contracts/script/config/decided.json:3` `"creatorShareBps": 5000`; `packages/evm/deployments/46630.json:65` `"creatorShareBps": 5000`.
@@ -186,3 +205,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-25: stoker#272 (for stoker#252, commit d6f5631e): a `chain` column on the tables, every Solana query scoped to `solana`.
 - 2026-11-28: stoker#293 (for stoker#254, commit b855e65a): the EVM jobs; `creatorMoney` and `revenueHeld` scoped to Solana's Ledger.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #12: the share on Meteora, of what the platform collects: a curve trade's fee is collected by its own coin's claim (`Venue.curveClaims`), and `owedToCreators` is the one copy of what a Creator is owed.

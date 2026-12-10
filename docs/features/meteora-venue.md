@@ -50,6 +50,8 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 
 Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
 
+Since #12: `packages/chain/src/meteora/claims.ts` (what a curve and a position hold for the platform, and each claim as a transaction), `packages/chain/src/meteora/revenue.ts` (a landed claim read back from its event), the exact-out buys (`quoteCurveBuyExactOut`, `quotePoolBuyExactOut` in `packages/chain/src/meteora/quotes.ts`; `curveBuyExactOutIx` in `packages/chain/src/meteora/instructions.ts`, `poolBuyExactOutIx` in `packages/chain/src/meteora/damm.ts`), and `METEORA_SHARES` with a referrer's part of a fee in `packages/chain/src/meteora/fees.ts`.
+
 ## What guards it
 
 - `packages/chain/test/meteora/instructions.test.ts`: every builder against the SDK's own transaction for the same call (accounts, flags and bytes, over a recording of devnet) and against the transaction devnet took in the spike.
@@ -59,6 +61,8 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 - `pnpm test:chain` runs them, in CI's `check` job too; none needs a chain or a network (`packages/chain/test/fixtures/` holds what was fetched once).
 - `packages/chain/test/meteora/prices.test.ts`: the reserve, the vault and the price before a trade, each against the spike's consecutive devnet trades, where the state one trade left is the state the next one found; a First Buy quoted from a config that is not on chain, against the spike's first buy.
 - `tests/backend/src/meteora-tracer.test.ts`: all of it inside the API's Worker and against the local chain, from a launch to trades on the graduated pool, each amount the quote's.
+
+Since #12: `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder to the spike's recorded devnet claims (248,942 lamports of curve fees, 1,698,157 and 1,638,640 of position fees, surpluses of 0, 0 and 1 lamport).
 
 ## How to change it
 
@@ -75,3 +79,4 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
 - 2026-12-10, issue #10: its first caller. Added: a trade's reserve and vault before it and a swap's reserves before it in the decoder, the prices, the fee figures, a First Buy quoted from a config not yet on chain, a quote's transfer fees and a pool quote's fee in its parts.
+- 2026-12-10, #12: claims, the claim decoder, exact-out buys and Meteora's shares.

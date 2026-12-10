@@ -1,7 +1,7 @@
 # The Creator Ladder
 
 - In one line: A graduated coin climbs the Creator Tiers by its Active Days, and each tier gives its Creator a larger share of what the platform collects from its pool.
-- Venue: LaunchLab and CPMM
+- Venue: LaunchLab and CPMM; DBC and DAMM v2 since #12 (ADR 0031): a tier's share is taken of each `pool_fee` collection, whichever venue paid it
 
 ## What it does
 
@@ -29,6 +29,11 @@ The day thresholds and the floor come from the same `creator_ladders` version in
 The floor is measured against `launches.graduation_quote` (the Quote Asset it took to carry the coin from its start price to its Graduation Target).
 The Indexer writes `creator_tiers` from the hook's `CreatorTierRaised` event, so a page never shows a tier the chain has not given.
 The ladder key can only raise, never before a recorded Graduation, and the Admin is refused by name.
+
+### On Meteora (ADR 0031, #12)
+
+The tier rules are unchanged: the same versions, the same Active Days counted from the coin's indexed pool trades, the same shares.
+What a tier's share is taken of is the `pool_fee` collection, which on Meteora is the fees of the coin's one locked position (the pool's fee less Meteora's fifth) where on LaunchLab it is the pool creator fee.
 
 ## The rule it follows
 
@@ -99,6 +104,8 @@ Not tested:
 - `/announcements` listing a version after the first, and the Fees page's `upcoming` line: not tested (the UI stack never announces one).
 - The EVM job's waiting path without a ladder key, and the top tier on EVM: not tested in the backend suite; the contracts' own tests under `contracts/test` were not read for this record.
 
+On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts` announces a quick ladder on its own database and sees a graduated DBC coin reach the second tier after one Active Day, with the collection before it shared in half and the one after at six tenths.
+
 ## How to change it
 
 Changing a share, the days or the floor:
@@ -157,3 +164,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-27: stoker#278 (for stoker#248, commit b6fdfc3): the ladder key and `raiseTier` in `StokerHook`, the Admin refused by name and no raise before Graduation after the review.
 - 2026-11-28: stoker#293 (for stoker#254, commit b855e65a): `apps/api/src/chains/evm/ladder.ts`, the `evm-ladder` job, `creator_tiers` written from `CreatorTierRaised`.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #12: the ladder holds on Meteora with no change of rule; a test climbs a DBC coin to the second tier.
