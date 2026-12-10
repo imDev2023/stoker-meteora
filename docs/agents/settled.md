@@ -191,3 +191,18 @@ The glossary's "On EVM chains" section has the terms.
 - The character (owner, 2026-10-10): two are kept, the salamander in the stoker's kit (sheet 1, "The cap", on "Stoker Character", https://claude.ai/artifact/Ppksbgkud1YzbdigeG58oY, the FLUX render) and the Furnace Cat (a coal-black cat in the same kit, on "Stoker Character Alternatives", https://claude.ai/artifact/9LGLgHVDfE3SXL7BY3BSFE, and drawn by all three models on "Stoker Furnace Cat", https://claude.ai/artifact/8bPPGpfdYP6ebpBeSkLL1B, where the Boiler, a dragon, a coal creature, a swift, a hedgehog, a no-mascot control and a human stoker as a man and as a woman were seen and not chosen; the salamander's reason is the folklore creature at home in the fire, which takes the kit and is unclaimed on Solana).
   The model sheets, the vector, the stickers and every other marketing image are made in the marketing folder, `/Volumes/Farhan/Work Folder/Dev/AI/stoker-marketing` (owner, 2026-10-10; created the same day as a local git repository with no remote, private if it gets one): its `CLAUDE.md` is the brief, `brand/decisions.md` carries these verdicts, the image models as measured and what the site is waiting on, and `candidates/` and `concepts/` hold every page and render.
   This repository keeps the site: a design unit here consumes what that folder produces and never generates brand images.
+
+## Solana on Meteora (owner, 2026-12-09, issue #3 of this repository; ADR 0031)
+
+These are this repository's own verdicts, from the spike in `spike/meteora-dbc-devnet/`; where one differs from a LaunchLab verdict above, this one holds here.
+
+- The venue: DBC for the curve and DAMM v2 after Graduation, built from Meteora's MIT SDKs and their IDLs; no program of our own and none of Meteora's source.
+- The launch shape is unchanged; on DBC it is a fixed-supply config with a one-point curve solved against DBC's rounding, and 79.31% holds to within the pool's rounding.
+- Fees (owner): traders pay 1.00% on the curve and 1.25% after Graduation as before; Meteora keeps 20% of each, so the platform collects 0.80% and 1.00%, and every share (the Creator Ladder's, the Budget Table's) is of what the platform collects.
+- No opening fee on Solana (owner): the rule of 2026-10-26 stands, every config is flat, and ADR 0026 stays EVM alone.
+- The Creator Lock (owner): standard coins only, in steps of 5%, 10% or 20% for 7 or 30 days, a config each; a Reward or Stoke Launch has none, since DBC refuses a lock on a taxed config.
+- Taxed coins: the tax is fixed for good at launch, the platform's wallet harvests it, and the graduated pool is Compounding; Meteora keeps the tax rate's share of the raise at Graduation, which `/fees` says.
+- Graduation is ours to send and to pay for (the graduation watch); Meteora's mainnet keeper is the backstop; the whole graduated liquidity is the platform's, permanently locked, in one position that every later addition joins.
+- Configs are made lazily, are never closed or changed, and a stale Graduation Target is a new config; anyone may launch on ours.
+- The local chain (owner): Meteora's programs are fetched from devnet at start, in CI too, and never committed.
+

@@ -11,27 +11,24 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 
 ## Read first
 
-1. Issue #1 (`gh issue view 1`) - the map: why this exists, what is known, what is not established, and the order of work.
+1. Issue #1 (`gh issue view 1`) - the map: why this exists, the order of work, and `## Next`.
 2. `CONTEXT.md` - the domain glossary; use its terms in code, issues and UI copy.
 3. `docs/adr/` - the decisions; `docs/agents/settled.md` opens with what each one holds.
 4. `spike/meteora-dbc-devnet/README.md` - what DBC and DAMM v2 really do on devnet, with tx evidence and gotchas; `spike/launchlab-devnet/README.md` is the same for what they replace.
 5. The Jupiter + Meteora knowledge base (the `jupiter-meteora` skill is its map): read it before searching the web, and write back what a session learns.
 6. `docs/agents/` - this file's long form, read on demand: `code-map.md`, `run-and-test.md`, `settled.md`, `history.md` and `traps/`.
    They describe stoker as copied; read the file the Traps index below names before the work it covers.
-7. Stoker's own v1 PRD is `stoker#5` and its EVM PRD `stoker#231`: background for what the product does, not this project's plan.
+7. Issue #7, this project's PRD; stoker's own (`stoker#5`, EVM `stoker#231`) are background.
 
-### The frontier (2026-12-09)
+### The frontier (2026-12-10)
 
-- **Done:** step 1 of the map, setup (PR #4: labels, the Multica project, CI, the deploy targets below).
-- **Done:** step 2, the spike (#2, PR #5): all six questions answered in `spike/meteora-dbc-devnet/README.md` on real devnet (47 transactions), with mainnet read for the keeper and a local clone of devnet's programs for question 6.
-- **What the spike found:** DBC takes the 1 trillion shape; liquidity can be added to a locked DAMM v2 position; a tax and an opening fee work together on the deployed 0.2.2; a taxed coin cannot have a Creator Lock; no config can be closed or changed, and anyone can launch on ours; Meteora keeps 20% of curve fees, 0.2% of the graduated liquidity, and on a taxed coin the tax rate's share of the raise.
-- **Next:** step 3, the grilling and the PRD (#3), the owner's; then the slices (`to-issues`), tracer bullets first: one coin launched, traded and graduated on DBC through the API on the local chain.
+- **Done:** setup (PR #4), the devnet spike (#2, PR #5, `spike/meteora-dbc-devnet/README.md`) and the owner's verdicts (#3, ADR 0031).
+- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, and the feature records of the product as it stands, #22 to #25.
+  The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
-- **CI:** `check`, `backend` and `contracts` run on every push with no secret: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request.
-  The owner sets it only if the EVM side is ever changed here: `! gh secret set ROBINHOOD_RPC_URL -R imDev2023/stoker-meteora --body "<the archive URL stoker's CI holds>"`.
-- **No relay project:** lanes were not asked for; the `relay` skill adds one when they are.
-- **The owner owes:** the verdicts of #3 (the local chain's source of Meteora's programs among them), a database of this project's own before the first devnet deploy, and deleting the merged branches.
-- Check `gh pr list` before starting work, and push every working branch.
+- **CI:** `check`, `backend` and `contracts` run on every push with no secret; the EVM fork tests skip without `ROBINHOOD_RPC_URL` (`docs/agents/run-and-test.md`).
+- **The owner owes:** what the map lists under "Open questions for the operator", and #20.
+- Check `gh pr list` and the relay's status before starting work, and push every working branch.
 
 ## Hard rules
 
@@ -54,6 +51,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - Force pushes are blocked for agents: merge `main` in, never rebase a pushed branch.
   Deleting a branch goes to the owner as one `!` line; `gh issue` and `gh pr` writes and `git worktree remove` are allowed.
 - Devnet SOL is never asked of the owner: `devnet-airdrop <address> --target <SOL>` in the background.
+- Every feature has a record under `docs/features/` (owner, 2026-12-10): a change that adds or changes one updates its record in the same PR, keeps its settings in one place and its code behind one module; the lint checks the records.
 - The owner is asked before every paid call, each time.
 - Say "coin", never "token", and use `CONTEXT.md`'s terms in code, issues and copy.
 
@@ -87,7 +85,16 @@ The long form is `docs/agents/run-and-test.md`.
 
 One line each; read the full bullet in `docs/agents/settled.md` before building on a verdict.
 These are stoker's verdicts as copied, and every `#N` here is stoker's.
-The product's verdicts stand; a verdict about LaunchLab's own mechanics (GlobalConfigs, the migrate wallet, `initialize_with_token_2022`, the Creator Lock's vesting) describes the code being replaced, and #3 decides what takes its place.
+The product's verdicts stand; a verdict about LaunchLab's own mechanics (GlobalConfigs, the migrate wallet, `initialize_with_token_2022`, the Creator Lock's vesting) describes the code being replaced.
+
+Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they win over a LaunchLab verdict):
+
+- The venue is DBC, graduating into DAMM v2, from Meteora's MIT SDKs; the launch shape is unchanged.
+- Traders pay 1.00% and 1.25% as before; Meteora keeps 20%, so the platform collects 0.80% and 1.00%; no opening fee.
+- The Creator Lock: standard coins only, in steps (5%, 10%, 20%; 7 or 30 days), a config each; none on taxed coins.
+- Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
+- Configs are lazy, never closed or changed; a stale target is a new config; anyone may launch on ours.
+- The local chain fetches Meteora's programs from devnet at start, in CI too; none is ever committed.
 
 Chain and launches:
 
