@@ -25,13 +25,19 @@ What runs when:
 | Any push whose change cannot be read | runs | all run | runs |
 
 A line that reads `skipping` for `share` or `foundry` is this table at work, not a fault: wait for the three names.
+GitHub lists a job only once the jobs it waits for have ended, so `backend` and `contracts` are absent from `gh pr checks` until the shares and `foundry` have ended: a name that is absent is pending, never passed.
 A pull request's newer push ends the run of the push before it, so only the head's run goes on; every commit on `main` keeps its run.
 
 What it reports: `gh pr checks` shows each share's time on its line.
 The run's summary page shows what `scope` decided and why, each share's files with the seconds each took, and under `backend` each share's time on its runner and the wait from the start of the run to the verdict.
 
-The times, measured on 2026-12-10: the whole suite as one job took 28 to 30 minutes on a runner, and the contracts 22.
-In shares the tests of each share take about five and a half minutes, and a share's job about eight with its setup and the stack's start.
+The times, measured on 2026-12-10.
+Before: the whole suite as one job took 28 to 30 minutes on a runner, and the contracts 22 to 28, on every push.
+In shares (pull request #48, run 48501423544): the five shares took 6m02s to 7m40s each on their runners, and `backend` was green 7m54s after the run started.
+A share's job is about a minute of setup, 40 seconds for the stack to start, then its tests.
+When runners are short a share waits for one: on run 48501646883 two shares started a minute late and `backend` took 9m10s.
+A push of Markdown alone had all three names green after 75 seconds (run 48501639622).
+A push that changes the EVM side or CI itself still waits for `foundry`: 28m10s on pull request #48.
 
 The UI suite never runs in CI: its pixel baselines exist for `darwin` only (`docs/features/test-bed.md`).
 
@@ -45,6 +51,7 @@ Agent's calls, issue #35, 2026-12-10, the owner's to overrule:
 
 - Five shares.
   The files' recorded times add up to 28 minutes of tests; five shares put about five and a half minutes of tests on each runner, and the account's limit on jobs running at once is shared by every lane's pull request.
+  Eleven shares brought the wait from eight minutes to five and a half, for eleven runners a push: with several lanes pushing at once the shares would wait for runners longer than they save.
 - Markdown starts nothing, wherever it is: a file ending in `.md` under `contracts/` does not start `foundry`, since the build, the tests and the security gate read no Markdown of the repository's.
 - A push to `main` that changes only Markdown runs `check` alone, like a pull request's.
   The contracts run on every other push to `main`, so `main` proves the whole of what landed even when the pull request skipped them.
@@ -92,11 +99,13 @@ Agent's calls, issue #35, 2026-12-10, the owner's to overrule:
 
 `pnpm lint`, in `check` on every push: `scripts/backend-shares.mjs` asks vitest which files the whole suite runs and which each share runs, and fails when they are not the same files, each once.
 
-Proven on pull requests, not by a test (the links are in issue #35's closing record):
+Proven on pull requests on 2026-12-10, not by a test:
 
-- The two verdict jobs, which are shell in the workflow: green when every share passed, green when nothing was due, red when one share failed.
-- A pull request of one Markdown file showing all three names green within three minutes.
-- A pull request of one file under `apps/api` running every share and skipping `foundry`.
+- The two verdict jobs, which are shell in the workflow: green when every share and `foundry` passed (pull request #48, run 48501423544), green when nothing was due (run 48501639622), and red when one share failed while the other four passed (run 48503156028, a test failing on purpose, then reverted).
+- A pull request of one Markdown file, #49, closed unmerged: all three names green 75 seconds after the push, no share and no build run.
+- A pull request of one file under `apps/api`, #50, closed unmerged: every share ran, `foundry` was skipped and `contracts` green.
+- Adding a share is one number: the same pull request with `shares` set to 11 and nothing else ran eleven shares, all green, `backend` 5m24s after the push (run 48504580754).
+  It is also a second, different dealing of the files, and no file missed another.
 
 Not tested: `tests/backend/times.ts` has no test of its own; every share in CI writes a report with it and prints it in its summary.
 Not tested: the cancelling of an older run by a newer push.

@@ -115,6 +115,7 @@ The record is `docs/features/ci.md`; this is what a session needs day to day.
 - Wait for three names on a pull request's head, as before: `check`, `backend` and `contracts`.
   `gh pr checks` lists more lines than those: `scope` (what the push must run), `share (1)` to `share (5)` (the backend suite, each share on a runner and a stack of its own) and `foundry` (the contracts).
   `backend` and `contracts` are the verdicts on the shares and on `foundry`: green when all passed or when none was due, red when one failed, was cancelled or never ran.
+  GitHub lists a job only once the jobs it waits for have ended, so both names are absent from the list for most of a run: absent is pending.
 - What runs: Markdown alone runs `check` alone, and the other two names turn green within a minute or two.
   Anything else runs every share.
   `foundry` runs only when the push changes `contracts/`, `packages/evm/`, the workflow or `scripts/ci-scope.mjs`, and on every push to `main`; a `share` or `foundry` line that reads `skipping` is not a fault.
