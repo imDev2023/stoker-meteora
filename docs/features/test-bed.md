@@ -292,22 +292,22 @@ What cannot be changed or must be respected:
 Hazards: the same figure written in more than one place.
 None of these is fixed here.
 
-- Port 8899: home `tools/localnet/src/cli.ts:13`; copies `tools/stack/src/stand-ins.ts:7` and `apps/api/wrangler.jsonc:10`.
-- Port 8797: home `tools/stack/src/stand-ins.ts:8`; copies `apps/api/wrangler.jsonc:52` to 54.
-- Port 8798: home `tools/stack/src/stand-ins.ts:9`; copy `apps/api/wrangler.jsonc:68`.
-- Port 8791: home `apps/api/package.json:6`; copies `apps/api/wrangler.jsonc:13` and `apps/web/src/lib/api.ts:13`.
-- Port 3100: home `apps/web/package.json:6`; copies `apps/api/wrangler.jsonc:14`, `apps/web/src/lib/origin.ts:11` and `LOCAL_WEB_URL` in `tools/localnet/src/index.ts`, which `tests/backend/src/local-chain.test.ts` holds to the wrangler file's.
-- Port 5442: home `docker-compose.yml`; copy `apps/api/wrangler.jsonc:86`.
-- Port 8796: home `tools/stack/src/evm-fork.ts:7`; restated in `docs/agents/run-and-test.md`.
+- Port 8899: home the `RPC_PORT` default in `tools/localnet/src/cli.ts`; copies `rpcUrl` in `tools/stack/src/stand-ins.ts` and `RPC_URL` in `apps/api/wrangler.jsonc`.
+- Port 8797: home the `TURBO_PORT` default in `tools/stack/src/stand-ins.ts`; copies `TURBO_UPLOAD_URL`, `TURBO_PAYMENT_URL` and `ARWEAVE_GATEWAY_URL` in the top-level `vars` of `apps/api/wrangler.jsonc`.
+- Port 8798: home the `MARKET_PORT` default in `tools/stack/src/stand-ins.ts`; copy `JUPITER_API_URL` in `apps/api/wrangler.jsonc`.
+- Port 8791: home the `dev` script in `apps/api/package.json`; copies `PUBLIC_API_URL` in the top-level `vars` of `apps/api/wrangler.jsonc` and `API_URL` in `apps/web/src/lib/api.ts`.
+- Port 3100: home the `dev` script in `apps/web/package.json`; copies `WEB_ORIGIN` in the top-level `vars` of `apps/api/wrangler.jsonc`, `siteOrigin` in `apps/web/src/lib/origin.ts` and `LOCAL_WEB_URL` in `tools/localnet/src/index.ts`, which `tests/backend/src/local-chain.test.ts` holds to the wrangler file's.
+- Port 5442: home `docker-compose.yml`; copy `localConnectionString` in `apps/api/wrangler.jsonc`.
+- Port 8796: home `PORT` in `tools/stack/src/evm-fork.ts`; restated in `docs/agents/run-and-test.md`.
 - Every dev port is restated in `docs/agents/run-and-test.md` and the project's instructions file, and 8793 and 3101 exist in `docs/agents/traps/dev-stacks.md` alone.
-- The fork block 120,800,000: `tools/stack/src/evm.ts:20`, `contracts/test/fork/ForkBase.sol:14`, `contracts/test/fork/ForkDeploymentGate.t.sol:13`, `spike/evm-robinhood-fork/test/Base.t.sol:29`, and four cache keys in `.github/workflows/ci.yml` (lines 117, 119, 120 and 239).
+- The fork block 120,800,000: `FORK_BLOCK` in `tools/stack/src/evm.ts`, in `contracts/test/fork/ForkBase.sol`, in `contracts/test/fork/ForkDeploymentGate.t.sol` and in `spike/evm-robinhood-fork/test/Base.t.sol`, and four cache keys in `.github/workflows/ci.yml` (the `key` and the two `restore-keys` that start `backend-fork-4663-120800000` in the `share` job, and the `key` `contracts-fork-4663-120800000` in the `foundry` job).
 - The fork's deployment settings in `tools/stack/src/evm.ts` (tick spacing, fee and tier shares, Opening Fee, Tax Vault pieces, Reference Price, start tick, multiple, Referrer Fee cap, hook flags) repeat `contracts/test/utils/StokerTestBase.sol`.
-- The program ids: home `packages/chain/src/programs.ts:15`; copies in the fixture file names, `tools/localnet/refresh-fixtures.sh:5`, `apps/api/wrangler.jsonc:15` to 17 and 109 to 111, and, failing loudly if they drift, `tests/ui/src/graduation.spec.ts:9` and `tests/ui/src/flows.spec.ts:217`.
-- The local prices: home `LOCAL_QUOTE_PRICES_USD` in `tools/localnet/src/index.ts`; the route pools' reserves follow it since #34 (a pool already opened on a running chain keeps what it was opened with); comments in `tests/ui/src/fixtures.ts:50` and `tests/backend/src/pay-with-sol.test.ts:4` restate them.
-- The route pools' addresses: derived in `tools/localnet/src/routes.ts`, and written out as the dev API's default `SOL_ROUTE_POOLS` in `apps/api/wrangler.jsonc:76`.
-- The 85 SOL Graduation Target of development: `tools/localnet/src/cli.ts:10` and `GRADUATION_TARGET_LAMPORTS` in `apps/api/wrangler.jsonc:60`.
-- The cron strings: the API's triggers in `apps/api/wrangler.jsonc:81`, copied as constants in `tools/stack/src/index.ts:298`.
-- The Postgres image `postgres:17-alpine`: `docker-compose.yml`, `tools/stack/src/index.ts:244` and `.github/workflows/ci.yml` (line 88).
+- The program ids: home `DEVNET` in `packages/chain/src/programs.ts`; copies in the fixture file names, the `solana program dump` loop of `tools/localnet/refresh-fixtures.sh`, `LAUNCHLAB_PROGRAM`, `CPMM_PROGRAM` and `LOCK_PROGRAM` in both the top-level `vars` and `env.devnet.vars` of `apps/api/wrangler.jsonc`, `LAUNCHLAB` and `CPMM` in `tests/ui/src/graduation.spec.ts`, which fail loudly if they drift, and `forbidden` in `tests/ui/src/flows.spec.ts`, "no Raydium SDK or program code ships to the browser", where a drifted id matches nothing and the test still passes.
+- The local prices: home `LOCAL_QUOTE_PRICES_USD` in `tools/localnet/src/index.ts`; the route pools' reserves follow it since #34 (a pool already opened on a running chain keeps what it was opened with); the comment above `QUOTES` in `tests/ui/src/fixtures.ts` and the header comment of `tests/backend/src/pay-with-sol.test.ts` ("seeds it at SOL = 150 USDC") restate them.
+- The route pools' addresses: derived in `tools/localnet/src/routes.ts`, and written out as the dev API's default `SOL_ROUTE_POOLS` in `apps/api/wrangler.jsonc`.
+- The 85 SOL Graduation Target of development: the `GRADUATION_TARGET_SOL` default in `tools/localnet/src/cli.ts` and `GRADUATION_TARGET_LAMPORTS` in the top-level `vars` of `apps/api/wrangler.jsonc`.
+- The cron strings: the API's top-level `triggers` in `apps/api/wrangler.jsonc`, copied as the constants `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`.
+- The Postgres image `postgres:17-alpine`: `docker-compose.yml`, `startPostgres` in `tools/stack/src/index.ts` and `.github/workflows/ci.yml` (the `postgres` service of the `share` job).
 - The taxed quote's 1%: home `TAXED_QUOTE_FEE_BPS`; `tests/backend/src/labels.test.ts` asserts the words "withholds 1%" beside importing the constant.
 - The EVM fork's readiness wait of two minutes: `tools/stack/src/index.ts` (`startEvmFork`, 120,000 ms) and `tools/stack/src/evm-fork.ts` (400 tries of 300 ms).
 - The test-stack figures restated in ADR 0012, 0013 and 0015 and in `docs/agents/traps/backend-tests.md`.

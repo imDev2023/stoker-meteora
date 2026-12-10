@@ -42,7 +42,7 @@ const PREDATING = [
   ["scripts/row-security.mjs", "Every table of the latest migration snapshot has Row-Level Security (stoker#201)."],
   ["scripts/evm-deployments.mjs", "Every published EVM deployment record is whole and held to the API's type (stoker#251)."],
   ["scripts/deploy-targets.mjs", "No wrangler file names a Worker, a domain, a database or a bucket of stoker's, nor a contract of its EVM rehearsal (#34)."],
-  ["scripts/feature-records.mjs", "Every feature record has its sections and its index lines, and names files that exist (docs/features/README.md)."],
+  ["scripts/feature-records.mjs", "Every feature record has its sections and its index lines, names files that exist, and cites a place by a name its file holds, never by line number (docs/features/README.md)."],
   ["scripts/meteora-binaries.mjs", "Git holds no program of Meteora's, nor any program file outside the local chain's fixtures (#8)."],
   ["scripts/web-imports.mjs", "ESLint still refuses every server-only import in apps/web (ADR 0003)."],
   ["scripts/backend-shares.mjs", "CI's shares of the backend suite are the whole suite, each test file in exactly one (#35)."],

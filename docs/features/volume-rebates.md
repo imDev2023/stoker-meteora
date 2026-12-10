@@ -91,8 +91,8 @@ The EVM counterpart, briefly (`apps/api/src/chains/evm/rebates.ts`, job `evm-reb
 | Web refresh of the wallet panel | `REFRESH_MS` in `apps/web/src/components/YourRebates.tsx` | 30000 | Code |
 | EVM: weeks per run | `WEEKS_PER_RUN` in `apps/api/src/chains/evm/rebates.ts` | 8 | Code |
 | EVM: wallets paid per run | `MAX_PAYMENTS` in `apps/api/src/chains/evm/rebates.ts` | 100 | Code |
-| EVM: the Keeper's least balance | `keeperMinBalance` of a deployment in `EVM_DEPLOYMENTS`, default in `keeperMinBalanceOf` | Default 0.01 of the native asset (`10n ** (decimals - 2)`); no `EVM_DEPLOYMENTS` is set in `apps/api/wrangler.jsonc` (since #34) | The operator, by the deployment's JSON |
-| EVM: which block's clock ends a week | `paysAtSafe` in the chain profile, `packages/evm/src/chains.ts` | true for the profile at line 100 | Code |
+| EVM: the Keeper's least balance | `keeperMinBalance` of a deployment in `EVM_DEPLOYMENTS`, default in `keeperMinBalanceOf` | Default 0.01 of the native asset (`10n ** (decimals - 2)`); not set in the devnet `EVM_DEPLOYMENTS` | The operator, by the deployment's JSON |
+| EVM: which block's clock ends a week | `paysAtSafe` in the chain profile, `packages/evm/src/chains.ts` | true for the profile `ROBINHOOD_CHAIN` | Code |
 | EVM: paying key | The Keeper's key, a Worker secret per chain (the comment in `apps/api/wrangler.jsonc` names `ROBINHOOD_KEEPER_KEY`) | Set per deployment, never in the repository | The owner |
 
 ## Where the code lives
@@ -208,24 +208,24 @@ Hazards from the traps:
 
 ### Repeated figures (hazards)
 
-- The week's length, 604800 seconds: `apps/api/src/env.ts:335` `REBATE_WEEK_DEFAULT_SECONDS = 7 * 86_400`; `apps/web/src/lib/rebates.ts:9` `const UTC_WEEK_SECONDS = 7 * 86_400;`; `tools/stack/src/index.ts:609` `opts.rebateWeekSeconds ?? 7 * 86_400`; comments saying "604,800" at `apps/api/src/env.ts:242` and `packages/contract/src/rebates.ts:53`.
-- The week grid's anchor: `apps/api/src/rebates/engine.ts:36` `const GRID_ANCHOR_MS = 4 * 86_400_000;`; `tests/backend/src/rebates.test.ts:34`, `tests/backend/src/evm-ladder-rebates.test.ts:18` and `tests/ui/src/rewards.spec.ts:110`, each `const ANCHOR = 4 * 86_400_000;`.
-- The minimum payout, 0.01 SOL: `apps/api/src/env.ts:337` `REBATE_MIN_DEFAULT_LAMPORTS = 10_000_000n`; `apps/api/wrangler.jsonc:27` `"REBATE_MIN_LAMPORTS": "10000000"`; a different value on devnet at `apps/api/wrangler.jsonc:128` (`"1000000"`) and on the test stack at `tools/stack/src/index.ts:305` (`"1000000"`); prose "0.01 SOL" in ADR 0021, `docs/agents/settled.md` and `CLAUDE.md`.
-- The empty-account rent, 890880: `apps/api/src/env.ts:339`; prose in ADR 0021 ("890,880 lamports") and runbook section 17 ("890880").
-- Wallets per run, 400: `apps/api/src/rebates/engine.ts:166` `maxWallets = 400` and `apps/api/src/index.ts:395` `c.req.query("maxWallets") ?? 400`.
-- Weeks per run, 8: `apps/api/src/rebates/engine.ts:30` and `apps/api/src/chains/evm/rebates.ts:24`.
-- The Ledger kind: `apps/api/src/rebates/engine.ts:21` `REBATE_KIND = "rebate"`; the literal `"rebate"` again at `apps/api/src/fees/budget.ts:25`, `apps/api/src/fees/budget.ts:33` and `apps/api/src/chains/evm/rebates.ts:204`; `apps/web/src/components/LedgerList.tsx:26`.
-- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:159`, `apps/api/src/index.ts:521` and `tools/stack/src/index.ts:300`, each `15 * * * *`.
-- The pot arithmetic: `apps/api/src/rebates/engine.ts:119` to `:122` and again at `apps/api/src/chains/evm/rebates.ts:118` to `:121`.
-- Copy that states a duration the code holds as a setting: "A share is announced at least a day ahead" at `apps/web/src/components/VolumeRebates.tsx:55` and "A new share would be announced at least a day ahead" at `apps/web/src/components/VolumeRebates.tsx:127` (the lead is `FEE_CHANGE_LEAD_SECONDS`); "within about an hour of its end" at `apps/web/src/components/VolumeRebates.tsx:84` and `apps/web/src/components/VolumeRebates.tsx:140` (the cron).
-- The test share, 2000: `tests/backend/src/rebates.test.ts:28`, `tests/backend/src/evm-ladder-rebates.test.ts:16` and `tests/ui/src/rewards.spec.ts:105` sit exactly at `TRADER_PROGRAMS_MAX_BPS`, so lowering the ceiling breaks all three.
+- The week's length, 604800 seconds: `REBATE_WEEK_DEFAULT_SECONDS = 7 * 86_400` in `apps/api/src/env.ts`; `const UTC_WEEK_SECONDS = 7 * 86_400;` in `apps/web/src/lib/rebates.ts`; `opts.rebateWeekSeconds ?? 7 * 86_400` in `startStack` in `tools/stack/src/index.ts`; comments saying "604,800" above `rebateWeekSeconds` in `Config` in `apps/api/src/env.ts` and above `weekSeconds` in `RebateProgram` in `packages/contract/src/rebates.ts`.
+- The week grid's anchor: `const GRID_ANCHOR_MS = 4 * 86_400_000;` in `apps/api/src/rebates/engine.ts`; `tests/backend/src/rebates.test.ts`, `tests/backend/src/evm-ladder-rebates.test.ts` and `tests/ui/src/rewards.spec.ts`, each `const ANCHOR = 4 * 86_400_000;`.
+- The minimum payout, 0.01 SOL: `REBATE_MIN_DEFAULT_LAMPORTS = 10_000_000n` in `apps/api/src/env.ts`; `"REBATE_MIN_LAMPORTS": "10000000"` in the top-level `vars` of `apps/api/wrangler.jsonc`; a different value on devnet, `REBATE_MIN_LAMPORTS` in `env.devnet.vars` of `apps/api/wrangler.jsonc` (`"1000000"`), and on the test stack, `REBATE_MIN_LAMPORTS` in `tools/stack/src/index.ts` (`"1000000"`); prose "0.01 SOL" in ADR 0021, `docs/agents/settled.md` and `CLAUDE.md`.
+- The empty-account rent, 890880: `EMPTY_ACCOUNT_RENT_LAMPORTS` in `apps/api/src/env.ts`; prose in ADR 0021 ("890,880 lamports") and runbook section 17 ("890880").
+- Wallets per run, 400: `maxWallets = 400` in `runRebates` in `apps/api/src/rebates/engine.ts` and `c.req.query("maxWallets") ?? 400` in the `/v1/operator/jobs/rebates` handler in `apps/api/src/index.ts`.
+- Weeks per run, 8: `WEEKS_PER_RUN` in `apps/api/src/rebates/engine.ts` and `WEEKS_PER_RUN` in `apps/api/src/chains/evm/rebates.ts`.
+- The Ledger kind: `REBATE_KIND = "rebate"` in `apps/api/src/rebates/engine.ts`; the literal `"rebate"` again in `SPENT_KINDS` and `EVM_SPENT_KINDS` in `apps/api/src/fees/budget.ts` and in `settleOne` in `apps/api/src/chains/evm/rebates.ts` (`kind: "rebate"`); `KIND` in `apps/web/src/components/LedgerList.tsx` (`rebate: "Volume Rebate paid to a trader"`).
+- The cron: `triggers` at the top level and in `env.devnet` of `apps/api/wrangler.jsonc`, `CRONS` in `apps/api/src/index.ts` and `FEE_COLLECTOR_CRON` in `tools/stack/src/index.ts`, each `15 * * * *`.
+- The pot arithmetic: `planWeek` in `apps/api/src/rebates/engine.ts` (from `const cap` to `plan.shares`) and again in `settleWeek` in `apps/api/src/chains/evm/rebates.ts` (from `const cap` to `const shares`).
+- Copy that states a duration the code holds as a setting: "A share is announced at least a day ahead" and "A new share would be announced at least a day ahead" in `VolumeRebates` in `apps/web/src/components/VolumeRebates.tsx` (the lead is `FEE_CHANGE_LEAD_SECONDS`); "within about an hour of its end", twice in `VolumeRebates` in `apps/web/src/components/VolumeRebates.tsx` (the cron).
+- The test share, 2000: `SHARE_BPS` in `tests/backend/src/rebates.test.ts`, `WITH_REBATES` in `tests/backend/src/evm-ladder-rebates.test.ts` (`rebates: 2000`) and `SHARE_BPS` in `tests/ui/src/rewards.spec.ts` sit exactly at `TRADER_PROGRAMS_MAX_BPS`, so lowering the ceiling breaks all three.
 - The owner's first share to announce, 10% from the Burn: prose only (ADR 0021, `docs/agents/settled.md`, runbook sections 14 and 17 with `"burn":5000 ... "rebates":1000`); no code constant was found (searched `rebates: 1000` and `"rebates":1000` under the `apps`, `packages` and `tools` folders with no hit; `tests/backend/src/budget-table.test.ts` announces a share of 1000, taken from the treasury).
 
 ### Docs and copy that disagree with the code
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0021-volume-rebates.md:79` names the map `SPENT_KIND`, and `docs/agents/settled.md:71` did; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
+- `docs/adr/0021-volume-rebates.md`, under "Waiting and paying", names the map `SPENT_KIND`, and `docs/agents/settled.md`, under "Rewards and budgets" (the sentence that starts "A program built later"), did; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
   Corrected on 2026-12-10 (issue #53 of this repository): `settled.md` in place, the ADR by a dated note under its status.
 - `WalletRebate` in `packages/contract/src/rebates.ts` carries a `chain`, but no endpoint reads `evm_rebates`, and the wallet route refuses an EVM address with 400.
 
