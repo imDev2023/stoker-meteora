@@ -541,7 +541,7 @@ REGISTRY=0x... ACTION=list QUOTE=0x... OPENING_VALUE=5000000000 MULTIPLE=20 CAP_
 - Foundry 1.8.3, solc 0.8.26 (the version v4-core's PoolManager pins, which the local tests deploy from source), Cancun, via IR.
 - Dependencies are pinned in `script/deps.sh` at the revisions of the spike and the v4 hooks knowledge base; nothing under `lib/` is committed and there is no submodule.
 - `ROBINHOOD_RPC_URL` must be an archive endpoint: the fork tests pin L2 block 120,800,000 (2026-11-22), which the public RPC no longer serves.
-  In the owner's shell it comes from the global env (Alchemy's free tier); from a worktree, `direnv exec "/Volumes/Farhan/Work Folder/Dev/AI/stoker" sh -c 'cd contracts && forge test --match-path "test/fork/**"'`.
+  In the owner's shell it comes from the global env (Alchemy's free tier); from a worktree, `direnv exec "/Volumes/Farhan/Work Folder/Dev/AI/stoker-meteora" sh -c 'cd contracts && forge test --match-path "test/fork/**"'`.
   The first run reads the chain; later runs read Foundry's cache under `~/.foundry/cache/rpc/4663/`.
 - CI (`.github/workflows/ci.yml`, job `contracts`) checks the format, builds with sizes, lints `src`, and runs every test that needs no RPC on every push, with deeper fuzz and invariant campaigns (`FOUNDRY_PROFILE=ci`); it runs the fork tests only where the repository has the `ROBINHOOD_RPC_URL` secret.
   Since #251 it also runs `script/gate.sh` after the tests: an error from solhint, a Slither finding outside `slither.db.json`, or one item of the security standards' gate left failing or unanswered fails the push.
@@ -896,6 +896,7 @@ Operational (for #251):
 - [x] The score, its date and its assumptions are above; it was re-scored for the finished hook by #251 (`GATE.md`) and is again when real TVL reaches $1M.
 - [x] The unclosed items (the two hard stops, the issuer's burn and upgrade) are written as accepted risk in `GATE.md`, under "What none of this covers"; the deployment's runbook and what to do about a stolen key, a wrong Listing or a defect are `docs/runbooks/evm-mainnet.md` (#251).
 - [ ] The owner has not rehearsed the runbook from the hardware wallet, and the API's two alarms it makes a condition of mainnet (#254, #255) are not built.
+  Since then (read against the code on 2026-12-10): one of the two is built, the alarm on a posted Round Root the index does not reproduce (`round_root_mismatch`, `apps/api/src/chains/evm/roots.ts`, stoker#255); the other, an alarm on a `CreatorTierRaised` the stack did not send, is not, since no alert kind in `packages/contract/src/index.ts` names it and `apps/api/src/chains/evm/books.ts` records every raise it reads.
 
 ### The Tax Vault's score (#245)
 

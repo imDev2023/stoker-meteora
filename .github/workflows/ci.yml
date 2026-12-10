@@ -54,9 +54,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Includes the rule that keeps @launchpad/chain and the Raydium SDK out of the web app (ADR 0003).
+      # Includes the rule that keeps @launchpad/chain, the Raydium SDK and Meteora's SDKs out of the web app (ADR 0003).
       - run: pnpm lint
       - run: pnpm typecheck
+      # packages/chain's unit tests (#9): the Meteora venue against the spike's saved devnet transactions; no chain, no network.
+      - run: pnpm test:chain
 
   # The black-box backend suite: the API under wrangler, a real Postgres, and the local chain on Surfpool (the Raydium
   # devnet programs from fixtures, embedded in the test process; see tools/localnet), since runners have no

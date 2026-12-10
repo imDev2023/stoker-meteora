@@ -26,6 +26,28 @@ The text is the original's, one sentence a line.
   The local chain's GlobalConfigs are devnet's loose ones; mainnet's want at least 15% of the supply in the pool and, on SOL's, at least 20% sold and at most 80% locked, so a limit that mainnet enforces is checked by arithmetic (`creatorLockCapBps`), never by a launch failing locally.
   A script that starts a local chain and stops it keeps running on web3.js's websocket retries: end it with `process.exit(0)`, and never pipe a long run through `tail`, which shows nothing until it ends.
 
+## Meteora: DBC and DAMM v2
+
+Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotchas are in `spike/meteora-dbc-devnet/README.md` and still apply.
+
+- An exact-in buy of more than a curve has left is refused, in the SDK's quote ("Liquidity in bonding curve is insufficient") as by the program, so every buy is quoted and sent as a partial fill (`curveSwapMode`): it takes what it asks for while the curve has it, and only what is left at the end.
+  By Meteora's docs `amount_1` is the least output in both modes, so a partial fill is still held to its floor, and the program's own refusal of the exact-in case is `AmountLeftIsNotZero` (6047); neither was exercised on a chain in #9, only the completing buys of the spike, which carried a floor and landed above it.
+- The spike's devnet config with a Creator Lock took the lock out of the pool's coins (the pool kept 10.69% of the supply), which is not ADR 0023's rule.
+  `buildConfig` takes it out of the sale, and devnet's program accepts that for every step (`test/fixtures/devnet-simulated/configs.json`); the solver reproduces the spike's figures only when it is given the spike's split (`solveCurve({ locked })` with the sale left whole).
+- A simulation of `create_config2` with `sigVerify: false` returns the config account as the program would store it (`accounts` in the simulate call), for no SOL and no key: that is how a new launch option gets devnet's answer.
+- DBC emits three events for one swap (`EvtSwap`, `EvtSwap2`, `EvtSwap3`): only `EvtSwap3` carries the wallet-side amounts of a taxed coin (`included_transfer_fee_amount_in`, `excluded_transfer_fee_amount_out`), and only `EvtSwap2` the Graduation Target (`migration_threshold`); the decoder joins the two.
+  Its `trading_fee` is the part the config's fee claimer collects and `protocol_fee` Meteora's, so the fee a trader paid is their sum.
+- Both programs emit events through a self-invocation (`emit_cpi!`), never to the log, so an event is an inner instruction after the one that caused it; DAMM v2's trade direction 0 is the coin for the Quote Asset (a sell), DBC's 1 is a buy.
+- The DBC SDK offers its swap quotes only as methods of a client that wants a `Connection` (`pool.swapQuote2`); `programs.ts` builds the client once on a connection that is never used.
+  A taxed coin's quote needs no mint: with nothing passed, the SDK takes the tax from the config's own `transferFeeFlag` and `transferFeeBasisPoints`.
+  A Token-2022 Quote Asset does need its decoded mint and the epoch.
+- The SDK's own first buy (`createPoolWithFirstBuy`) and the DAMM v2 SDK's `swap` send the older exact-in `swap` instruction; ours send `swap2` on the same accounts.
+- `migration_damm_v2` still names a `migration_metadata` account (the PDA of `"damm_v2"` and the curve) that nothing creates any more, wants both position NFT mints as signers whoever the liquidity goes to, and takes DAMM v2's config as a remaining account.
+- An optional account left out of an Anchor instruction is the program's own id in its place, read-only; `ix.ts` writes it so, and the decoder reads a referral account only when the event says the trade was referred.
+- The SDKs bring Anchor 0.31 beside the package's own 0.32, and Anchor 0.31's CommonJS build asks for the bare `util` module: a bundle for the Worker resolves it only through Wrangler's `nodejs_compat` handling, which #10 is the first to exercise (a plain esbuild bundle for workerd resolved, at 1.8 MB unminified with web3.js and Anchor, but was not run under workerd in #9).
+- A recording of devnet (`test/fixtures/rpc/`) answers by method and parameters, so a test that hands the SDK a random key asks for an account the recording never saw: use a fixed key wherever the SDK looks a token account up.
+- Two of the spike's taxed buys ("taxed-buy" and "taxed-buy-2") are not consecutive trades: the curve's reserve shows a sell of the run's first, interrupted attempt between them that the README does not list, so a quote for the second cannot be rebuilt from the first.
+
 ## Transactions and web3.js
 
 - A SOL transfer of less than an account's rent-exempt minimum (890,880 lamports) to a wallet with no SOL fails; the Creator Forward lets such a share wait, and a Reward Round returns such a payout to the pot.
@@ -73,7 +95,7 @@ The text is the original's, one sentence a line.
   Only DAMM v2's customizable migration config (`A8gMrEPJ...`) is on the local chain: a DBC config with a fixed migration fee option (0 to 5) graduates through one of DAMM v2's other six configs, which the chain does not have (ADR 0031 uses the customizable option alone, and no other was tried here); a slice that needs one adds it to `tools/localnet/meteora.json` first.
 - A vanity prefix that starts with a letter after `J` costs 1,000 times what 58^n says: 94% of keys encode to 44 base58 characters, which can only begin with `1` to `J`, so a first character from `K` to `z` (every lowercase one included) needs a 43-character key, 1 in 1,000, and the rest of the prefix is 1 in 58 each.
   `Stoker` is therefore 1 in 6.6e11 keys.
-  `solana-keygen grind` on this Mac (20 threads, Xeon W-2150B) does about 424,000 keys/s, read from the `Searched N keypairs in Ts` lines of its log (`~/.config/stoker/mainnet/grind.log`), so one `Stoker` key is 18 days expected and four about 72 (measured 2026-10-09: 1.1e11 searched in 74 h and nothing found, which is the 84% case); `Stoke` is 7.4 h a key and `Stok` 8 minutes.
+  `solana-keygen grind` on this Mac (20 threads, Xeon W-2150B) does about 424,000 keys/s, read from the `Searched N keypairs in Ts` lines of its log (`grind.log`, kept with stoker's keys), so one `Stoker` key is 18 days expected and four about 72 (measured 2026-10-09: 1.1e11 searched in 74 h and nothing found, which is the 84% case); `Stoke` is 7.4 h a key and `Stok` 8 minutes.
   A suffix is worse again.
   Estimate from the log's rate and this arithmetic, never from 58^n.
   Two chains side by side (the dev stack's and a suite's) slow the longest flows too: `burn.test.ts`'s graduated Reward Launch takes 80 s alone and overran 90 s in a full run next to the dev stack, so it has 180 s.

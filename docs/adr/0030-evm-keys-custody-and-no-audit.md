@@ -1,6 +1,10 @@
 # On EVM chains one hardware wallet is the Admin, three bounded keys sit on a server, the contracts are unaudited and say so, and STOKER stays on Solana
 
 Status: accepted by the owner on 2026-11-23 (#235), not built.
+Note (2026-12-10): "not built" was true on that day and is not now.
+Built since and rehearsed on testnet 46630: the keys are `contracts/src/StokerKeys.sol` (stoker#243), what stands in an audit's place is `contracts/GATE.md` (stoker#251), and the site's statement is `apps/web/src/components/UnauditedStatement.tsx` (stoker#253).
+Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
+The decision below is unchanged.
 It amends #231's "The privileged keys are four", its "the site's plain statement that the contracts are unaudited" (now with its words and its places) and its "an EVM chain's budget is bridged there and spent".
 Solana's key custody (ADR 0004) and the Budget Table (ADR 0019) stand untouched.
 

@@ -1,6 +1,10 @@
 # On EVM chains the Platform Fee is 1.00% for life, a Referrer Fee comes on top, and there is no Graduation Fee
 
 Status: accepted by the owner on 2026-11-23 (#235), not built.
+Note (2026-12-10): "not built" was true on that day and is not now.
+Built since and rehearsed on testnet 46630: the Platform Fee, the Referrer Fee and the ladder key's `raiseTier` are in `contracts/src/StokerHook.sol` (stoker#241, stoker#243, stoker#248), the API's `evm-ladder` job raises a tier (`apps/api/src/chains/evm/ladder.ts`, stoker#254), and `GET /v1/platform` reads each chain's fees from the chain (`apps/api/src/evm/site.ts`, stoker#256).
+Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
+The decision below is unchanged.
 It amends #231's "The rates mirror Solana's", its "a referrer's to the referrer" and its "Graduation ... takes the Graduation Fee".
 Solana's fee model (ADR 0009), its Creator Ladder (ADR 0020), its referral share (#21) and its Graduation Fee (ADR 0015) stand untouched.
 

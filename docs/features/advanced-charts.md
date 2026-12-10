@@ -47,7 +47,8 @@ The licence terms ADR 0017 records:
 - The library's own attribution stays as the library draws it.
 
 What was decided in the build and recorded in ADR 0017, with no separate owner's verdict recorded for each: fetching one pinned release at build time (over a private submodule or a private fork), a JavaScript datafeed in the web app (over a UDF adapter on the API), typings written by hand, the `before` and `limit` paging on the candles endpoint, joining the live read to the page's four-second refresh, and painting the chart from the site's tokens.
-ADR 0017's status line still reads "waiting for the owner's review"; the merge is recorded in `docs/agents/history.md` (2026-11-08).
+ADR 0017's status line reads "waiting for the owner's review", and a dated note under it (2026-12-10) records the merge of 2026-11-08, as `docs/agents/history.md` does.
+The owner's verdict of 2026-12-10 (issue #30 of this repository) is in a second note there: the licence covers this project's workers.dev target.
 
 The marks' standing rules: `TWITTERAPI_API_KEY` is never set from a session, and the mentions code is never removed (ADR 0018, the project's hard rules).
 

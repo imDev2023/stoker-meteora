@@ -23,7 +23,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 ### The frontier (2026-12-10)
 
 - **Done:** setup (PR #4), the devnet spike (#2, PR #5, `spike/meteora-dbc-devnet/README.md`) and the owner's verdicts (#3, ADR 0031).
-- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, and the feature records of the product as it stands, #22 to #25.
+- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
   The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
 - **CI:** `check`, `backend` and `contracts` run on every push with no secret; the EVM fork tests skip without `ROBINHOOD_RPC_URL` (`docs/agents/run-and-test.md`).
@@ -60,10 +60,11 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 
 - `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only; what the rebuild replaces first.
+  The Meteora venue is its subpath `@launchpad/chain/meteora` (#9).
 - `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
 - `packages/contract` - the zod API contract shared by the API and every client.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
-- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five jobs (graduation watch, Quote Registry, Fee Collector with the Creator Forward and the rebates, Reward Engine, Burn).
+- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five crons, which run sixteen jobs (`docs/agents/code-map.md`).
 - `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
 - `tools/localnet` - the local chain with Raydium's devnet programs and Meteora's, fetched from devnet at start into an ignored cache (#8); `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
 - `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
@@ -74,7 +75,7 @@ The long form is `docs/agents/run-and-test.md`.
 
 - Dev: `docker compose up -d` (Postgres on 5442), `pnpm localnet` (chain on 8899, writes `tools/localnet/.ledger/state.json`), `pnpm stand-ins` (8797 and 8798), the API with `pnpm exec wrangler dev --port 8791 --test-scheduled` and its `--var`s from `state.json`, the web with `pnpm dev` (3100).
   One `curl localhost:8791/__scheduled` before anything can launch.
-- Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm lint` and `pnpm typecheck`.
+- Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm test:chain` (unit, seconds); `pnpm lint` and `pnpm typecheck`.
   CI runs lint, typecheck and the backend suite on every push; run the suite a change touches locally and say so in the PR.
 - The UI suite and any web build need TradingView's library, fetched with `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` (ADR 0017).
 - Without Docker: `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres`; `STACK_LOG_DIR` keeps each process's log.
@@ -95,6 +96,7 @@ Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they 
 - Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
 - Configs are lazy, never closed or changed; a stale target is a new config; anyone may launch on ours.
 - The local chain fetches Meteora's programs from devnet at start, in CI too; none is ever committed.
+- This project is `stoker.markets` and will replace the current site (owner, 2026-12-10).
 
 Chain and launches:
 

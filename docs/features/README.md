@@ -80,6 +80,8 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 | A Launch | [launch.md](launch.md) | LaunchLab |
 | The Ledger | [ledger.md](ledger.md) | Any: every venue's jobs write to it |
 | Meteora's programs on the local chain | [local-chain-meteora-programs.md](local-chain-meteora-programs.md) | Meteora: the local chain and CI |
+| Launch configs on the Dynamic Bonding Curve: the launch shape, the fees, the Creator Lock's and the tax's steps | [meteora-launch-configs.md](meteora-launch-configs.md) | DBC and DAMM v2 |
+| The Meteora venue in `packages/chain`: addresses, instructions, quotes and the decoder | [meteora-venue.md](meteora-venue.md) | DBC and DAMM v2 |
 | The operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab and CPMM |
 | Payout Asset | [payout-asset.md](payout-asset.md) | LaunchLab's curve, then the Raydium CPMM pool (Reward Sales) |
 | Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |

@@ -4,6 +4,7 @@ Stoker's EVM contracts have not been audited by an independent firm: the owner d
 This file is the report of what stands in its place, and of what that does not cover.
 It was written by the agent of lane `evm-gate` on 2026-11-27, for the tree that carries it; the owner reads it before anything is deployed to a live chain.
 It was reworked on 2026-11-28 for three things: the Round Delay became a deployment's setting (sections 1 and 4), the whole-set campaign was rebuilt after the main session's review found it proved less than section 3 said, and the gate's own Slither step turned out to pass findings it claimed to fail (section 5).
+Note (2026-12-10): the report says in two places that the parts off the chain are not built, which was true of its tree and is not now; each place carries a dated line, and nothing else here is changed.
 
 It has five parts: the security standards' pre-deployment gate, the v4 hooks safety checklist scored for the finished set, the invariant campaign over the whole set, the checks of a deployment, and static analysis.
 The last section says plainly what none of them proves.
@@ -47,7 +48,7 @@ They are in `.evm-standards.json`, one sentence or two each, and the owner's rea
 | Coverage near 100% | Not measured; guard-removal runs stand in for it. |
 | An external audit | The owner's decision. |
 | A bug bounty | None exists, and none is decided. |
-| Monitoring of invariant drift | The API's two alarms are not built (#254, #255); the runbook makes them a condition of mainnet. |
+| Monitoring of invariant drift | The API's two alarms are not built (#254, #255); the runbook makes them a condition of mainnet. Since then (2026-12-10): the Round Root alarm is built (`round_root_mismatch`, `apps/api/src/chains/evm/roots.ts`); an alarm on a `CreatorTierRaised` the stack did not send is not (no alert kind names it). |
 | A security contact | None is published yet (#256). |
 
 **The multiplier.**
@@ -404,6 +405,8 @@ Said once, plainly, so nobody reads a green gate as more than it is.
 - **Uniswap v4 itself, and OpenZeppelin's `BaseHook`**, in a release (v1.2.1) that none of its three review reports covers.
 - **The factory's runtime on a live chain**, beyond the explorer's verification of its source.
 - **Anything off the chain**: the Reward Engine's rounds, the count of Active Days, the Keeper, the alarms, the site's quotes. None is built or it is another slice's.
+  Since then (2026-12-10) those slices have landed: the rounds (`apps/api/src/chains/evm/rounds.ts`), the count of Active Days (`ladder.ts`), the Keeper (`keeper.ts`), the Round Root alarm (`roots.ts`) and the site's quotes (`apps/api/src/evm/trade.ts`), each with its backend tests and rehearsed on testnet 46630.
+  They are still outside what this gate covers: none of its five parts reads them.
 - **A live chain.**
   Nothing has been deployed to one.
   The testnet's deployment is a rehearsal of the scripts and the paths, with a test Admin whose key is a file.

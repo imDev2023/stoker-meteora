@@ -73,3 +73,5 @@ export {
   type DepositSide, type LiquidityAdded, type LiquidityAddition, type LiquidityAddRequest, type LiquidityKeeper, type PoolDeposit,
   type RewardLiquidityAddition, type RewardLiquidityRequest,
 } from "./liquidity";
+// The Meteora venue (ADR 0031: the Dynamic Bonding Curve, graduating into DAMM v2) is `@launchpad/chain/meteora`, a
+// subpath of its own, so that nothing which imports this file bundles Meteora's SDKs before it asks for them.
