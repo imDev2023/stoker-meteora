@@ -67,8 +67,7 @@ What `docs/agents/settled.md` and the ADRs mark as an agent's call:
 - Delisting in the Quote Registry and the immediate revoke of a server key (`contracts/README.md`, "The Quote Registry" and "The Admin and the server keys").
 - Base before BSC after Robinhood Chain, "the lanes' calls, the owner's to overrule".
 
-Each ADR's status line, `CONTEXT.md` ("Decided on 2026-11-23 ... and not built") and the head of that section of `docs/agents/settled.md` still say "not built".
-The code is built and rehearsed on the testnet (see History); the statuses were not updated.
+Each ADR's status line says "not built", which was true on 2026-11-23; a dated note under each (2026-12-10) names the files that now hold its decision, and `CONTEXT.md` and `docs/agents/settled.md` say built since and rehearsed on the testnet (see History), on no live chain.
 
 ## Settings
 

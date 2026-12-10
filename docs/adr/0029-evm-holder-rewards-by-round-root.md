@@ -1,6 +1,10 @@
 # On EVM chains Holder Rewards are paid by a Round Root that waits 24 hours and that a cold Guard can cancel
 
 Status: accepted by the owner on 2026-11-23 (#235), not built.
+Note (2026-12-10): "not built" was true on that day and is not now.
+Built since and rehearsed on testnet 46630: the Distributor is `contracts/src/Distributor.sol` (stoker#247), and the rounds, the Round Roots and the alarm on a root the index does not reproduce are the API's (`apps/api/src/chains/evm/rounds.ts`, `roots.ts`, the alert `round_root_mismatch`; stoker#255, stoker#312).
+Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
+The decision below is unchanged.
 It amends #231's "Holder rewards": "On cheap chains the keeper submits every claim ...; on Ethereum holders claim for themselves" and "The root key is the largest trust point of the design".
 Solana's Reward Rounds (ADR 0006), its Payout Asset (#43) and Holding Weight (ADR 0022) stand untouched.
 

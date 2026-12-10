@@ -1,6 +1,10 @@
 # On EVM chains a Quote Asset is listed with its issuer's powers stated, and the Quote Registry is written by a cold key
 
 Status: accepted by the owner on 2026-11-23 (#235), not built.
+Note (2026-12-10): "not built" was true on that day and is not now.
+Built since and rehearsed on testnet 46630: the registry is `contracts/src/QuoteRegistry.sol` (stoker#243), and the Quote Risk Labels and the chain's naming rules are the API's (`apps/api/src/evm/site.ts`, `apps/api/src/evm/names.ts`; stoker#253, stoker#256).
+Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
+The decision below is unchanged.
 It amends #231's listing rule ("an ERC-20 with no transfer fee and no rebasing balance"), its "No key can reach a coin's liquidity" and its registry key as one of four bounded keys.
 Solana's Quote Registry (ADR 0005), its Asset categories (ADR 0010) and the region gate (ADR 0014) stand untouched.
 

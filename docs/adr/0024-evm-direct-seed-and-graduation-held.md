@@ -1,6 +1,10 @@
 # On EVM chains a Launch is a Direct Seed, and Graduation is the target held for one hour
 
 Status: accepted by the owner on 2026-11-23 (#235), not built.
+Note (2026-12-10): "not built" was true on that day and is not now.
+Built since and rehearsed on testnet 46630: the Direct Seed is `contracts/src/StokerFactory.sol`, the Graduation Hold is in `contracts/src/StokerHook.sol` and the Creator Lock is `contracts/src/StokerCreatorLock.sol` (stoker#241, stoker#244), and the API and the site launch and read them (`apps/api/src/evm/launch.ts`, `coinReads.ts`; stoker#253, stoker#256).
+Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
+The decision below is unchanged.
 It is the first of seven decisions for the EVM chain family (ADR 0024 to 0030, PRD #231).
 Solana's launch shape (ADR 0005), its Graduation and its Creator Lock (ADR 0023) stand untouched; this decision amends #231's "Graduation is a threshold" and its "one transaction and one signature".
 

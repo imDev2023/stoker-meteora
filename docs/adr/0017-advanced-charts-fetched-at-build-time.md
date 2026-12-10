@@ -1,6 +1,10 @@
 # Advanced Charts on the coin pages: TradingView's library fetched at build time, fed from our own candles
 
 Status: built on 2026-11-06 for #126 (the owner's go of 2026-11-05 and 2026-11-06), waiting for the owner's review.
+Note (2026-12-10): no longer waiting.
+The owner merged it on 2026-11-08 (stoker's PR 175, in the batch `docs/agents/history.md` records under that date), and the chart is on `main` since (`apps/web/src/components/CoinChart.tsx`, `apps/web/scripts/charting-library.mjs`).
+Note (2026-12-10, the owner's verdict on issue #30 of `imDev2023/stoker-meteora`): the licence's "our own site only" covers that project's workers.dev target.
+The rule below is unchanged there: the library is never committed, and it is served from the site's own origin alone.
 
 On 2026-10-27 the owner's GitHub account was granted TradingView's private `tradingview/charting_library` (Advanced Charts).
 Its licence allows use on our own site only, and this repository is public, so the library can never be committed here, published to a public CDN or served from anywhere but our own origin.

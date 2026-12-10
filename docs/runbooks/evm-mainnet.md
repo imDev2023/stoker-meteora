@@ -4,6 +4,10 @@ What the owner does to put Stoker's EVM contracts on Robinhood Chain (4663), in 
 No agent deploys to a mainnet: every step here that sends a transaction is the owner's.
 The contracts have not been audited by an independent firm (ADR 0030); `contracts/GATE.md` is what stands in an audit's place and what it does not cover.
 
+This is stoker's runbook as copied on 2026-12-09, kept as a record: the EVM side is not changed in this repository (`CLAUDE.md`).
+The Worker `stoker-api` and the `--env production` it deploys with are stoker's; this repository has neither, and nothing here is run against them.
+Every `#N` below is `imDev2023/stoker`'s.
+
 ## 0. Before anything is sent
 
 Each of these is a condition, not advice.
@@ -45,7 +49,7 @@ The Opening Value and the Graduation multiple are not here: they are each Listin
 cd contracts
 ./script/deps.sh && forge build
 script/deploy.sh robinhood fork
-DEPLOYER_KEY_FILE=~/.config/stoker/robinhood/deployer.key script/deploy.sh robinhood live
+DEPLOYER_KEY_FILE=<the deployer's key file> script/deploy.sh robinhood live
 ```
 
 The first `deploy.sh` deploys the whole set to a fresh fork of the chain and runs every check there; run it on the day.
