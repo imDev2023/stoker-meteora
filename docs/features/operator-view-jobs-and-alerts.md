@@ -49,7 +49,7 @@ Each job's own record covers what it does; this record covers only how it is run
 | Job | One line | Manual run |
 | --- | --- | --- |
 | `quote-registry` | The Quote Registry refresh and the curve rules, and the fees re-read from the chain | yes |
-| `graduation-watch` | First what the Operations Wallet holds (`operationsWallet` in the run's summary); then Launches sold out but not migrated, and the new pools' backfill | no endpoint |
+| `graduation-watch` | Launches sold out but not migrated, the Indexer's poll (the new pools' backfill and the followed accounts) and the keeper's balance | no endpoint |
 | `reward-tax-lock` | Locks the Reward Tax of graduated Reward Launches | no endpoint |
 | `metadata-upload` | The Metadata Upload to Arweave; also run right after a launch is indexed | yes |
 | `fee-collector` | The Fee Collector | yes |
@@ -74,13 +74,13 @@ The run answered is the one the request made, by its id, whatever other run of t
 | Kind | Subject | Raised by | Resolved by |
 | --- | --- | --- | --- |
 | `job_failed` | the job's name | `apps/api/src/jobs.ts`, when a run throws | the next successful run of that job (same file) |
-| `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no migration found on chain | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
+| `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no migration found on chain; on Meteora that is a keeper switched off or one whose Graduation failed, and the message says which | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
 | `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a graduated Reward Launch's tax authority is not the Operations Wallet | the same job, on the run that records the coin's tax as final: locked by the Operations Wallet once it holds the authority, or found already given up |
 | `reward_round_stalled` | the round's id | `apps/api/src/rewards/engine.ts`, for a round still `paying` an hour after it opened | the same function, once the round is no longer `paying` |
 | `operations_low` | `solana` | `apps/api/src/operationsWallet.ts`, at the start of a `graduation-watch` run that finds the Operations Wallet's SOL under `OPERATIONS_FLOOR_LAMPORTS`; the message carries the wallet's address, what it holds and the floor | a run that finds the balance at or above the floor |
 | `indexer_skipped` | the chain | `apps/api/src/chains/evm/indexer.ts`, while any transaction is set aside and not yet written; the message carries the count | the same function, when none is left (a later run or a replay wrote them) |
 | `indexer_behind` | the chain | `apps/api/src/chains/evm/indexer.ts`, when a run ends further behind the chain's head than the deployment allows | a run that ends within the limit |
-| `keeper_low` | the chain | `apps/api/src/chains/evm/keeper.ts`, while the Keeper's native balance is under the deployment's least | a run that finds the balance at or above it |
+| `keeper_low` | the chain | `apps/api/src/chains/evm/keeper.ts`, while the Keeper's native balance is under the deployment's least; for `solana`, `watchKeeperBalance` in `apps/api/src/graduation.ts`, while the Operations Wallet holds less than `KEEPER_MIN_LAMPORTS` (issue #16) | a run that finds the balance at or above it |
 | `round_root_mismatch` | `<chain>:<round>` | `apps/api/src/chains/evm/roots.ts`, when a posted Round Root is not reproduced by the API's index | the Indexer reading the root's `RootCancelled` event (same file) |
 
 How an alert lives:
@@ -132,7 +132,7 @@ All paths are under `/v1/operator` and behind the operator token.
 | `GET /jobs` | The newest 100 job runs, of one job with `?job=` (400 on an unknown name), and every job transaction still `pending` |
 | `POST /jobs/<name>` | Runs one job now, for the fourteen names marked "yes" above |
 | `GET /indexer/failures` | The transactions an EVM chain's Indexer is trying again or has set aside, `?chain=` to name one chain |
-| `POST /indexer/replay` | Reads one transaction or a block range of an EVM chain again, under the Indexer's lease; 409 while a run holds it |
+| `POST /indexer/replay` | Reads one transaction or a block range of an EVM chain again, under the Indexer's lease; 409 while a run holds it. With `"chain": "solana"` and a signature, indexes that transaction again and sets the rows it wrote to what the decoder gives now (issue #16, `docs/features/indexer.md`) |
 | `POST /fees/announce` | Announces a Platform Fee and Creator Fee change, 422 if sooner than the lead time |
 | `POST /fees/prepare` | Builds the unsigned `update_platform_config` transaction of a due announcement; 422 before its time, 409 once applied, 404 if unknown |
 | `POST /rewards/rules` | Announces the next version of the Reward Round rules |
@@ -278,7 +278,8 @@ Not tested:
 - `operations_low` on the suite's own API and wallet: not tested there, since the wallet's SOL is other files' to add up; the test uses an API of its own.
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
-- `keeper_low`, raised or resolved: not tested.
+- An EVM chain's `keeper_low`, raised or resolved: not tested.
+  Solana's `keeper_low` is, raised once and resolved, by `tests/backend/src/meteora-indexer.test.ts`, which also holds the `graduation_stuck` alert of a keeper switched off and Solana's replay (401 without the token, 400 for no signature, 404 for an unknown one).
 - That a failed post to the webhook is tried again on the next run, and that an alert reopened after it was resolved is posted a second time: not tested.
 - The page's alerts card, its fee-change form and prepare button, the region gates card and the 10 second refresh: not tested in the UI suite.
 - `POST /v1/operator/fees/prepare` answering 409 for an applied announcement and 404 for an unknown one: not tested.
@@ -398,3 +399,4 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
 - 2026-12-10, #39: the `operations_low` alert and `OPERATIONS_FLOOR_LAMPORTS`, read at the start of every `graduation-watch` run; `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/checks/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.
+- 2026-12-10, issue #16: `keeper_low` is raised for `solana` too, by the graduation watch, while the Operations Wallet is under `KEEPER_MIN_LAMPORTS`; `POST /v1/operator/indexer/replay` takes a Solana signature; the `graduation-watch` job's summary carries what the Indexer's poll read (`followed`, `unread`) and the keeper's balance (`keeper`), and its run fails, after doing everything else, when a step of it did.

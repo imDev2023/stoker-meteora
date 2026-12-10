@@ -63,6 +63,7 @@ The prepare endpoint (`apps/api/src/index.ts`) asks the venue for the config bef
 The table is `launch_configs` in `packages/db/src/schema.ts`, by `packages/db/migrations/0041_launch_configs.sql`: the address, the venue, the Quote Asset, the launch options by their stable name, the Graduation Target, and the creating transaction.
 A config's address also goes on the draft (`launch_drafts.config`) and on the Launch (`launches.config`), which `GET /v1/launches` and `GET /v1/launches/{mint}` answer as `config`.
 A new config's address is added to the Helius webhook where one is configured (`apps/api/src/helius.ts`), since every launch and curve trade on it names it.
+For the same reason every config of the registry is one of the Indexer's followed accounts: its poll reads the config's history beside the webhook, from the first run after the config was made and for good (`apps/api/src/venues/meteora/follow.ts`, `docs/features/indexer.md`).
 
 ## What guards it
 
@@ -72,7 +73,7 @@ A new config's address is added to the Helius webhook where one is configured (`
 - `packages/chain/test/meteora/config.test.ts`: what `buildConfig` makes and `readLaunchConfig` reads back, for every option set.
 - `tests/backend/src/row-security.test.ts` and `scripts/row-security.mjs`: the table has Row-Level Security.
 - Not tested: two launches prepared at the same moment for a key with no config, and a config adopted from the chain by a second database (the second API of the tracer's test uses a database that never saw another's configs, on a key nobody had made). Both rest on the derived address, which is exercised on every creation.
-- Not tested: the webhook gaining the config's address; the Indexer's slice (#16) owns the webhook's list.
+- The webhook gaining the config's address, the poll following it, and a coin on a config outside the registry being nobody's: `tests/backend/src/meteora-indexer.test.ts`.
 
 ## How to change it
 
@@ -89,3 +90,4 @@ A new config's address is added to the Helius webhook where one is configured (`
 
 - 2026-12-10, issue #10: built in its first form, for a standard coin paired with SOL. Migration `0041`.
 - 2026-12-10, issue #13: the Creator Lock's six steps are open, a config each on first use; a key carries the length of a lock's day.
+- 2026-12-10, issue #16: every config of the registry is followed by the Indexer's poll.

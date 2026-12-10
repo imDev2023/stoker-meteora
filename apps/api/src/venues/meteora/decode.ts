@@ -108,7 +108,7 @@ export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: 
         },
       });
     } else {
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool });
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: e.sender });
     }
   }
   return events;

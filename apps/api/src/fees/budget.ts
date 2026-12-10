@@ -13,8 +13,12 @@ import { allPrices, worthOn, type QuotePrice } from "./value";
 
 const WSOL = WSOL_MINT.toBase58();
 
-/** The Ledger kinds that are revenue, named positively: what the platform collected, before the Creators' share. */
-export const REVENUE_KINDS = ["platform_fee", "pool_fee", "fee_key"] as const;
+/**
+ * The Ledger kinds that are revenue, named positively: what the platform collected, before the Creators' share. A
+ * Creator has a share of the first two alone (`creatorShares.ts`); a locked position's own fees on LaunchLab and a
+ * Graduation's surplus on Meteora are the platform's whole.
+ */
+export const REVENUE_KINDS = ["platform_fee", "pool_fee", "fee_key", "graduation_surplus"] as const;
 
 /**
  * The Ledger kinds each row's spending is recorded under, in SOL: the Burn's and the Flywheel's buys, whether they burn

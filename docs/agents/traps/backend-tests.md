@@ -45,6 +45,12 @@ The text is the original's, one sentence a line.
   The same file freezes that account for one run to see a claim fail and the other collections go on, so one `fee-collector` run of every backend run is failed on purpose with `platform_fee <the asset's vault>: failed` (beside `operator.test.ts`'s simulated one), and a file that reads the job's runs must allow for both.
   A test that needs an unlucky address of its own makes one with `mintWithUnluckyAccount` (`client.ts`): the search doubles with every try, about three seconds at 13 and six at 14.
 
+- A file that tests a job on Meteora (#12: `meteora-fees`, `meteora-earnings`, `meteora-rebates`) runs it with `api.job("fee-collector" | "creator-forward" | "rebates")`, one job at a time, and reads the run's summary; the Meteora API has a treasury of its own (`api.treasury`, a key with a little SOL), so its first Fee Collector run sweeps the operations wallet's 20 SOL down to the float and a balance assertion must subtract the sweep.
+  Every coin of the file's database is claimed by every run, so a test sums the run's own Ledger entries, never one coin's fees, when it adds up the wallet.
+  The collector sends 25 claims of a kind a run and nothing under `COLLECT_MIN_LAMPORTS` (100,000 lamports on the stack): a First Buy of 0.05 SOL leaves 400,000 lamports to claim, one of 0.005 SOL too little.
+  A Graduation writes a `graduation_fee` entry under the coin, so "the coin's revenue" names its kinds (`platform_fee`, `pool_fee`, `graduation_surplus`).
+  A setting of the file's own goes in `startMeteoraApi({ ... })` (the rebates file pays from a tenth of the suite's minimum); a ladder or a Budget Table announced there needs no restoring, the database is dropped with the file.
+  `neverLanded()` and `failedOnChain()` (`meteora.ts`) stand for the transaction a run that died wrote down: a job's row with one of them is settled as `expired` or `failed` by the next run.
 - A file that launches on Meteora (#10) starts an API of its own for it, `startMeteoraApi()` in `tests/backend/src/meteora.ts`, and runs its steps inside `api.on(...)`.
   That API has an operations wallet of its own, funded when it starts, so the rent of its configs and Graduations never moves the wallet other files add up, and a database of its own, which it must have: its Quote Registry refresh writes Meteora's Quote Assets over the registry's rows, and on the suite's database a Creator Forward would pay a DBC coin's Creator out of LaunchLab's claims (a curve trade's fee counts as collected once any claim of its Quote Asset has landed) and the Flywheel would pick the coin, so the files that assert those figures would fail by the order they ran in.
   It shares the suite's chain and stand-ins, so the Helius stand-in's webhook gains its configs and graduated pools: a test asserts that list with `toContain`, never whole.
@@ -63,6 +69,13 @@ The text is the original's, one sentence a line.
   A round's page (`GET /v1/rewards/rounds/:id`) shows a payout's `signature` only once it is paid: a payout in flight reads `sending` with `signature: null`.
 - A share's files are a new mix whenever a file is added or a time is recorded in `tests/backend/shares.json` (#52, 2026-12-10): `burn.test.ts` failed in CI the first time it ran in a share behind `earnings-burn.test.ts`, whose graduated coin the Flywheel picked while the operations wallet still held the Creator's share of it.
   That one was a defect of the Burn and is fixed; a file that only fails in one share is read the same way, as an order the unsplit suite could always have run in, and `BACKEND_SHARE=<n>/5 pnpm test:backend` runs that share on a Mac.
+
+- `startMeteoraApi(settings)` starts the Meteora API with settings of its own beside the suite's, and since #16 hands back its operations wallet: `meteora-indexer.test.ts` runs with the keeper off (`GRADUATION_KEEPER=off`), a poll that comes round in a second and a longer alert time.
+  Its `watch()` waits out the poll's interval before each run and reads the run's summary from `GET /v1/operator/jobs?job=graduation-watch`, since `/__scheduled` answers nothing of what a run did.
+  The backend stack's own API sets `INDEXER_POLL_SECONDS` to a day (`tools/stack/src/index.ts`), so the poll never reads a pool behind a LaunchLab test's back; a stack that sets it short indexes every pool trade a test left undelivered on purpose.
+  The local chain sends neither a version 1 transaction nor a routed trade (no router is deployed there, and web3.js v1 cannot build version 1), so those are the decoder's unit tests on mainnet's own transactions, never a backend test.
+  A wallet that must be a sniper buys before the first `watch()`: the Snipe Window is 40 slots, about 16 seconds, and one run of the watch with its wait takes a quarter of that.
+  The alert sink is the suite's, shared by every API a file starts: count the posts for a subject of the test's own (a mint), or for `solana` filter by the wallet in the text.
 
 ## The EVM side (#252)
 

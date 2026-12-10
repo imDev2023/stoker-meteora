@@ -6,8 +6,8 @@ import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { describe, expect, it } from "vitest";
 import { decodeMeteoraTransaction, type MeteoraEvent, type MeteoraGraduation, type MeteoraLaunch, type MeteoraPoolSwap, type MeteoraTrade } from "../../src/meteora/decode";
 import { WSOL_MINT } from "../../src/programs";
-import { DEVNET_TRANSACTIONS, type DevnetTransaction } from "../fixtures/transactions";
-import { balanceChange, devnetTransaction } from "./helpers";
+import { DEVNET_TRANSACTIONS, MAINNET_TRANSACTIONS, type DevnetTransaction, type MainnetTransaction } from "../fixtures/transactions";
+import { balanceChange, devnetTransaction, mainnetTransaction } from "./helpers";
 
 const one = <T extends MeteoraEvent>(name: DevnetTransaction, kind: T["kind"]): T => {
   const events = decodeMeteoraTransaction(devnetTransaction(name));
@@ -131,6 +131,9 @@ describe("a Graduation", () => {
     const e = one<MeteoraGraduation>("standard-migration", "meteora_graduated");
     expect([b58(e.curve), b58(e.pool), b58(e.config), b58(e.baseMint), b58(e.quoteMint)]).toEqual([STANDARD.curve, STANDARD.pool, STANDARD.config, STANDARD.mint, WSOL_MINT.toBase58()]);
     expect([b58(e.position), b58(e.positionNftMint), b58(e.positionOwner)]).toEqual([STANDARD.position, STANDARD.nft, PLATFORM]);
+    // Any wallet may send a Graduation: this one was the spike's keeper, which is neither the platform nor the Creator.
+    expect(b58(e.sender)).toBe(devnetTransaction("standard-migration").transaction.message.accountKeys[0]);
+    expect([PLATFORM, CREATOR]).not.toContain(b58(e.sender));
     // 400,000 lamports of the 200,000,000 target and 413,803,098.898036 coins stay with Meteora.
     expect(n(e.quoteAmount)).toBe(TARGET - 400_000n);
     expect(n(e.baseAmount)).toBe(206_901_549_449_018_021n - 413_803_098_898_036n);
@@ -204,6 +207,129 @@ describe("swaps on a graduated pool", () => {
     expect(e.side).toBe("sell");
     expect(n(e.amountIn)).toBe(686_922_739_021_659_548n);
     expect(n(e.amountIn)).toBe(-balanceChange(devnetTransaction("taxed-pool-sell"), e.baseMint, e.trader));
+  });
+});
+
+describe("a trade that reaches the program through a router, in any transaction version", () => {
+  // Mainnet's own, of 2026-12-10: the coins are strangers', so each test holds the decoder to the transaction's own
+  // balances. The wallet-side rule is the same: a buy's coins are what reached the wallet, a sell's what left it.
+  const routed = <T extends MeteoraTrade | MeteoraPoolSwap>(name: MainnetTransaction, kind: T["kind"]) => {
+    const raw = mainnetTransaction(name);
+    const events = decodeMeteoraTransaction(raw);
+    expect(events.map((e) => e.kind), name).toEqual([kind]);
+    // The program is nowhere among the transaction's own instructions: the router called it.
+    const keys = [...raw.transaction.message.accountKeys, ...(raw.meta!.loadedAddresses?.writable ?? []), ...(raw.meta!.loadedAddresses?.readonly ?? [])];
+    expect(raw.transaction.message.instructions.map((i) => keys[i.programIdIndex])).not.toContain(kind === "meteora_trade" ? DBC : DAMM_V2);
+    return { raw, e: events[0] as T, signers: raw.transaction.message.accountKeys.slice(0, raw.transaction.message.header!.numRequiredSignatures) };
+  };
+  const DBC = "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN";
+  const DAMM_V2 = "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG";
+  const ROUTERS_OWN_ACCOUNT = "ARu4n5mFdZogZAravu7CcizaojWnS6oqka37gdLT5SZn";
+
+  it("Jupiter sells on a curve in a version 0 transaction: the coins that left the wallet, and a fifth of the fee Meteora's", () => {
+    const { raw, e, signers } = routed<MeteoraTrade>("dbc-jupiter-v0-sell", "meteora_trade");
+    expect(raw.version).toBe(0);
+    expect(e.side).toBe("sell");
+    expect(signers[0]).toBe(b58(e.trader));
+    expect(n(e.amountIn)).toBe(3_555_401_297_862n);
+    expect(n(e.amountIn)).toBe(-balanceChange(raw, e.baseMint, e.trader));
+    expect(n(e.amountOut)).toBe(552_795_270n);
+    expect(n(e.fees.protocol)).toBe((n(e.fees.trading) + n(e.fees.protocol)) / 5n);
+    expect(e.quoteMint.equals(WSOL_MINT)).toBe(true);
+  });
+
+  it("the trader is the wallet the swap was for, not whoever paid the network fee", () => {
+    const { raw, e, signers } = routed<MeteoraTrade>("dbc-jupiter-v0-buy-relayed", "meteora_trade");
+    expect(signers).toHaveLength(2);
+    expect(b58(e.trader)).toBe(signers[1]);
+    expect(e.side).toBe("buy");
+    expect(n(e.amountOut)).toBe(balanceChange(raw, e.baseMint, e.trader));
+    // The wallet paid more of the Quote Asset than this curve took: the route was split, and the trade is the curve's part.
+    expect(n(e.amountIn)).toBe(3_502_207n);
+    expect(-balanceChange(raw, e.quoteMint, e.trader)).toBeGreaterThan(n(e.amountIn));
+  });
+
+  it("a version 1 transaction reads like any other: its account keys are all in the message, with no lookup table", () => {
+    const { raw, e, signers } = routed<MeteoraTrade>("dbc-jupiter-v1-sell", "meteora_trade");
+    expect(raw.version).toBe(1);
+    expect(raw.meta!.loadedAddresses).toEqual({ readonly: [], writable: [] });
+    expect(signers).toEqual([b58(e.trader)]);
+    expect(e.side).toBe("sell");
+    expect(n(e.amountIn)).toBe(-balanceChange(raw, e.baseMint, e.trader));
+    expect(n(e.amountOut)).toBe(92_836_840n);
+  });
+
+  it("another router, version 0", () => {
+    const { raw, e } = routed<MeteoraTrade>("dbc-router-v0-sell", "meteora_trade");
+    expect(raw.version).toBe(0);
+    expect([e.side, n(e.amountIn), n(e.amountOut)]).toEqual(["sell", 500_000_000n, 10_348n]);
+    expect(n(e.amountIn)).toBe(-balanceChange(raw, e.baseMint, e.trader));
+  });
+
+  it("a router that swaps from an account of its own: the trader is the signer whose coins the trade moved", () => {
+    const first = routed<MeteoraTrade>("dbc-router-v1-buy-own-account", "meteora_trade");
+    const second = routed<MeteoraTrade>("dbc-router-v1-buy-own-account-2", "meteora_trade");
+    for (const { raw, e, signers } of [first, second]) {
+      expect(raw.version).toBe(1);
+      // The swap's payer is the router's account, which signed nothing, holds no more of the coin after than before,
+      // and is the same in both transactions; the fee payer is a relayer, the same in both too.
+      expect(raw.transaction.message.accountKeys).toContain(ROUTERS_OWN_ACCOUNT);
+      expect(signers).not.toContain(ROUTERS_OWN_ACCOUNT);
+      expect(balanceChange(raw, e.baseMint, new PublicKey(ROUTERS_OWN_ACCOUNT))).toBe(0n);
+      expect(b58(e.trader)).toBe(signers[1]);
+      expect(e.side).toBe("buy");
+      expect(n(e.amountOut)).toBe(balanceChange(raw, e.baseMint, e.trader));
+    }
+    expect(b58(first.e.trader)).not.toBe(b58(second.e.trader));
+    expect(first.signers[0]).toBe(second.signers[0]);
+    expect(b58(first.e.pool)).toBe(b58(second.e.pool));
+  });
+
+  it("where no one signer's coins moved the trade's way, the trader is the swap's payer, as the program saw it", () => {
+    const raw = mainnetTransaction("dbc-router-v1-buy-own-account");
+    // The same transaction with the wallet's coin account read as nobody's.
+    const [wallet] = raw.transaction.message.accountKeys.slice(1, 2);
+    const anonymous = (list: NonNullable<typeof raw.meta>["postTokenBalances"]) => (list ?? []).map((b) => (b.owner === wallet ? { ...b, owner: undefined } : b));
+    const [e] = decodeMeteoraTransaction({ ...raw, meta: { ...raw.meta!, preTokenBalances: anonymous(raw.meta!.preTokenBalances), postTokenBalances: anonymous(raw.meta!.postTokenBalances) } }) as MeteoraTrade[];
+    expect(b58(e!.trader)).toBe(ROUTERS_OWN_ACCOUNT);
+  });
+
+  it("Jupiter swaps on a DAMM v2 pool, in a version 0 and in a version 1 transaction", () => {
+    const sell = routed<MeteoraPoolSwap>("damm-jupiter-v0", "meteora_pool_swap");
+    expect(sell.raw.version).toBe(0);
+    expect([sell.e.side, n(sell.e.amountIn), n(sell.e.amountOut)]).toEqual(["sell", 1_775_255_232_323n, 95_802_261n]);
+    expect(n(sell.e.amountIn)).toBe(-balanceChange(sell.raw, sell.e.baseMint, sell.e.trader));
+    const buy = routed<MeteoraPoolSwap>("damm-jupiter-v1", "meteora_pool_swap");
+    expect(buy.raw.version).toBe(1);
+    expect([buy.e.side, n(buy.e.amountIn)]).toEqual(["buy", 2_164_792_551n]);
+    expect(n(buy.e.amountOut)).toBe(balanceChange(buy.raw, buy.e.baseMint, buy.e.trader));
+    expect(buy.signers).toContain(b58(buy.e.trader));
+    // The pool's fee, a fifth of it Meteora's on these pools too.
+    for (const { e } of [sell, buy]) expect(n(e.fees.protocol)).toBe((n(e.fees.claiming) + n(e.fees.protocol)) / 5n);
+  });
+
+  it("two swaps one program made in one transaction, on two pools: each its own record, in the order they ran", () => {
+    const raw = mainnetTransaction("damm-router-v1");
+    const events = decodeMeteoraTransaction(raw) as MeteoraPoolSwap[];
+    expect(events.map((e) => [e.kind, e.side])).toEqual([["meteora_pool_swap", "buy"], ["meteora_pool_swap", "sell"]]);
+    const [buy, sell] = events as [MeteoraPoolSwap, MeteoraPoolSwap];
+    expect(b58(buy.pool)).not.toBe(b58(sell.pool));
+    expect(buy.index).toBeLessThan(sell.index);
+    // It sold on the second pool exactly the coins it bought on the first.
+    expect(n(sell.amountIn)).toBe(n(buy.amountOut));
+    expect(b58(buy.trader)).toBe(b58(sell.trader));
+  });
+
+  it("reads every one of the mainnet transactions: four of version 0 and five of version 1", () => {
+    const versions: Record<string, number> = {};
+    const kinds: Record<string, number> = {};
+    for (const name of Object.keys(MAINNET_TRANSACTIONS) as MainnetTransaction[]) {
+      const raw = mainnetTransaction(name);
+      versions[String(raw.version)] = (versions[String(raw.version)] ?? 0) + 1;
+      for (const e of decodeMeteoraTransaction(raw)) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
+    }
+    expect(versions).toEqual({ "0": 4, "1": 5 });
+    expect(kinds).toEqual({ meteora_trade: 6, meteora_pool_swap: 4 });
   });
 });
 

@@ -7,7 +7,7 @@ import { Connection, PublicKey, type AccountMeta, type Transaction, type Transac
 import bs58 from "bs58";
 import { expect } from "vitest";
 import type { RawTransaction } from "../../src/decode";
-import { DEVNET_TRANSACTIONS, type DevnetTransaction } from "../fixtures/transactions";
+import { DEVNET_TRANSACTIONS, MAINNET_TRANSACTIONS, type DevnetTransaction, type MainnetTransaction } from "../fixtures/transactions";
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 
@@ -15,6 +15,13 @@ const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "..", "fixture
 export function devnetTransaction(name: DevnetTransaction): RawTransaction {
   const raw = JSON.parse(readFileSync(resolve(FIXTURES, "devnet", `${name}.json`), "utf8")) as RawTransaction;
   if (raw.transaction.signatures[0] !== DEVNET_TRANSACTIONS[name]) throw new Error(`the fixture ${name} is not the transaction its name stands for`);
+  return raw;
+}
+
+/** A mainnet transaction of a router or of version 1, as the RPC returned it, with the version the RPC gave it. */
+export function mainnetTransaction(name: MainnetTransaction): RawTransaction & { version: "legacy" | 0 | 1 } {
+  const raw = JSON.parse(readFileSync(resolve(FIXTURES, "mainnet", `${name}.json`), "utf8")) as RawTransaction & { version: "legacy" | 0 | 1 };
+  if (raw.transaction.signatures[0] !== MAINNET_TRANSACTIONS[name]) throw new Error(`the fixture ${name} is not the transaction its name stands for`);
   return raw;
 }
 

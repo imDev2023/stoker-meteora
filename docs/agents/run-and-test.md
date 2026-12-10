@@ -49,6 +49,7 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
   The operations wallet pays, so it needs SOL; the local chain's has it from bootstrap.
 - In the backend suite, a file that launches on Meteora starts that API for itself with `startMeteoraApi()` (`tests/backend/src/meteora.ts`) and runs its steps inside `api.on(...)`, which points the helpers of `tests/backend/src/client.ts` at it.
   It takes settings of its own for that API: `startMeteoraApi({ CREATOR_LOCK_DAY_SECONDS: "6" })` makes a day of a Creator Lock's cliff last six seconds, so a seven-day lock is released 43 seconds after its curve sells out (#13).
+  `startMeteoraApi({ GRADUATION_KEEPER: "off", INDEXER_POLL_SECONDS: "1" })` stops that API's keeper and brings its Indexer's poll round every second (#16).
   It adds about twenty seconds and one more `wrangler dev` to the file; the chain and the stand-ins are the suite's, the database and the operations wallet its own.
 
 ## The suites

@@ -70,6 +70,24 @@ export type Bindings = {
   GRADUATION_ALERT_AFTER_SECONDS: string;
   /** How long after a Graduation is indexed the graduation watch keeps reading the new pool's history for trades the webhook missed. */
   POOL_BACKFILL_SECONDS: string;
+  /**
+   * How long a followed account (a venue's config, a graduated pool) waits between two reads of its history by the
+   * Indexer's poll (stoker-meteora #16), in seconds; 900 unless set. The webhook is the fast way in, and this is how
+   * soon a transaction it never delivered is indexed all the same.
+   */
+  INDEXER_POLL_SECONDS?: string;
+  /**
+   * Whether the graduation watch sends a Graduation itself on a venue where any wallet may (ADR 0031): `on` unless set
+   * to `off`. Off, a sold-out curve waits for another keeper, the watch still indexes a Graduation it finds on chain,
+   * and the operator is alerted once the curve has waited `GRADUATION_ALERT_AFTER_SECONDS`.
+   */
+  GRADUATION_KEEPER?: string;
+  /**
+   * The least SOL the operations wallet may hold, in lamports, before the operator is alerted (`keeper_low`): it is
+   * the keeper, and pays every Graduation's rent and every config's. `KEEPER_MIN_DEFAULT_LAMPORTS` unless set; always
+   * under `SWEEP_FLOAT_LAMPORTS`, which is what a sweep leaves the wallet.
+   */
+  KEEPER_MIN_LAMPORTS?: string;
   /** Copy Protection (#120, ADR 0012): for this long after a launch nobody else may launch a coin here with its name, ticker or image; seven days unless set. */
   COPY_PROTECTION_SECONDS?: string;
   /**
@@ -235,6 +253,12 @@ export type Config = {
   graduationTargetLamports: BN;
   graduationAlertAfterSeconds: number;
   poolBackfillSeconds: number;
+  /** How long a followed account waits between two reads by the Indexer's poll (`INDEXER_POLL_SECONDS`). */
+  indexerPollSeconds: number;
+  /** Whether the graduation watch sends Graduations itself where the venue lets it (`GRADUATION_KEEPER`). */
+  graduationKeeper: boolean;
+  /** The operations wallet's least SOL before the `keeper_low` alert, in lamports (`KEEPER_MIN_LAMPORTS`). */
+  keeperMinLamports: bigint;
   alertWebhookUrl: string | null;
   /** The request header the region gate trusts for the visitor's country, lowercased; null in production, where Cloudflare's reading is used. */
   countryHeader: string | null;
@@ -437,6 +461,18 @@ function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
     throw new Error(`REWARD_RULES_LEAD_SECONDS must be at least ${REWARD_RULES_LEAD_MAINNET_MIN_SECONDS} on mainnet: holders are promised a day's notice of a change to the Reward Round rules (ADR 0006)`);
 }
 
+/** A followed account is read again a quarter of an hour after its last read, unless `INDEXER_POLL_SECONDS` says otherwise. */
+const INDEXER_POLL_DEFAULT_SECONDS = 900;
+
+/**
+ * The operations wallet's least SOL unless `KEEPER_MIN_LAMPORTS` says otherwise: 0.25 SOL. Sized on the local chain
+ * (stoker-meteora #16): one Graduation cost the keeper 24,665,360 lamports in rent and fees (the pool, its vaults, the
+ * position and its NFT, two transactions), which `tests/backend/src/meteora-tracer.test.ts` holds under a fifth of
+ * this on every run, and a config costs less. So the alert leaves room for about ten Graduations, and the floor is a
+ * quarter of the float a mainnet sweep leaves (1 SOL).
+ */
+const KEEPER_MIN_DEFAULT_LAMPORTS = 250_000_000n;
+
 /** The rent of a token account, which a sweep may open up to four of for the treasury in one transaction. */
 const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n;
 const SWEEP_ACCOUNTS_PER_TRANSACTION = 4n;
@@ -483,6 +519,11 @@ export function config(env: Bindings): Config {
   if (sweepFloatLamports < SWEEP_FLOAT_MIN_LAMPORTS)
     throw new Error(`SWEEP_FLOAT_LAMPORTS must be at least ${SWEEP_FLOAT_MIN_LAMPORTS}, enough for the token accounts a sweep opens`);
   refuseLocalOnlySettingsOnMainnet(env);
+  const keeperMinLamports = env.KEEPER_MIN_LAMPORTS ? lamports(env.KEEPER_MIN_LAMPORTS, "KEEPER_MIN_LAMPORTS") : KEEPER_MIN_DEFAULT_LAMPORTS;
+  // A sweep leaves the wallet its float: a floor at or above it would raise the alert after every sweep.
+  if (treasury && keeperMinLamports >= sweepFloatLamports)
+    throw new Error(`KEEPER_MIN_LAMPORTS (${keeperMinLamports}) must be below SWEEP_FLOAT_LAMPORTS (${sweepFloatLamports}), which is what a sweep leaves the operations wallet`);
+  if (env.GRADUATION_KEEPER && env.GRADUATION_KEEPER !== "on" && env.GRADUATION_KEEPER !== "off") throw new Error(`GRADUATION_KEEPER must be on or off (got ${env.GRADUATION_KEEPER})`);
   const platformConfig = key("PLATFORM_CONFIG");
   const platformAdmin = key("PLATFORM_ADMIN");
   const launchVenue = venueNamed(env.LAUNCH_VENUE || "launchlab")?.name;
@@ -501,6 +542,9 @@ export function config(env: Bindings): Config {
     graduationTargetLamports: new BN(env.GRADUATION_TARGET_LAMPORTS),
     graduationAlertAfterSeconds: seconds(env.GRADUATION_ALERT_AFTER_SECONDS, "GRADUATION_ALERT_AFTER_SECONDS"),
     poolBackfillSeconds: seconds(env.POOL_BACKFILL_SECONDS, "POOL_BACKFILL_SECONDS"),
+    indexerPollSeconds: env.INDEXER_POLL_SECONDS ? seconds(env.INDEXER_POLL_SECONDS, "INDEXER_POLL_SECONDS") : INDEXER_POLL_DEFAULT_SECONDS,
+    graduationKeeper: env.GRADUATION_KEEPER !== "off",
+    keeperMinLamports,
     copyProtectionSeconds: env.COPY_PROTECTION_SECONDS ? seconds(env.COPY_PROTECTION_SECONDS, "COPY_PROTECTION_SECONDS") : COPY_PROTECTION_DEFAULT_SECONDS,
     snipeWindowSlots: env.SNIPE_WINDOW_SLOTS ? slots(env.SNIPE_WINDOW_SLOTS, "SNIPE_WINDOW_SLOTS") : SNIPE_WINDOW_DEFAULT_SLOTS,
     activeDaySeconds: env.ACTIVE_DAY_SECONDS ? seconds(env.ACTIVE_DAY_SECONDS, "ACTIVE_DAY_SECONDS") : ACTIVE_DAY_DEFAULT_SECONDS,
