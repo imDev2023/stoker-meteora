@@ -14,13 +14,13 @@ import { fetchRawTransaction, indexTransactions } from "../indexer";
 import { quoteSpent } from "../fees/rules/buyback";
 import { planLiquidityAdd } from "../fees/rules/liquidity";
 import { isSkipped } from "../fees/rules/types";
-import { venueOf, type Venue } from "../venues";
+import { venueOf } from "../venues";
 import { LIQUIDITY_KIND } from "./kinds";
+import { sendWritten, type AdditionDetail } from "./sent";
 
 export { LIQUIDITY_KIND };
 
 const WSOL = WSOL_MINT.toBase58();
-const POLL_MS = 400;
 
 /** The budgets whose destination the operator sets, and the `platform_settings` key each is kept under. */
 const DESTINATION_SETTING = { burn: "burn_destination", flywheel: "flywheel_destination" } as const;
@@ -47,17 +47,6 @@ export async function setBudgetDestinations(db: Db, change: Partial<Destinations
   return budgetDestinations(db);
 }
 
-/** Waits for a sent transaction to land; throws when it fails on-chain or its blockhash expires unlanded. */
-export async function landed(connection: Connection, tx: { signature: string; lastValidBlockHeight: number }, what: string) {
-  for (;;) {
-    const { value: [status] } = await connection.getSignatureStatuses([tx.signature]);
-    if (status?.err) throw new Error(`${what} failed on-chain: ${JSON.stringify(status.err)}`);
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return;
-    if ((await connection.getBlockHeight("confirmed")) > tx.lastValidBlockHeight) throw new Error(`${what} expired unlanded`);
-    await new Promise((r) => setTimeout(r, POLL_MS));
-  }
-}
-
 export type LiquidityAdded = { signature: string; lamports: string; amount: string; position: string; feeKey: string };
 
 /**
@@ -78,9 +67,10 @@ export async function addLiquidity(
   if (isSkipped(plan)) return plan;
   const what = `the ${budget === "burn" ? "Burn's" : "Flywheel's"} liquidity addition to ${mint.toBase58()}`;
   const tx = await signedTransaction(connection, operations, plan.instructions, plan.lookupTables ?? [], plan.signers ?? []);
-  await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
-  await landed(connection, tx, what);
-  return recordAddition(db, cfg, venueOf(launch.venue), tx.signature, budget, mint, plan.market, plan.liquidity!, operations.publicKey);
+  // Written down with what its settlement needs, before it is sent (stoker-meteora #31, `./sent`).
+  const detail: AdditionDetail = { pool: plan.market.toBase58(), feeKey: plan.liquidity!.feeKey.toBase58(), lockedLiquidity: plan.liquidity!.lockedLiquidity.toBase58() };
+  return sendWritten(db, connection, tx, { purpose: LIQUIDITY_KIND[budget], subject: mint.toBase58(), detail }, what, () =>
+    recordAddition(db, cfg, tx.signature, budget, mint, detail, operations.publicKey));
 }
 
 /**
@@ -89,10 +79,11 @@ export async function addLiquidity(
  * and the coins that went in, to the locked position; then the Fee Key, so the Fee Collector collects the position's
  * fees from its next run; then the buy as the trade of the coin it is.
  */
-async function recordAddition(
-  db: Db, cfg: Config, venue: Venue, signature: string, budget: BuyingBudget, mint: PublicKey, pool: PublicKey,
-  liquidity: { feeKey: PublicKey; lockedLiquidity: PublicKey }, ops: PublicKey,
-): Promise<LiquidityAdded> {
+export async function recordAddition(db: Db, cfg: Config, signature: string, budget: BuyingBudget, mint: PublicKey, at: AdditionDetail, ops: PublicKey): Promise<LiquidityAdded> {
+  const [launch] = await db.select({ venue: launches.venue }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
+  if (!launch) throw new Error(`liquidity addition ${signature} is to ${mint.toBase58()}, which is not a coin launched here`);
+  const venue = venueOf(launch.venue);
+  const pool = new PublicKey(at.pool);
   const raw = await fetchRawTransaction(cfg.rpcUrl, signature);
   if (!raw) throw new Error(`liquidity addition ${signature} not found after confirmation`);
   const did = venue.decodeLiquidityAdd(cfg, raw, pool, mint);
@@ -106,17 +97,17 @@ async function recordAddition(
       { ...entry, eventIndex: 0, assetMint: WSOL, assetDecimals: 9, amount: spent.toString(), destination: pool.toBase58() },
       {
         ...entry, eventIndex: 1, assetMint: mint.toBase58(), assetDecimals: coinDecimals(raw, mint), amount: did.coinsAdded.toString(),
-        destination: liquidity.lockedLiquidity.toBase58(),
+        destination: at.lockedLiquidity,
       },
     ])
     .onConflictDoNothing();
   // The lock put the Fee Key's NFT in the wallet's associated account of it. The Fee Collector may have found the key
   // on-chain already, so a second registration changes nothing.
-  await venue.recordPosition({ db }, ops, { feeKey: liquidity.feeKey.toBase58(), lockedLiquidity: liquidity.lockedLiquidity.toBase58(), pool: pool.toBase58() });
+  await venue.recordPosition({ db }, ops, { feeKey: at.feeKey, lockedLiquidity: at.lockedLiquidity, pool: at.pool });
   // On the chart and in the coin's history without waiting for the webhook.
   await indexTransactions(db, cfg, [raw]).catch((e) => console.error(`indexing liquidity addition ${signature} failed`, e));
   return {
-    signature, lamports: spent.toString(), amount: did.coinsAdded.toString(), position: liquidity.lockedLiquidity.toBase58(), feeKey: liquidity.feeKey.toBase58(),
+    signature, lamports: spent.toString(), amount: did.coinsAdded.toString(), position: at.lockedLiquidity, feeKey: at.feeKey,
   };
 }
 

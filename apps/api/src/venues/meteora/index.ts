@@ -6,18 +6,17 @@
 // what follows a fee: the platform's claims (./fees), the referral DBC pays, and the buy a Creator Earnings
 // Destination's burn makes. A Reward Launch (#14) is a tax step of the config registry, a Reward Sale in ./market, and
 // ./tax. The config registry's slice (#11) pairs a coin with any mint the Quote Registry prices (./quotes, ./pairing)
-// and brings buys paid with SOL (./solRoute). What is left to the slices after them is in ./later.
+// and brings buys paid with SOL (./solRoute). The Burn's and the Flywheel's buy with SOL (#17) is `planSolBuy` in
+// ./market. What is left to the slices after them is in ./later.
 import type { Venue } from "../venue";
 import { creatorLock, creatorLockProblem, creatorLockSteps, prepareCreatorLockClaim, shortestLock } from "./creatorLock";
 import { decode } from "./decode";
 import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import { decodeRevenue, feeClaims } from "./fees";
-import {
-  decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, planSolBuy, readRewardLiquidity, recordPosition,
-} from "./later";
+import { decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, readRewardLiquidity, recordPosition } from "./later";
 import { launchAddress, launchConfig, prepareLaunch, quoteFirstBuy } from "./launch";
-import { graduatedPool, holderKinds, planExactBuy, planSale, tradeMarket } from "./market";
+import { graduatedPool, holderKinds, planExactBuy, planSale, planSolBuy, tradeMarket } from "./market";
 import { checkConfig, platformFees, prepareFeeChange, referralShare } from "./platform";
 import { launchBlocker, launchTerms, quoteAssets, syncLaunchRules } from "./quotes";
 import { solRoutes } from "./solRoute";

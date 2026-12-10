@@ -1,0 +1,1 @@
+ALTER TABLE "job_transactions" ADD COLUMN "detail" jsonb;

@@ -5,7 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { ComputeBudgetProgram, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, getMint, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
-import { LAUNCH_SHAPE, minAmountOut, rewardTaxFee, routedQuoteAccount, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
+import { LAUNCH_SHAPE, minAmountOut, rewardTaxFee, routedQuoteAccount, steppedTransaction, tradeAccounts, transferFeeBps, WSOL_MINT, type PreparedTrade } from "@launchpad/chain";
 import {
   curveBuyExactOutIx, curveCoinReserve, curveCoinsSold, curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolBuyExactOutIx, poolSwapIx, poolTakesSwaps,
   quoteCurveBuyExactOut, quoteCurveTrade, quotePoolBuyExactOut, quotePoolSwap, sqrtPriceToPrice,
@@ -15,7 +15,8 @@ import type { HolderKind, TradeSide } from "@launchpad/contract";
 import { quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
 import type { Config } from "../../env";
-import type { CoinRef, ExactBuy, MarketQuote, PlannedSale, ReferralPlan, RoutedBuy, Skipped, TradeMarket, VenueContext } from "../venue";
+import type { SolRoutes } from "../../solRoutes";
+import type { CoinRef, ExactBuy, MarketQuote, PlannedSale, ReferralPlan, RoutedBuy, Skipped, SolBuy, TradeMarket, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./chain";
 import { lockHolder } from "./creatorLock";
 
@@ -266,16 +267,31 @@ function quote<T>(work: () => T, where: "curve" | "pool"): T {
   }
 }
 
+const units = (n: number) => ComputeBudgetProgram.setComputeUnitLimit({ units: n });
 /** What a buy or a sale by a wallet of ours may use, as a trader's: the exact-out swap costs what an exact-in one does. */
-const limit = () => ComputeBudgetProgram.setComputeUnitLimit({ units: TRADE_COMPUTE_UNITS });
+const limit = () => units(TRADE_COMPUTE_UNITS);
+
+/** The coin's own market as a wallet of ours buys in it: its curve while the curve sells, its DAMM v2 pool after Graduation. */
+type BuyingMarket = {
+  venue: "curve" | "pool";
+  /** The curve's or the pool's address. */
+  market: PublicKey;
+  keys: CurveKeys;
+  /** The coin carries a tax, so a buy leaves a withheld share of it in the account it delivers into. */
+  taxed: boolean;
+  /**
+   * What `budget` of the Quote Asset buys at the price now, less the slippage allowance, as an exact number of coins,
+   * and the swap that delivers that number for no more than the budget or fails. A reason when the budget buys none.
+   */
+  buy: (budget: BN, slippageBps: number) => { coins: BN; swap: (a: { trader: PublicKey; input: PublicKey; output: PublicKey }) => TransactionInstruction } | Skipped;
+};
 
 /**
- * A buy of an exact number of coins in the coin's own market, by a wallet of ours: what `budget` of the Quote Asset
- * buys at the current price, less the slippage allowance, on the curve before Graduation and in the pool after. Both
- * programs have an exact-out swap, which takes no more than the budget and delivers that number of coins or fails.
- * Skipped, with the reason, when the market cannot take a buy right now.
+ * Where a wallet of ours buys an exact number of coins, read from the chain: on the curve before Graduation and in the
+ * pool after. Both programs have an exact-out swap, which takes no more than the budget and delivers that number of
+ * coins or fails. Skipped, with the reason, when the market cannot take a buy right now.
  */
-export async function planExactBuy({ db, connection }: VenueContext, coin: CoinRef, buyer: PublicKey, budget: BN, slippageBps: number): Promise<ExactBuy | Skipped> {
+async function buyingMarket({ db, connection }: VenueContext, coin: CoinRef): Promise<BuyingMarket | Skipped> {
   const pool = new PublicKey(coin.pool);
   const loaded = await loadCurve(connection, pool);
   if (!loaded) throw new Error(`launch ${coin.mint} has no curve account at ${coin.pool}`);
@@ -287,10 +303,6 @@ export async function planExactBuy({ db, connection }: VenueContext, coin: CoinR
   const keys = curveKeys(pool, configAddress, config, curve.poolState.baseMint, new PublicKey(asset.tokenProgram));
   const taxBps = config.transferFeeFlag === 1 ? config.transferFeeBasisPoints : 0;
   const now = await chainTime(connection);
-  const bought = { decimals: LAUNCH_SHAPE.decimals, tokenProgram: keys.baseTokenProgram, taxed: taxBps > 0 };
-  // The Quote Asset comes from the wallet's own account of it, SOL through a wrapped-SOL account that lives inside the
-  // transaction and is funded with the whole budget: closing it hands back what the buy did not take.
-  const paidFrom = (destination: PublicKey) => tradeAccounts(connection, { ...keys, trader: buyer, side: "buy", amountIn: budget, baseAccount: destination });
   const priced = <T>(work: () => T): T | null => {
     try {
       return work();
@@ -300,17 +312,16 @@ export async function planExactBuy({ db, connection }: VenueContext, coin: CoinR
   };
 
   if (step === "selling") {
-    const forBudget = priced(() => quoteCurveTrade(curve, config, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now }));
-    const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
-    if (!coins || coins.isZero()) return { skipped: "the pot buys no coins at the curve's price" };
-    const exact = priced(() => quoteCurveBuyExactOut(curve, config, { amountOut: coins, currentPoint: now }));
-    if (!exact) return { skipped: "the curve has no coins left to sell" };
-    if (exact.amountIn.gt(budget)) return { skipped: "the pot is too small to buy an exact number of coins within it" };
     return {
-      venue: "curve", market: pool, coins, ...bought,
-      instructions: async (destination) => {
-        const a = await paidFrom(destination);
-        return [limit(), ...a.setup, curveBuyExactOutIx(keys, { trader: buyer, inputTokenAccount: a.quote, outputTokenAccount: destination, amountOut: coins, maximumAmountIn: budget }), ...a.cleanup];
+      venue: "curve", market: pool, keys, taxed: taxBps > 0,
+      buy: (budget, slippageBps) => {
+        const forBudget = priced(() => quoteCurveTrade(curve, config, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now }));
+        const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
+        if (!coins || coins.isZero()) return { skipped: "the pot buys no coins at the curve's price" };
+        const exact = priced(() => quoteCurveBuyExactOut(curve, config, { amountOut: coins, currentPoint: now }));
+        if (!exact) return { skipped: "the curve has no coins left to sell" };
+        if (exact.amountIn.gt(budget)) return { skipped: "the pot is too small to buy an exact number of coins within it" };
+        return { coins, swap: (a) => curveBuyExactOutIx(keys, { trader: a.trader, inputTokenAccount: a.input, outputTokenAccount: a.output, amountOut: coins, maximumAmountIn: budget }) };
       },
     };
   }
@@ -320,17 +331,96 @@ export async function planExactBuy({ db, connection }: VenueContext, coin: CoinR
   if (!state) throw new Error(`launch ${coin.mint} is graduated but has no pool at ${graduated.pool.toBase58()}`);
   if (!poolTakesSwaps(state, now)) return { skipped: "the pool is not open for trading right now" };
   const tax = rewardTaxFee(taxBps);
-  const forBudget = priced(() => quotePoolSwap(state, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now, baseTransferFee: tax }));
-  const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
-  if (!coins || coins.isZero()) return { skipped: "the pot buys no coins at the pool's price" };
-  const exact = priced(() => quotePoolBuyExactOut(state, { amountOut: coins, currentPoint: now, baseTransferFee: tax }));
-  if (!exact) return { skipped: "the pool holds too few coins" };
-  if (exact.amountIn.gt(budget)) return { skipped: "the pot is too small to buy an exact number of coins within it" };
   return {
-    venue: "pool", market: graduated.pool, coins, ...bought,
+    venue: "pool", market: graduated.pool, keys, taxed: taxBps > 0,
+    buy: (budget, slippageBps) => {
+      const forBudget = priced(() => quotePoolSwap(state, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now, baseTransferFee: tax }));
+      const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
+      if (!coins || coins.isZero()) return { skipped: "the pot buys no coins at the pool's price" };
+      const exact = priced(() => quotePoolBuyExactOut(state, { amountOut: coins, currentPoint: now, baseTransferFee: tax }));
+      if (!exact) return { skipped: "the pool holds too few coins" };
+      if (exact.amountIn.gt(budget)) return { skipped: "the pot is too small to buy an exact number of coins within it" };
+      return { coins, swap: (a) => poolBuyExactOutIx(graduated, { trader: a.trader, inputTokenAccount: a.input, outputTokenAccount: a.output, amountOut: coins, maximumAmountIn: budget }) };
+    },
+  };
+}
+
+/**
+ * A buy of an exact number of coins in the coin's own market, by a wallet of ours: what `budget` of the Quote Asset
+ * buys at the current price, less the slippage allowance, on the curve before Graduation and in the pool after.
+ * Skipped, with the reason, when the market cannot take a buy right now.
+ */
+export async function planExactBuy(ctx: VenueContext, coin: CoinRef, buyer: PublicKey, budget: BN, slippageBps: number): Promise<ExactBuy | Skipped> {
+  const market = await buyingMarket(ctx, coin);
+  if ("skipped" in market) return market;
+  const bought = market.buy(budget, slippageBps);
+  if ("skipped" in bought) return bought;
+  return {
+    venue: market.venue, market: market.market, coins: bought.coins, decimals: LAUNCH_SHAPE.decimals, tokenProgram: market.keys.baseTokenProgram, taxed: market.taxed,
     instructions: async (destination) => {
-      const a = await paidFrom(destination);
-      return [limit(), ...a.setup, poolBuyExactOutIx(graduated, { trader: buyer, inputTokenAccount: a.quote, outputTokenAccount: destination, amountOut: coins, maximumAmountIn: budget }), ...a.cleanup];
+      // The Quote Asset comes from the wallet's own account of it, SOL through a wrapped-SOL account that lives inside
+      // the transaction and is funded with the whole budget: closing it hands back what the buy did not take.
+      const a = await tradeAccounts(ctx.connection, { ...market.keys, trader: buyer, side: "buy", amountIn: budget, baseAccount: destination });
+      return [limit(), ...a.setup, bought.swap({ trader: buyer, input: a.quote, output: destination }), ...a.cleanup];
+    },
+  };
+}
+
+/** What a buy with SOL does beside its route's swap and its own: the coin account it delivers into, and what its caller does with the coins. */
+const SOL_BUY_ACCOUNTS_COMPUTE_UNITS = 60_000;
+
+/**
+ * How the Burn and the Flywheel buy a coin with SOL (stoker-meteora #17): in the coin's own market, its curve before
+ * Graduation and its DAMM v2 pool after, for an exact number of coins, so a burn knows what to burn. A coin paired with
+ * SOL is bought there directly, the SOL through a wrapped-SOL account that lives inside the transaction. A coin paired
+ * with another Quote Asset takes two steps in the one transaction: the route source (Jupiter on mainnet, the named DAMM
+ * v2 pools on a local chain) swaps the whole budget into the Quote Asset, in the wallet's own account of it, and the
+ * coin's market then sells the coins for no more than the least the route delivers. The route never buys a coin itself;
+ * the Quote Asset it delivers beyond what the buy took stays in the wallet, outside the Ledger, and no sweep takes it.
+ * A reason in words when there is no such way right now.
+ */
+export async function planSolBuy(ctx: VenueContext, routes: SolRoutes | null, coin: CoinRef, buyer: PublicKey, lamports: bigint, slippageBps: number): Promise<SolBuy | Skipped> {
+  const { cfg, connection } = ctx;
+  const market = await buyingMarket(ctx, coin);
+  if ("skipped" in market) return market;
+  const { keys } = market;
+  const budget = new BN(lamports.toString());
+  const sized = { decimals: LAUNCH_SHAPE.decimals, tokenProgram: keys.baseTokenProgram };
+  if (keys.quoteMint.equals(WSOL_MINT)) {
+    const bought = market.buy(budget, slippageBps);
+    if ("skipped" in bought) return bought;
+    return {
+      amount: bought.coins, ...sized,
+      build: async (trader, destination) => {
+        const a = await tradeAccounts(connection, { ...keys, trader, side: "buy", amountIn: budget, baseAccount: destination });
+        return {
+          setup: [units(TRADE_COMPUTE_UNITS + SOL_BUY_ACCOUNTS_COMPUTE_UNITS), ...a.setup], swap: [bought.swap({ trader, input: a.quote, output: destination })], cleanup: a.cleanup,
+          lookupTables: [], computeUnits: TRADE_COMPUTE_UNITS,
+        };
+      },
+    };
+  }
+  if (!routes) return { skipped: "it is paired with another Quote Asset, and this deployment has no SOL route source" };
+  if ((await transferFeeBps(connection, keys.quoteMint, keys.quoteTokenProgram)) > 0)
+    return { skipped: "its Quote Asset charges a fee on every transfer, so a SOL route cannot pay for the buy" };
+  const route = await routes.swapIn({ mint: keys.quoteMint, tokenProgram: keys.quoteTokenProgram }, budget, buyer).catch((e: unknown) => {
+    console.error("SOL route source failed", e);
+    return null;
+  });
+  if (!route || route.minOut.isZero()) return { skipped: "there is no SOL route to its Quote Asset right now" };
+  // The buy spends no more than the least the route may deliver, so it never waits on what the route might add.
+  const bought = market.buy(route.minOut, slippageBps);
+  if ("skipped" in bought) return bought;
+  return {
+    amount: bought.coins, ...sized,
+    build: async (trader, destination) => {
+      const s = await route.swap();
+      const buy = bought.swap({ trader, input: routedQuoteAccount(trader, keys.quoteMint, keys.quoteTokenProgram), output: destination });
+      return {
+        ...s, setup: [units(s.computeUnits + TRADE_COMPUTE_UNITS + SOL_BUY_ACCOUNTS_COMPUTE_UNITS), ...s.setup], swap: [...s.swap, buy],
+        // Our own shared accounts are in the Platform Lookup Table; the swap brings any tables its route needs.
+        lookupTables: [cfg.lookupTable, ...s.lookupTables], computeUnits: s.computeUnits + TRADE_COMPUTE_UNITS,
+      };
     },
   };
 }

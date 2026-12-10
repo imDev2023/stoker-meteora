@@ -613,6 +613,11 @@ export const jobTransactions = pgTable("job_transactions", {
   status: text("status", { enum: ["pending", "landed", "failed", "expired"] }).notNull().default("pending"),
   /** Past this block height an unconfirmed transaction can never land. */
   lastValidBlockHeight: bigint("last_valid_block_height", { mode: "number" }).notNull(),
+  /**
+   * What settling the transaction needs that its subject and the transaction itself do not say, written with it
+   * (stoker-meteora #31): for a liquidity addition of the Burn's or the Flywheel's, the pool and the locked position.
+   */
+  detail: jsonb("detail").$type<Record<string, string>>(),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),

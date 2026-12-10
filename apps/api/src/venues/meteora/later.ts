@@ -2,12 +2,9 @@
 // is told, in words its summary shows, that there is nothing it can do for the coin now, and never fails on one. A
 // trader's own path (launch, trade, Graduation, the Indexer) is in the files beside this one. Each answer names the
 // slice of ADR 0031 that replaces it; the slice deletes its lines here.
-import type { LiquidityAdded, LiquidityPlan, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy } from "../venue";
+import type { LiquidityAdded, LiquidityPlan, RewardLiquidityAdded, RewardLiquidityPlan, Skipped } from "../venue";
 
 const NOT_YET = "is not built for coins on Meteora yet";
-
-/** The Burn's and the Flywheel's slice. */
-export const planSolBuy = (): Promise<SolBuy | null> => Promise.resolve(null);
 
 /** The locked liquidity additions' slice: every addition joins the one position Graduation made. */
 export const planLiquidityAdd = (): Promise<LiquidityPlan | Skipped> => Promise.resolve({ skipped: `a liquidity addition ${NOT_YET}` });

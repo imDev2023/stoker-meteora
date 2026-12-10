@@ -500,8 +500,12 @@ export interface Venue {
   tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol: string): Promise<TradeMarket>;
   /** A buy of what `budget` of the Quote Asset buys, as an exact number of coins, by a wallet of ours. */
   planExactBuy(ctx: VenueContext, coin: CoinRef, buyer: PublicKey, budget: BN, slippageBps: number): Promise<ExactBuy | Skipped>;
-  /** A buy of what `lamports` of SOL buy in the coin's graduated pool, as an exact number of coins; null when there is no way to. */
-  planSolBuy(ctx: VenueContext, routes: SolRoutes | null, coin: CoinRef, buyer: PublicKey, lamports: bigint, slippageBps: number): Promise<SolBuy | null>;
+  /**
+   * A buy of what `lamports` of SOL buy where the venue has the Burn and the Flywheel buy the coin, as an exact number of
+   * coins: LaunchLab in the coin's graduated pool alone, Meteora on its curve before Graduation and in its pool after.
+   * A reason in words when there is no way to right now, or null from a venue that can only say there is none.
+   */
+  planSolBuy(ctx: VenueContext, routes: SolRoutes | null, coin: CoinRef, buyer: PublicKey, lamports: bigint, slippageBps: number): Promise<SolBuy | Skipped | null>;
   /** A sale of at most `held` coins, and at most `maxReserveBps` of the coins the market holds against the Quote Asset. */
   planSale(ctx: VenueContext, coin: CoinRef, seller: PublicKey, held: BN, limits: { maxReserveBps: number; slippageBps: number }): Promise<PlannedSale | Skipped>;
   /** Who holds a coin when the holder is the venue's own program: each such owner's address and what the holder list calls it. */
