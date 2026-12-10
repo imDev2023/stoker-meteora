@@ -488,13 +488,14 @@ describe("the Indexer on DBC and DAMM v2, with nothing sent through the API", ()
       });
       const ledger = async () => [...(await api.sql`select * from ledger_entries order by signature, event_index`)];
       const right = await rows();
-      // Nothing has been collected or paid on this API, so its Ledger is empty; an entry stands in for a Creator's share
-      // forwarded on the figures as they were, which no correction of a trade may touch or add to.
+      // Nothing has been collected or paid on this API, so its Ledger holds only what its one launch config cost
+      // (stoker-meteora #11); an entry stands in for a Creator's share forwarded on the figures as they were, which no
+      // correction of a trade may touch or add to.
       await api.sql`
         insert into ledger_entries (signature, event_index, kind, asset_mint, asset_decimals, amount, source, destination, launch_mint, slot, block_time)
         values (${unknownSignature()}, 0, 'creator_forward', ${WSOL}, 9, 1000, ${env().platform.operationsWallet}, ${coin.creator.publicKey.toBase58()}, ${coin.mint}, ${newest.slot}, now())`;
       const ledgerBefore = await ledger();
-      expect(ledgerBefore).toHaveLength(1);
+      expect(ledgerBefore.map((e) => e.kind as string).sort()).toEqual(["creator_forward", "launch_config"]);
 
       // As if an earlier decoder had got each of these wrong: a trade's amount, trader and price, and with it the coin's
       // price everywhere; the Graduation's sender and pool price; the Launch's creator and name.
