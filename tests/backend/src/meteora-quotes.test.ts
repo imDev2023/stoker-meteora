@@ -285,6 +285,45 @@ describe("Quote Assets on Meteora", () => {
       market.prices.set(USDC.toBase58(), 1);
     }), 300_000);
 
+  it("pairs a Reward Launch with another asset too: the tax step's own config at the asset's offered target, traded and graduated in the asset", () =>
+    api.on(async () => {
+      // The test before left USDC's price where it began; a refresh makes the offered target follow it.
+      expect((await api.refreshQuotes()).ok).toBe(true);
+      const target = (await byMint(USDC)).graduationTarget!.raw;
+      expect(target).toBe(targetAt(usdc, 1).toString());
+      const creator = await fundedWallet();
+      const done = await launch(creator, { quoteMint: USDC.toBase58(), rewardTax: "300" });
+      await deliverWebhook([done.signature]);
+      const mint = done.prepared.mint;
+      // A config of its own beside the standard coin's, for the same asset and the same target.
+      const configs = await registry(USDC);
+      const row = configs.find((r) => r.options === "tax-300")!;
+      expect(row).toMatchObject({ graduation_target: target, created_signature: expect.any(String) });
+      expect(configs.find((r) => r.options === "standard" && r.graduation_target === target)!.config).not.toBe(row.config);
+      expect((await getLaunch(mint)).launch).toMatchObject({
+        venue: "meteora", config: row.config, graduationTarget: target, quote: { mint: USDC.toBase58() }, rewardTax: { bps: 300 },
+      });
+
+      // The coin is a Token-2022 mint with its tax; what reaches the wallet is the quote's figure, the tax withheld.
+      const trader = await fundedWallet();
+      await usdc.give(trader.publicKey, BigInt(target) * 3n);
+      const coins = () => tokenBalance(getAssociatedTokenAddressSync(new PublicKey(mint), trader.publicKey, false, TOKEN_2022_PROGRAM_ID));
+      const asked = await quoted(mint, { side: "buy", amount: "10000000" });
+      expect(asked.transferFeeBps.base).toBe(300);
+      const bought = await trade(trader, mint, "buy", 10_000_000n);
+      expect(await coins()).toBe(BigInt(asked.amountOut));
+      const before = await held(usdc, trader.publicKey);
+      const sold = await trade(trader, mint, "sell", (await coins()) / 2n);
+      expect((await held(usdc, trader.publicKey)) - before).toBe(BigInt(sold.quote.amountOut));
+      const buyout = await trade(trader, mint, "buy", BigInt(target) * 2n);
+      expect(buyout.quote.completesCurve).toBe(true);
+      await deliverWebhook([bought.signature, sold.signature, buyout.signature]);
+      await api.watchGraduations();
+      const l = (await getLaunch(mint)).launch!;
+      expect(l.curve.status).toBe("graduated");
+      expect(l.graduation).toMatchObject({ pool: meteoraPdas.damm.pool(new PublicKey(mint), USDC).toBase58() });
+    }), 300_000);
+
   it("lists every config for the operator with its asset, options, target and age, and books what each cost on the Ledger", () =>
     api.on(async () => {
       expect((await fetch(`${env().apiUrl}/v1/operator/configs`)).status).toBe(401);
@@ -295,7 +334,7 @@ describe("Quote Assets on Meteora", () => {
       expect(ledger).toHaveLength(rows.length);
       for (const row of rows) {
         const c = listed.find((x) => x.config === row.config)!;
-        expect(c).toMatchObject({ venue: "meteora", quote: { mint: row.quote_mint }, options: "standard", graduationTarget: row.graduation_target, createdSignature: row.created_signature });
+        expect(c).toMatchObject({ venue: "meteora", quote: { mint: row.quote_mint }, options: row.options, graduationTarget: row.graduation_target, createdSignature: row.created_signature });
         expect(c.ageSeconds).toBeGreaterThanOrEqual(0);
         expect(c.ageSeconds).toBeLessThan(3_600);
         expect(c.launches).toBeGreaterThan(0);
