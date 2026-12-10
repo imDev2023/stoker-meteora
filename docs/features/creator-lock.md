@@ -3,6 +3,9 @@
 - In one line: Coins a Launch sets aside for its Creator out of what the curve sells, held by the chain from launch and claimed by the Creator's own wallet as they unlock after Graduation.
 - Venue: LaunchLab (its vesting)
 
+A coin launched on Meteora has the lock of `docs/features/creator-lock-meteora.md` (issue #13): steps in place of a range, none on a taxed coin, and the Locker's escrow in place of the curve's vault.
+The two share the launch request's fields, the two endpoints and their refusals; this record is LaunchLab's half, which leaves with LaunchLab (issue #19).
+
 Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked.
 This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contract of its own (`contracts/src/StokerCreatorLock.sol`), with its limits in `contracts/src/StokerFactory.sol`, a day apart from Solana's on the four years.
 
@@ -91,9 +94,9 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
   - the claim: the clock starts at the sell-out, the coins stay in LaunchLab's vault through Graduation, and the Creator is paid what has unlocked; a Creator whose account has an unlucky address is paid; a Reward Launch's tax is withheld on a claim;
   - the API: the four refusals at prepare with their words; the lock built and listed, and a retry of the landed coin answering 409; 404 without a lock; a claim refused while the cliff runs, before Graduation and for a wallet with no share; the vault out of the holder count, the trust figures, the holder list's people, the Holding Check and the Reward Round.
 - `tests/ui/src/creatorLock.spec.ts`: a lock from the form on chain, in the API and on the page; the gradual unlock as a 7-day cliff and a linear unlock; no lock without the choice; a refused lock stopped before the wallet signs; the mark at each stage and no claim for another wallet; the Creator's claim after Graduation; the badges.
-- The API's refusal of a claim when nothing new has unlocked since the last claim: not tested.
-- A retry that rebuilds a draft's lock before the coin has landed: not tested.
-- A Stoke Launch with a lock: not tested.
+- The API's refusal of a claim when nothing new has unlocked since the last claim: tested on a Meteora coin (`tests/backend/src/meteora-lock.test.ts`), through the same endpoint; not on a LaunchLab coin.
+- A retry that rebuilds a draft's lock before the coin has landed: tested on Meteora in the same file, through the same route; not on LaunchLab.
+- A Stoke Launch with a lock: not tested on LaunchLab, where nothing refuses it; on Meteora it is refused, in a test.
 - A pair whose cap is 0 leaving the form's section out and refusing at prepare: not tested on the local chain, whose GlobalConfigs are devnet's loose ones; the cap is checked by arithmetic.
 - Mainnet's limits (Raydium's 15% floor for the pool, its least sale): checked by arithmetic in the cap's test, never by a launch that fails.
 
@@ -123,7 +126,9 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
   One caveat, not covered by a test: the decoder's shape rule reads the same constant, so at 0 a launch with a lock that lands before the refresh has rewritten its rule would never be listed.
 - What depends on it: the First Buy's price (the launch quote takes `lockBps`), the Quote Registry's rules, the Indexer's shape rule, the trust marks, and every figure that reads a coin's own sale (`totalBaseSell` is the coin's, never the shape's).
 - What cannot change: a launched coin's lock, its schedule and who holds its share; the clock's start, which is the program's; and a rule's group count, which is why there is no group per lock size.
-- When the Meteora slices move this feature (ADR 0031): a standard coin's lock is DBC's locked vesting, released by Jupiter Lock after Graduation; a Reward Launch and a Stoke Launch have none; the size and cliff are a config's, so the form offers 5%, 10% or 20% for 7 or 30 days and nothing between.
+- On Meteora (ADR 0031, built in issue #13): `docs/features/creator-lock-meteora.md`.
+  A standard coin's lock is DBC's locked vesting, held by the Locker (Jupiter Lock) from Graduation; a Reward Launch and a Stoke Launch have none; the size and cliff are a config's, so a launch asks for 5%, 10% or 20% for 7 or 30 days and nothing between.
+  The venue's check takes the deployment's settings and whether the coin carries a tax since then (`Venue.creatorLockProblem`), which LaunchLab's ignores.
 
 ## History
 
@@ -136,3 +141,4 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
 - 2026-12-09, ADR 0031: amended for Meteora, not built.
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: the lock's check, its read and its claim are reached through the venue seam (`docs/features/venue-seam.md`); nothing about a lock changed.
+- 2026-12-10, #13: the Creator Lock on Meteora, a record of its own (`docs/features/creator-lock-meteora.md`). Here: the venue's check takes the settings and the coin's tax, `GET /v1/platform` answers `creatorLockSteps` (null on LaunchLab), and `CONTEXT.md` names the sell-out as the moment the clock starts.

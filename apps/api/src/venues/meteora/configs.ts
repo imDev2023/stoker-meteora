@@ -8,18 +8,26 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { LAUNCH_SHAPE } from "@launchpad/chain";
 import {
-  buildConfig, ConfigRefusedError, CREATOR_LOCK_STEPS, createConfigIx, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, readLaunchConfig,
+  buildConfig, ConfigRefusedError, createConfigIx, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, readLaunchConfig,
   type BuiltConfig, type LaunchOptions as ConfigOptions,
 } from "@launchpad/chain/meteora";
 import { launchConfigs, type Db } from "@launchpad/db";
+import type { Config } from "../../env";
 import { watchAddresses } from "../../helius";
 import type { LaunchOptions, VenueContext } from "../venue";
 import { LandedFailure, loadConfig, sendAndLand } from "./chain";
+import { lockDaySeconds, lockStep } from "./creatorLock";
 
 const VENUE = "meteora" as const;
 
-/** What a config is made for: a Quote Asset, the Graduation Target in its raw units, and the launch options it carries. */
-export type ConfigKey = { quoteMint: PublicKey; target: bigint; options: ConfigOptions };
+/**
+ * What a config is made for: a Quote Asset, the Graduation Target in its raw units, and the launch options it carries,
+ * with the length of a day of a Creator Lock's cliff on this deployment (`configDay`).
+ */
+export type ConfigKey = { quoteMint: PublicKey; target: bigint; options: ConfigOptions; lockDaySeconds: number };
+
+/** The part of every key that is the deployment's own: how long a day of a Creator Lock's cliff lasts here. */
+export const configDay = (cfg: Pick<Config, "creatorLockDaySeconds">) => ({ lockDaySeconds: lockDaySeconds(cfg) });
 
 /** A config of the registry, as the Indexer and the read API need it: what it pins, and the curve that follows from it. */
 export type RegisteredConfig = {
@@ -35,28 +43,32 @@ export type RegisteredConfig = {
 
 /**
  * The launch options a Creator's choices come to on this venue, as a config carries them. The one place a choice is
- * opened or refused: this slice launches standard coins, and the slices that bring the Creator Lock's steps and the
- * taxed launch types (ADR 0031) open theirs here. A refusal is in words for the Creator.
+ * opened or refused: a standard coin and a Creator Lock's steps launch, and the slice that brings the taxed launch types
+ * (ADR 0031) opens theirs here. A refusal is in words for the Creator.
  */
-export function configOptions(o: Pick<LaunchOptions, "rewardTaxBps" | "lock">): ConfigOptions {
+export function configOptions(cfg: Pick<Config, "creatorLockDaySeconds">, o: Pick<LaunchOptions, "rewardTaxBps" | "lock">): ConfigOptions {
   if (o.rewardTaxBps) throw new HTTPException(422, { message: "Reward Launches and Stoke Launches aren't open for new coins yet. Launch a standard coin." });
-  if (o.lock) throw new HTTPException(422, { message: "A Creator Lock isn't open for new coins yet. Launch without one." });
-  return {};
+  if (!o.lock) return {};
+  // The launch modes refuse a lock that is no step before anything is priced (`creatorLockProblem`); this is the same
+  // rule met by any other way in.
+  const creatorLock = lockStep(cfg, o.lock);
+  if (!creatorLock) throw new HTTPException(422, { message: "A Creator Lock is one of the steps this platform offers. Choose a size and a lock time from them." });
+  return { creatorLock };
 }
 
-/** A Creator Lock as the Launch records it, from the step a config carries: released whole at the end of its cliff. */
-export const lockOf = (options: ConfigOptions) =>
+/**
+ * A Creator Lock as the Launch records it, from the step a config carries: its coins, and the seconds after the curve
+ * sells out when it is released, all at once.
+ */
+export const lockOf = (cfg: Pick<Config, "creatorLockDaySeconds">, options: ConfigOptions) =>
   options.creatorLock
-    ? { lockedAmount: creatorLockAmount(options.creatorLock).toString(), cliffSeconds: options.creatorLock.cliffDays * 86_400, unlockSeconds: 0 }
+    ? { lockedAmount: creatorLockAmount(options.creatorLock).toString(), cliffSeconds: options.creatorLock.cliffDays * lockDaySeconds(cfg), unlockSeconds: 0 }
     : null;
 
-/** The shortest lock a config can carry for a size: the first cliff of the steps. */
-export const SHORTEST_LOCK_SECONDS = CREATOR_LOCK_STEPS.cliffDays[0] * 86_400;
-
 /** The config for a key, as `create_config2` takes it; a key no config can be built for is refused in words for the Creator. */
-export function builtConfig(key: Pick<ConfigKey, "target" | "options">): BuiltConfig {
+export function builtConfig(key: Pick<ConfigKey, "target" | "options" | "lockDaySeconds">): BuiltConfig {
   try {
-    return buildConfig({ target: key.target, ...key.options });
+    return buildConfig({ target: key.target, ...key.options, lockDaySeconds: key.lockDaySeconds });
   } catch (e) {
     if (e instanceof ConfigRefusedError) throw new HTTPException(422, { message: e.message });
     throw e;
@@ -125,7 +137,7 @@ export const configAddress = (operations: Keypair, key: ConfigKey) => configKeyp
 async function isOurs(connection: Connection, address: PublicKey, operations: PublicKey, key: ConfigKey) {
   const stored = await loadConfig(connection, address);
   if (!stored) return null;
-  const read = readLaunchConfig(stored);
+  const read = readLaunchConfig(stored, key.lockDaySeconds);
   return Boolean(
     read && read.target === key.target && launchOptionsKey(read.options) === launchOptionsKey(key.options) && stored.quoteMint.equals(key.quoteMint) &&
       stored.feeClaimer.equals(operations) && stored.leftoverReceiver.equals(operations),

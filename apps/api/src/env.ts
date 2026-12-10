@@ -84,6 +84,12 @@ export type Bindings = {
    */
   HOLDING_DAY_SECONDS?: string;
   /**
+   * The Creator Lock on Meteora (ADR 0031): how long a day of a lock's cliff is, in seconds; a day unless set. Only a
+   * test stack sets it, to see a lock released in seconds; mainnet refuses any other length. A config made under
+   * another length is another config.
+   */
+  CREATOR_LOCK_DAY_SECONDS?: string;
+  /**
    * Volume rebates (ADR 0021): how long a Rebate Week is, in seconds, counted from the epoch's first Monday; a UTC week
    * unless set. Only a test stack sets it, to see a week end in seconds; mainnet refuses any other length.
    */
@@ -252,6 +258,11 @@ export type Config = {
   activeDaySeconds: number;
   /** The length of a Holding Day in seconds (ADR 0022): 86,400, a UTC day, everywhere but a test stack. */
   holdingDaySeconds: number;
+  /**
+   * The length of a day of a Creator Lock's cliff on Meteora, in seconds, where a test stack shortens it
+   * (`CREATOR_LOCK_DAY_SECONDS`); null everywhere else, where a day is the venue's own (ADR 0031).
+   */
+  creatorLockDaySeconds: number | null;
   /** The length of a Rebate Week in seconds (ADR 0021): 604,800, a UTC week from Monday, everywhere but a test stack. */
   rebateWeekSeconds: number;
   /** What a wallet's waiting Volume Rebates must reach before they are paid, in lamports. */
@@ -417,6 +428,7 @@ function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
     throw new Error(`ACTIVE_DAY_SECONDS shortens the Creator Ladder's day for tests; on mainnet an Active Day is a UTC day (${ACTIVE_DAY_DEFAULT_SECONDS} seconds), so leave it unset`);
   if (env.HOLDING_DAY_SECONDS && seconds(env.HOLDING_DAY_SECONDS, "HOLDING_DAY_SECONDS") !== HOLDING_DAY_DEFAULT_SECONDS)
     throw new Error(`HOLDING_DAY_SECONDS shortens the Holding Weight's day for tests; on mainnet a Holding Day is a UTC day (${HOLDING_DAY_DEFAULT_SECONDS} seconds), so leave it unset`);
+  if (env.CREATOR_LOCK_DAY_SECONDS) throw new Error("CREATOR_LOCK_DAY_SECONDS shortens a Creator Lock's cliff for tests; on mainnet a lock's day is a day, so leave it unset");
   if (env.REBATE_WEEK_SECONDS && seconds(env.REBATE_WEEK_SECONDS, "REBATE_WEEK_SECONDS") !== REBATE_WEEK_DEFAULT_SECONDS)
     throw new Error(`REBATE_WEEK_SECONDS shortens the Rebate Week for tests; on mainnet it is a UTC week (${REBATE_WEEK_DEFAULT_SECONDS} seconds), so leave it unset`);
   if (env.FEE_CHANGE_LEAD_SECONDS && seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") < FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS)
@@ -493,6 +505,7 @@ export function config(env: Bindings): Config {
     snipeWindowSlots: env.SNIPE_WINDOW_SLOTS ? slots(env.SNIPE_WINDOW_SLOTS, "SNIPE_WINDOW_SLOTS") : SNIPE_WINDOW_DEFAULT_SLOTS,
     activeDaySeconds: env.ACTIVE_DAY_SECONDS ? seconds(env.ACTIVE_DAY_SECONDS, "ACTIVE_DAY_SECONDS") : ACTIVE_DAY_DEFAULT_SECONDS,
     holdingDaySeconds: env.HOLDING_DAY_SECONDS ? seconds(env.HOLDING_DAY_SECONDS, "HOLDING_DAY_SECONDS") : HOLDING_DAY_DEFAULT_SECONDS,
+    creatorLockDaySeconds: env.CREATOR_LOCK_DAY_SECONDS ? seconds(env.CREATOR_LOCK_DAY_SECONDS, "CREATOR_LOCK_DAY_SECONDS") : null,
     rebateWeekSeconds: env.REBATE_WEEK_SECONDS ? seconds(env.REBATE_WEEK_SECONDS, "REBATE_WEEK_SECONDS") : REBATE_WEEK_DEFAULT_SECONDS,
     rebateMinLamports: rebateMinLamports(env.REBATE_MIN_LAMPORTS),
     alertWebhookUrl: env.ALERT_WEBHOOK_URL ? new URL(env.ALERT_WEBHOOK_URL).toString() : null,

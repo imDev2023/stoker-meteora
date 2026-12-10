@@ -308,7 +308,7 @@ export async function planSale(
  * The program authorities that hold a coin: LaunchLab's owns the curve's vault, which after Graduation holds only a
  * Creator Lock's unclaimed coins, and CPMM's owns every pool's vaults.
  */
-export function holderKinds(cfg: Config, coin: { locked: boolean; graduated: boolean }): [string, HolderKind][] {
+export function holderKinds(cfg: Config, coin: { pool: string; locked: boolean; graduated: boolean }): [string, HolderKind][] {
   return [
     [launchlabPdas(cfg.launchlab).authority.toBase58(), coin.locked && coin.graduated ? "lock" : "curve"],
     [cpmmPdas(programsFor(cfg.cluster).cpmm).authority.toBase58(), "pool"],
