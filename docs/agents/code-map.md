@@ -1,8 +1,27 @@
 # Code map
 
 What each package holds, in full.
-Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; `CLAUDE.md` keeps the index.
+Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; the index `CLAUDE.md` kept followed on 2026-12-10 (#58) and opens this file, and `CLAUDE.md` points here.
 The text is the original's, one sentence a line.
+
+## In short
+
+A line or two for each package: what `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was brought under 18,000 bytes (#58).
+Keep it true when a package is added or moved; everything under "In full" says the same at length.
+
+- `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only; what the rebuild replaces first.
+  The Meteora venue is its subpath `@launchpad/chain/meteora` (#9).
+- `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
+- `packages/contract` - the zod API contract shared by the API and every client.
+- `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
+- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five crons, which run sixteen jobs (in full below).
+- `apps/api/src/venues` - the venue seam (`docs/features/venue-seam.md`): the API's one way to a coin's chain; lint-held.
+- `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
+- `tools/localnet` - the local chain with Raydium's devnet programs and Meteora's, fetched from devnet at start into an ignored cache (#8); `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
+- `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
+- `scripts` - `lint.mjs` is `pnpm lint`: eslint, then every check; a new check is a new file in `scripts/checks/` (`docs/features/lint.md`).
+
+## In full
 
 - `packages/chain` - LaunchLab and CPMM PDAs, instruction builders from the IDLs (Anchor coder), launch, curve and pool trades (transfer-fee aware, `transferFee.ts`; referral share fee), migration, decoder.
   The Creator Lock (ADR 0023): its limits and the rule constraints that admit one in `shape.ts`, the reader, the unlock arithmetic and the claim in `creatorLock.ts`, proven by `tests/backend/src/creator-lock.test.ts`.
@@ -21,7 +40,11 @@ The text is the original's, one sentence a line.
 - `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
   Since stoker-meteora #21 (migration `0040`) a Launch and a draft carry `venue` (`launchlab` on Solana, null on an EVM chain) and `config`, the venue's on-chain config the launch was made on (LaunchLab's GlobalConfig, the column that was `global_config`); the check `launches_venue` holds every Solana Launch to a venue.
   Every table is declared with `.enableRLS()` (Row-Level Security with no policy, #201: the API is the tables' owner, any other role reads nothing); `src/migrate.ts`'s `runMigrations` applies the migrations and then refuses a database where a `public` table lacks it (`tablesWithoutRowSecurity`).
-- `scripts` - the lint's own checks: `claude-md-size.mjs` (`CLAUDE.md` under 20,000 bytes), `row-security.mjs` (every table of the latest migration snapshot has Row-Level Security; a snapshot's path as its argument checks that one), `evm-deployments.mjs` (every record under `packages/evm/deployments/` is whole and held to the API's type, stoker#251), `deploy-targets.mjs` (no wrangler file names a Worker, domain, database or bucket of stoker's), `feature-records.mjs` (every record under `docs/features/` has its sections, is indexed and names files that exist) `meteora-binaries.mjs` (git holds no program of Meteora's nor any program file outside the fixtures, #8) and `web-imports.mjs` (the eslint rule that keeps `apps/web` a pure client still refuses each import it must, ADR 0003).
+- `scripts` - `lint.mjs` is `pnpm lint` (#58; the record is `docs/features/lint.md`): eslint, then every check, each a file that exits 0 or says what is wrong; all of them run, and every failure is named at the end.
+  No file lists the checks: `pnpm lint --list` prints each one, in the order they run, with what it holds, and `pnpm lint <name>` runs one alone.
+  A new check is a new file in `scripts/checks/` that opens with one `// ` line saying what it holds; the runner finds it there, so two pull requests that each add a check edit no common line.
+  The folder holds `claude-md-size.mjs` (`CLAUDE.md` under its 20,000-byte cap, measured as it would stand on `main`, with a margin of 1,000), `history-entries.mjs` (every entry under `docs/agents/history/` is a file named by its date) and `lint-line.mjs` (the `lint` line of `package.json` is the runner alone) and every check added since.
+  The eight checks that predate the folder stay where records, tests and CI name them, in `scripts/` and `apps/web/scripts/`, and the runner's `PREDATING` names each once, with what it holds.
 - `packages/contract` - zod API contract shared by the API and every client.
   `src/venues.ts` (stoker-meteora #21): `LAUNCH_VENUES` and `LaunchVenue`, the venues a Solana coin can launch on, and `venue` on every `LaunchSummary` (null on an EVM chain).
   Since #252 every coin, Quote Asset, trade, round, Ledger entry, burn, rebate and holder list carries its `chain` (`src/chains.ts`: `solana` or an EVM chain, `robinhood` first), addresses are `ChainAddress` (base58 or `0x`), an EVM coin's `pool` is its v4 pool id, a Quote Asset carries a Stock Token's ERC-8056 `multiplier` (null elsewhere), and every list endpoint takes `?chain=`, refusing an unknown one with 400.

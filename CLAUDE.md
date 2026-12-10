@@ -17,12 +17,11 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 4. `spike/meteora-dbc-devnet/README.md` - what DBC and DAMM v2 really do on devnet, with tx evidence and gotchas; `spike/launchlab-devnet/README.md` is the same for what they replace.
 5. The Jupiter + Meteora knowledge base (the `jupiter-meteora` skill is its map): read it before searching the web, and write back what a session learns.
 6. `docs/agents/` - this file's long form, read on demand: `code-map.md`, `run-and-test.md`, `settled.md`, `history.md` and `traps/`.
-   They describe stoker as copied; read the file the Traps index below names before the work it covers.
+   They describe stoker as copied.
 7. Issue #7, this project's PRD; stoker's own (`stoker#5`, EVM `stoker#231`) are background.
 
 ### The frontier (2026-12-10)
 
-- **Done:** setup (PR #4), the devnet spike (#2, PR #5, `spike/meteora-dbc-devnet/README.md`) and the owner's verdicts (#3, ADR 0031).
 - **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
   The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
@@ -57,30 +56,15 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 
 ## Code map
 
-The full map, with every file and endpoint, is `docs/agents/code-map.md`.
-
-- `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only; what the rebuild replaces first.
-  The Meteora venue is its subpath `@launchpad/chain/meteora` (#9).
-- `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
-- `packages/contract` - the zod API contract shared by the API and every client.
-- `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
-- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five crons, which run sixteen jobs (`docs/agents/code-map.md`).
-- `apps/api/src/venues` - the venue seam (`docs/features/venue-seam.md`): the API's one way to a coin's chain; lint-held.
-- `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
-- `tools/localnet` - the local chain with Raydium's devnet programs and Meteora's, fetched from devnet at start into an ignored cache (#8); `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
-- `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
+`docs/agents/code-map.md` opens with the map in short, then holds every file and endpoint.
+Read `apps/web/AGENTS.md` before `apps/web`; `apps/api` reaches a coin's chain through `apps/api/src/venues` alone (`docs/features/venue-seam.md`).
 
 ## Run and test
 
-The long form is `docs/agents/run-and-test.md`.
+`docs/agents/run-and-test.md` opens with the commands in short, then holds each in full.
 
-- Dev: `docker compose up -d` (Postgres on 5442), `pnpm localnet` (chain on 8899, writes `tools/localnet/.ledger/state.json`), `pnpm stand-ins` (8797 and 8798), the API with `pnpm exec wrangler dev --port 8791 --test-scheduled` and its `--var`s from `state.json`, the web with `pnpm dev` (3100).
-  One `curl localhost:8791/__scheduled` before anything can launch.
 - Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm test:chain` (unit, seconds); `pnpm lint` and `pnpm typecheck`.
   CI runs lint, typecheck and the backend suite on every push; run the suite a change touches locally and say so in the PR.
-- The UI suite and any web build need TradingView's library, fetched with `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` (ADR 0017).
-- Without Docker: `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres`; `STACK_LOG_DIR` keeps each process's log.
-- Deploys: none yet (Hard rules); `docs/agents/run-and-test.md` and `traps/deploy-ops.md` describe stoker's rehearsal, which is never redeployed from here.
 - `grep` is aliased to ugrep in this shell: use `/usr/bin/grep` in scripts.
 
 ## Settled (do not re-litigate)
@@ -183,10 +167,10 @@ Each file under `docs/agents/traps/` holds what went wrong before; read the one 
 ## Keeping this file small
 
 This file is loaded whole into every session, so it holds the frontier, the hard rules and the indexes, and nothing else.
-`pnpm lint` fails when it passes 20,000 bytes (`scripts/claude-md-size.mjs`).
+`pnpm lint` fails when it passes 20,000 bytes, or when a change adds over 1,000 or leaves it over 19,000 (`scripts/checks/claude-md-size.mjs`).
 A new trap goes to its file under `docs/agents/traps/`, a verdict's full text to `docs/agents/settled.md` with one line here, a new file or endpoint to `docs/agents/code-map.md`.
-A merge or a dated record goes to the log in `docs/agents/history.md`; update the frontier above in place instead of adding to it.
-A SessionStart hook (`.claude/hooks/ff-main.sh`) fast-forwards the main checkout when it is clean and nothing runs from it, and says so when it could not.
+A merge or a dated record is a new file under `docs/agents/history/` (`docs/agents/history.md` says how); update the frontier above in place instead of adding to it.
+A new lint check is a new file in `scripts/checks/` (`pnpm lint --list`).
 
 ## Multica dashboard
 

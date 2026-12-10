@@ -1,8 +1,18 @@
 # Run and test
 
 How to run the stack, the jobs, the suites and the devnet rehearsal, in full.
-Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; `CLAUDE.md` keeps the index.
+Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; the index `CLAUDE.md` kept followed on 2026-12-10 (#58) and opens this file, and `CLAUDE.md` points here.
 The text is the original's, one sentence a line.
+
+## In short
+
+What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was brought under 18,000 bytes (#58); each line is said in full further down.
+
+- Dev: `docker compose up -d` (Postgres on 5442), `pnpm localnet` (chain on 8899, writes `tools/localnet/.ledger/state.json`), `pnpm stand-ins` (8797 and 8798), the API with `pnpm exec wrangler dev --port 8791 --test-scheduled` and its `--var`s from `state.json`, the web with `pnpm dev` (3100).
+  One `curl localhost:8791/__scheduled` before anything can launch.
+- The UI suite and any web build need TradingView's library, fetched with `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` (ADR 0017).
+- Without Docker: `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres`; `STACK_LOG_DIR` keeps each process's log.
+- Deploys: none yet (`CLAUDE.md`, Hard rules); "The devnet rehearsal" below and `traps/deploy-ops.md` describe stoker's rehearsal, which is never redeployed from here.
 
 ## The dev stack
 
@@ -36,7 +46,10 @@ The text is the original's, one sentence a line.
   All three read the public devnet RPC, send nothing and use no key; none is run by a test or by CI.
 - Tests: `pnpm test:backend` and `pnpm test:ui`, each on its own throwaway stack; the chain takes a free block of ports, so checkouts and agents can run suites side by side (`TEST_RPC_PORT` pins it).
   `pnpm lint`, `pnpm typecheck`; CI runs both plus the backend suite.
-  The lint also runs checks of its own, the ones the root `package.json`'s `lint` script chains after eslint: the web's type scale and contrast (`apps/web/scripts/type.mjs` and `contrast.mjs`), `CLAUDE.md`'s size (`scripts/claude-md-size.mjs`), Row-Level Security on every table of the latest migration snapshot (`scripts/row-security.mjs`, #201), every published EVM deployment record held to the API's type (`scripts/evm-deployments.mjs`, stoker#251), no wrangler file naming a Worker, domain, database or bucket of stoker's (`scripts/deploy-targets.mjs`), the feature records (`scripts/feature-records.mjs`), that git holds no program of Meteora's nor any program file outside the fixtures (`scripts/meteora-binaries.mjs`, #8), and that the eslint rule keeping `apps/web` a pure client still refuses each import it must (`scripts/web-imports.mjs`, ADR 0003).
+  The lint is `scripts/lint.mjs` (#58; the record is `docs/features/lint.md`): eslint, then every check of the repository, each a file; all of them run, and every failure is named at the end.
+  No file lists the checks, this one included: `pnpm lint --list` prints each with what it holds, and `pnpm lint <name>` runs one alone (`pnpm lint claude-md-size`).
+  A new check is a new file in `scripts/checks/`; the `lint` line of the root `package.json` is never edited again, and a check holds it to that.
+  `CLAUDE.md`'s size is checked as the file would stand on `main` after a merge, so that check fetches `origin/main`: run `pnpm lint claude-md-size` just before a squash to know that what landed a moment ago leaves room.
   Without docker, `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres` makes the stack create a throwaway database on that server instead (the user a superuser, since the stack gives each database to a plain owner role, `launchpad_stack`, that the migrations and the API use, #201; the Hyperdrive binding refuses a URL without a password); `STACK_LOG_DIR` keeps each process's log.
   The backend suite takes about eight minutes on Surfpool.
   `UNITS_REPORT=<file> pnpm test:backend` also writes, as the suite ends, what every kind of transaction used of its compute-unit limit (`tests/backend/src/units.ts`, #282): run it after Raydium upgrades a program or a builder gains an instruction, and read `docs/agents/traps/chain.md` before sizing a limit from it.
