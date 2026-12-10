@@ -1,0 +1,96 @@
+# Reward Burn
+
+The share of every harvested Reward Tax that a Reward Launch burns instead of paying out.
+It has nothing to do with the Burn of the Platform Token, which spends the platform's own revenue.
+
+## What it does
+
+- The Creator of a Reward Launch chooses the share on the launch form: none, a tenth, a quarter or half of every harvest.
+- The share is fixed at launch and never changes: kept with the launch draft, copied to the Launch by the Indexer, rebuilt unchanged by a retry, never updated.
+- A Reward Launch created without our API burns nothing.
+- A Reward Burn without a Reward Tax is refused at prepare and at the launch quote with 400, a burn of "0" included; so is any share that is not one of the four steps, and any Reward Burn on a Stoke Launch.
+- The Reward Burn and the Reward Liquidity together may take half of every harvest at most, so holders keep at least half.
+- The burn rides in the transaction that withdraws the tax.
+  The Reward Engine harvests the withheld tax to the mint, reads what the mint holds, and sends one transaction that withdraws it to the operations wallet's account of the coin and burns the share of what it read, rounded down.
+  The withdrawal and the burn land together or not at all, so the wallet never holds the burned share.
+- Tax harvested to the mint by anyone else between the read and the withdrawal goes to the holders whole.
+- The transaction is written to `job_transactions` before it is sent and settled by its signature.
+  While one may still land, the coin's tax is not collected again; selling and paying go on.
+- Everything after the burn sees only what is left: a coin payout's round pays the kept share, and a Quote Asset payout's Reward Sales sell only the kept share.
+- Each landed burn is one `reward_burn` Ledger entry on the withdrawal's signature: the coins destroyed, from the operations wallet to the burn address, under the coin.
+  It is the holders' tax: never revenue, never a spending of a Budget Table row, and never listed among the Burn's or the Flywheel's burns.
+- The launch form offers the steps; the launch summary, the coin's facts and its Holder Rewards card say the share in words ("a quarter of every reward"), the card with what has been burned and each burn's transaction.
+  The steps as percentages are on `/fees`.
+
+## The rule it follows
+
+- ADR 0006's second amendment (2026-11-13, stoker#183), from the owner's read of an outside critique of StonkFun's reward bot: burning part of the tax is the cheapest way to shrink a Quote Asset payout's standing sell pressure.
+- The steps (none, a tenth, a quarter, half) are the amendment's.
+- That the two shares together are half at most is the owner's (2026-11-15, stoker#214).
+- Fee figures live on `/fees` alone (owner, 2026-10-30), which is why every other page says the share in words.
+
+## Settings
+
+| Setting | Home | Today | Who may change it |
+|---|---|---|---|
+| The shares a launch may choose | `REWARD_BURN_SHARES` in `packages/contract/src/launchModes.ts` | 0, 1000, 2500, 5000 basis points of every harvest | The owner, by a deploy |
+| The most the burn and the Reward Liquidity take together | `REWARD_SHARES_MAX_BPS` in `packages/contract/src/launchModes.ts` | 5000 basis points | The owner, by a deploy and a migration |
+| What a Reward Launch burns when nothing was chosen | `saveDraft` in `apps/api/src/launch.ts` | 0 | A deploy; new coins only |
+| The share's rounding | `rewardBurnShare` in `apps/api/src/rewards/burns.ts` | Down, on what the run read in the mint | A deploy |
+| Where burned coins are recorded as going | `BURN_DESTINATION` in `apps/api/src/burn/decode.ts` | The system program's address | A deploy |
+| The words for each step | `WORDS` in `apps/web/src/lib/rewardBurn.ts` | "a tenth", "a quarter", "half" | A deploy |
+| One coin's share | `launches.reward_burn_bps`, from `launch_drafts.reward_burn_bps` | Per coin; null for a coin that is no Reward Launch | Nobody |
+
+## Where the code lives
+
+`apps/api/src/rewards/burns.ts` owns the Reward Burn.
+Its interface is `rewardBurnShare`, `withdrawAndBurn`, `settlePendingBurns` and `burnsOf`.
+The same file carries the Reward Liquidity's move in the same transaction, and `liquidityAccount`.
+
+- `apps/api/src/rewards/engine.ts`: `collectTax` works out the share and calls `withdrawAndBurn`; `runRewardRounds` settles a burn in flight first.
+- `apps/api/src/burn/decode.ts`: `decodeBurn` reads a landed burn back from its transaction.
+- `apps/api/src/launch.ts`: `checkRewardShares` and `checkLiquidityLaunch` refuse, `saveDraft` fixes the share.
+- `apps/api/src/routes/launchModes.ts`: the launch quote refuses as prepare does.
+- `apps/api/src/indexer.ts`: copies the draft's share to the Launch, 0 without a draft.
+- `apps/api/src/routes/rewards.ts`: `burn` on `GET /v1/launches/:mint/rewards`.
+- `packages/contract/src/launchModes.ts`: `rewardBurn` on prepare and the launch quote, `burnBps` on a coin's `rewardTax`.
+- `packages/db/src/schema.ts`: `reward_burn_bps` on `launches` and `launch_drafts` with their checks, and `job_transactions`; migration `packages/db/migrations/0031_reward_burn.sql`.
+- `apps/web/src/components/LaunchOptions.tsx`: the steps on the form.
+- `apps/web/src/lib/rewardBurn.ts`: the share in words, for the summary, the facts, the cards and the tag.
+- `apps/web/src/components/RewardsCard.tsx`: what was burned, with each burn.
+- `apps/web/src/app/(terminal)/fees/page.tsx`: the steps as percentages.
+
+## What guards it
+
+- `tests/backend/src/reward-burn.test.ts`:
+  - "is a Reward Launch's choice among the offered shares, fixed with the draft": refused without a tax ("0" too), refused at 3000 and 10000, 0 when left out, and rebuilt by a retry;
+  - "burns its share of every harvest in the withdrawal ...": the supply falls by exactly the share, one `reward_burn` entry to the burn address, nothing in revenue, no Budget Table row's spending moves, the round's pot is the harvest less the share, and the coin's rewards list the burn; a coin without a share burns nothing;
+  - "sells only the kept share of a Quote Asset payout's tax".
+- `tests/backend/src/reward-liquidity.test.ts`, "is a Reward Launch's choice among the offered shares, with the Reward Burn at most half, fixed with the draft": the sum above half is refused.
+- `tests/backend/src/liquidity-launch.test.ts`: a Reward Burn on a Stoke Launch is refused, "0" included, at prepare and at the launch quote.
+- `tests/ui/src/visual.spec.ts`: the coin page's Holder rewards card.
+- A burn left in flight by a run that died, settled by the next run, and the coin not collected meanwhile: not tested (the Reward Liquidity's addition has such a test; the withdrawal has none).
+- Tax harvested by someone else between the read and the withdrawal going to holders whole: not tested.
+- A Reward Launch created without our API burning nothing: not tested.
+- A transaction the node refuses being marked failed: not tested.
+
+## How to change it
+
+- Add, remove or move a step.
+  The steps are written five times in `packages/contract/src/launchModes.ts`, and this is the hazard: `REWARD_BURN_SHARES`, the `RewardBurnBps` union, and the list of strings in the `rewardBurn` field of both `LaunchModeFields` and `FirstBuyQuoteQuery`.
+  A new step also needs its words in `WORDS` in `apps/web/src/lib/rewardBurn.ts`, or the site says nothing for it.
+  The EVM launch options answer `REWARD_BURN_SHARES` as the steps of both shares (`apps/api/src/evm/options.ts`).
+- Raise or lower the half: `REWARD_SHARES_MAX_BPS`, and the same 5000 in four database checks in `packages/db/src/schema.ts` (`launches_reward_burn_bps`, `launches_reward_liquidity_bps`, `launch_drafts_reward_burn_bps`, `launch_drafts_reward_liquidity_bps`), which need a migration.
+  A step above the cap can never be chosen, so the largest step and the cap move together.
+- Switch the Reward Burn off for new coins: leave only 0 in the steps; the engine keeps burning for the coins that have a share.
+- What depends on it: Reward Rounds and Reward Sales (they see what is left), the Reward Liquidity (it shares the withdrawal's transaction, the `reward_split` purpose and the cap), the Ledger's kinds, and the coin's supply on every page that shows it.
+- What cannot change: a launched coin's share, and a burn that has landed.
+- When the Meteora slices move this feature (ADR 0031): the burn is Token-2022's own and rides the same withdrawal; nothing of the venue is in it.
+
+## History
+
+- 2026-11-14, PR stoker#207: the Reward Burn, migration `0031`, the `reward_burn` Ledger kind (stoker#183, ADR 0006's second amendment).
+- 2026-11-15, PR stoker#213: a Reward Launch's tag says its Reward Burn (the owner's review).
+- 2026-11-16, PR stoker#217: the withdrawal also keeps the Reward Liquidity's share, under the purpose `reward_split`; the two shares are capped at half together (stoker#214).
+- 2026-11-24, PR stoker#268: the EVM contracts take the same steps (stoker#245).
+- 2026-12-10, #24: this record, as the product stands on LaunchLab.
