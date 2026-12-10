@@ -21,6 +21,7 @@ Three checks hold the places every lane used to edit:
 - The history log: an entry is a file of its own under `docs/agents/history/`, named by its date, and `docs/agents/history.md` takes no new line.
 - `CLAUDE.md`: the file never passes its cap, and a change that grows it may add only so much and must leave room under the cap.
   The size it measures is the file's as it would stand on `main` once the checkout is merged in, against the `main` it fetches at that moment.
+  In CI a pull request's checkout is that merge already, one commit made by GitHub, and it is measured against the commit it was merged with; the checkout of `main` itself is held to the cap alone.
 
 What a lane can rely on:
 
@@ -45,6 +46,7 @@ Agent's calls on #58, the owner's to overrule:
 - One change may add at most the margin, as well as leaving the file a margin under the cap.
   The triage asked for the second half; without the first, two changes on a `main` under 18,000 bytes could each pass and reach more than the cap together.
 - The check fetches `origin/main` on every run, so its answer is about the `main` of that moment; offline it reads the `origin/main` the checkout has.
+- A checkout of `main` itself is held to the cap alone, so a direct push to `main` is not held to the margin, and CI's run of one commit of `main` never fails for what a later commit took out.
 - A line of `docs/agents/history.md` dated 2026-12-10 is let through, since the pull requests open that day had theirs written; a later date fails.
 - The docs no longer list the checks (`docs/agents/code-map.md` and `docs/agents/run-and-test.md` each did, and three open pull requests edited those sentences): the list is `pnpm lint --list`.
 
@@ -85,13 +87,15 @@ Agent's calls on #58, the owner's to overrule:
 - It never passes a file over the cap, and passes a file an earlier merge left over the margin while nothing grows it.
 - A branch that passed alone is refused once another has landed, with no merge of `main` and a remote-tracking branch that is out of date; the size it foretells is the size the merge then makes.
 - Two branches that each add the margin on the same `main` leave the file at the cap, and `main`'s own lint stays green.
+- In a shallow checkout of a merge commit, which is CI's of a pull request, the file is measured against the merge's first parent, fetched by its id, though `main` has moved on since.
+- A shallow checkout of `main` passes under the cap whatever a later commit of `main` holds.
 - With no remote to read, the file is held to the margin.
 
 Each of `scripts/checks/claude-md-size.mjs` and `scripts/checks/history-entries.mjs` also holds itself on every run: it tries its own cases and fails when one goes the wrong way, and the size check proves for every size of `main` that the two largest changes it allows stay at the cap or under.
 `scripts/checks/lint-line.mjs` is the guard on the line itself.
 
 Not tested: the runner's own steps on this repository (eslint and the checks that predate the folder) have no test but `pnpm lint` itself, which CI runs on every push.
-Not tested: the size check in a shallow checkout, which is how CI has the repository; there it measures the file as it is, which in a pull request's run is the merge with `main` already.
+Not tested: the fetch of a commit by its id against GitHub itself; the test's remote is a folder, and the first run of CI on #58's own pull request is the proof on the real one.
 
 ## How to change it
 
