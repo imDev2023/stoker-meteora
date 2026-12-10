@@ -3,6 +3,9 @@
 Status: accepted by the owner on 2026-10-25 (#113), after a look at PonsVault's vault templates (the Robinhood Chain knowledge base, `launchpads/pons/`); the liquidity destination added on 2026-11-09 (#184, from Stross's StonkFun article); built on 2026-11-10.
 Amends ADR 0009, which stays the rule for what a Creator earns, and ADR 0006, whose Reward Rounds gain a second source.
 A first draft of this record sat on the unmerged PR #116 with three destinations; this one replaces it.
+Note (2026-12-10, issue #53 of `imDev2023/stoker-meteora`): amended by ADR 0022 (2026-11-12), which says so itself and was never named here.
+Where the decision below says the holders are paid "pro rata", read by their Weighted Holding at the round's snapshot (`roundPayouts` and `weightedHolding` in `apps/api/src/rewards/weights.ts`, which the snapshot in `apps/api/src/rewards/snapshot.ts` calls for a round of either source), which is pro rata only while the rules in force have no Holding Weight steps.
+The rest of the decision is unchanged.
 
 ## The decision
 
