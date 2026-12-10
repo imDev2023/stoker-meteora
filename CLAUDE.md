@@ -26,7 +26,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
   The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
-- **CI:** wait for `check`, `backend` and `contracts`: five shares, the contracts only when the EVM side changed, Markdown `check` alone (`docs/features/ci.md`).
+- **CI:** wait for `check`, `backend` and `contracts`; what runs when is in `docs/features/ci.md`.
 - **The owner owes:** what the map lists under "Open questions for the operator", and #20.
 - Check `gh pr list` and the relay's status before starting work, and push every working branch.
 
