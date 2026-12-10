@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { SwapWidget } from "@/components/SwapWidget";
+import { pageMeta } from "@/lib/meta";
 import base from "../rewards/page.module.css";
 import styles from "./page.module.css";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
+  path: "/swap",
   title: "Swap",
   description: "Any Solana token for any other, through Jupiter, on mainnet.",
-};
+});
 
 /**
  * Swap (owner, 2026-10-30): Jupiter's swap as a section of its own rather than the landing's hero. The widget is

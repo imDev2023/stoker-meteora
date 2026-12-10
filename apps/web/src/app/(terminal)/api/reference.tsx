@@ -338,15 +338,30 @@ export const SECTIONS: readonly Section[] = [
         endpoint: "GET /operator/overview",
         text: <>Launches by status, rounds, burns, Launches with their metadata on Arweave and still waiting (<C>metadataUploads</C>), the latest run of each job, open alerts, the fees on-chain.</>,
       },
-      { endpoint: "GET /operator/alerts", text: <>Alerts: a stuck Graduation, a Reward Tax left unlocked, a failed job, a stalled Reward Round; each resolved when its cause goes away.</> },
+      {
+        endpoint: "GET /operator/alerts",
+        text: (
+          <>
+            The newest 200 alerts, open and resolved, each of one <C>kind</C>: <C>graduation_stuck</C> (a curve sold out and not yet migrated), <C>reward_tax_unlocked</C> (a graduated Reward Launch whose Reward Tax is not locked), <C>job_failed</C> (a job&apos;s run failed), <C>reward_round_stalled</C> (a Reward Round still paying an hour after it opened), and on an EVM chain <C>indexer_skipped</C> (a transaction the Indexer set aside), <C>indexer_behind</C> (the Indexer further behind the chain&apos;s head than it may be), <C>keeper_low</C> (the Keeper&apos;s balance under its least) and <C>round_root_mismatch</C> (a posted Round Root the API&apos;s own index does not reproduce). Each is resolved when its cause goes away.
+          </>
+        ),
+      },
       { endpoint: "GET /operator/jobs?job=", text: <>Job runs and unsettled job transactions.</> },
       {
         endpoint: "POST /operator/jobs/:job",
         text: (
           <>
-            Runs a job now: <C>quote-registry</C>, <C>fee-collector</C>, <C>creator-forward</C>, <C>rebates</C> (settles every Rebate Week that has ended and pays the wallets whose rebates reach the minimum), <C>reward-rounds</C>, <C>burn</C>, <C>metadata-upload</C> or <C>mentions</C> (the search of X for the coins that traded lately, which calls nothing until the owner sets its key); <C>?fail=simulated</C> makes it fail on purpose to see the alert path.
+            Runs a job now, or with <C>?fail=simulated</C> makes it fail on purpose to see the alert path: <C>quote-registry</C>, <C>fee-collector</C>, <C>creator-forward</C>, <C>rebates</C> (settles every Rebate Week that has ended and pays the wallets whose rebates reach the minimum), <C>reward-rounds</C>, <C>burn</C>, <C>metadata-upload</C>, <C>mentions</C> (the search of X for the coins that traded lately, which calls nothing until the owner sets its key), <C>indexer</C> (the Indexer of every chain the API polls), and for the EVM chains <C>keeper</C> (the calls anyone may make), <C>evm-ladder</C> (the Creator Ladder&apos;s tier raises), <C>evm-rebates</C> (their Volume Rebates), <C>evm-rewards</C> (the Holding Checks and each round&apos;s Round Root) or <C>evm-quotes</C> (their Quote Assets&apos; prices).
           </>
         ),
+      },
+      {
+        endpoint: "GET /operator/indexer/failures",
+        text: <>The transactions an EVM chain&apos;s Indexer could not write and has not written since: those it is trying again and those it has set aside (<C>setAsideAt</C>), each with its <C>error</C> and <C>attempts</C>; <C>?chain=</C> names one chain.</>,
+      },
+      {
+        endpoint: "POST /operator/indexer/replay",
+        text: <>Reads one <C>transaction</C>, or the blocks from <C>fromBlock</C> to <C>toBlock</C>, of an EVM chain (<C>chain</C>) again and writes what is missing: the way back for a transaction the Indexer set aside. Answers what it wrote, what still <C>failed</C>, and the block to go on from (<C>next</C>) when it stopped before the range&apos;s end; 409 while the Indexer&apos;s own run is under way.</>,
       },
       { endpoint: "POST /operator/rewards/rules", text: <>Announces the next version of the Reward Round rules, effective no sooner than the announced lead ahead (never under a minute). A version states every rule: <C>minHolding</C>, <C>roundThreshold</C> and <C>holdingWeights</C>, the Holding Weight&apos;s steps (at most six, each after more days and heavier than the one before, none above five times), named every time, the empty list included.</> },
       { endpoint: "PUT /operator/platform-token", text: <>Names the Platform Token the Burn buys.</> },
@@ -378,6 +393,18 @@ export const SECTIONS: readonly Section[] = [
         ),
       },
       { endpoint: ["POST /operator/api-keys", "GET /operator/api-keys", "DELETE /operator/api-keys/:id"], text: <>See API keys and limits.</> },
+      {
+        endpoint: ["GET /operator/region-gates", "PUT /operator/region-gates"],
+        text: <>The region gate&apos;s table, read and replaced whole: <C>gates</C> names, for each feature, the countries it is withheld in, by their two-letter codes. A feature the table leaves out is shown everywhere, and <C>GET /region</C> answers every visitor from it.</>,
+      },
+      {
+        endpoint: "GET /operator/evm-keys",
+        text: <>Each EVM chain&apos;s Admin and server keys (<C>round_key</C>, <C>ladder_key</C>, <C>keeper</C>): the address, whether the API holds its key (<C>heldByApi</C>), what it can do and what it can never do, and the Keeper&apos;s balance against its least (<C>low</C>). Addresses only, never a key.</>,
+      },
+      {
+        endpoint: "POST /operator/burn-carries",
+        text: <>Records an EVM chain&apos;s Burn budget carried to Solana by hand: <C>chain</C>, the <C>evmTransaction</C> that left the Admin&apos;s address with its <C>amount</C>, and the <C>solanaSignature</C> that paid the operations wallet with its <C>lamports</C>. Both transactions are read from their chains first and a figure that differs is refused with 400; the record is one entry on the Ledger for each chain.</>,
+      },
     ],
   },
 ];
