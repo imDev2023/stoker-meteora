@@ -1,5 +1,5 @@
 {
-  "shares": 5,
+  "shares": 11,
   "seconds": {
     "src/api-keys.test.ts": 14,
     "src/arweave.test.ts": 2,
