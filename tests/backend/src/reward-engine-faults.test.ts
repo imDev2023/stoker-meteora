@@ -279,7 +279,7 @@ async function failedPayoutRun(holder: PublicKey) {
 describe("a Reward Round's payouts", () => {
   mine("a payout transaction that fails on chain for a reason of ours goes back to unpaid, every payout of it, and a later run pays each once", async () => {
     const coin = await freezableCoin({ symbol: "FAIL" });
-    const second = await holderOf(coin, 40_000_000n);
+    const second = await holderOf(coin, 30_000_000n);
     const wallets = [coin.holder.publicKey, second.publicKey];
     const accounts = wallets.map((w) => quoteAccount(coin.quote, w));
     const before = await Promise.all(accounts.map(tokenBalance));
@@ -462,7 +462,7 @@ describe("a payout its holder's own account cannot take (#62)", () => {
 
   mine("is set aside when the account at the holder's address belongs to another key: the others of its batch are paid, the round finishes, the run succeeds, and the amount is in the pot of the next round", async () => {
     const coin = await usdcCoin({ symbol: "ASDE" });
-    const others = [await holderOf(coin, 40_000_000n), await holderOf(coin, 30_000_000n)];
+    const others = [await holderOf(coin, 20_000_000n), await holderOf(coin, 15_000_000n)];
     const everyone = [coin.holder, ...others];
     const account = (w: Keypair) => usdcAccount(w.publicKey);
     const before = new Map(await Promise.all(everyone.map(async (w) => [w, await tokenBalance(account(w))] as const)));
@@ -490,7 +490,7 @@ describe("a payout its holder's own account cannot take (#62)", () => {
     // The round over, the coin's tax is collected and sold again, and the next round's pot is the next sale's proceeds
     // and what the first round left. The account is the holder's again, so this round pays it, its share of that pot.
     await handBack(given);
-    await traded(others[0]!, coin.mint, "buy", 20_000_000n);
+    await traded(others[0]!, coin.mint, "buy", 10_000_000n);
     const next = await ran();
     expect(next.collected.filter((c) => c.mint === coin.mint)).toHaveLength(1);
     const [sale, ...more] = next.sold.filter((s) => s.mint === coin.mint);
@@ -509,7 +509,7 @@ describe("a payout its holder's own account cannot take (#62)", () => {
     // the coin's sales brought in is what was paid and what is still in the pot.
     for (const w of everyone) {
       const received = (await payoutsOf(w.publicKey, coin.mint)).filter((p) => p.status === "paid");
-      expect((await tokenBalance(account(w))) - before.get(w)!, w.publicKey.toBase58()).toBe(sum(received.map((p) => p.amount)) - (w === others[0] ? 20_000_000n : 0n));
+      expect((await tokenBalance(account(w))) - before.get(w)!, w.publicKey.toBase58()).toBe(sum(received.map((p) => p.amount)) - (w === others[0] ? 10_000_000n : 0n));
     }
     const after = await rewards(coin.mint);
     expect(BigInt(after.sales!.proceeds)).toBe(BigInt(after.waiting.pot) + first.paid + BigInt(detail.paid));
@@ -517,7 +517,7 @@ describe("a payout its holder's own account cannot take (#62)", () => {
 
   mine("is set aside when the issuer has frozen the holder's account, and the others of its batch are paid", async () => {
     const coin = await freezableCoin({ symbol: "FRZN" });
-    const others = [await holderOf(coin, 40_000_000n), await holderOf(coin, 30_000_000n)];
+    const others = [await holderOf(coin, 20_000_000n), await holderOf(coin, 15_000_000n)];
     const account = (w: Keypair) => quoteAccount(coin.quote, w.publicKey);
     const before = new Map(await Promise.all([coin.holder, ...others].map(async (w) => [w, await tokenBalance(account(w))] as const)));
     await freeze(coin.holder.publicKey);
@@ -572,7 +572,8 @@ describe("a payout its holder's own account cannot take (#62)", () => {
     // A standard coin whose Creator Earnings go to its holders, in USDC. A trader who keeps nothing makes the volume
     // that fills the Creator's share.
     const coin = { ...(await rewardCoin({ symbol: "DIVS", quoteMint: USDC.toBase58(), earningsDestination: "holders" })), quote: USDC };
-    const holders = [await holderOf(coin, 60_000_000n), await holderOf(coin, 40_000_000n), await holderOf(coin, 30_000_000n)];
+    // Small holdings: with the trader's 60 the curve stays short of selling out.
+    const holders = [await holderOf(coin, 30_000_000n), await holderOf(coin, 20_000_000n), await holderOf(coin, 10_000_000n)];
     const trader = await fundedWallet();
     await mintLocalQuote(connection(), USDC, trader.publicKey, 200_000_000n);
     for (let i = 0; i < 2; i++) {

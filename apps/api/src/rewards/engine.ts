@@ -6,14 +6,20 @@
 // in the Quote Asset like any round, each landed payout transaction on the Ledger. A round is public from its snapshot
 // to its last payout, resumable at any point, and never pays a holder twice: every payout is written down before it is
 // sent, and a run that finds a payout in flight waits for its transaction to land or expire before sending another.
+// One holder's account never holds a round up (stoker-meteora #62): a batch of payouts that cannot land is sent again
+// one payout a transaction, and a payout its holder's own account refuses (`RECIPIENT_FAULTS`) is set aside, its amount
+// back in the pot.
 //
 // A Liquidity Launch (#215) has a tax and no holders' share of it: the engine withdraws its whole tax straight into the
 // account the Reward Liquidity keeps a coin's share in, and adds it to the coin's pool as locked liquidity once the coin
 // has graduated (`liquidity.ts`). It never sells that tax, never opens a round for it and never pays anyone from it.
-import { Connection, PublicKey, SystemProgram, type Keypair, type TransactionInstruction } from "@solana/web3.js";
+import {
+  Connection, PublicKey, SystemProgram, VersionedTransaction, type AccountInfo, type Keypair, type TransactionError, type TransactionInstruction,
+} from "@solana/web3.js";
 import {
   createAssociatedTokenAccountIdempotentInstruction, createHarvestWithheldTokensToMintInstruction, createTransferCheckedInstruction,
-  createWithdrawWithheldTokensFromMintInstruction, getAssociatedTokenAddressSync, getMint, getTransferFeeConfig, TOKEN_2022_PROGRAM_ID,
+  createWithdrawWithheldTokensFromMintInstruction, getAssociatedTokenAddressSync, getMemoTransfer, getMint, getTransferFeeConfig, TOKEN_2022_PROGRAM_ID,
+  unpackAccount, type Account,
 } from "@solana/spl-token";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
@@ -52,8 +58,10 @@ export type RewardRoundsSummary = {
   opened: { mint: string; round: string; holders: number; amount: string }[];
   /** Payouts sent this run, per round, whatever the round pays out. */
   paid: { round: string; payouts: number }[];
-  /** SOL payouts no transaction could land (under the rent minimum, to a wallet holding no SOL), back in the pot. */
+  /** Payouts no transaction could land, back in the pot: SOL under the rent minimum to a wallet holding no SOL, and every one in `setAside`. */
   returned: { round: string; payouts: number }[];
+  /** Token payouts this run set aside because the holder's own account refuses them (`RECIPIENT_FAULTS`), each with why; they are counted in `returned`. */
+  setAside: { round: string; wallet: string; reason: string }[];
   /** Rounds that finished this run. */
   finished: string[];
   /** Payouts and sales of earlier runs found landed or expired, now settled. */
@@ -116,7 +124,7 @@ export async function runRewardRounds({ db, cfg, operations, now = new Date() }:
   const ops = operations.publicKey;
   const summary: RewardRoundsSummary = {
     holdingChecks: { day: holdingDay(now, cfg.holdingDaySeconds), checked: [], leftForLater: 0 }, collected: [], burned: [], burnWaiting: [], liquidityAdded: [], liquidityWaiting: [], sold: [], unsold: [], opened: [], paid: [],
-    returned: [], finished: [], settled: { landed: 0, expired: 0, sales: { landed: 0, failed: 0, expired: 0 }, burns: { landed: 0, failed: 0, expired: 0 }, liquidity: { landed: 0, failed: 0, expired: 0 } },
+    returned: [], setAside: [], finished: [], settled: { landed: 0, expired: 0, sales: { landed: 0, failed: 0, expired: 0 }, burns: { landed: 0, failed: 0, expired: 0 }, liquidity: { landed: 0, failed: 0, expired: 0 } },
     problems: [],
   };
   // A check that fails, one coin's or all of them, is a problem of the run and never keeps a round from being paid.
@@ -142,19 +150,24 @@ export async function runRewardRounds({ db, cfg, operations, now = new Date() }:
   /**
    * A paying round's turn: its payouts in flight are settled, as many of the rest are sent as the run's budget still
    * allows, and the round is closed once none is left. A round whose last payouts an earlier run sent closes here even
-   * when the budget is spent.
+   * when the budget is spent. A payout that failed for a reason of ours is the run's problem only after that: what the
+   * run did pay and set aside is in its summary and in the round's own figures first.
    */
   const advance = async (round: Round) => {
     const settled = await settlePayouts(db, connection, ops, round);
     summary.settled.landed += settled.landed;
     summary.settled.expired += settled.expired;
+    let failure: Error | null = null;
     if (budget > 0) {
-      const { paid, returned } = await payRound(db, connection, operations, round, budget);
-      budget -= paid;
-      if (paid > 0) summary.paid.push({ round: round.id, payouts: paid });
-      if (returned > 0) summary.returned.push({ round: round.id, payouts: returned });
+      const pay = await payRound(db, connection, operations, round, budget);
+      budget -= pay.paid;
+      if (pay.paid > 0) summary.paid.push({ round: round.id, payouts: pay.paid });
+      if (pay.returned > 0) summary.returned.push({ round: round.id, payouts: pay.returned });
+      summary.setAside.push(...pay.setAside.map((s) => ({ round: round.id, ...s })));
+      failure = pay.failure;
     }
     if (await finishIfPaid(db, round.id, now)) summary.finished.push(round.id);
+    if (failure) throw failure;
   };
 
   /** The coin's kept coins are added to its pool; a failure is a problem of the run and stops nothing else. */
@@ -366,20 +379,116 @@ async function openRound(db: Db, cfg: Config, connection: Connection, operations
   return { id, holders: payouts.length, amount: distributable.toString() };
 }
 
+type Payout = typeof rewardPayouts.$inferSelect;
+
+/** The token a round pays in: its mint, its token program and the operations wallet's account of it. A round that pays SOL has none. */
+type PayoutToken = { mint: PublicKey; program: PublicKey; source: PublicKey; decimals: number };
+
+/**
+ * A token payout's two instructions, in this order in every payout transaction: the holder's account is opened if it
+ * is not there, then the transfer. `RECIPIENT_FAULTS` names a failure by which of the two raised it.
+ */
+const PAYOUT_STEPS = ["open", "transfer"] as const;
+
+/** A failed token payout's two accounts as the chain has them after the failure: ours, which pays, and the one at the holder's address; null where there is none. */
+type PayoutAccounts = { wallet: PublicKey; ours: Account | null; theirs: Account | null };
+
+/**
+ * The failures a payout is set aside for (stoker-meteora #62), named here and nowhere else: the ones that are the
+ * holder's own account's, which no later run of ours could mend. Each is the error the payout's own transaction ended
+ * with, by the instruction that raised it and the program's error code, and what the two accounts must show for that
+ * error to be the holder's side of it: a code alone can be either side's (a frozen account fails a transfer the same
+ * way whether it pays or receives), or another program's under the same number.
+ *
+ * Everything else is ours or the network's: our balance, our own account frozen, a blockhash, a node. Such a payout
+ * stays unpaid, the run fails, and the next run tries it again. An error left off this list costs a round its progress
+ * until somebody adds it, loudly; one wrongly on it would leave holders unpaid in silence, so add one only with the
+ * check that tells the holder's account from ours.
+ */
+const RECIPIENT_FAULTS: { step: (typeof PAYOUT_STEPS)[number]; code: number; reason: string; holds: (accounts: PayoutAccounts) => boolean }[] = [
+  // The associated token program's InvalidOwner, "Associated token account owner does not match address derivation":
+  // the account at the holder's address is no longer the holder's. A classic SPL Token account can be handed to another
+  // key by its owner, for one transaction's fee; a Token-2022 account opened at that address never can.
+  {
+    step: "open", code: 0, reason: "the account at the holder's address belongs to another key",
+    holds: ({ wallet, theirs }) => theirs !== null && !theirs.owner.equals(wallet),
+  },
+  // The token program's AccountFrozen, both programs': the asset's issuer froze the holder's account, or the mint
+  // opens every new account frozen. The same error is raised when the paying account is the frozen one, which is ours.
+  { step: "transfer", code: 17, reason: "the holder's account is frozen", holds: ({ ours }) => ours !== null && !ours.isFrozen },
+  // Token-2022's NoMemo: the holder asked its account to refuse a transfer that carries no memo, and a payout carries none.
+  {
+    step: "transfer", code: 36, reason: "the holder's account takes no transfer without a memo",
+    holds: ({ theirs }) => theirs !== null && getMemoTransfer(theirs)?.requireIncomingTransferMemos === true,
+  },
+];
+
+/** The token a round pays in, or null for a round that pays in SOL. */
+async function payoutToken(connection: Connection, ops: PublicKey, round: Round): Promise<PayoutToken | null> {
+  if (round.payoutMint === WSOL) return null;
+  const mint = new PublicKey(round.payoutMint);
+  const program = (await connection.getAccountInfo(mint, "confirmed"))?.owner;
+  if (!program) throw new Error(`payout mint ${round.payoutMint} does not exist`);
+  return { mint, program, source: getAssociatedTokenAddressSync(mint, ops, false, program), decimals: round.payoutDecimals };
+}
+
+/** One payout's instructions: plain SOL in one, a token in the two of `PAYOUT_STEPS`. */
+function payoutInstructions(ops: PublicKey, token: PayoutToken | null, payout: Payout): TransactionInstruction[] {
+  const wallet = new PublicKey(payout.wallet);
+  if (!token) return [SystemProgram.transfer({ fromPubkey: ops, toPubkey: wallet, lamports: BigInt(payout.amount) })];
+  const destination = getAssociatedTokenAddressSync(token.mint, wallet, false, token.program);
+  return [
+    createAssociatedTokenAccountIdempotentInstruction(ops, destination, wallet, token.mint, token.program),
+    createTransferCheckedInstruction(token.source, token.mint, destination, ops, BigInt(payout.amount), token.decimals, [], token.program),
+  ];
+}
+
+/**
+ * Why a payout whose own transaction ended with `error` failed on its holder's own account, one of `RECIPIENT_FAULTS`,
+ * or null when it did not: then the failure is ours or the network's, and the payout stays owed.
+ */
+async function recipientFault(connection: Connection, token: PayoutToken, payout: Payout, error: TransactionError): Promise<string | null> {
+  if (typeof error !== "object" || !("InstructionError" in error)) return null;
+  const [index, raised] = error.InstructionError as [number, unknown];
+  const code = typeof raised === "object" && raised !== null && "Custom" in raised ? raised.Custom : null;
+  const named = RECIPIENT_FAULTS.filter((f) => f.step === PAYOUT_STEPS[index] && f.code === code);
+  if (!named.length) return null;
+  const wallet = new PublicKey(payout.wallet);
+  const destination = getAssociatedTokenAddressSync(token.mint, wallet, false, token.program);
+  const [ours, theirs] = await connection.getMultipleAccountsInfo([token.source, destination], "confirmed");
+  const read = (address: PublicKey, info: AccountInfo<Buffer> | null | undefined) => (info?.owner.equals(token.program) ? unpackAccount(address, info, token.program) : null);
+  const accounts = { wallet, ours: read(token.source, ours), theirs: read(destination, theirs) };
+  return named.find((f) => f.holds(accounts))?.reason ?? null;
+}
+
+/**
+ * Sets payouts of a round aside, only ones still unpaid, and returns how many. A payout set aside is `returned`: no
+ * transaction carries it, the round finishes without it, and its amount is in the pot again for the next round to share
+ * out, since a pot counts only what is paid, in flight or still to be sent (`quotePot`, and `rulePots` for an earnings
+ * round; a coin payout's pot is what the wallet holds).
+ */
+async function setAsideUnpaid(db: Db, round: Round, wallets: string[]) {
+  const set = await db
+    .update(rewardPayouts)
+    .set({ status: "returned" })
+    .where(and(eq(rewardPayouts.roundId, round.id), eq(rewardPayouts.status, "unpaid"), inArray(rewardPayouts.wallet, wallets)))
+    .returning({ wallet: rewardPayouts.wallet });
+  return set.length;
+}
+
 /**
  * Pays a round's unpaid holders, at most `budget` of them, a few per transaction, in the round's Payout Asset: the coin
- * or any other token into the holder's account (opened by the operations wallet if need be), SOL as plain SOL. Each
- * payout is marked as sent with its transaction and the block height it can still land at before the transaction goes
- * out, so a run that dies here leaves nothing that the next run could pay twice. A SOL payout under the rent-exempt
- * minimum to a wallet holding no SOL can never land: it is returned to the pot instead of failing the whole batch.
+ * or any other token into the holder's account (opened by the operations wallet if need be), SOL as plain SOL.
+ *
+ * One holder's account never holds up the others (stoker-meteora #62). A SOL payout under the rent-exempt minimum to a
+ * wallet holding no SOL can never land, and is set aside before anything is sent. A batch that cannot land as one
+ * transaction, refused in its simulation or failed on chain, is sent again one payout a transaction in the same run:
+ * the payouts that can land are paid, and one that fails on its holder's own account (`RECIPIENT_FAULTS`) is set aside
+ * (`setAsideUnpaid`). A payout that fails for any other reason stays unpaid for the next run to try again, and is the
+ * `failure` returned beside what was paid and set aside, which the caller throws once it has recorded both.
  */
 async function payRound(db: Db, connection: Connection, operations: Keypair, round: Round, budget: number) {
-  const ops = operations.publicKey;
-  const payoutMint = new PublicKey(round.payoutMint);
-  const inSol = round.payoutMint === WSOL;
-  const tokenProgram = inSol ? null : (await connection.getAccountInfo(payoutMint, "confirmed"))?.owner ?? null;
-  if (!inSol && !tokenProgram) throw new Error(`payout mint ${round.payoutMint} does not exist`);
-  const source = inSol ? null : getAssociatedTokenAddressSync(payoutMint, ops, false, tokenProgram!);
+  const token = await payoutToken(connection, operations.publicKey, round);
   let unpaid = await db
     .select()
     .from(rewardPayouts)
@@ -387,67 +496,102 @@ async function payRound(db: Db, connection: Connection, operations: Keypair, rou
     .orderBy(asc(rewardPayouts.wallet))
     .limit(budget);
   let returned = 0;
-  if (inSol && unpaid.length) {
+  if (!token && unpaid.length) {
     const rentMinimum = BigInt(await connection.getMinimumBalanceForRentExemption(0, "confirmed"));
     const infos = await connection.getMultipleAccountsInfo(unpaid.map((p) => new PublicKey(p.wallet)), "confirmed");
     const unpayable = unpaid.filter((p, i) => BigInt(infos[i]?.lamports ?? 0) + BigInt(p.amount) < rentMinimum).map((p) => p.wallet);
     if (unpayable.length) {
-      returned = (
-        await db
-          .update(rewardPayouts)
-          .set({ status: "returned" })
-          .where(and(eq(rewardPayouts.roundId, round.id), eq(rewardPayouts.status, "unpaid"), inArray(rewardPayouts.wallet, unpayable)))
-          .returning({ wallet: rewardPayouts.wallet })
-      ).length;
+      returned = await setAsideUnpaid(db, round, unpayable);
       unpaid = unpaid.filter((p) => !unpayable.includes(p.wallet));
     }
   }
+  const send = (payouts: Payout[]) => sendPayouts(db, connection, operations, round, token, payouts);
   let paid = 0;
-  for (let i = 0; i < unpaid.length; i += PAYOUT_BATCH) {
-    const batch = unpaid.slice(i, i + PAYOUT_BATCH);
-    const instructions: TransactionInstruction[] = [];
-    for (const p of batch) {
-      const wallet = new PublicKey(p.wallet);
-      if (inSol) {
-        instructions.push(SystemProgram.transfer({ fromPubkey: ops, toPubkey: wallet, lamports: BigInt(p.amount) }));
-        continue;
+  const setAside: { wallet: string; reason: string }[] = [];
+  let failure: Error | null = null;
+  try {
+    for (let i = 0; i < unpaid.length; i += PAYOUT_BATCH) {
+      const batch = unpaid.slice(i, i + PAYOUT_BATCH);
+      const sent = await send(batch);
+      // Another round's transaction would be this one's twin: the rest of the round waits for the next run's blockhash.
+      if (sent.outcome === "twin") break;
+      if (sent.outcome === "landed") paid += sent.paid;
+      // Landed, or still in flight for the next run to settle.
+      if (sent.outcome !== "failed") continue;
+      // The batch cannot land as one transaction, so each of its payouts goes in one of its own.
+      const failures: string[] = [];
+      let twin = false;
+      for (const payout of batch) {
+        const one = batch.length === 1 ? sent : await send([payout]);
+        if (one.outcome === "twin") {
+          twin = true;
+          break;
+        }
+        if (one.outcome === "landed") paid += one.paid;
+        if (one.outcome !== "failed") continue;
+        const reason = token ? await recipientFault(connection, token, payout, one.error) : null;
+        if (reason) {
+          returned += await setAsideUnpaid(db, round, [payout.wallet]);
+          setAside.push({ wallet: payout.wallet, reason });
+        } else {
+          const what = one.signature ? `payout transaction ${one.signature} failed on-chain` : `the payout to ${payout.wallet} would fail`;
+          failures.push(`${what}: ${JSON.stringify(one.error)}`);
+        }
       }
-      const destination = getAssociatedTokenAddressSync(payoutMint, wallet, false, tokenProgram!);
-      instructions.push(
-        createAssociatedTokenAccountIdempotentInstruction(ops, destination, wallet, payoutMint, tokenProgram!),
-        createTransferCheckedInstruction(source!, payoutMint, destination, ops, BigInt(p.amount), round.payoutDecimals, [], tokenProgram!),
-      );
+      if (failures.length) throw new Error(failures.join("; "));
+      if (twin) break;
     }
-    const tx = await signedTransaction(connection, operations, instructions);
-    const { signature, lastValidBlockHeight } = tx;
-    // The same transfers on the same blockhash sign to the same signature, and a payout is settled by its signature.
-    // Two rounds that owe the same wallets the same amounts, as a coin's tax round and its earnings round can in one
-    // run, must never share one: the second would be marked paid by the first one's transaction and never be sent.
-    // It waits for the next run and its blockhash. Such a twin pays the same wallets, which is how it is looked up.
-    const [twin] = await db
-      .select({ roundId: rewardPayouts.roundId })
-      .from(rewardPayouts)
-      .where(and(inArray(rewardPayouts.wallet, batch.map((p) => p.wallet)), eq(rewardPayouts.signature, signature), ne(rewardPayouts.roundId, round.id)))
-      .limit(1);
-    if (twin) break;
-    // Claimed before sending: only rows still unpaid are taken, so a concurrent run can't send the same payout.
-    const claimed = await db
-      .update(rewardPayouts)
-      .set({ status: "sending", signature, sendableUntil: lastValidBlockHeight })
-      .where(and(eq(rewardPayouts.roundId, round.id), eq(rewardPayouts.status, "unpaid"), inArray(rewardPayouts.wallet, batch.map((p) => p.wallet))))
-      .returning({ wallet: rewardPayouts.wallet });
-    if (claimed.length !== batch.length) throw new Error("another run is paying this round");
-    await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
-    const landed = await waitFor(connection, signature, lastValidBlockHeight);
-    if (landed === "landed") {
-      paid += await markPaid(db, connection, ops, round, signature);
-    } else if (landed === "failed") {
-      await db.update(rewardPayouts).set({ status: "unpaid", signature: null, sendableUntil: null }).where(and(eq(rewardPayouts.roundId, round.id), eq(rewardPayouts.signature, signature)));
-      throw new Error(`payout transaction ${signature} failed on-chain`);
-    }
-    // Still in flight: the next run settles it.
+  } catch (e) {
+    failure = e instanceof Error ? e : new Error(String(e));
   }
-  return { paid, returned };
+  return { paid, returned, setAside, failure };
+}
+
+/** How a payout transaction ended: `failed` with no signature was refused in its simulation and never sent. */
+type Sent = { outcome: "landed"; paid: number } | { outcome: "pending" | "twin" } | { outcome: "failed"; error: TransactionError; signature: string | null };
+
+/**
+ * Sends one transaction that pays `payouts`, all still unpaid, and says how it ended. Each payout is marked as sent with
+ * the transaction and the block height it can still land at before the transaction goes out, so a run that dies here
+ * leaves nothing that the next run could pay twice.
+ *
+ * The transaction is simulated before any of that, and one that would fail is never sent: its payouts are still unpaid
+ * with no transaction to their name, so the caller can send them again at once, one by one. One that passed and then
+ * failed on chain has its payouts put back to unpaid the same.
+ */
+async function sendPayouts(db: Db, connection: Connection, operations: Keypair, round: Round, token: PayoutToken | null, payouts: Payout[]): Promise<Sent> {
+  const ops = operations.publicKey;
+  const wallets = payouts.map((p) => p.wallet);
+  const tx = await signedTransaction(connection, operations, payouts.flatMap((p) => payoutInstructions(ops, token, p)));
+  const { signature, lastValidBlockHeight } = tx;
+  // The same transfers on the same blockhash sign to the same signature, and a payout is settled by its signature.
+  // Two rounds that owe the same wallets the same amounts, as a coin's tax round and its earnings round can in one
+  // run, must never share one: the second would be marked paid by the first one's transaction and never be sent.
+  // It waits for the next run and its blockhash. Such a twin pays the same wallets, which is how it is looked up.
+  const [twin] = await db
+    .select({ roundId: rewardPayouts.roundId })
+    .from(rewardPayouts)
+    .where(and(inArray(rewardPayouts.wallet, wallets), eq(rewardPayouts.signature, signature), ne(rewardPayouts.roundId, round.id)))
+    .limit(1);
+  if (twin) return { outcome: "twin" };
+  const simulated = await connection.simulateTransaction(VersionedTransaction.deserialize(tx.serialized), { commitment: "confirmed" });
+  if (simulated.value.err) return { outcome: "failed", error: simulated.value.err, signature: null };
+  // Claimed before sending: only rows still unpaid are taken, so a concurrent run can't send the same payout.
+  const claimed = await db
+    .update(rewardPayouts)
+    .set({ status: "sending", signature, sendableUntil: lastValidBlockHeight })
+    .where(and(eq(rewardPayouts.roundId, round.id), eq(rewardPayouts.status, "unpaid"), inArray(rewardPayouts.wallet, wallets)))
+    .returning({ wallet: rewardPayouts.wallet });
+  if (claimed.length !== payouts.length) throw new Error("another run is paying this round");
+  await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
+  const landing = await waitFor(connection, signature, lastValidBlockHeight);
+  if (landing.outcome === "failed") {
+    await db.update(rewardPayouts).set({ status: "unpaid", signature: null, sendableUntil: null }).where(and(eq(rewardPayouts.roundId, round.id), eq(rewardPayouts.signature, signature)));
+    return { outcome: "failed", error: landing.error, signature };
+  }
+  if (landing.outcome === "landed") return { outcome: "landed", paid: await markPaid(db, connection, ops, round, signature) };
+  // Still in flight: the next run settles it.
+  return { outcome: "pending" };
 }
 
 /** How often, a poll apart, a landed transaction is asked for before it is left for the next run to record. */
@@ -545,12 +689,15 @@ async function settlePayouts(db: Db, connection: Connection, ops: PublicKey, rou
   return out;
 }
 
-async function waitFor(connection: Connection, signature: string, lastValidBlockHeight: number): Promise<"landed" | "failed" | "pending"> {
+/** Waits for a sent transaction to land, to fail on chain (with the chain's error) or to outlive its blockhash, still `pending` then. */
+async function waitFor(
+  connection: Connection, signature: string, lastValidBlockHeight: number,
+): Promise<{ outcome: "landed" | "pending" } | { outcome: "failed"; error: TransactionError }> {
   for (;;) {
     const { value: [status] } = await connection.getSignatureStatuses([signature]);
-    if (status?.err) return "failed";
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return "landed";
-    if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) return "pending";
+    if (status?.err) return { outcome: "failed", error: status.err };
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return { outcome: "landed" };
+    if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) return { outcome: "pending" };
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
 }
@@ -558,7 +705,7 @@ async function waitFor(connection: Connection, signature: string, lastValidBlock
 async function sendAndWait(connection: Connection, signer: Keypair, instructions: TransactionInstruction[]) {
   const tx = await signedTransaction(connection, signer, instructions);
   await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
-  const outcome = await waitFor(connection, tx.signature, tx.lastValidBlockHeight);
+  const { outcome } = await waitFor(connection, tx.signature, tx.lastValidBlockHeight);
   if (outcome !== "landed") throw new Error(`transaction ${tx.signature} ${outcome === "failed" ? "failed on-chain" : "expired unlanded"}`);
   return tx.signature;
 }
