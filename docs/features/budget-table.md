@@ -201,9 +201,11 @@ Hazards from the traps:
 - The ceiling, 2000: one constant at `packages/contract/src/budget.ts:36`; the Fees page reads it (`apps/web/src/app/(terminal)/fees/page.tsx:385`); tests depend on its value at `tests/backend/src/budget-table.test.ts:102` (1000 + 600 + 500 expected to be refused) and with shares of exactly 2000 in the three rebates tests; prose "20%" and "2000" in ADR 0019, `docs/agents/settled.md` and `CLAUDE.md`.
 - The row names: `packages/contract/src/budget.ts:18`, the columns in `packages/db/src/schema.ts:616` onward, `sharesOf` at `apps/api/src/fees/budget.ts:40`, `announceBudgetTable` at `apps/api/src/fees/budget.ts:76`, `BUDGET_ROW_LABELS` in `apps/web/src/lib/budget.ts`, `uses` in `apps/web/src/app/(terminal)/fees/page.tsx:64`, and the list in `tests/ui/src/pages.spec.ts:139`.
 - The lead time as fixed copy: "announced at least a day ahead" at `apps/web/src/app/(terminal)/fees/page.tsx:384` and "announced here at least a day ahead" at `apps/web/src/app/(terminal)/announcements/page.tsx:87`, while the figure is `FEE_CHANGE_LEAD_SECONDS` (`apps/api/src/env.ts:329` default `24 * 60 * 60`, `apps/api/wrangler.jsonc:48` and `apps/api/wrangler.jsonc:141` "86400", `tools/stack/src/index.ts:467` `const feeChangeLeadSeconds = 3;`).
-- The revenue kinds: `apps/api/src/fees/budget.ts:17`; prose in ADR 0019 and `docs/agents/settled.md`; the schema's comment at `packages/db/src/schema.ts:491`.
+- The revenue kinds: `apps/api/src/fees/budget.ts:17`; prose in ADR 0019 and `docs/agents/settled.md`.
+  The comment on `kind` at `packages/db/src/schema.ts:491` listed them among 19 kinds until 2026-12-10, and now names the contract's `LedgerKind` as the one list (issue #53 of this repository).
 - The spending kinds: `apps/api/src/fees/budget.ts:25`; the same literals owned elsewhere at `apps/api/src/burn/kinds.ts:2` (`LIQUIDITY_KIND`), `apps/api/src/rebates/engine.ts:21` (`REBATE_KIND`), and the `kind` parameter `"burn" | "flywheel"` at `apps/api/src/burn/decode.ts:61`.
-- The docs call the map `SPENT_KIND` (ADR 0021 and `docs/agents/settled.md`); the code's name is `SPENT_KINDS`.
+- The docs called the map `SPENT_KIND` (ADR 0021 and `docs/agents/settled.md`); the code's name is `SPENT_KINDS`.
+  Corrected on 2026-12-10 (issue #53 of this repository): `settled.md` in place, the ADR by a dated note under its status.
 
 ## History
 

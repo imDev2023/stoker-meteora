@@ -117,6 +117,9 @@ const KEEPER_SUBJECT = "solana";
 /**
  * Sends every open alert that has not reached the alert webhook yet; one that fails is tried again next run. An alert is
  * claimed (marked notified) before it is posted and released if the post fails, so two runs never post it twice.
+ * While no webhook is named (`ALERT_WEBHOOK_URL`) there is nowhere to post: each pass writes the open alerts to the
+ * Worker's log and marks nothing, so they stay owed and the first pass after the variable is set posts them
+ * (stoker-meteora #34: they were marked notified, and a webhook named later never heard of them).
  */
 export async function notifyPending(db: Db, cfg: Config) {
   const pending = await db
@@ -124,13 +127,17 @@ export async function notifyPending(db: Db, cfg: Config) {
     .from(operatorAlerts)
     .where(and(isNull(operatorAlerts.notifiedAt), isNull(operatorAlerts.resolvedAt)));
   for (const a of pending) {
+    if (!cfg.alertWebhookUrl) {
+      console.error(`operator alert: ${a.message}`);
+      continue;
+    }
     const claimed = await db
       .update(operatorAlerts)
       .set({ notifiedAt: sql`now()` })
       .where(and(eq(operatorAlerts.kind, a.kind), eq(operatorAlerts.subject, a.subject), isNull(operatorAlerts.notifiedAt)))
       .returning({ subject: operatorAlerts.subject });
     if (claimed.length === 0) continue;
-    if (await notify(cfg, a)) continue;
+    if (await post(cfg.alertWebhookUrl, a)) continue;
     await db
       .update(operatorAlerts)
       .set({ notifiedAt: null })
@@ -149,12 +156,11 @@ async function backfillMigration(db: Db, cfg: Config, connection: Connection, cu
   return false;
 }
 
-/** An alert goes to the Worker's logs, and to the alert webhook when one is configured; true once it is delivered. */
-async function notify(cfg: Config, alert: { kind: string; subject: string; message: string; raisedAt: Date }) {
+/** An alert goes to the Worker's logs and to the alert webhook; true once the webhook has taken it. */
+async function post(webhookUrl: string, alert: { kind: string; subject: string; message: string; raisedAt: Date }) {
   console.error(`operator alert: ${alert.message}`);
-  if (!cfg.alertWebhookUrl) return true;
   const body = { kind: alert.kind, subject: alert.subject, message: alert.message, raisedAt: alert.raisedAt.toISOString() };
-  const res = await fetch(cfg.alertWebhookUrl, {
+  const res = await fetch(webhookUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
     // `text` and `content` are what Slack-style and Discord webhooks display.

@@ -20,6 +20,7 @@ This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contrac
   A coin that never sells out never unlocks.
 - A claim is signed and paid for by the Creator's own wallet; nothing goes through the operations key.
   `POST /v1/launches/:mint/lock/claim` prepares it and refuses, in words, a wallet with no share (403), a claim before Graduation, while the cliff runs, and when nothing new has unlocked (409 each).
+  It builds a transaction for a wallet, so a caller without an API key meets the tighter prepare limit on it (since #34; `docs/features/api-keys-and-rate-limits.md`).
 - A Reward Launch's coin withholds its Reward Tax on a claim as on any transfer, and the claim's answer says what reaches the wallet (`received`).
   A Stoke Launch may carry a lock too, since nothing refuses `liquidityTax` with `lockBps`, and its tax is withheld on a claim the same way: `received` is worked out from the coin's tax rate, whichever kind it is.
 - `GET /v1/launches/:mint/lock` answers the terms as the Indexer stored them, and reads from the chain on every request the curve's status, when the unlock starts and ends, and the Creator's share with what has unlocked, been claimed and is claimable; 404 for a coin whose Launch has no lock.

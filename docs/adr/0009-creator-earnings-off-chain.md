@@ -3,6 +3,10 @@
 Status: accepted by the owner on 2026-10-08 (#85), implemented on the local chain.
 Supersedes ADR 0007.
 Amended by ADR 0020 (2026-11-10): the half below is the Creator Ladder's first tier, and a graduated coin's share of its pool creator fee climbs with its Active Days.
+Note (2026-12-10, issue #53 of `imDev2023/stoker-meteora`): under Consequences, "0.125% on the local chain, 0.5% on mainnet" is not what the code gives.
+The local chain has carried a clone of mainnet's 1% CPMM config since 2026-10-25 (`CPSWAP_CONFIG` in `tools/localnet/src/index.ts`), and the figure is half of the pool creator fee less the share Raydium keeps of it, 5% of that config's (`creatorForward.poolBps` in `apps/api/src/index.ts`).
+So the first tier's figure is 0.475% on the local chain and on mainnet alike, said as about 0.5%; `tests/backend/src/creator-forward.test.ts` reads 47.5 basis points.
+The decision below is unchanged.
 
 ADR 0007 split the curve's 1.00% between a 0.75% Platform Fee and a 0.25% on-chain Creator Fee, and topped the Creator up to about 0.5% by forwarding a match of that fee out of the Platform Fee; after Graduation it forwarded half of the pool creator fee.
 StonkFun sets `fee_rate` 10000 and `creator_fee_rate` 0 and pays its creators about 0.5% off-chain (`research/onchain/README.md`).

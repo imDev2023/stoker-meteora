@@ -91,7 +91,7 @@ The EVM counterpart, briefly (`apps/api/src/chains/evm/rebates.ts`, job `evm-reb
 | Web refresh of the wallet panel | `REFRESH_MS` in `apps/web/src/components/YourRebates.tsx` | 30000 | Code |
 | EVM: weeks per run | `WEEKS_PER_RUN` in `apps/api/src/chains/evm/rebates.ts` | 8 | Code |
 | EVM: wallets paid per run | `MAX_PAYMENTS` in `apps/api/src/chains/evm/rebates.ts` | 100 | Code |
-| EVM: the Keeper's least balance | `keeperMinBalance` of a deployment in `EVM_DEPLOYMENTS`, default in `keeperMinBalanceOf` | Default 0.01 of the native asset (`10n ** (decimals - 2)`); not set in the devnet `EVM_DEPLOYMENTS` | The operator, by the deployment's JSON |
+| EVM: the Keeper's least balance | `keeperMinBalance` of a deployment in `EVM_DEPLOYMENTS`, default in `keeperMinBalanceOf` | Default 0.01 of the native asset (`10n ** (decimals - 2)`); no `EVM_DEPLOYMENTS` is set in `apps/api/wrangler.jsonc` (since #34) | The operator, by the deployment's JSON |
 | EVM: which block's clock ends a week | `paysAtSafe` in the chain profile, `packages/evm/src/chains.ts` | true for the profile at line 100 | Code |
 | EVM: paying key | The Keeper's key, a Worker secret per chain (the comment in `apps/api/wrangler.jsonc` names `ROBINHOOD_KEEPER_KEY`) | Set per deployment, never in the repository | The owner |
 
@@ -215,7 +215,7 @@ Hazards from the traps:
 - Wallets per run, 400: `apps/api/src/rebates/engine.ts:166` `maxWallets = 400` and `apps/api/src/index.ts:395` `c.req.query("maxWallets") ?? 400`.
 - Weeks per run, 8: `apps/api/src/rebates/engine.ts:30` and `apps/api/src/chains/evm/rebates.ts:24`.
 - The Ledger kind: `apps/api/src/rebates/engine.ts:21` `REBATE_KIND = "rebate"`; the literal `"rebate"` again at `apps/api/src/fees/budget.ts:25`, `apps/api/src/fees/budget.ts:33` and `apps/api/src/chains/evm/rebates.ts:204`; `apps/web/src/components/LedgerList.tsx:26`.
-- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:163`, `apps/api/src/index.ts:522` and `tools/stack/src/index.ts:300`, each `15 * * * *`.
+- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:159`, `apps/api/src/index.ts:521` and `tools/stack/src/index.ts:300`, each `15 * * * *`.
 - The pot arithmetic: `apps/api/src/rebates/engine.ts:119` to `:122` and again at `apps/api/src/chains/evm/rebates.ts:118` to `:121`.
 - Copy that states a duration the code holds as a setting: "A share is announced at least a day ahead" at `apps/web/src/components/VolumeRebates.tsx:55` and "A new share would be announced at least a day ahead" at `apps/web/src/components/VolumeRebates.tsx:127` (the lead is `FEE_CHANGE_LEAD_SECONDS`); "within about an hour of its end" at `apps/web/src/components/VolumeRebates.tsx:84` and `apps/web/src/components/VolumeRebates.tsx:140` (the cron).
 - The test share, 2000: `tests/backend/src/rebates.test.ts:28`, `tests/backend/src/evm-ladder-rebates.test.ts:16` and `tests/ui/src/rewards.spec.ts:105` sit exactly at `TRADER_PROGRAMS_MAX_BPS`, so lowering the ceiling breaks all three.
@@ -225,7 +225,8 @@ Hazards from the traps:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0021-volume-rebates.md:77` and `docs/agents/settled.md:71` name the map `SPENT_KIND`; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
+- `docs/adr/0021-volume-rebates.md:79` names the map `SPENT_KIND`, and `docs/agents/settled.md:71` did; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
+  Corrected on 2026-12-10 (issue #53 of this repository): `settled.md` in place, the ADR by a dated note under its status.
 - `WalletRebate` in `packages/contract/src/rebates.ts` carries a `chain`, but no endpoint reads `evm_rebates`, and the wallet route refuses an EVM address with 400.
 
 ## History

@@ -52,6 +52,13 @@ export const CPSWAP_CONFIG = new PublicKey("DHHEU8YC277qyBsc3hjZsHkQY1zdDhzumBZd
 export const ROUTE_POOL_CONFIG = new PublicKey("5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy");
 
 /**
+ * Where the development site answers: this code's own web port (`pnpm dev` in apps/web, `WEB_ORIGIN` in
+ * apps/api/wrangler.jsonc). The local PlatformConfig names it as the platform's site; port 3000, which it named until
+ * stoker-meteora #34, is another project's.
+ */
+export const LOCAL_WEB_URL = "http://localhost:3100";
+
+/**
  * A Token-2022 quote mint with a 1% transfer fee, made on the local chain at bootstrap (there is no fixture: the chain
  * creates it), standing in for the mainnet Quote Assets whose issuers withhold a fee on every transfer (33 of 573; the
  * PreStocks at 3%, reward-style tokens). Its address is derived from a fixed seed, so it is the same on every chain.
@@ -478,6 +485,17 @@ async function portsFree(rpcPort: number) {
   return true;
 }
 
+/** Whether something on this machine already answers on a local port, whichever address it bound. */
+const answering = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const socket = connect(port, "127.0.0.1");
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+
 /** A free block of validator ports, so parallel checkouts and agents never share (or kill) each other's chain. */
 async function freeRpcPort() {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -555,17 +573,17 @@ export type LocalnetOptions = {
  * Starts a fresh local chain with the Raydium devnet programs and accounts from fixtures and Meteora's devnet programs
  * from the cache (`./meteora`, fetched from devnet when the cache is cold or devnet's were redeployed): a
  * `solana-test-validator` when one is installed, otherwise Surfpool embedded in this process (see `localnetRuntime`).
- * Without an `rpcPort` the validator takes a free block of ports; with one, it refuses to start if anything already
- * holds them. Surfpool picks its own ports. The chain quotes the six cases unless `quotes` asks for mainnet's set.
+ * Without an `rpcPort` the chain takes free ports; with one, on either runtime, it answers there and refuses to start
+ * if anything already holds the port (`pnpm localnet` always names one). The chain quotes the six cases unless
+ * `quotes` asks for mainnet's set.
  */
 export async function startLocalnet(opts: LocalnetOptions = {}): Promise<Localnet> {
   const set = opts.quotes ?? "cases";
   const unluckyQuote = opts.unluckyQuote ?? false;
   const runtime = localnetRuntime();
-  if (runtime === "surfpool" && opts.rpcPort !== undefined) throw new Error("Surfpool picks its own ports; RPC_PORT and TEST_RPC_PORT only apply to solana-test-validator");
   const meteora = await meteoraPrograms(opts.meteora);
   if (runtime !== "surfpool") return startTestValidator(set, meteora, { ...opts, unluckyQuote });
-  return startSurfpool(set, meteora, unluckyQuote);
+  return startSurfpool(set, meteora, { ...opts, unluckyQuote });
 }
 
 /** Every program the chain runs, by address: Raydium's and Metaplex's from the fixtures, Meteora's from the cache. */
@@ -580,9 +598,18 @@ function programFiles(meteora: MeteoraPrograms): Map<string, string> {
  * Surfpool runs the same programs and accounts in-process, for machines without the Solana tool suite (CI, cloud
  * agents). It produces a block every 400 ms, so slots finalize about 13 s after they are confirmed, as on the validator.
  * Surfpool picks its own ports, and web3.js expects the websocket one port above the RPC, so the chain is reached
- * through two forwarded ports that sit side by side.
+ * through two forwarded ports that sit side by side: a free pair, or `rpcPort` and the one above it when a port was
+ * asked for, which is refused before anything starts when either is taken (until stoker-meteora #34 any chosen port
+ * was refused, so `pnpm localnet`, which always names one, could not run here).
  */
-async function startSurfpool(set: QuoteSet, meteora: MeteoraPrograms, unluckyQuote: boolean): Promise<Localnet> {
+async function startSurfpool(set: QuoteSet, meteora: MeteoraPrograms, opts: { rpcPort?: number; unluckyQuote: boolean }): Promise<Localnet> {
+  const { unluckyQuote } = opts;
+  if (opts.rpcPort !== undefined) {
+    for (const port of [opts.rpcPort, opts.rpcPort + 1]) {
+      if (!(await canBind(port, "tcp")) || (await answering(port)))
+        throw new Error(`port ${opts.rpcPort} or the websocket port above it is in use; is another local chain running there?`);
+    }
+  }
   const { Surfnet } = await import("@solana/surfpool");
   const surfnet = Surfnet.startWithConfig({ offline: true, blockProductionMode: "clock", slotTimeMs: 400 });
   // Keyed by Surfpool's own port, so two chains started side by side never write over each other's account files.
@@ -601,7 +628,7 @@ async function startSurfpool(set: QuoteSet, meteora: MeteoraPrograms, unluckyQuo
       const fixture = JSON.parse(readFileSync(path, "utf8")) as AccountFixture & { account: { lamports: number } };
       surfnet.setAccount(address, fixture.account.lamports, Uint8Array.from(Buffer.from(fixture.account.data[0], "base64")), fixture.account.owner);
     }
-    const rpcPort = await freeRpcPort();
+    const rpcPort = opts.rpcPort ?? (await freeRpcPort());
     forwards.push(await forwardPort(rpcPort, Number(new URL(surfnet.rpcUrl).port)));
     forwards.push(await forwardPort(rpcPort + 1, Number(new URL(surfnet.wsUrl).port)));
     const rpcUrl = `http://127.0.0.1:${rpcPort}`;
@@ -751,8 +778,8 @@ export async function bootstrapPlatform(connection: Connection, rpcUrl: string, 
         feeRate: new BN(10_000),
         creatorFeeRate: new BN(0),
         name: "Stoker (localnet)",
-        web: "http://localhost:3000",
-        img: "http://localhost:3000/icon.png",
+        web: LOCAL_WEB_URL,
+        img: `${LOCAL_WEB_URL}/icon.png`,
         operationsWallet: operations.publicKey,
         cpswapConfig: CPSWAP_CONFIG,
       }),
