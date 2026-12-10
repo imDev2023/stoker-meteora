@@ -1,0 +1,108 @@
+# A coin on Meteora through the API
+
+- In one line: The Meteora venue as the API reaches it: a standard coin paired with SOL launched, traded, graduated by the watch and indexed.
+- Venue: DBC and DAMM v2
+
+## What it does
+
+It is the Meteora venue as the API reaches it: the second implementation of the venue seam, beside LaunchLab's.
+On a deployment whose `LAUNCH_VENUE` is `meteora`, a Creator launches a standard coin paired with SOL through the same prepare endpoints as ever, and the coin lives on Meteora for good.
+
+- **Launch.** `POST /v1/launches/prepare` answers a launch transaction for a Dynamic Bonding Curve pool on a config of the platform's, made on first use (`docs/features/config-registry.md`). The coin has the launch shape: 1 trillion at 6 decimals, 79.31% sold on the curve to within what pairing the target in a DAMM v2 pool takes. A First Buy runs in the same transaction, quoted exactly before the config or the coin exists.
+- **Trade.** `GET /v1/launches/{mint}/quote` and `POST /v1/trades/prepare` price and build a buy or a sell on the curve, and on the DAMM v2 pool after Graduation. Every amount is the wallet's: what leaves the trader's account and what reaches it.
+- **The completing buy.** A buy is a partial fill: the buy that completes the curve is charged only for the coins the curve has left, and the quote says so (`amountIn` is what it will take, `completesCurve` is true). While the coin waits to be moved to its pool a quote answers 409 in words.
+- **Graduation.** The graduation watch is the keeper: on its next run it sends `migration_damm_v2` with the operations wallet, which pays the pool's rent, then `withdraw_leftover`. The whole graduated liquidity is one position, permanently locked, whose NFT the operations wallet holds.
+- **The Indexer.** A launch, a curve trade and a Graduation on a config of the registry, and every swap in a graduated pool, are stored as LaunchLab's are, so the board, the coin endpoint, the trades and the candles answer for the coin like any other.
+
+A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Meteora's, and the quote and `GET /v1/platform` say so from the config.
+
+What this first slice, the tracer bullet, does not do yet, each answered so that no job fails on a Meteora coin:
+
+- A coin paired with anything but SOL, a Reward Launch, a Stoke Launch and a Creator Lock are refused when a launch is prepared, in words for the Creator.
+- A buy paid with SOL for a coin paired with another asset, and a referral fee: none yet.
+- The Fee Collector claims nothing on a Meteora coin, so nothing of its fees is on the Ledger and its Creator is owed nothing yet.
+- A Creator Earnings Destination's buy, the Burn's and the Flywheel's buys, a Reward Sale and every liquidity addition skip a Meteora coin with the reason in the job's summary.
+- A curve trade or a swap sent straight to the programs is indexed when its transaction is delivered, and the webhook is told of each new config and each graduated pool; discovery and backfill beyond that are the Indexer's own slice.
+
+## The rule it follows
+
+- ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`, owner, 2026-12-09): the venue, the unchanged launch shape, what traders pay, Graduation sent by our own keeper, the graduated liquidity as one locked position of the platform's.
+- The PRD (issue #7) and issue #10, the tracer bullet: the first path through the whole stack, with LaunchLab the default venue until the slice that removes it.
+- ADR 0003: transactions are built by the API; `apps/web` knows nothing of the venue.
+- The settled rule on slippage, proven for DBC on the local chain (issue #10, asked by #37's triage): `minimum_amount_out` is checked against what reaches the trader's account, a coin's tax already withheld. A floor one raw unit above that figure fails with `ExceededSlippage` (6002) although the curve sends far more before the tax, and the figure itself lands. So a quote's wallet-side amount is the figure a slippage limit is taken from, on Meteora as on LaunchLab.
+
+Agent's calls of issue #10, the owner's to overrule:
+
+- A buy is sent with what the trader offered, never with the lesser amount a completing buy is charged, so that a buy cut to its quote cannot fall a raw unit short of completing the curve.
+- The price a trade found, which neither program's event carries, is worked out from what the curve had raised, and for a pool from its reserves: good to about one part in the Graduation Target, and one part in the pool's reserve.
+- Coins sold are read from the curve's own vault in the trade's transaction, so the Indexer's figure is the chain's to the raw unit.
+- The leftover's withdrawal never holds a Graduation up: if it fails it is logged, and anyone can send it later.
+- `create_locker` is sent when a config has a Creator Lock, though no such config can be launched on through the API yet; the Creator Lock's slice (#13) proves it.
+- The fee figures keep the contract's names of today: `raydium` is the venue's own part of a fee and `platform` what the platform collects. The fees slice (#12) renames them.
+
+## Settings
+
+| Setting | Where it is set | Value today | Who may change it |
+|---|---|---|---|
+| Whether new launches go to Meteora | The API's `LAUNCH_VENUE`, read in `apps/api/src/env.ts` | `launchlab` when unset; `meteora` on the tracer's test API | The owner, per deployment |
+| The fees a trader pays | Each coin's config on chain; see `docs/features/meteora-launch-configs.md` | 1.00% on the curve, 1.25% after Graduation | The owner, for configs made afterwards |
+| Meteora's share of a fee | A constant of DBC, carried by the SDK (`curveFeeBps` in `packages/chain/src/meteora/fees.ts`); on a graduated pool, the pool's own account | A fifth | Meteora |
+| What a launch may ask for | `configOptions` in `apps/api/src/venues/meteora/configs.ts`, `blocker` in `apps/api/src/venues/meteora/launch.ts` | A standard coin paired with SOL | The slices that open the rest |
+| A launch's compute-unit limit | `LAUNCH_COMPUTE_UNITS` and `FIRST_BUY_COMPUTE_UNITS` in `apps/api/src/venues/meteora/launch.ts` | 400,000 and 200,000 more | A change that measures them |
+| A trade's compute-unit limit | `TRADE_COMPUTE_UNITS` in `apps/api/src/venues/meteora/market.ts` | 200,000 | A change that measures it |
+| Graduation's compute-unit limits | `GRADUATION_COMPUTE_UNITS` in `packages/chain/src/meteora/instructions.ts`, `STEP_COMPUTE_UNITS` in `apps/api/src/venues/meteora/graduate.ts` | 600,000 and 200,000 | A change that measures them |
+| Who graduates a coin and pays for it | The API's `OPERATIONS_KEY` | The operations wallet | The owner |
+| How often a sold-out curve is graduated | The graduation watch's Cron Trigger in `apps/api/wrangler.jsonc` | Every minute | The owner |
+
+## Where the code lives
+
+`apps/api/src/venues/meteora/index.ts` is the venue: one object that satisfies `Venue` (`apps/api/src/venues/venue.ts`), registered in `apps/api/src/venues/index.ts`.
+It is the only folder of `apps/api` that imports `@launchpad/chain/meteora`; `eslint.config.js` holds that.
+
+- `apps/api/src/venues/meteora/configs.ts`: the config registry.
+- `apps/api/src/venues/meteora/launch.ts`: what can launch, the First Buy's quote, the launch transaction.
+- `apps/api/src/venues/meteora/market.ts`: where the coin trades now, and a trader's quote and transaction there.
+- `apps/api/src/venues/meteora/graduate.ts`: the keeper's steps.
+- `apps/api/src/venues/meteora/decode.ts`: the Indexer's records from DBC's and DAMM v2's events.
+- `apps/api/src/venues/meteora/platform.ts`: the fee figures and the venue's part of the Quote Registry.
+- `apps/api/src/venues/meteora/chain.ts`: the venue's reads of the chain, and the one sender of its own transactions.
+- `apps/api/src/venues/meteora/later.ts`: what is not built yet, each method with the slice that replaces it.
+
+Behind it, `packages/chain/src/meteora/index.ts` is the pure venue (`docs/features/meteora-venue.md`).
+Nothing outside the folder knows the venue: the prepare endpoints, `apps/api/src/routes/trades.ts`, `apps/api/src/indexer.ts` and `apps/api/src/graduation.ts` reach it through `Venue`.
+
+## What guards it
+
+`tests/backend/src/meteora-tracer.test.ts`, on an API of its own whose new launches go to Meteora (`tests/backend/src/meteora.ts`), one coin from launch to its pool:
+
+- The launch with a First Buy on a config made on first use: the transaction fits with the longest name and ticker; the First Buy's coins and the curve's reserve are the quote's; the coin is 1 trillion at 6 decimals with no mint authority.
+- A buy and a sell on the curve: the prepared quote is the quote endpoint's, and the wallet's SOL and coins move by exactly the quote.
+- The completing buy: offered 2 SOL, charged what the curve had left, the curve sold out to DBC's rounding, and a quote refused with 409 until Graduation.
+- Graduation by one run of the watch: the coin graduated, the operations wallet paid, the leftover withdrawn, and one position that holds the pool's whole liquidity, permanently locked, its NFT in the operations wallet's account.
+- A buy and a sell on the DAMM v2 pool at the quote, at 1.25%.
+- The board, the coin endpoint, the trades and the candles, before and after Graduation; a replayed transaction writes nothing.
+- A LaunchLab coin indexed, quoted and traded by the same API beside the Meteora coin.
+- On the chain alone, a taxed coin made by the test: the figure DBC holds a trade's floor to.
+
+`packages/chain/test/meteora/prices.test.ts`: the reserve, the vault and the price before a trade, against the spike's consecutive devnet trades, and a First Buy quoted from a config that is not on chain.
+`pnpm typecheck`: `meteora` is declared as a `Venue`, so a method missing from it fails the build.
+
+Not tested: the keeper racing another keeper; a Graduation whose leftover fails; `create_locker`; a config whose Quote Asset is not SOL; anything of `apps/api/src/venues/meteora/later.ts` beyond its type.
+Measured on the Mac's local validator, which meters above devnet (`UNITS_REPORT`, 2026-12-10): a curve trade used 50,044 to 72,253 units of its 200,000, a swap on the graduated pool 32,140 to 37,084, the launch 114,336 of 400,000, the launch with a First Buy 185,959 of 600,000, `migration_damm_v2` 167,349 of 600,000 and `withdraw_leftover` 57,795 of 200,000.
+The launch with a First Buy, the longest name and the longest ticker is 1,099 bytes of the 1,232 a transaction may take, through the Platform Lookup Table.
+Not measured: the same on Surfpool, the runtime whose metering is devnet's.
+
+## How to change it
+
+- Make Meteora the venue of new launches: set `LAUNCH_VENUE` to `meteora`. A coin and a draft keep the venue they were made on.
+- Build what is in `apps/api/src/venues/meteora/later.ts`: replace the method there with its real one in a file beside it, delete its lines, and give it a backend test on a Meteora coin. A job that runs over every coin then starts acting on Meteora coins, so check what its own tests assert.
+- Open a launch option or a Quote Asset: `docs/features/config-registry.md`.
+- Change a fee: `docs/features/meteora-launch-configs.md`; a quote and `GET /v1/platform` follow the configs on chain.
+- Change what a quote refuses: `tradeMarket` in `apps/api/src/venues/meteora/market.ts`; the words are a trader's.
+- Carry Graduation in the completing buy, as ADR 0031 leaves for later: the keeper stays the backstop, and `graduate` already sends a step only while the chain says it is owed.
+- What depends on it: every later slice of the PRD extends this folder and the `Venue` interface, and never forks them.
+- What cannot change: the venue and the config of a coin already launched, and what Meteora's programs do.
+
+## History
+
+- 2026-12-10, issue #10: built, the tracer bullet. A standard coin paired with SOL is launched, traded, graduated and indexed on Meteora through the API.

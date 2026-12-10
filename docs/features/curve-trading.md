@@ -1,7 +1,7 @@
 # Trading on the curve
 
 - In one line: Before Graduation anyone with a wallet buys or sells a coin on its curve against its Quote Asset; the API builds every trade and the wallet only signs it.
-- Venue: LaunchLab
+- Venue: LaunchLab; DBC for a coin launched on Meteora
 
 ## What it does
 
@@ -241,6 +241,8 @@ In this repository, #9 writes the DBC and DAMM v2 venue in `packages/chain` (the
 Each slice that moves a part of this feature updates this record in its own pull request, and must prove again which figure DBC checks a slippage limit against before it trusts `limitFrom`.
 
 ## History
+
+- 2026-12-10, issue #10: a coin launched on Meteora trades on a DBC curve through the same two endpoints (`apps/api/src/venues/meteora/market.ts`, `docs/features/meteora-api-venue.md`). The slippage rule was proven for DBC on the local chain: a trade's floor is held to what reaches the wallet, a coin's tax already withheld (`tests/backend/src/meteora-tracer.test.ts`). `walletSide` in `apps/api/src/routes/trades.ts` still changes nothing on either venue, since both hand it the wallet-side figure.
 
 - 2026-09-27, stoker#9: trading on the curve built: the builders, the quote and prepare endpoints, the panel on the coin's page; the same day trading took any Quote Asset and its decimals, and the pool after Graduation came behind the same endpoints.
 - 2026-09-28, stoker#19: paying with SOL, through a pluggable route source and the Platform Lookup Table.

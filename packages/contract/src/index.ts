@@ -251,6 +251,12 @@ export const LaunchSummary = z.object({
    * Null on an EVM chain, where a coin trades in its chain's Uniswap v4 pool from launch.
    */
   venue: LaunchVenue.nullable(),
+  /**
+   * The on-chain config the coin launched on at its venue, fixed at launch: on Meteora the Dynamic Bonding Curve config
+   * that pins its Quote Asset, its Graduation Target and its launch options; on LaunchLab its Quote Asset's
+   * GlobalConfig. Null on an EVM chain, which has none.
+   */
+  config: z.string().nullable(),
   /** The coin's address: its mint on Solana, its ERC-20 contract on an EVM chain. */
   mint: ChainAddress,
   /** Its curve on Solana; its Uniswap v4 pool's id on an EVM chain, where it trades from launch for good. */

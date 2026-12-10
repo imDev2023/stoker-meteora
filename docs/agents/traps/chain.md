@@ -39,14 +39,29 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   Its `trading_fee` is the part the config's fee claimer collects and `protocol_fee` Meteora's, so the fee a trader paid is their sum.
 - Both programs emit events through a self-invocation (`emit_cpi!`), never to the log, so an event is an inner instruction after the one that caused it; DAMM v2's trade direction 0 is the coin for the Quote Asset (a sell), DBC's 1 is a buy.
 - The DBC SDK offers its swap quotes only as methods of a client that wants a `Connection` (`pool.swapQuote2`); `programs.ts` builds the client once on a connection that is never used.
+  Since #10 the same client runs inside the Worker, where it is built on first use, never when the module loads.
   A taxed coin's quote needs no mint: with nothing passed, the SDK takes the tax from the config's own `transferFeeFlag` and `transferFeeBasisPoints`.
   A Token-2022 Quote Asset does need its decoded mint and the epoch.
 - The SDK's own first buy (`createPoolWithFirstBuy`) and the DAMM v2 SDK's `swap` send the older exact-in `swap` instruction; ours send `swap2` on the same accounts.
 - `migration_damm_v2` still names a `migration_metadata` account (the PDA of `"damm_v2"` and the curve) that nothing creates any more, wants both position NFT mints as signers whoever the liquidity goes to, and takes DAMM v2's config as a remaining account.
 - An optional account left out of an Anchor instruction is the program's own id in its place, read-only; `ix.ts` writes it so, and the decoder reads a referral account only when the event says the trade was referred.
-- The SDKs bring Anchor 0.31 beside the package's own 0.32, and Anchor 0.31's CommonJS build asks for the bare `util` module: a bundle for the Worker resolves it only through Wrangler's `nodejs_compat` handling, which #10 is the first to exercise (a plain esbuild bundle for workerd resolved, at 1.8 MB unminified with web3.js and Anchor, but was not run under workerd in #9).
+- The SDKs bring Anchor 0.31 beside the package's own 0.32, and Anchor 0.31's CommonJS build asks for the bare `util` module: a bundle for the Worker resolves it through Wrangler's `nodejs_compat` handling, and under `wrangler dev` both SDKs load and quote, build and decode (#10, the whole backend suite).
+  Not established: the bundle's size and start-up time against a deployed Worker's limits, since nothing is deployed.
+  The Worker's types read a slice of a `Buffer` as a plain `Uint8Array`, whose `toString` takes no encoding: `packages/chain` compiles for itself and fails in the API's typecheck, so copy the slice with `Buffer.from` before `toString("base64")`.
 - A recording of devnet (`test/fixtures/rpc/`) answers by method and parameters, so a test that hands the SDK a random key asks for an account the recording never saw: use a fixed key wherever the SDK looks a token account up.
 - Two of the spike's taxed buys ("taxed-buy" and "taxed-buy-2") are not consecutive trades: the curve's reserve shows a sell of the run's first, interrupted attempt between them that the README does not list, so a quote for the second cannot be rebuilt from the first.
+
+- Met in #10, the tracer bullet through the API (`docs/features/meteora-api-venue.md`):
+  Neither program's swap event carries the price before the trade, and DBC's carries nothing of the coin side.
+  A curve's reserve before a trade follows from the event's own amounts (the fee stays in the vault and outside `quote_reserve` until it is claimed, so the Quote Asset vault's balance is no reading of the reserve), its coins sold from the coin vault's balance in the transaction's token balances, and its price before from the reserve (`packages/chain/src/meteora/prices.ts`); a graduated pool's from the reserves the swap left, with no liquidity needed.
+  A buy is prepared with what the trader offered, never with the amount a completing buy is quoted as charged: an amount cut to the quote could fall a raw unit short of completing the curve, and a partial fill gives back what it does not use when the wrapped-SOL account closes.
+  DBC holds a trade's floor to what reaches the wallet, a coin's tax already withheld, and refuses with `ExceededSlippage`, 6002 (DAMM v2's has the same number): proven on the local chain with a floor one raw unit above the wallet-side figure.
+  `getQuoteFromInputAmount` takes a config's parameters in place of a stored config, so a First Buy is quoted with no RPC call before its config exists; from parameters it needs `baseTransferFeeBasisPoints` for a taxed coin and `quoteTokenFlag` for a Token-2022 Quote Asset.
+  An enum-typed mode (`curveSwapMode`) loses its literal type when it rides in an object that is then spread into the SDK's call: name it in the call itself.
+  `create_config2` takes any new key for the config's account, so a registry that derives the key (from the operations key and the config's content) creates each config once however many requests race; nobody else can create an account at that address.
+  A config that names our wallet as its fee claimer proves nothing: only a config in the registry makes a coin the platform's.
+  Measured on the Mac's local validator, which meters above devnet: a curve trade 50,000 to 72,000 units of its 200,000, a swap on a graduated pool 32,000 to 37,000, a launch 114,000 of 400,000, a launch with a First Buy 186,000 of 600,000 and 1,099 bytes through the Platform Lookup Table with the longest name and ticker, `migration_damm_v2` 167,000 of 600,000, `withdraw_leftover` 58,000 of 200,000 with the receiver's account opened.
+  `UNITS_REPORT=<file> pnpm test:backend` lists DBC's and DAMM v2's transactions beside Raydium's since #10.
 
 ## Transactions and web3.js
 

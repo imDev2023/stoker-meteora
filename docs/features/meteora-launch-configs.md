@@ -42,13 +42,13 @@ Who may change them: the owner, by a change to the constant; a change reaches on
 `packages/chain/src/meteora/config.ts` owns it, behind four names: `buildConfig` (a target and launch options to `create_config2`'s arguments, or a `ConfigRefusedError`), `LAUNCH_OPTIONS` with `launchOptionsKey` (the twelve option sets and a stable name for each, for a registry to key on), `validateConfig` (the SDK's own check), and `readLaunchConfig` (a config on chain back to its target and options, or null).
 `packages/chain/src/meteora/shape.ts` is the solver behind it: `solveCurve` gives the one-point curve and what DBC will compute from it.
 `createConfigIx` in `packages/chain/src/meteora/instructions.ts` is the instruction, and runs `validateConfig` first.
-Nothing calls it yet: the config registry of issue #10 is the first caller.
+Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`docs/features/config-registry.md`), which makes a config on chain the first time its key is asked for, and reads one back to check it.
 
 ## What guards it
 
 - `packages/chain/test/meteora/shape.test.ts`: the solver gives what devnet stored for the spike's configs at 0.2 and 85 SOL, standard, locked and taxed; a Creator Lock leaves the pool's coins and the Graduation price untouched; only a few raw units are ever left over.
 - `packages/chain/test/meteora/config.test.ts`: every launch option at three targets passes the SDK's `validateConfigParameters`, was accepted by devnet's program in simulation, stored what the solver computed and reads back as the options it was built from; a tax with a Creator Lock and a tax without Compounding are refused by name; the fee figures; the instruction equals the one devnet took for the spike's two standard configs, byte for byte; a config with an opening fee, or one field off, is not taken for ours.
-- Not tested: a config created and launched on through the API, which is issue #10's.
+- `tests/backend/src/meteora-tracer.test.ts`: a standard config created by the API on the local chain and launched on, reading back as the options it was built from; and a taxed config created and launched on straight from the builder.
 
 ## How to change it
 
@@ -66,3 +66,4 @@ Nothing calls it yet: the config registry of issue #10 is the first caller.
 ## History
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
+- 2026-12-10, issue #10: the config registry calls it; a standard config is made on first use through the API.

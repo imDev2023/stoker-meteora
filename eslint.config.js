@@ -77,7 +77,7 @@ export default tseslint.config(
     // (apps/api/src/venues/venue.ts). Only a venue's own implementation may import its DEX's modules of packages/chain;
     // every other file of the API takes the venue-neutral names alone.
     files: ["apps/api/src/**"],
-    ignores: ["apps/api/src/venues/launchlab/**"],
+    ignores: ["apps/api/src/venues/launchlab/**", "apps/api/src/venues/meteora/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -87,7 +87,7 @@ export default tseslint.config(
               name: "@launchpad/chain",
               allowImportNames: VENUE_NEUTRAL_CHAIN_NAMES,
               message:
-                "A LaunchLab or CPMM module of packages/chain is imported only by apps/api/src/venues/launchlab; reach the chain through the Venue interface (docs/features/venue-seam.md).",
+                "A venue's module of packages/chain is imported only by that venue's folder under apps/api/src/venues; reach the chain through the Venue interface (docs/features/venue-seam.md).",
             },
           ],
           // A venue's own entry of the package (`@launchpad/chain/meteora`) and a file named by its path would slip past

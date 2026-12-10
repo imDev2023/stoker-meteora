@@ -1,7 +1,7 @@
 # The test bed
 
 - In one line: The three things every backend and UI test runs on, and local development too: the local chain, the throwaway stack and the stand-ins.
-- Venue: LaunchLab and CPMM; Uniswap v4 on the EVM fork
+- Venue: LaunchLab and CPMM; Uniswap v4 on the EVM fork; a second API for Meteora
 
 ## What it does
 
@@ -313,6 +313,8 @@ None of these is fixed here.
 - The test-stack figures restated in ADR 0012, 0013 and 0015 and in `docs/agents/traps/backend-tests.md`.
 
 ## History
+
+- 2026-12-10, issue #10: `tests/backend/src/meteora.ts`, a second API whose new launches go to Meteora, on the suite's chain, with a database and an operations wallet of its own, for a file that launches there (`tests/backend/src/meteora-tracer.test.ts`).
 
 Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the workflow; a commit with no pull request is named by its hash.
 

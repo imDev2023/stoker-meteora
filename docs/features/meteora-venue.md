@@ -11,7 +11,9 @@ A coin launches on the Dynamic Bonding Curve (DBC), trades on its curve, graduat
 - Instructions, one builder each: a config, a launch with an optional First Buy, a curve trade, Graduation's three steps (`create_locker`, `migration_damm_v2`, `withdraw_leftover`), the platform's fee claim and surplus on a curve, a swap on the graduated pool, an addition to the platform's locked position with the lock that follows it, and the position's fee claim.
 - Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted, with the slippage floor the program checks.
 - A buy is always a partial fill, so the buy that completes a curve is charged only for the coins the curve has left.
-- A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap.
+- A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap. A trade carries what the curve had raised and what its coin vault held before it, and a swap the pool's reserves before it, which neither program's event says.
+- Prices, in whole Quote Asset units for one whole coin, from both programs' square-root prices, and the price a curve or a graduated pool stood at before a trade.
+- The fee a trader pays on a curve and on a graduated pool, in basis points, with Meteora's share of it.
 
 A trader can rely on a quote being what the trade pays, to the raw unit.
 The operator can rely on every instruction being the one Meteora's own SDK would build.
@@ -40,11 +42,13 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/ix.ts`: one instruction from an IDL, by account name.
 - `packages/chain/src/meteora/instructions.ts` and `packages/chain/src/meteora/damm.ts`: the builders, for DBC and for DAMM v2.
 - `packages/chain/src/meteora/state.ts`: the four accounts decoded, and where a curve stands (`curveStatus`, `graduationStep`).
-- `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy`, `quotePoolSwap`, `quoteDeposit`.
+- `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
+- `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`.
+- `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`.
 - `eslint.config.js` and `scripts/web-imports.mjs`: the rule that keeps all of it out of `apps/web`, and the check that holds the rule.
 
-Nothing calls the venue yet: issue #10 is the first caller.
+Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
 
 ## What guards it
 
@@ -53,7 +57,8 @@ Nothing calls the venue yet: issue #10 is the first caller.
 - `packages/chain/test/meteora/decode.test.ts`: every record against the spike's devnet transactions and the amounts its README states; all 47 transactions decode.
 - `scripts/web-imports.mjs`, part of `pnpm lint`: an import of either SDK, of Anchor or of the chain package in `apps/web` fails the lint.
 - `pnpm test:chain` runs them, in CI's `check` job too; none needs a chain or a network (`packages/chain/test/fixtures/` holds what was fetched once).
-- Not tested: the venue inside the API's Worker, and any of it against a running chain; both are issue #10's, on the local chain of issue #8.
+- `packages/chain/test/meteora/prices.test.ts`: the reserve, the vault and the price before a trade, each against the spike's consecutive devnet trades, where the state one trade left is the state the next one found; a First Buy quoted from a config that is not on chain, against the spike's first buy.
+- `tests/backend/src/meteora-tracer.test.ts`: all of it inside the API's Worker and against the local chain, from a launch to trades on the graduated pool, each amount the quote's.
 
 ## How to change it
 
@@ -63,9 +68,10 @@ Nothing calls the venue yet: issue #10 is the first caller.
   The recordings under `packages/chain/test/fixtures/rpc/` are re-made with `RECORD_FIXTURES=1 pnpm test:chain` (public devnet, read-only).
 - Sending buys exact-in again: `curveSwapMode`; a buy of more than the curve has left is then refused by the program, so the completing buy must still be a partial fill.
 - Another Quote Asset: nothing here names SOL; a Token-2022 Quote Asset needs its mint and the epoch passed to the curve quotes (`quoteMint`, `currentEpoch`).
-- What depends on it: nothing yet; from issue #10 on, the API's prepare endpoints, the Indexer, the graduation watch and the Fee Collector.
+- What depends on it: the API's Meteora venue, and through it the prepare endpoints, the Indexer and the graduation watch; from their slices on, the Fee Collector and the liquidity additions.
 - What cannot change: an instruction's accounts and a program's events are Meteora's.
 
 ## History
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
+- 2026-12-10, issue #10: its first caller. Added: a trade's reserve and vault before it and a swap's reserves before it in the decoder, the prices, the fee figures, a First Buy quoted from a config not yet on chain, a quote's transfer fees and a pool quote's fee in its parts.

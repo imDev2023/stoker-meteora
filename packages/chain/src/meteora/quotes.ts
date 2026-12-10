@@ -4,13 +4,16 @@
 // The arithmetic is the SDKs'; nothing here reads a chain.
 import BN from "bn.js";
 import type { Mint } from "@solana/spl-token";
-import { getQuoteFromInputAmount, type PoolConfig, type VirtualPool } from "@meteora-ag/dynamic-bonding-curve-sdk";
+import { getQuoteFromInputAmount, TokenType, type PoolConfig, type VirtualPool } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import {
   CollectFeeMode, getAmountAFromLiquidityDelta, getFeeMode, getLiquidityDeltaFromAmountB, getSwapResultFromExactInput, isSwapEnabled, Rounding, TradeDirection,
   type PoolState,
 } from "@meteora-ag/cp-amm-sdk";
+import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
+import type { PublicKey } from "@solana/web3.js";
 import { minAmountOut, type Side } from "../curve";
 import { grossForNet, withheldFee, type TransferFee } from "../transferFee";
+import type { BuiltConfig } from "./config";
 import { curveSwapMode } from "./instructions";
 import { dbcClient } from "./programs";
 
@@ -27,6 +30,11 @@ export type CurveQuote = {
   minimumAmountOut: BN;
   /** The fee the trade pays, in the Quote Asset, in its three parts: the platform's, Meteora's, and a referrer's. */
   fees: { trading: BN; protocol: BN; referral: BN };
+  /**
+   * What the two mints' own transfer fees withhold, already inside the two amounts above: on what leaves the wallet (a
+   * taxed coin's tax on a sell) and on what is sent to it (the tax on a buy). Zero for a standard coin paired with SOL.
+   */
+  transferFees: { in: BN; out: BN };
   /** The curve's square-root price after the trade. */
   nextSqrtPrice: BN;
   /** Whether this trade sells the curve out, so that Graduation follows. */
@@ -69,18 +77,28 @@ export function quoteCurveTrade(curve: VirtualPool, config: PoolConfig, t: Curve
  * A First Buy: the buy a Creator makes in their own launch transaction, quoted against the curve as it will stand the
  * moment the launch creates it, from the config the coin launches on. Like any buy it is a partial fill, so a First Buy
  * of more than the whole curve takes the curve and no more.
+ *
+ * The config is one on chain, or one `buildConfig` made that is not on chain yet: a config of ours is made on first
+ * use, and a Creator is quoted before that. The SDK works the stored config out of the parameters itself, as the
+ * program will; `quoteTokenProgram` is the Quote Asset's, which the stored config records (SPL Token when left out).
  */
-export function quoteFirstBuy(config: PoolConfig, t: Omit<CurveTrade, "side" | "hasReferral">): CurveQuote {
-  const q = getQuoteFromInputAmount({
-    config,
+export function quoteFirstBuy(config: PoolConfig | BuiltConfig, t: Omit<CurveTrade, "side" | "hasReferral">, quoteTokenProgram?: PublicKey): CurveQuote {
+  const shared = {
     swapBaseForQuote: false,
-    swapMode: curveSwapMode("buy"),
     amountIn: t.amountIn,
     slippageBps: t.slippageBps,
     currentPoint: t.currentPoint,
     ...(t.quoteMint ? { quoteMint: t.quoteMint, currentEpoch: t.currentEpoch } : {}),
+  };
+  if (!("params" in config)) return curveQuote("buy", getQuoteFromInputAmount({ ...shared, swapMode: curveSwapMode("buy"), config }), config.migrationSqrtPrice);
+  const q = getQuoteFromInputAmount({
+    ...shared,
+    swapMode: curveSwapMode("buy"),
+    config: config.params,
+    quoteTokenFlag: quoteTokenProgram?.equals(TOKEN_2022_PROGRAM_ID) ? TokenType.Token2022 : TokenType.SPLToken,
+    ...(config.transferFee ? { baseTransferFeeBasisPoints: config.transferFee.transferFeeBasisPoints } : {}),
   });
-  return curveQuote("buy", q, config.migrationSqrtPrice);
+  return curveQuote("buy", q, new BN(config.curve.migrationSqrtPrice.toString()));
 }
 
 type SdkCurveQuote = ReturnType<typeof getQuoteFromInputAmount>;
@@ -93,6 +111,8 @@ function curveQuote(side: Side, q: SdkCurveQuote, migrationSqrtPrice: BN): Curve
     amountOut: q.excludedTransferFeeAmountOut,
     minimumAmountOut: q.minimumAmountOut,
     fees: { trading: q.tradingFee, protocol: q.protocolFee, referral: q.referralFee },
+    // The program's own figures are the amounts between its vaults and the mints' transfer fees: what it took in, and what it sent out.
+    transferFees: { in: q.includedTransferFeeAmountIn.sub(q.includedFeeInputAmount), out: q.outputAmount.sub(q.excludedTransferFeeAmountOut) },
     nextSqrtPrice: q.nextSqrtPrice,
     completes: side === "buy" && q.nextSqrtPrice.gte(migrationSqrtPrice),
   };
@@ -106,6 +126,8 @@ export type PoolQuote = {
   minimumAmountOut: BN;
   /** The pool's fee on this swap, every part of it; a pool of ours collects it in the Quote Asset. */
   fee: BN;
+  /** The same in its parts: what the pool's positions can claim, what it adds to its own liquidity, Meteora's, and a referrer's. */
+  fees: { claiming: BN; compounding: BN; protocol: BN; referral: BN };
   nextSqrtPrice: BN;
 };
 
@@ -119,6 +141,9 @@ export type PoolTrade = {
   baseTransferFee?: TransferFee | null;
   hasReferral?: boolean;
 };
+
+/** Whether a graduated pool takes swaps at this point of the chain's time: it is enabled, and past its activation. */
+export const poolTakesSwaps = (pool: PoolState, currentPoint: BN) => isSwapEnabled(pool, currentPoint);
 
 /** An exact-in swap on a graduated pool, as `poolSwapIx` will send it: the coin is token A, the Quote Asset token B. */
 export function quotePoolSwap(pool: PoolState, t: PoolTrade): PoolQuote {
@@ -137,6 +162,7 @@ export function quotePoolSwap(pool: PoolState, t: PoolTrade): PoolQuote {
     amountOut,
     minimumAmountOut: minAmountOut(amountOut, t.slippageBps),
     fee: r.claimingFee.add(r.compoundingFee).add(r.protocolFee).add(r.referralFee),
+    fees: { claiming: r.claimingFee, compounding: r.compoundingFee, protocol: r.protocolFee, referral: r.referralFee },
     nextSqrtPrice: r.nextSqrtPrice,
   };
 }
