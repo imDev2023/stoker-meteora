@@ -1,5 +1,8 @@
 # The venue seam
 
+- In one line: A Launch's venue and config, and the one interface the API reaches a venue through.
+- Venue: Every venue: LaunchLab and Meteora are behind it
+
 ## What it does
 
 A venue is where a Solana coin's curve lives and the pool it graduates into.

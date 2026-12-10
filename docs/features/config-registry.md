@@ -1,5 +1,8 @@
 # The config registry
 
+- In one line: A DBC config for each Quote Asset, set of launch options and Graduation Target, made by the operations wallet the first time a launch asks for it.
+- Venue: DBC
+
 ## What it does
 
 Every coin launched on Meteora launches on a Dynamic Bonding Curve config, and a config pins a Quote Asset, a Graduation Target and a set of launch options for good.

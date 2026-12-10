@@ -1,5 +1,8 @@
 # The Meteora venue in packages/chain
 
+- In one line: Everything the API needs to put a coin on Meteora and follow it there, as pure functions: addresses, instructions, quotes and the decoder.
+- Venue: DBC and DAMM v2
+
 ## What it does
 
 It is everything the API needs to put a coin on Meteora and follow it there, as pure functions with no chain in them: addresses, instructions, quotes and a decoder.

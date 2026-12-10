@@ -1,5 +1,8 @@
 # A coin on Meteora through the API
 
+- In one line: The Meteora venue as the API reaches it: a standard coin paired with SOL launched, traded, graduated by the watch and indexed.
+- Venue: DBC and DAMM v2
+
 ## What it does
 
 It is the Meteora venue as the API reaches it: the second implementation of the venue seam, beside LaunchLab's.

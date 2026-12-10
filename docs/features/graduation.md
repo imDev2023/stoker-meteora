@@ -1,5 +1,8 @@
 # Graduation
 
+- In one line: The moment a Launch's curve sells out and its liquidity moves to a pool, where the coin trades from then on.
+- Venue: LaunchLab and CPMM; on Meteora the watch is the keeper
+
 ## What it does
 
 Graduation is the moment a Launch's curve sells out and its liquidity moves to a Raydium CPMM pool, after which the coin trades there like any other coin.

@@ -1,6 +1,8 @@
 # Reward Liquidity
 
-The share of every harvested Reward Tax that a Reward Launch adds to its own pool as locked liquidity instead of paying out.
+- In one line: The share of every harvested Reward Tax that a Reward Launch adds to its own pool as locked liquidity instead of paying out.
+- Venue: The Raydium CPMM pool and Raydium's lock program, after LaunchLab's curve
+
 The [Stoke Launch](stoke-launch.md) uses the same account and the same addition for its whole tax.
 
 ## What it does
