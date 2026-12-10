@@ -17,6 +17,9 @@ Nobody outside the project sees it; a developer, an agent session and CI rely on
 - The validator takes a block of ports derived from its RPC port (RPC, the websocket one above, the faucet 1,000 above, gossip 2,000 above, thirty more above that) and is ready only when the chain answering is this validator (its identity is compared), so two chains never share or kill each other.
   Without a chosen port it picks a free block between 20,000 and 39,950.
   Surfpool picks its own ports, so the chain is reached through two forwarded ports side by side (web3.js expects the websocket one above the RPC): a free pair, or a chosen port and the one above it, refused before anything starts when either is taken (since #34; before it any chosen port was refused).
+  Surfpool finds its own two ports free, lets them go and binds them later, so now and then something else on the machine has one by then.
+  When its start fails for that, with "Address already in use", the start is made again after a pause, five times in all, each time on two new ports, and a line says so (`retryPortTaken`, since #61); after the fifth the first error is given back as it came, and any other failure at once.
+  The retry cannot help a port lost earlier in Surfpool's start, before Surfpool's own check of it: Surfpool then prints `Error: RPC port N is already in use` and its start never returns, which is #68.
 - At start the chain is loaded with account files (`accountFiles`): the devnet accounts in `tools/localnet/fixtures/accounts`, the Quote Asset mints in `tools/localnet/fixtures/quotes` with the local admin key written in as their mint authority, and a GlobalConfig planted for every Quote Asset.
   The GlobalConfigs are copies of devnet's SOL GlobalConfig (`7ZR4zD...`) with three fields patched: the quote mint, the migrate wallet (a local stand-in key, since only that wallet may migrate and there is no Raydium crank locally) and, where the set says so, the referral allowance.
 - Two sets of Quote Assets (`QuoteSet`): `cases`, the six the tests pin (SOL, USDC, NVDAx, JTO, BULLWHALE and the taxed `TAXQ`), and `mainnet`, the snapshot of mainnet's 605 Quote Assets in `tools/localnet/fixtures/mainnet` beside the cases.
@@ -147,6 +150,7 @@ Whether the owner chose black-box testing over HTTP and the chain is not establi
 | Bootstrap airdrops | same | Admin 100 SOL, operations 10 SOL, migrate 100 SOL | A session |
 | Crank interval | `startCrank` | 3 s, a failing curve retried after up to 60 s | A session |
 | Start waits | `startTestValidator`, `startSurfpool` | 60 s for the validator, 30 s for Surfpool | A session |
+| `SURFPOOL_START_TRIES`, `SURFPOOL_START_PAUSE_MS` | `tools/localnet/src/index.ts` | 5 tries of Surfpool's start when it loses a port, 200 ms apart | A session; the tests import both |
 | `LOCALNET_RUNTIME` | Environment | Unset locally (validator when installed), `surfpool` in CI | Whoever runs it |
 | `RPC_PORT`, `GRADUATION_TARGET_SOL`, `LOCALNET_QUOTES`, `CRANK` | Environment, read by `tools/localnet/src/cli.ts` | 8899, 85, `mainnet`, on (`off` leaves curves graduating) | Whoever runs it |
 
@@ -168,7 +172,7 @@ Whether the owner chose black-box testing over HTTP and the chain is not establi
 | The fork's deployment settings | Constants in `tools/stack/src/evm.ts` | The contracts' tests' figures, `BUY_BAND` 100 instead of their 0, `ROUND_DELAY` 86,400 s, `logBlockRange` 2,000 | A session |
 | Readiness waits | `tools/stack/src/index.ts` | Postgres 60 s, EVM fork 120 s, API 90 s then 30 s, web 180 s | A session |
 | Suite timeouts | `tests/backend/vitest.config.ts`, `tests/ui/playwright.config.ts` | vitest 90 s a test and 180 s a hook; Playwright 90 s a test and 15 s an expectation | A session |
-| CI limit | `.github/workflows/ci.yml` | `timeout-minutes: 30` on `share`, one share of the suite (`docs/features/ci.md`) | A session |
+| CI limit | `.github/workflows/ci.yml` | `timeout-minutes: 20` on `share`, one share of the suite; `docs/features/ci.md` says how it is sized | A session |
 | Stand-in constants | `tools/stack/src/turbo.ts`, `tools/stack/src/market.ts` | Turbo: 12,500 winc a byte, 17.9e12 winc a SOL, 107,520 free bytes; market: 10 requests per 10,000 ms | A session |
 | Stack credentials | Constants in `tools/stack/src/index.ts` and `tools/stack/src/x.ts` (`WEBHOOK_SECRET`, `OPERATOR_TOKEN`, `HELIUS_API_KEY`, `HELIUS_WEBHOOK_ID`, `X_API_KEY`) | Fixed test values, valid on a stack alone | A session |
 
@@ -236,6 +240,7 @@ What holds each part to the real thing:
 | The route pools stand in for a SOL route | `tests/backend/src/pay-with-sol.test.ts` | A buy paid with SOL swaps through the local pool; NVDAx says it has no route |
 | The route pools open at the stack's prices | `tests/backend/src/local-chain.test.ts` | `solRouteQuoteAmount` gives today's reserves from today's prices and other reserves from other prices, refuses a price that is not a plain decimal above zero, and each pool on the suite's chain has the LP supply those reserves make |
 | Surfpool takes a chosen port | `tests/backend/src/local-chain.test.ts` | A second chain, on Surfpool, answers on the port asked for, a third asked onto the same port is refused by name, and the port is free again after the stop |
+| Surfpool's start is retried when it loses a port | `tests/backend/src/local-chain.test.ts` | A chain starts on Surfpool though its start failed twice with CI's own "Address already in use" before Surfpool's real start ran; the retry alone takes a third try after two pauses and says so each time, gives the first error back after `SURFPOOL_START_TRIES` tries that all lost a port, and makes no second try after any other failure |
 | The local PlatformConfig names the dev web | `tests/backend/src/local-chain.test.ts` | Its `web` is the API's local `WEB_ORIGIN` (`http://localhost:3100`) and its `img` the icon under it |
 | The alert sink receives what the operator would | `tests/backend/src/graduation.test.ts`, "alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates" | One alert posted, its text the alert's message |
 | The Helius stand-in keeps a webhook as Helius does | `tests/backend/src/helius.test.ts` | The pool is added on Graduation, the other fields travel back unchanged, a wrong key answers 401 |
@@ -254,10 +259,16 @@ Not tested:
 - The market stand-in: not tested, and no suite starts it; only its URL being refused on mainnet is.
 - The two runtimes against each other: not tested; CI runs the backend suite on Surfpool and a machine with the validator installed runs it on the validator, and nothing compares them.
 - `pnpm localnet` itself, `pnpm stand-ins`, the dev fork, the crank (`startCrank`), the `mainnet` quote set and `tools/localnet/src/snapshot.ts`: not tested; they serve development alone (the chain start `pnpm localnet` makes, a chosen port on either runtime, is).
+- A port really lost by Surfpool: not tested in the suite, where the lost port is played by a starter that throws Surfpool's error; the real loss, and the retry on it, were measured by hand in a container on 2026-12-10 (#61, #68).
+- A start of Surfpool that never returns (#68): not guarded; nothing ends it but the time limit of whatever runs it, 20 minutes for a share in CI (`docs/features/ci.md`).
 - The cleanup of dead runs' containers, databases and web build folders, and `STACK_LOG_DIR`: not tested.
 - The UI suite in CI: it never runs there, so a change that breaks only the stack's web side is caught on a Mac alone.
 
 ## How to change it
+
+- More or fewer tries of Surfpool's start, or a longer pause: `SURFPOOL_START_TRIES` and `SURFPOOL_START_PAUSE_MS` in `tools/localnet/src/index.ts`, nowhere else.
+  A try costs a start of Surfpool, about 0.15 s, and no try can last longer than Surfpool lets it: see #68 before raising either to cure a stuck run.
+  When Surfpool is moved to another version, read how its SDK takes its ports (`get_free_port` in `crates/sdk/src/surfnet.rs`) and what its failure says: the retry knows a lost port by the words "Address already in use" or `AddrInUse`.
 
 What the Meteora rebuild will move, as the code shows it today, is everything LaunchLab-specific here:
 
@@ -352,4 +363,5 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-12-10, #34: Surfpool takes a chosen port, so `pnpm localnet` runs on it; the local PlatformConfig names the dev web's port 3100, not another project's 3000; the SOL route pools' reserves are worked out from `LOCAL_QUOTE_PRICES_USD`; `tests/backend/src/local-chain.test.ts`.
 - 2026-12-10, #52: the Solana RPC stand-in, for the Reward Engine's tests of a failed payout, a failed sale, a paused pool and two payouts on one blockhash.
 - 2026-12-10, issue #13: `startMeteoraApi` takes settings of its own for its API, and `tests/backend/src/meteora-lock.test.ts` uses them to shorten a Creator Lock's day.
+- 2026-12-10, #61: Surfpool's start is made again when it loses one of its two ports ("Address already in use", seen once in CI); the start that never returns when the port is lost earlier is #68, open.
 - 2026-12-10, #39: the stack gives its API a limiter's salt; `tests/backend/src/database.ts` (`ownDatabase`) makes a test a database of its own on the stack's server, for what must not reach the suite's (a Ledger entry nothing can take back, a migration as another role).

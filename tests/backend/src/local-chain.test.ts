@@ -1,7 +1,9 @@
 // The local chain's own settings (docs/features/test-bed.md), as #34 found them wrong: the development chain could not
 // start on Surfpool, since `pnpm localnet` always names a port and Surfpool refused any; the local PlatformConfig named
 // another project's port as the platform's site; and the SOL route pools' reserves restated the stack's prices, so a
-// price changed in one place left the pools trading at the old one.
+// price changed in one place left the pools trading at the old one. And #61: Surfpool takes its own two ports by
+// finding them free, letting them go and binding them later, so now and then something else has one by then and the
+// chain's start failed with "Address already in use", in CI on sources that had just passed.
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -9,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { launchlabCoder, programsFor } from "@launchpad/chain";
-import { LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, startLocalnet } from "@launchpad/localnet";
+import {
+  LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, retryPortTaken, startLocalnet, SURFPOOL_START_PAUSE_MS, SURFPOOL_START_TRIES,
+} from "@launchpad/localnet";
 import { LOCAL_SOL_ROUTES, solRouteQuoteAmount } from "@launchpad/localnet/routes";
 import { freePort } from "@launchpad/stack";
 import { connection, env } from "./client";
@@ -32,6 +36,22 @@ async function freePortPair() {
   throw new Error("no two free ports side by side");
 }
 
+/** Runs `run` with Surfpool as the local chain's runtime, whatever the suite's own is, and puts the choice back. */
+async function onSurfpool<T>(run: () => Promise<T>): Promise<T> {
+  const runtime = process.env.LOCALNET_RUNTIME;
+  process.env.LOCALNET_RUNTIME = "surfpool";
+  try {
+    return await run();
+  } finally {
+    if (runtime === undefined) delete process.env.LOCALNET_RUNTIME;
+    else process.env.LOCALNET_RUNTIME = runtime;
+  }
+}
+
+/** Surfpool's failure as CI printed it (run 48512095852, `share (4)`); macOS gives the same words with code 48. */
+const portTaken = () =>
+  new Error('surfnet aborted: Failed to start WebSocket RPC server: Io(Os { code: 98, kind: AddrInUse, message: "Address already in use" })');
+
 describe("the local chain", () => {
   it("names the development site, on this project's own port, as the platform's site", async () => {
     const account = await connection().getAccountInfo(new PublicKey(env().platform.platformConfig), "confirmed");
@@ -46,9 +66,7 @@ describe("the local chain", () => {
   });
 
   it("starts on a chosen port on Surfpool too, which is what `pnpm localnet` asks of it", async () => {
-    const runtime = process.env.LOCALNET_RUNTIME;
-    process.env.LOCALNET_RUNTIME = "surfpool";
-    try {
+    await onSurfpool(async () => {
       const rpcPort = await freePortPair();
       const chain = await startLocalnet({ rpcPort });
       try {
@@ -64,11 +82,72 @@ describe("the local chain", () => {
       }
       // Stopped, the port is free again.
       expect(await bindable(rpcPort)).toBe(true);
-    } finally {
-      if (runtime === undefined) delete process.env.LOCALNET_RUNTIME;
-      else process.env.LOCALNET_RUNTIME = runtime;
-    }
+    });
   }, 120_000);
+
+  it("starts on Surfpool though Surfpool lost a port on its first two tries", async () => {
+    await onSurfpool(async () => {
+      let tries = 0;
+      const said: string[] = [];
+      // The start as CI met it, twice running, then Surfpool's own.
+      const chain = await startLocalnet({
+        surfpool: {
+          start: (start) => {
+            if (++tries <= 2) throw portTaken();
+            return start();
+          },
+          log: (line) => said.push(line),
+        },
+      });
+      try {
+        expect(tries).toBe(3);
+        expect(said).toHaveLength(2);
+        expect(await chain.connection.getSlot()).toBeGreaterThan(0);
+        expect((await chain.connection.getAccountInfo(programsFor("localnet").launchlab))?.executable).toBe(true);
+      } finally {
+        await chain.stop();
+      }
+    });
+  }, 120_000);
+
+  it("tries Surfpool's start again when a port was taken, after a pause, and says so", async () => {
+    const said: string[] = [];
+    let tries = 0;
+    const began = Date.now();
+    const started = await retryPortTaken(() => {
+      if (++tries <= 2) throw portTaken();
+      return "a chain";
+    }, (line) => said.push(line));
+    expect(started).toBe("a chain");
+    expect(tries).toBe(3);
+    // Two pauses, less the few milliseconds a timer may fire early by.
+    expect(Date.now() - began).toBeGreaterThanOrEqual(2 * SURFPOOL_START_PAUSE_MS - 20);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/Surfpool.*Address already in use.*try 1 of \d+/);
+  });
+
+  it("gives the first error back when every try of Surfpool's start loses its port", async () => {
+    const thrown: Error[] = [];
+    const starting = retryPortTaken(() => {
+      thrown.push(portTaken());
+      throw thrown.at(-1)!;
+    }, () => undefined);
+    await expect(starting).rejects.toThrow(/Address already in use/);
+    expect(SURFPOOL_START_TRIES).toBeGreaterThanOrEqual(3);
+    expect(thrown).toHaveLength(SURFPOOL_START_TRIES);
+    expect(await starting.catch((e: unknown) => e)).toBe(thrown[0]);
+  });
+
+  it("does not try Surfpool's start again after any other failure", async () => {
+    let tries = 0;
+    const other = new Error("surfnet aborted: failed to initialize Surfnet SVM: out of memory");
+    const starting = retryPortTaken(() => {
+      tries++;
+      throw other;
+    }, () => undefined);
+    expect(await starting.catch((e: unknown) => e)).toBe(other);
+    expect(tries).toBe(1);
+  });
 
   it("seeds each SOL route pool at the stack's prices, so a price changed there moves the pool with it", () => {
     // A route names its Quote Asset and how much SOL it holds, never an amount of the asset.
