@@ -59,6 +59,8 @@ The text is the original's, one sentence a line.
   To see a transaction fail on chain, put a second API behind the Solana RPC stand-in with `skipPreflight` on (`startSolanaRpcStandIn` and `startApiBehind` in `tests/backend/src/solana-rpc.ts`); the same stand-in runs a test's own trade between a transaction's signing and its landing (`beforeSend`), answers an account's data as changed (`accounts`, a pool read as paused) and signs a whole run on one blockhash (`pinBlockhash`).
   A payout fails on chain when its holder's USDC account was handed to another key (`handOver` in `reward-engine-faults.test.ts`: USDC is a classic SPL Token, whose accounts can change owner, which a coin's own Token-2022 account cannot); a test that fails before it hands the account back would fail every later test of the file, so the file's `mine` wrapper hands back whatever is still out.
   A round's page (`GET /v1/rewards/rounds/:id`) shows a payout's `signature` only once it is paid: a payout in flight reads `sending` with `signature: null`.
+- A share's files are a new mix whenever a file is added or a time is recorded in `tests/backend/shares.json` (#52, 2026-12-10): `burn.test.ts` failed in CI the first time it ran in a share behind `earnings-burn.test.ts`, whose graduated coin the Flywheel picked while the operations wallet still held the Creator's share of it.
+  That one was a defect of the Burn and is fixed; a file that only fails in one share is read the same way, as an order the unsplit suite could always have run in, and `BACKEND_SHARE=<n>/5 pnpm test:backend` runs that share on a Mac.
 
 ## The EVM side (#252)
 
