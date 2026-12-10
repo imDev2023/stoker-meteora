@@ -49,7 +49,7 @@ What the harvested tax becomes is in the records of the [Payout Asset](payout-as
 | Who receives the fee-config authority at Graduation, and withdraws the tax | The PlatformConfig's `transfer_fee_extension_authority`, on chain | The operations wallet, as `createPlatformConfigIx` builds it; this project has created no PlatformConfig | The cold admin key: when it creates the PlatformConfig, and afterwards through `update_platform_config`, which carries the same field |
 | How often the tax is harvested | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes | A deploy |
 | How soon after Graduation the tax is locked | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.graduationWatch` in `apps/api/src/index.ts` | The next every-minute run | A deploy |
-| Accounts harvested per transaction | Measured, not set: `harvestFor` in `apps/api/src/rewards/engine.ts` fills each transaction to Solana's 1,232 bytes; `HARVEST_MOST` there is only where its search starts | About 30 alone, fewer beside the withdrawal | Solana |
+| Accounts harvested per transaction | Measured, not set: `harvestFor` in `apps/api/src/rewards/engine.ts` fills each transaction to Solana's 1,232 bytes; `HARVEST_MOST` there is only where its search starts | 31 alone, 27 beside a withdrawal with its burn, fewer with a kept share | Solana |
 | From when a venue's tax is recorded as final | `taxFinalFrom` in `apps/api/src/venues/launchlab/index.ts` | `graduation` | A deploy |
 | One coin's rate | The coin's mint on chain; copied to `launches.reward_tax_bps` by the Indexer, and kept as `launch_drafts.reward_tax_bps` from prepare | Per coin | Nobody |
 

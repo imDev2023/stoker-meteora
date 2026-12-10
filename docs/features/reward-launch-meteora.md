@@ -115,6 +115,7 @@ Beside it:
 - `packages/chain/test/meteora/quotes.test.ts`, "a buy on the taxed coin's pool: the coins after the 3% tax": the tax a pool quote names.
 - `packages/chain/test/meteora/config.test.ts`: every tax-step config against devnet's own answer.
 - LaunchLab's Reward Launch tests run unchanged on the same engine: `tests/backend/src/reward-launch.test.ts`, `tests/backend/src/reward-rounds.test.ts`, `tests/backend/src/reward-burn.test.ts`, `tests/backend/src/reward-liquidity.test.ts`, `tests/backend/src/liquidity-launch.test.ts` and `tests/backend/src/reward-engine-faults.test.ts`.
+- Measured on the Mac's local validator (`HARVEST_REPORT`, 2026-12-10): a harvest of 14 accounts alone used 6,371 compute units, so the 31 accounts one transaction can name stay far inside the 200,000 it gets.
 - Not tested: a Reward Launch paired with a Quote Asset other than SOL on this venue, which waits for the config registry's slice (issue #11); a Reward Sale refused while a DAMM v2 pool is not open; a Holding Weight's steps on a Meteora coin, which the venue-neutral `tests/backend/src/holding-weight.test.ts` covers on LaunchLab.
 
 ## How to change it
