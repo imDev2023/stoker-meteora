@@ -235,6 +235,7 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - `tests/backend/src/burn.test.ts`'s graduated Reward Launch flow takes about 80 seconds alone and has a 180-second timeout.
 - Observed in the code, not tested: `buyAndBurn` and `addLiquidity` send the transaction, wait for it to land, and only then write the Ledger (`apps/api/src/burn/engine.ts:172` to `:174`, `apps/api/src/burn/liquidity.ts:81` to `:83`).
   Unlike the rebates and the Reward Engine, nothing is written before the send, so a run that dies in between leaves a landed spend off the Ledger and the row's remainder too high; no settlement step for it was found.
+  Filed as issue #31 of this repository.
 
 ### Repeated figures (hazards)
 
