@@ -106,7 +106,7 @@ The site's side (#211, 2026-11-14):
 ## Considered Options
 
 - A pair of rule groups per lock size, so that the chain itself refuses every other shape.
-  A rule holds ten groups, found on the local chain, so four sizes at most and none ever after; a group costs 0.0017 SOL of rent per Quote Asset (about 1 SOL across mainnet's assets, per group), and every band move would write five times the transactions it writes today (ADR 0005 counts them).
+  A rule holds ten groups, found on the local chain, so four sizes at most and none ever after; a group costs 0.0017 SOL of rent per Quote Asset (about 1 SOL across mainnet's assets, per group; the local chain's rent, and `docs/agents/traps/chain.md` has what a real cluster charges, under half of it), and every band move would write five times the transactions it writes today (ADR 0005 counts them).
 - Two extra groups for locked launches only, with an on-chain least lock time: about 2 SOL of rent and twice the rule transactions, and the sale and the lock would still need the Indexer to check their sum.
 - The lock taken out of the pool's share: 5.69% at most under Raydium's 15% floor, and a different market cap at Graduation for every size.
 - Jupiter Lock on coins the Creator buys (#141's first idea): a second program in the launch, and the Creator pays for the coins; LaunchLab's own vesting is enforced by the program that holds the curve and costs one small instruction.
