@@ -14,6 +14,8 @@ What a Creator, a trader and a client of the API can rely on:
   It also answers `protectionSeconds`, the window every launch gets.
 - **The refusal.** `POST /v1/launches/prepare` runs the same check and answers 409 with `{ error, copy }` for the first field found taken, the ticker first, then the name, then the image.
   The `error` is the same sentence the check gave as `reason`.
+  When several protected coins hold a field, the verdict names the newest of them, whose window ends last: its `protectedUntil` is when the field is free.
+- **The retry.** `POST /v1/launches/:mint/prepare`, which prepares a stored draft again, runs the check too, with the draft's name, ticker and picture: a draft holds nothing, so when another wallet launched the name meanwhile the retry is refused with the same 409 and the same sentence until that coin's window has ended (#40).
 - **By any fold.** A ticker or name is the same when its folded key is equal: case, `$` and other punctuation, lookalike letters of other scripts, leetspeak digits and claim words such as OFFICIAL, REAL, V2 or a trailing 2 all fold away.
   One edit away on keys of five characters or more, or a derivative word such as BABY or MINI in front, is a near copy (`kind: "near"`) and is refused like a copy.
 - **The image.** A resized, re-encoded or recoloured copy of a protected coin's picture is taken (`kind: "image"`).
@@ -26,6 +28,9 @@ What a Creator, a trader and a client of the API can rely on:
 - **Protected once indexed.** A coin protects its name from the moment the Indexer has written it, from its launch's own time; a prepared launch that never lands holds nothing.
 - **The label.** When a launch is indexed and it takes an earlier coin's name, ticker or image (after that coin's window, or inside it by a launch made without the API or prepared just before the original was indexed), the coin carries `copyOf` on its summary: the earlier coin, when it launched, and how it copies (`ticker`, `name`, `image` or `near`).
   The original is never a copy of the later coin.
+  The label names the original: of every earlier coin the field matches, the oldest, so the third coin with a ticker is a copy of the first, like the second (#40).
+  An equal ticker or name is looked for before a near one, each oldest first, and every earlier launch is looked at, however many there are.
+  The Creator's own earlier coins are left out, as in the check.
 - **Until when.** Every coin's summary carries `protection.until`, its launch time plus the window.
 - **On the site.** The launch form shows each field's verdict under it as the Creator types, and a coin's page has a "Copy protection" row in its About block: the window's length, when it ends or ended, and the label when the coin is a copy.
   The form never blocks on a copy verdict; the refusal is prepare's.
@@ -58,26 +63,29 @@ What a Creator, a trader and a client of the API can rely on:
 | Claim words | `CLAIM_AFFIXES` in `apps/api/src/copies/keys.ts` | `OFFICIAL`, `ORIGINAL`, `REAL`, `THE`, `OG`, `CTO`, `ONSOL`, `COIN`, `TOKEN`, `V2`, `V3`, `II`, `2`, `3` | An agent |
 | Derivative words | `DERIVATIVE_AFFIXES` in `apps/api/src/copies/keys.ts` | `BABY`, `MINI`, `LIL`, `KID`, `SUPER`, `MEGA`, `GIGA`, `SON`, `DAUGHTER`, `JR` | An agent |
 | What an affix must leave | The literal `4` in `coreKey` and `nearTo`, `apps/api/src/copies/keys.ts` | 4 characters | An agent |
-| How many launches one check reads | `WINDOW_ROWS` in `apps/api/src/copies/check.ts` | the newest 20,000 | An agent |
+| How many coins stored under a near key are read at a time | `NEAR_PAGE` in `apps/api/src/copies/check.ts` | 200, page after page until one is near | An agent |
+| Which of several matches a verdict names | `order` in `checkCopies`, `apps/api/src/copies/check.ts` | a refusal the newest, a label the oldest | The owner (ADR 0012: a label names the original) |
 | The form's wait before asking | `DEBOUNCE_MS` in `apps/web/src/components/CopyCheck.tsx` | 350 ms | An agent |
 | The order a refusal names | `firstCopy` in `apps/api/src/copies/check.ts` | ticker, name, image | An agent |
 
 There is no switch that turns Copy Protection off, no per-coin exemption and no table of claims: the window is a coin's launch time plus the setting, read at check time.
 The image's size and type limits on the check (`LAUNCH_IMAGE_MAX_BYTES`, `LAUNCH_IMAGE_TYPES` in `packages/contract/src/index.ts`) are the launch's own and belong to `docs/features/launch.md`.
-`MIN_CORE` (3) in `apps/api/src/copies/keys.ts` is read only by `sameAs`, which nothing calls: it is not a setting in force.
+No setting bounds how many launches a check looks at: it asks the table's indexes for the coins that match and reads nothing else (#40).
 
 ## Where the code lives
 
 The module is `apps/api/src/copies/`, and its interface is `apps/api/src/copies/check.ts`:
 
 - `checkCopies(db, cfg, candidate, now, { window })` answers the three verdicts.
-  It reads the launches inside their window at `now` (every earlier launch when `window` is false), newest first, leaves out the candidate's own Creator, and keeps Solana's coins and the EVM coins whose `metadata_uri` is not empty.
+  It looks among the launches inside their window at `now` (every earlier launch when `window` is false), leaves out the candidate's own Creator, and keeps Solana's coins and the EVM coins whose `metadata_uri` is not empty.
+  Each verdict is a query of its own on the `launches` table, never a list of launches read into the Worker: an equal name or ticker by the indexed key (`name_key`, `symbol_key`), a near one by the keys a near coin can be stored under (`nearCoreKeys`), each coin found held to `nearTo`, and a picture by the bits its hash differs in, counted by the database (`bit_count`, PostgreSQL 14 or later).
+  With the window it names the newest match, without it the oldest.
 - `firstCopy(verdicts)` is the one field a prepare refuses with and the Indexer labels with.
 - `launchKeys(name, symbol)` is the pair of keys a launch is stored with.
 
 Behind it:
 
-- `apps/api/src/copies/keys.ts`: the strict, loose and core keys, `nearTo` and the edit distance.
+- `apps/api/src/copies/keys.ts`: the strict, loose and core keys, `nearTo`, the edit distance, and `nearCoreKeys`, the core keys of every loose key one edit from a candidate's and of the candidate without its derivative words (58 keys a character at most).
 - `apps/api/src/copies/imageHash.ts`: `imageHash(bytes, contentType)`, `hashDistance`, a PNG decoder of its own and JPEG through `jpeg-js`.
 
 Who calls it:
@@ -85,12 +93,13 @@ Who calls it:
 - `apps/api/src/routes/copies.ts`: `POST /v1/launches/check`, mounted in `apps/api/src/index.ts`.
   For an EVM chain it adds that chain's naming `refusals` from `apps/api/src/evm/names.ts`.
 - `apps/api/src/index.ts`: Solana's `POST /v1/launches/prepare` hashes the image, checks, refuses with 409, and stores the hash on `launch_metadata`.
+- `apps/api/src/routes/launchModes.ts`: `POST /v1/launches/:mint/prepare`, the retry of a stored draft, checks the draft's name, ticker and stored hash after it has seen that the coin has not launched, and refuses with the same 409.
 - `apps/api/src/evm/launch.ts`: an EVM chain's prepare does the same on its first call; a later call names the stored picture by its salt and checks the name and ticker alone.
 - `apps/api/src/indexer.ts` (`indexLaunch`): when a Solana launch lands it stores the keys and the hash and labels a copy, checking at the launch's block time with `window` false.
 - `apps/api/src/evm/prepared.ts` (`preparedColumns`, called by `apps/api/src/chains/evm/indexer.ts`): the same for an EVM coin, from the record its launch was prepared with; a coin with no record gets its keys, an empty `metadata_uri` and so no protection.
 - `apps/api/src/routes/launches.ts`: `protection.until` and `copyOf` on every coin summary, the earlier coin joined by `launches.copy_of`.
 
-Not a caller: `POST /v1/launches/:mint/prepare` (`apps/api/src/routes/launchModes.ts`), which prepares a stored draft again for the same coin address, runs no check.
+An EVM chain's later prepare (the same endpoint with the draft's `salt`) checks the name and the ticker again and not the stored picture; see "Known gaps" under "What guards it".
 
 The data (`packages/db/src/schema.ts`, migration `packages/db/migrations/0021_copy_protection.sql`):
 
@@ -122,6 +131,13 @@ The site:
 - After the window the check says free, the copy launches and carries `copyOf` naming the original, and the original stays unlabelled.
 - A pool created on our PlatformConfig without our API, inside the original's window, is indexed and labelled a copy.
 
+`tests/backend/src/copies-original.test.ts` (#40), on an API of its own (`startMeteoraApi`) with a 20-second window and a database of its own:
+
+- Three coins with one ticker, each launched after the window of the one before: the second and the third are both labelled a copy of the first.
+- A draft is prepared, another wallet launches its name and ticker, and the draft's retry is refused with 409, the first prepare's sentence and the launched coin; once that coin's window has ended the retry is prepared for the same address and the coin lands with the label.
+- A name one letter changed, one letter longer, one letter shorter (at the end or in the middle) and with `Baby` in front answers `near`, the same name under another claim word answers `name`, two letters changed answer `free`, and the Creator's own wallet is never refused, against an original whose name carries a claim word (so its stored key is not its whole name).
+- An original with 20,001 launches between it and its copies (rows written into that API's database, the original's launch time moved back 400 days) is found by its ticker, by a name one letter away and by its picture: one more launch than the check read before #40.
+
 `tests/backend/src/evm-copies.test.ts`, on the stack's fork (skipped by name without one):
 
 - A Solana coin's name, ticker and image are refused on the EVM chain, by the check and by prepare, with the verdict naming the coin and `solana`.
@@ -139,14 +155,20 @@ The site:
 Not tested:
 
 - A lookalike letter of another script folding to a protected name (the `LOOKALIKES` table).
-- A derivative word in front (BABY, MINI) answering `near`.
+- A derivative word in front of a ticker, and any derivative word but `Baby`.
 - A JPEG's hash, and WebP or GIF answering `unchecked`.
 - The Creator's own later coin landing without a label.
 - A launch prepared just before the original was indexed landing with the label.
 - The check's 400 answers (no multipart body, a field too long, an image over the size limit or of no accepted type).
 - The label's sentence on a coin's page ("Its ticker is that of ...").
-- The read limit of 20,000 launches.
-- A label naming the newest earlier coin when several earlier coins match.
+- A refusal naming the newest of several protected coins.
+- More than 200 coins stored under one near key, none of them near (`NEAR_PAGE`'s second page).
+
+Known gaps, found by #40 and left as they are:
+
+- An EVM chain's later prepare (a call with the draft's `salt`) checks the name and the ticker again and not the stored picture (`apps/api/src/evm/launch.ts`, step 4): a picture another wallet launched between the two calls is not refused, and the coin lands with the label.
+  Solana's retry checks all three.
+- A Creator's own coins are left out of the label check as they are of the refusal, so when wallet A's coin was copied by wallet B and A launches the name again, A's new coin is labelled a copy of B's.
 
 ## How to change it
 
@@ -171,22 +193,33 @@ Changing the grid, or decoding WebP and GIF, changes what a hash is: coins launc
 Edit the table or constant in `apps/api/src/copies/keys.ts`.
 A candidate is folded with the new rule at once, but equal matches compare it with the core keys stored on `launches` at index time, so a changed `LOOKALIKES`, `LEET` or `CLAIM_AFFIXES` misses launched coins until their keys are written again with `launchKeys(name, symbol)`.
 No script does that today; migration `0021` is the one precedent, and it wrote a plain key in SQL.
-Near matches are computed from the stored name and ticker at check time, so `MIN_NEAR` and `DERIVATIVE_AFFIXES` take effect at once.
+Near matches are found through the same stored keys since #40 (`nearCoreKeys` asks for the core keys a near coin is stored under) and then judged from the stored name and ticker, so the same three tables miss launched coins for near matches too until the keys are written again, while `MIN_NEAR` and `DERIVATIVE_AFFIXES`, which apply to the candidate, take effect at once.
+A new character in a loose key (a digit leetspeak stops reading as a letter) must be added to `LOOSE_ALPHABET` in the same file, or a near coin spelled with it is not asked for.
 `apps/api/src/evm/names.ts` reads `strictKey` and `looseKey` for an EVM chain's naming rules, so a change to the strict or loose fold moves those refusals too.
 The "four characters remain" floor is the literal `4` three times in `apps/api/src/copies/keys.ts`.
 
 **Switching it off.**
 There is no switch.
 The variable must be a whole number above zero (`seconds` in `apps/api/src/env.ts` throws otherwise), so the shortest window is one second; labels would still be written, since the Indexer looks past the window.
-A real off switch is new code at the three refusals (`apps/api/src/index.ts`, `apps/api/src/evm/launch.ts`, `apps/api/src/routes/copies.ts`) and an owner's decision against ADR 0012.
+A real off switch is new code at the four callers that refuse or answer (`apps/api/src/index.ts`, `apps/api/src/routes/launchModes.ts`, `apps/api/src/evm/launch.ts`, `apps/api/src/routes/copies.ts`) and an owner's decision against ADR 0012.
 
 **Exempting a coin, or freeing a name early.**
 Not built: there is no operator endpoint, and the check has no list of exemptions.
 The only exemption is the Creator's own wallet.
 
+**How it grows.**
+A name and a ticker are found through `launches_name_key_idx` and `launches_symbol_key_idx`, so a check costs the coins that match, not the launches there are.
+A picture has no index: the database compares the candidate's hash with every hashed launch the check may look at, the window's for a refusal and all of them for a label, a few bit operations a row and nothing sent to the Worker.
+If the label's pass over every hashed launch ever shows in the Indexer's time, the fix is an index made for near hashes (the hash cut in bands, each indexed), not a cap on what is read: a cap is the defect #40 took out.
+
+**Which coin a verdict names.**
+`order` in `checkCopies`: with the window the newest match, without it the oldest.
+A label already written is never recomputed, so a change reaches the coins indexed after it alone.
+
 **What depends on it.**
 
-- Both launch forms and both prepares; a client without the form gets the same 409.
+- Both launch forms, both prepares and the retry; a client without the form gets the same 409.
+- PostgreSQL 14 or later, for `bit_count` (the stacks, CI and the compose file run 17).
 - The Indexer on each chain, which must have written a launch before it protects anything; see `docs/features/indexer.md`.
 - The stored image and its record, which give the hash; see `docs/features/permanent-metadata.md`.
 - Every test that launches: each launch needs a name, a ticker and (in the UI suite) a picture of its own, or it is refused as a copy of another test's (`docs/agents/traps/backend-tests.md`; `uniqueTag` in `tests/backend/src/client.ts`).
@@ -219,3 +252,4 @@ Slice #18 (the site): the verdicts and the "Copy protection" row name no venue, 
 - 2026-11-27: the check is held to Solana's coins, so an EVM coin sent straight to the factory for cents locks no name (stoker#279 item 1, PR stoker#281).
 - 2026-11-28: launching on an EVM chain through the API: a coin with a prepared record is protected on every chain (`preparedColumns`), and the check takes a `chain` and answers that chain's naming refusals beside the verdicts (stoker#253, PR stoker#288).
 - 2026-12-10, #22: this record written, as the product stands.
+- 2026-12-10, #40: three inherited defects mended. A label names the oldest earlier match, the original, where it named the newest; the retry prepare runs the check; and the check asks the table's indexes for the coins that match in place of reading the newest 20,000 launches, so no number of launches hides an original. The dead `sameAs` and `MIN_CORE` are gone from `keys.ts`.

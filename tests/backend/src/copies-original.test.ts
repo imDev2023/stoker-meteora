@@ -150,9 +150,9 @@ describe("Copy Protection's label and retry", () => {
       select 'between-mint-' || i, 'between-pool-' || i, 'between-creator', ${original.quote.mint}, ${original.venue}, 'Qz ' || tag, 'QZ' || tag, 'QZ' || tag, 'QZ' || tag,
         'https://example.invalid/' || i || '.json', 6, 1000000000000000000, 793100000000000000, 1, 'between-signature-' || i, i, now() - interval '300 days' + i * interval '1 minute'
       from (select i, translate(i::text, '0123456789', 'BCDFGHKLMN') as tag from generate_series(1, ${LAUNCHES_BETWEEN}) i) made`;
-    const [{ between }] = await api.sql<{ between: number }[]>`
+    const [counted] = await api.sql<{ between: number }[]>`
       select count(*)::int as between from launches where created_at > (select created_at from launches where mint = ${original.mint})`;
-    expect(between).toBeGreaterThanOrEqual(LAUNCHES_BETWEEN);
+    expect(counted!.between).toBeGreaterThanOrEqual(LAUNCHES_BETWEEN);
 
     const of = { mint: original.mint, symbol: original.symbol, name: original.name };
     const byTicker = await launched(await fundedWallet(), { name: `Unlike ${letters(8)}`, symbol: original.symbol });
