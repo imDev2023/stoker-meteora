@@ -87,3 +87,9 @@ Nothing is deployed from this repository to those Workers or domains (`CLAUDE.md
   The keypairs, the database password and the operator token are files under `~/.config/stoker/devnet/` on the owner's Mac, never in the repo; under `~/.config/stoker/mainnet/` only the database password, the operator token, the webhook id and secret, `mint-key-secret` remain (the three wallet keypairs were deleted after the Worker secrets were set and live on paper and in a Phantom wallet; `platform-token.json` was stored on the mainnet API and deleted on 2026-10-24, so the production database holds the STOKER mint key's only copy; `OPERATIONS_KEY` can never be re-put from a file, so never delete the `stoker-api` Worker).
   The owner's shared API keys are in `~/.config/env/global.env`, loaded by direnv through the project's `.envrc`; an agent's shell has not run direnv, so read one in a subshell (`set -a; source ~/.config/env/global.env; set +a`) and never print a value.
   That token reads the zone's settings (`always_use_https` was off on 2026-10-08, a #23 item) but not its DNS.
+
+## CI's one secret in this repository
+
+CI runs with no secret here: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request (328 backend tests passed and 112 skipped on 2026-12-09).
+The owner sets it only if the EVM side is ever changed here: `! gh secret set ROBINHOOD_RPC_URL -R imDev2023/stoker-meteora --body "<the archive URL stoker's CI holds>"`.
+
