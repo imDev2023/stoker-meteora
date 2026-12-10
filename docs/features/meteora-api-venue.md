@@ -28,7 +28,7 @@ What this first slice, the tracer bullet, does not do yet, each answered so that
 
 The venue now does what follows a fee: it says which claims are due and builds them (`fees.ts`, with the coin's locked position in `position.ts`), reads a landed claim back for the Ledger, pays a referred curve trade's referrer through DBC's referral account, buys an exact number of coins for a `burn` Destination (`planExactBuy` in `market.ts`), and states the fee model with Meteora's shares (`platform.ts`).
 The records are [the Fee Collector](fee-collector.md), [the fee model](fee-model.md), [Creator Earnings](creator-earnings.md) and [referrals](referrals.md).
-Still answered "nothing to do yet" in `later.ts`: a buy paid with SOL, a Reward Sale, the liquidity additions and the Creator Lock.
+Still answered "nothing to do yet" in `later.ts`: a buy paid with SOL, a Reward Sale and the liquidity additions.
 
 ## The rule it follows
 
