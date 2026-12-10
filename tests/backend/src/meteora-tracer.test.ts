@@ -167,9 +167,6 @@ describe("a standard coin on Meteora, through the API", () => {
       const taxed = await prepare({ creator, rewardTax: "300" });
       expect(taxed.status).toBe(422);
       expect(((await taxed.json()) as { error: string }).error).toMatch(/aren't open for new coins yet/);
-      const locked = await prepare({ creator, lockBps: "1000", lockCliffSeconds: String(7 * 86_400) });
-      expect(locked.status).toBe(400);
-      expect(((await locked.json()) as { error: string }).error).toMatch(/Creator Lock isn't open/);
       // No other asset is in this API's Quote Registry, so a launch paired with one of the suite's own is no launch here.
       const paired = await prepare({ creator, quoteMint: otherAsset });
       expect(paired.status).toBe(400);

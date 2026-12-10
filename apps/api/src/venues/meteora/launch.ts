@@ -7,9 +7,10 @@ import { LAUNCH_SHAPE, loadLookupTable, tradeAccounts, TransactionTooLargeError,
 import { curveFeeBps, launchInstructions, meteoraPdas, quoteFirstBuy as priceFirstBuy, sqrtPriceToPrice, type CurveQuote, type LaunchKeys } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
 import { quoteTicker } from "../../quotes/ticker";
-import type { BuiltLaunch, CreatorLockChoice, FirstBuy, LaunchOptions, LaunchQuote, LaunchRequest, QuoteAssetRow, VenueContext } from "../venue";
+import type { BuiltLaunch, FirstBuy, LaunchOptions, LaunchQuote, LaunchRequest, QuoteAssetRow, VenueContext } from "../venue";
 import { chainTime } from "./chain";
-import { builtConfig, configOptions, ensureConfig, SHORTEST_LOCK_SECONDS } from "./configs";
+import { builtConfig, configOptions, ensureConfig } from "./configs";
+import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
 
 const WSOL = WSOL_MINT.toBase58();
 
@@ -26,21 +27,16 @@ function blocker(asset: QuoteAssetRow, target: bigint | null): string | null {
 
 /**
  * Whether a coin can launch against the asset at this Graduation Target. Nothing on chain needs asking: a config is
- * made for exactly the target the launch carries, so no rule can have drifted from it. No Creator Lock yet (`configOptions`).
+ * made for exactly the target the launch carries, so no rule can have drifted from it. A Creator Lock is the config's
+ * too, so every asset a coin can launch against admits the largest step.
  */
 export function launchTerms(_ctx: VenueContext, asset: QuoteAssetRow, target: bigint | null) {
   const blocked = blocker(asset, target);
-  return Promise.resolve(blocked ? { blocked } : { creatorLockCapBps: 0 });
+  return Promise.resolve(blocked ? { blocked } : { creatorLockCapBps: CREATOR_LOCK_CAP_BPS });
 }
 
 /** The same from the registry's row alone. */
 export const launchBlocker = (asset: QuoteAssetRow) => blocker(asset, asset.graduationTarget ? BigInt(asset.graduationTarget) : null);
-
-/** No coin has a Creator Lock on this venue yet: the slice that brings the lock's steps opens it. */
-export const creatorLockProblem = () => "A Creator Lock isn't open for new coins yet. Launch without one.";
-
-/** A lock of this size as a config can carry it: released whole after the shortest cliff of the steps. */
-export const shortestLock = (size: number): CreatorLockChoice => ({ bps: size, cliffSeconds: SHORTEST_LOCK_SECONDS, unlockSeconds: 0 });
 
 /** A First Buy as this venue priced it: the curve's own quote rides along for the launch transaction to be built from. */
 type PricedFirstBuy = FirstBuy & { priced: CurveQuote };
@@ -50,10 +46,11 @@ const isPriced = (b: FirstBuy): b is PricedFirstBuy => "priced" in b;
  * Prices a First Buy on the curve the launch will create. The config need not exist: a config of ours is made on first
  * use, and its curve follows from the Graduation Target and the launch options alone, so the quote is worked out from
  * what the config will be (`buildConfig`). It is exact: the buy is the curve's first trade, in the launch's own
- * transaction, at a flat fee that no clock moves.
+ * transaction, at a flat fee that no clock moves. A Creator Lock's coins come out of the sale, so with one the same
+ * amount buys fewer coins.
  */
-export async function quoteFirstBuy({ connection }: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">) {
-  const built = builtConfig({ target: BigInt(quote.graduationTarget.raw), options: configOptions(options) });
+export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">) {
+  const built = builtConfig({ target: BigInt(quote.graduationTarget.raw), options: configOptions(cfg, options), lockDaySeconds: cfg.creatorLockDaySeconds });
   const q = priceFirstBuy(built, { amountIn: amount, slippageBps: 0, currentPoint: await chainTime(connection) }, quote.tokenProgram);
   const fee = curveFeeBps(built.params.poolFees.baseFee.cliffFeeNumerator);
   const rewardTaxBps = built.transferFee?.transferFeeBasisPoints ?? 0;
@@ -91,7 +88,9 @@ export async function quoteFirstBuy({ connection }: VenueContext, quote: LaunchQ
 
 /** The config a launch with these choices is made on: the registry's, made now if this is the first launch to ask for it. */
 export function launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey> {
-  return ensureConfig(ctx, operations, { quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(options) });
+  return ensureConfig(ctx, operations, {
+    quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(ctx.cfg, options), lockDaySeconds: ctx.cfg.creatorLockDaySeconds,
+  });
 }
 
 /** The curve a draft's launch creates: DBC derives it from the config, the coin and the Quote Asset. */
@@ -116,7 +115,7 @@ export async function prepareLaunch({ cfg, connection }: VenueContext, r: Launch
   if (r.firstBuy && !isPriced(r.firstBuy)) throw new Error("a First Buy on Meteora is one Meteora priced");
   const firstBuy = r.firstBuy;
   if (firstBuy?.takesCurve) throw new Error("a First Buy must leave coins on the curve");
-  const token2022 = Boolean(configOptions(r.options).taxBps);
+  const token2022 = Boolean(configOptions(cfg, r.options).taxBps);
   const keys: LaunchKeys = {
     config: r.config, creator: r.creator, payer: r.creator, baseMint: mintKey.publicKey, quoteMint: r.quote.mint, quoteTokenProgram: r.quote.tokenProgram, token2022,
   };

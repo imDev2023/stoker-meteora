@@ -119,6 +119,8 @@ app.get("/v1/platform", async (c) => {
     platformConfig: cfg.platformConfig.toBase58(),
     graduationTargetLamports: cfg.graduationTargetLamports.toString(),
     graduationFeeLamports: cfg.graduationFeeLamports.toString(),
+    // The Creator Locks a new launch may ask for, where the venue new launches use offers steps (Meteora, ADR 0031).
+    creatorLockSteps: newLaunchVenue(cfg).creatorLockSteps(cfg),
     platformFeeBps: fees.platformFeeBps,
     poolCreatorFeeBps: fees.poolCreatorFeeBps,
     poolCreatorFeeShareBps: fees.poolCreatorFeeShareBps,

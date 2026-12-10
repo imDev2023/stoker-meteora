@@ -11,7 +11,8 @@ A Creator can rely on the launch shape every Stoker coin has: 1 trillion coins a
 A trader can rely on a flat fee with no higher fee on a coin's first trades.
 The operator can rely on a config never being built in a combination the program refuses, since the two refused combinations are refused here by name before any rent is spent.
 
-There are twelve sets of launch options: the standard coin, six Creator Lock steps (5%, 10% or 20% of the supply, for 7 or 30 days after Graduation) and five tax steps (1% to 5%).
+There are twelve sets of launch options: the standard coin, six Creator Lock steps (5%, 10% or 20% of the supply, released 7 or 30 days after the curve sells out) and five tax steps (1% to 5%).
+A lock's days are counted from the buy that sells the curve out: the config's field is named for the migration (`cliff_duration_from_migration_time`), and devnet's own escrow shows the clock starting at the curve's finish time (issue #13, `packages/chain/test/meteora/creatorLock.test.ts`).
 A Reward Launch and a Stoke Launch share the tax steps; which of the two a coin is belongs to the Launch's own record, not to the chain.
 
 ## The rule it follows
@@ -30,6 +31,7 @@ The builder takes the lock out of the sale, and devnet's deployed program accept
 - The fees: `METEORA_FEES` in `packages/chain/src/meteora/config.ts`: `curveBps` 100, `graduatedPoolBps` 125, `compoundingBps` 0, `creatorTradingFeePercentage` 0.
   This constant is read when a config is created and nowhere else; every fee shown to a visitor is read back from a config on chain.
 - The Creator Lock's steps: `CREATOR_LOCK_STEPS` in `packages/chain/src/meteora/config.ts`: shares of 500, 1,000 and 2,000 basis points, cliffs of 7 and 30 days.
+- The length of a day of a lock's cliff: `LOCK_DAY_SECONDS` in the same file, 86,400, unless a caller passes `lockDaySeconds` to `buildConfig` and `readLaunchConfig`, which the API does from its `CREATOR_LOCK_DAY_SECONDS`; only a test stack sets it, and mainnet refuses it.
 - The tax steps: `REWARD_TAX_BPS` in `packages/chain/src/shape.ts`: 100 to 500 basis points.
 - Fixed in `buildConfig`, not settings: the whole graduated liquidity to the platform and permanently locked, the coin's metadata immutable, the tax withdrawn by the platform and unchangeable after Graduation, activation by timestamp, no pool creation fee, no migration fee.
 - The Graduation Target is an argument, in the Quote Asset's raw units; who chooses it per Quote Asset is the config registry's concern (issue #10 and #11).
@@ -47,6 +49,8 @@ Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`do
 ## What guards it
 
 - `packages/chain/test/meteora/shape.test.ts`: the solver gives what devnet stored for the spike's configs at 0.2 and 85 SOL, standard, locked and taxed; a Creator Lock leaves the pool's coins and the Graduation price untouched; only a few raw units are ever left over.
+- `packages/chain/test/meteora/creatorLock.test.ts`: a config's lock read back for every step, and a shorter day shortening the cliff and nothing else of the config.
+- `tests/backend/src/meteora-lock.test.ts`: every lock step's config created by the API on the local chain, launched on and graduated, the escrow holding the step's coins.
 - `packages/chain/test/meteora/config.test.ts`: every launch option at three targets passes the SDK's `validateConfigParameters`, was accepted by devnet's program in simulation, stored what the solver computed and reads back as the options it was built from; a tax with a Creator Lock and a tax without Compounding are refused by name; the fee figures; the instruction equals the one devnet took for the spike's two standard configs, byte for byte; a config with an opening fee, or one field off, is not taken for ours.
 - `tests/backend/src/meteora-tracer.test.ts`: a standard config created by the API on the local chain and launched on, reading back as the options it was built from; and a taxed config created and launched on straight from the builder.
 
@@ -67,3 +71,4 @@ Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`do
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
 - 2026-12-10, issue #10: the config registry calls it; a standard config is made on first use through the API.
+- 2026-12-10, issue #13: the lock steps' configs are made through the API; the length of a lock's day is an argument of the builder and the reader.

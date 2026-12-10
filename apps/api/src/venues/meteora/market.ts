@@ -14,8 +14,10 @@ import {
 import type { HolderKind, TradeSide } from "@launchpad/contract";
 import { quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
+import type { Config } from "../../env";
 import type { CoinRef, MarketQuote, ReferralPlan, TradeMarket, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./chain";
+import { lockHolder } from "./creatorLock";
 
 /**
  * Compute-unit limits. Devnet used 65,017 units for a curve buy, 44,908 for a sell and 34,477 to 43,342 for a swap on a
@@ -176,13 +178,15 @@ function quote<T>(work: () => T, where: "curve" | "pool"): T {
 }
 
 /**
- * The program authorities that hold a coin: DBC's owns every curve's vault, and DAMM v2's every graduated pool's. A
- * Creator Lock's coins leave the curve for their own escrow at Graduation, which the lock's slice names.
+ * The program authorities that hold a coin: DBC's owns every curve's vault, where a Creator Lock's coins wait with the
+ * rest until Graduation, and DAMM v2's every graduated pool's. At Graduation a lock's coins leave the curve for the
+ * coin's own escrow in the Locker.
  */
-export function holderKinds(): [string, HolderKind][] {
+export function holderKinds(_cfg: Config, coin: { pool: string; locked: boolean }): [string, HolderKind][] {
   return [
     [meteoraPdas.dbc.poolAuthority.toBase58(), "curve"],
     [meteoraPdas.damm.poolAuthority.toBase58(), "pool"],
+    ...(coin.locked ? [[lockHolder(coin), "lock"] as [string, HolderKind]] : []),
   ];
 }
 

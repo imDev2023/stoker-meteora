@@ -56,8 +56,8 @@ const U64_MAX = new BN("18446744073709551615");
 /**
  * The claim of everything that has unlocked of a coin's Creator Lock: the Locker's `claim_v2`, signed by the escrow's
  * recipient, after opening the recipient's account for the coin when it has none (a Creator who never bought their own
- * coin). It asks for as much as there is, and the Locker pays what has unlocked and was not claimed; with nothing to
- * pay it still lands, and pays nothing.
+ * coin). It asks for as much as there is, and the Locker pays what has unlocked and was not claimed. A caller decides
+ * beforehand whether anything has (`lockUnlockedAt`): what the Locker answers a claim of nothing was not tried.
  */
 export function claimCreatorLockInstructions(c: Pick<CurveKeys, "pool" | "baseMint" | "baseTokenProgram">, a: { recipient: PublicKey; payer: PublicKey }): TransactionInstruction[] {
   const recipientToken = getAssociatedTokenAddressSync(c.baseMint, a.recipient, true, c.baseTokenProgram, ASSOCIATED_TOKEN_PROGRAM_ID);

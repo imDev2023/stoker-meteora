@@ -38,6 +38,7 @@ The text is the original's, one sentence a line.
 - A sold-out curve is graduated by the graduation watch, the every-minute Cron Trigger: `curl 'localhost:<port>/__scheduled?cron=*+*+*+*+*'` runs it now.
   The operations wallet pays, so it needs SOL; the local chain's has it from bootstrap.
 - In the backend suite, a file that launches on Meteora starts that API for itself with `startMeteoraApi()` (`tests/backend/src/meteora.ts`) and runs its steps inside `api.on(...)`, which points the helpers of `tests/backend/src/client.ts` at it.
+  It takes settings of its own for that API: `startMeteoraApi({ CREATOR_LOCK_DAY_SECONDS: "6" })` makes a day of a Creator Lock's cliff last six seconds, so a seven-day lock is released 43 seconds after its curve sells out (#13).
   It adds about twenty seconds and one more `wrangler dev` to the file; the chain and the stand-ins are the suite's, the database and the operations wallet its own.
 
 ## The suites
