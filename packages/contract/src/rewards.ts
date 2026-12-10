@@ -152,8 +152,9 @@ export const RewardRoundSummary = z.object({
 export type RewardRoundSummary = z.infer<typeof RewardRoundSummary>;
 
 /**
- * `returned`: a SOL payout under an account's rent-exempt minimum to a wallet holding no SOL, which no transaction can
- * land; its amount stays in the pot for the next round.
+ * `returned`: a payout no transaction can land, set aside with its amount left in the pot for the next round. That is a
+ * SOL payout under an account's rent-exempt minimum to a wallet holding no SOL, or a token payout the holder's own
+ * account refuses: it belongs to another key, its issuer froze it, or it takes no transfer without a memo.
  */
 export const RewardPayoutStatus = z.enum(["unpaid", "sending", "paid", "returned"]);
 export type RewardPayoutStatus = z.infer<typeof RewardPayoutStatus>;
