@@ -567,6 +567,12 @@ export type LocalnetOptions = {
   unluckyQuote?: boolean;
   /** Where Meteora's programs come from and where they are kept (`./meteora`); devnet and the ignored cache unless a test says otherwise. */
   meteora?: MeteoraSource;
+  /**
+   * Only a test names these, to lose a port on purpose (stoker-meteora #61): `start` is handed Surfpool's own start
+   * and is called once for every try (`retryPortTaken`), and `log` takes the line each new try says, which goes to
+   * the console otherwise.
+   */
+  surfpool?: { start?: <T>(start: () => T) => T; log?: (line: string) => void };
 };
 
 /**
@@ -595,14 +601,54 @@ function programFiles(meteora: MeteoraPrograms): Map<string, string> {
 }
 
 /**
+ * How often Surfpool's start is tried when it loses a port, and the pause between two tries (stoker-meteora #61).
+ * Five tries and 200 ms are an agent's figures: every try draws two new ports, so a second loss is as rare as the first.
+ */
+export const SURFPOOL_START_TRIES = 5;
+export const SURFPOOL_START_PAUSE_MS = 200;
+
+/** Whether a start failed because a port it wanted was already bound: "Address already in use", on any server and any OS. */
+const portTaken = (e: unknown) => /Address already in use|AddrInUse/.test(e instanceof Error ? e.message : String(e));
+
+/**
+ * Runs `start`, and runs it again after a pause when it fails with "Address already in use", `SURFPOOL_START_TRIES`
+ * times in all; after that the first error is thrown as it came. Any other failure is thrown at once.
+ *
+ * It is for Surfpool's own start, which takes its two ports by asking the system for a free one, letting it go and
+ * binding it later (`get_free_port` in its SDK): now and then something else on the machine, an outgoing connection
+ * of the stack's included, has the port by then, and the start aborts with `Failed to start WebSocket RPC server:
+ * ... "Address already in use"` (once in seven runs of one test in CI on 2026-12-10). Surfpool takes no port from its
+ * caller, so the remedy is another start, which draws two new ports; a start that failed has closed what it opened.
+ * A port lost earlier, before Surfpool's own check of it, is out of this function's reach: Surfpool prints `Error: RPC
+ * port N is already in use` and its start never returns (stoker-meteora #68).
+ */
+export async function retryPortTaken<T>(start: () => T, log: (line: string) => void = (line) => console.warn(line)): Promise<T> {
+  let first: unknown;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return start();
+    } catch (e) {
+      if (!portTaken(e)) throw e;
+      first ??= e;
+      if (attempt >= SURFPOOL_START_TRIES) throw first;
+      log(`local chain: Surfpool lost a port before it bound it (Address already in use), try ${attempt} of ${SURFPOOL_START_TRIES}; starting it again`);
+      await new Promise((r) => setTimeout(r, SURFPOOL_START_PAUSE_MS));
+    }
+  }
+}
+
+/**
  * Surfpool runs the same programs and accounts in-process, for machines without the Solana tool suite (CI, cloud
  * agents). It produces a block every 400 ms, so slots finalize about 13 s after they are confirmed, as on the validator.
  * Surfpool picks its own ports, and web3.js expects the websocket one port above the RPC, so the chain is reached
  * through two forwarded ports that sit side by side: a free pair, or `rpcPort` and the one above it when a port was
  * asked for, which is refused before anything starts when either is taken (until stoker-meteora #34 any chosen port
- * was refused, so `pnpm localnet`, which always names one, could not run here).
+ * was refused, so `pnpm localnet`, which always names one, could not run here). Surfpool's own start is tried again
+ * when it loses one of its ports (`retryPortTaken`).
  */
-async function startSurfpool(set: QuoteSet, meteora: MeteoraPrograms, opts: { rpcPort?: number; unluckyQuote: boolean }): Promise<Localnet> {
+async function startSurfpool(
+  set: QuoteSet, meteora: MeteoraPrograms, opts: { rpcPort?: number; unluckyQuote: boolean; surfpool?: LocalnetOptions["surfpool"] },
+): Promise<Localnet> {
   const { unluckyQuote } = opts;
   if (opts.rpcPort !== undefined) {
     for (const port of [opts.rpcPort, opts.rpcPort + 1]) {
@@ -611,7 +657,8 @@ async function startSurfpool(set: QuoteSet, meteora: MeteoraPrograms, opts: { rp
     }
   }
   const { Surfnet } = await import("@solana/surfpool");
-  const surfnet = Surfnet.startWithConfig({ offline: true, blockProductionMode: "clock", slotTimeMs: 400 });
+  const start = () => Surfnet.startWithConfig({ offline: true, blockProductionMode: "clock", slotTimeMs: 400 });
+  const surfnet = await retryPortTaken(() => (opts.surfpool?.start ? opts.surfpool.start(start) : start()), opts.surfpool?.log);
   // Keyed by Surfpool's own port, so two chains started side by side never write over each other's account files.
   const dir = join(ROOT, ".ledger", `surfpool-${new URL(surfnet.rpcUrl).port}`);
   rmSync(dir, { recursive: true, force: true });

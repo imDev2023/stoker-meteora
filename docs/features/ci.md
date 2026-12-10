@@ -52,6 +52,12 @@ ADR 0031 and `docs/features/local-chain-meteora-programs.md` fix that Meteora's 
 
 Agent's calls, issue #35, 2026-12-10, the owner's to overrule:
 
+- A share's time limit is 20 minutes (issue #61, on the main session's triage of issue #68, 2026-12-10: "about twice the slowest share").
+  A share that hangs runs to its limit, and one way to hang is known: Surfpool's start never returns when it loses a port before its own check (issue #68, `docs/features/test-bed.md`).
+  The limit is therefore what such a hang costs, and it was 30 minutes.
+  It was sized from every share that had run by then, 136 of them over 26 runs: the fastest took 2m41s, the median 6m50s and the slowest 10m13s (run 48525825831, `share (5)`).
+  Twice the slowest is 20m26s, so 20; the triage expected a quarter of an hour from the six to eight minutes of issue #35's day, and the shares have grown since.
+  The time a share waits for a runner does not count against it.
 - Five shares.
   The files' recorded times add up to 28 minutes of tests; five shares put about five and a half minutes of tests on each runner, and the account's limit on jobs running at once is shared by every lane's pull request.
   Eleven shares brought the wait from eight minutes to five and a half, for eleven runners a push: with several lanes pushing at once the shares would wait for runners longer than they save.
@@ -74,7 +80,7 @@ Agent's calls, issue #35, 2026-12-10, the owner's to overrule:
 | What starts nothing | The Markdown test in `scripts/ci-scope.mjs` | A path ending in `.md` | A session |
 | One share of the suite, by hand | `BACKEND_SHARE` in the environment | Unset locally (the whole suite); `<share>/<shares>` in CI | Whoever runs it |
 | A report of what each file took | `BACKEND_REPORT` in the environment | Unset locally; a file under the runner's temp folder in CI | Whoever runs it |
-| A share's time limit | `timeout-minutes` on `share` in the workflow | 30 | A session |
+| A share's time limit | `timeout-minutes` on `share` in the workflow | 20, about twice the slowest share (below) | A session |
 | The contracts' time limit | `timeout-minutes` on `foundry` in the workflow | 60 | A session |
 | How long a share's report is kept | `retention-days` on the artifact in the workflow | 14 | A session |
 | The fork's RPC, for the EVM tests and the fork tests | The repository secret `ROBINHOOD_RPC_URL` | Not set: the EVM tests skip by name | The owner |
@@ -127,6 +133,9 @@ Not tested: the cancelling of an older run by a newer push.
   Before adding a kind of file, check that no job reads it: `check` always runs, so a file only the lint reads is safe to add.
 - Make a job run always again: have `scripts/ci-scope.mjs` answer `true` for it.
   Never remove or rename `backend` or `contracts`: every session, runbook and note waits for those names.
+- A share's time limit: `timeout-minutes` on `share` in the workflow, about twice the slowest share.
+  Size it again when the shares grow or once the EVM files run with the secret: `gh run view <run id> --json jobs` gives each share's start and end, and the summary of `backend` prints the same times.
+  A limit under the slowest share's time on a slow runner fails every lane's pull request, so in doubt it is the roomier figure.
 - Run one share by hand: `BACKEND_SHARE=2/5 pnpm test:backend`; unset, the whole suite runs as it always did.
 - A new job that a pull request must wait for: give it a verdict of its own under a new name, and add the name to `CLAUDE.md`, the relay's runbook and `docs/agents/run-and-test.md`.
 
@@ -138,3 +147,4 @@ What cannot change without the owner: caching Meteora's programs between runs (`
 
 - 2026-12-10, issue #35: the backend suite in five shares dealt by recorded time, `scope`, the contracts only when the EVM side or CI changed, the two verdict jobs under the old names, and a newer push cancelling the older run.
   Before it the workflow was three jobs, `check`, `backend` and `contracts`, each running in full on every push: 29 minutes of waiting on a pull request that changed no contract.
+- 2026-12-10, issue #61: a share's time limit from 30 minutes to 20, about twice the slowest share, so a share stuck in Surfpool's start (issue #68) costs 20 minutes and a rerun.
