@@ -92,7 +92,7 @@ Secrets are named, never shown.
 | How long a followed account waits between two reads by the poll | `INDEXER_POLL_SECONDS`, optional; default `INDEXER_POLL_DEFAULT_SECONDS` in `apps/api/src/env.ts` | unset in `apps/api/wrangler.jsonc`, so 900 (15 minutes); a day on the backend stack, and 1 second on the API `tests/backend/src/meteora-indexer.test.ts` starts | the operator, by a deploy |
 | The most transactions one run of the poll reads, over both passes | `POLL_TRANSACTIONS_PER_RUN` in `apps/api/src/poll.ts` | 150 | a code change |
 | The most followed accounts one run reads | `FOLLOWED_PER_RUN` in `apps/api/src/poll.ts` | 25 | a code change |
-| The newest transaction version the Indexer asks a node for | `MAX_TRANSACTION_VERSION` in `apps/api/src/indexer.ts` | 1 | a code change, when Solana adds one |
+| The newest transaction version the Indexer asks a node for | `MAX_TRANSACTION_VERSION` in `apps/api/src/transactions.ts`, beside `fetchRawTransaction` | 1 | a code change, when Solana adds one |
 | How far back the watch looks through a curve's transactions for a missed migration | `BACKFILL_SIGNATURES` in `apps/api/src/graduation.ts` | 50 | a code change |
 | Signatures listed per RPC page in a backfill | `SIGNATURE_PAGE` in `apps/api/src/indexer.ts` | 1,000 | a code change |
 | Transactions fetched from the node at once in a backfill | `FETCH_BATCH` in `apps/api/src/indexer.ts` | 8 | a code change |

@@ -231,8 +231,12 @@ export type GraduationState = {
 // Collect fees
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The Ledger's revenue kinds a venue's claims and the sweep are recorded under. */
-export type RevenueKind = "platform_fee" | "pool_fee" | "fee_key" | "sweep";
+/**
+ * The Ledger's revenue kinds a venue's claims and the sweep are recorded under: the Platform Fee of curve trades, a
+ * graduated pool's fees that the Creator has a share of, a locked position's fees that are the platform's alone, and
+ * the platform's part of what a curve raised above its Graduation Target.
+ */
+export type RevenueKind = "platform_fee" | "pool_fee" | "fee_key" | "graduation_surplus" | "sweep";
 
 /** One claim of platform revenue the Fee Collector can send now. */
 export type FeeClaim = {
@@ -265,11 +269,18 @@ export type RevenueMovement = Landed & {
   destination: PublicKey;
   /** The graduated pool that paid it, for a pool's fees. */
   pool: PublicKey | null;
+  /**
+   * The curve that paid it, on a venue whose curves are claimed from one by one: the Ledger then names the coin, and a
+   * curve trade's fee counts as collected by its own coin's claims. Absent where one vault serves every coin of a Quote Asset.
+   */
+  curve?: PublicKey | null;
 };
 
 /**
- * The fees as the chain has them, in basis points: what `GET /v1/platform` answers and `/fees` shows. The names are the
- * contract's of today, which were written for LaunchLab and CPMM; the fees slice of ADR 0031 reshapes them.
+ * The fees as the chain has them, in basis points: what `GET /v1/platform` answers and `/fees` shows. The first seven
+ * names are the contract's oldest, written for LaunchLab and CPMM, and each venue fills them with its own figures; the
+ * read API also states them in words no venue owns (`feeModel`, `fees/model.ts`). What a venue keeps beside its part of
+ * each trade follows them.
  */
 export type PlatformFees = {
   platformFeeBps: number;
@@ -285,6 +296,21 @@ export type PlatformFees = {
   raydiumPoolFeeBps: number;
   /** The share of that pool fee the liquidity providers keep, in basis points of the fee, which reaches the platform through its locked positions. */
   raydiumPoolLpShareBps: number;
+  /**
+   * The venue's part of every trading fee, in basis points of the fee, where that is one figure for every trade
+   * (Meteora's fifth, ADR 0031); null where the venue's fee is a rate of its own beside the platform's (LaunchLab).
+   */
+  venueFeeShareBps: number | null;
+  /** The venue's part of the liquidity a Graduation moves into the pool, both sides, in basis points; 0 where it takes none. */
+  graduationLiquidityFeeBps: number;
+  /** The venue's part of what a curve raised above its Graduation Target, in basis points of that surplus; 0 where there is no surplus. */
+  graduationSurplusShareBps: number;
+  /** Whether, on a taxed coin, the venue keeps the tax rate's share of the raise at Graduation. */
+  taxedRaiseShare: boolean;
+  /** What a referred curve trade pays its referrer, in basis points of the trade, where the Quote Asset allows one. */
+  referralBps: number;
+  /** Who gives the referral up: the trader pays it on top (LaunchLab's share fee), or the venue pays it out of its own part (Meteora). */
+  referralPaidBy: "trader" | "venue";
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -485,11 +511,18 @@ export interface Venue {
   // -- Collect fees ---------------------------------------------------------------------------------------------------
 
   /**
+   * How a curve trade's Platform Fee reaches the platform: through one vault for every coin of a Quote Asset, emptied
+   * by one claim, or out of each coin's own curve, by a claim of that coin's. It decides which claim has collected a
+   * trade's fee, and so when a Creator's share of it is owed (`fees/creatorShares.ts`).
+   */
+  readonly curveClaims: "per-quote-asset" | "per-coin";
+  /**
    * Every claim of platform revenue on this venue's coins that has something waiting, one at a time: the collector
    * sends or leaves each before the next is read from the chain. What could not even be looked at goes to `problems`.
-   * Returns how many positions it takes turns over were left for later runs.
+   * Returns how many claims it takes turns over (locked positions, or coins) were left for later runs, and how many
+   * it knew to be worth too little yet without reading the chain for them.
    */
-  feeClaims(ctx: VenueContext, operationsWallet: PublicKey, problems: string[]): AsyncGenerator<FeeClaim, { positionsLeftForLater: number }>;
+  feeClaims(ctx: VenueContext, operationsWallet: PublicKey, problems: string[]): AsyncGenerator<FeeClaim, { positionsLeftForLater: number; leftToGrow?: number }>;
   /** The platform revenue a confirmed transaction moved: this venue's claims, and the sweep. */
   decodeRevenue(cfg: Config, operationsWallet: PublicKey, tx: RawTransaction): RevenueMovement[];
 

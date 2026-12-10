@@ -18,6 +18,13 @@ Nobody outside saw a difference when the seam was built: it was a refactor with 
 What a visitor, a Creator and a trader can rely on is that a coin keeps trading, graduating, paying its Creator and its holders by the rules of the venue it launched on, whatever venue new coins use.
 The visible additions are `venue` and `config` on every coin of `GET /v1/launches` and `GET /v1/launches/{mint}`: the venue the coin launched on and the on-chain config it was made on, both null on an EVM chain.
 
+### What the fees slice changed in the interface (#12)
+
+- `curveClaims` says how a curve trade's Platform Fee reaches the platform, by one vault for a Quote Asset or out of each coin's own curve, which decides when a Creator's share is owed.
+- `RevenueKind` gains `graduation_surplus`, and a `RevenueMovement` may name the `curve` that paid it.
+- `feeClaims` may also answer how many claims it knew to be too small without reading the chain (`leftToGrow`).
+- `PlatformFees` carries what a venue keeps beside its part of each trade, and its referral: `venueFeeShareBps`, `graduationLiquidityFeeBps`, `graduationSurplusShareBps`, `taxedRaiseShare`, `referralBps`, `referralPaidBy`.
+
 ## The rule it follows
 
 - ADR 0031 (owner, 2026-12-09), "Consequences": the rebuild goes slice by slice, with LaunchLab's path kept working until the slice that removes it.
@@ -137,3 +144,4 @@ Known limits a second venue meets, each for the slice named:
 - 2026-12-10, issue #16: `followedAccounts` joins the interface (the Indexer's poll), `graduate` takes a keeper or none, and a decoded Graduation carries its sender.
 - 2026-12-10, the migration's proof: a throwaway Postgres was migrated to 0039, given two Solana Launches, an EVM one and a draft, and then migrated by the repository's folder. Both Solana Launches came out with `launchlab` and their GlobalConfig as `config`, the EVM one with both null, the draft with `launchlab` and its config; `launches_venue` refused a Solana Launch whose venue was set to null; no table lacked Row-Level Security.
 - 2026-12-10, issue #13: the Creator Lock on Meteora. `creatorLockProblem` and `shortestLock` are handed the deployment's settings, and the first also whether the coin carries a tax; `creatorLockSteps` is new (the steps a venue offers, or null); `holderKinds` is handed the coin's curve, since Meteora's lock sits in an escrow of the coin's own; `CreatorLockRead` may say what every wallet claimed together (`claimed`).
+- 2026-12-10, #12: `curveClaims`, `graduation_surplus`, a movement's `curve`, and a venue's own shares on `PlatformFees`.

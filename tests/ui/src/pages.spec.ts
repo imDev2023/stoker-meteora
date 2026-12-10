@@ -118,6 +118,7 @@ test("on a phone the tab bar carries the launch with its name and the account sh
 test("the Fees page lists every fee from the platform facts, and the landing's footer leads to it", async ({ page, stack }) => {
   const platform = (await (await fetch(`${stack.apiUrl}/v1/platform`)).json()) as {
     platformFeeBps: number; poolCreatorFeeBps: number; poolCreatorFeeShareBps: number; referralShareBps: number; graduationFeeLamports: string;
+    raydiumFee: { curveBps: number; poolBps: number; poolLpShareBps: number };
     creatorForward: { curveBps: number; ladder: { inForce: { tiers: { tier: number; activeDays: number; shareBps: number }[]; activeDayFloorBps: number }; upcoming: unknown[] } };
     budgetTable: { inForce: { shares: Record<string, number> }; upcoming: unknown[] };
   };
@@ -133,6 +134,17 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   await expect(rows.filter({ hasText: "Platform Fee on the curve" })).toContainText(`Half of it, ${platform.creatorForward.curveBps / 100}% of the trade`);
   await expect(rows.filter({ hasText: "Pool creator fee" })).toContainText(`${platform.poolCreatorFeeBps / 100}% of every trade`);
   await expect(rows.filter({ hasText: "Referral share" })).toContainText(`${platform.referralShareBps / 100}% of a referred trade`);
+  // The venue's own fee, on the curve and in the pool, and what of the pool's two fees it keeps: the three rows drawn
+  // from `raydiumFee`, which nothing read before (#45). Rounded as the page rounds, to a thousandth of a percent.
+  const pct = (bps: number) => `${Number((bps / 100).toFixed(3))}%`;
+  await expect(rows.filter({ hasText: "Raydium’s curve fee" })).toContainText(`${pct(platform.raydiumFee.curveBps)} of every trade`);
+  await expect(rows.filter({ hasText: "Pool trade fee" })).toContainText(`${pct(platform.raydiumFee.poolBps)} of every trade`);
+  await expect(rows.filter({ hasText: "Pool trade fee" })).toContainText(
+    `${pct(platform.raydiumFee.poolLpShareBps)} of it (${pct((platform.raydiumFee.poolBps * platform.raydiumFee.poolLpShareBps) / 10_000)} of the trade)`,
+  );
+  await expect(rows.filter({ hasText: "Pool creator fee" })).toContainText(
+    `Raydium keeps ${pct(platform.poolCreatorFeeShareBps)} of the fee (${pct((platform.poolCreatorFeeBps * platform.poolCreatorFeeShareBps) / 10_000)} of the trade)`,
+  );
   await expect(rows.filter({ hasText: "Graduation Fee" })).toContainText(`${Number(platform.graduationFeeLamports) / 1e9} SOL's worth, once`);
   await expect(rows.filter({ hasText: "Creating a coin" })).toContainText("No platform fee");
   await expect(rows.filter({ hasText: "Swapping any Solana token" })).toContainText("0.5% of every swap");
@@ -172,7 +184,6 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   const ladder = page.getByRole("region", { name: "What a Creator earns: the Creator Ladder" });
   const rungs = ladder.getByRole("list", { name: "The Creator's share by tier" }).getByRole("listitem");
   await expect(rungs).toHaveCount(3);
-  const pct = (bps: number) => `${Number((bps / 100).toFixed(3))}%`;
   const ofPoolTrade = (shareBps: number) => pct((platform.poolCreatorFeeBps * (10_000 - platform.poolCreatorFeeShareBps) * shareBps) / 100_000_000);
   for (const [i, name] of ["First tier", "Second tier", "Top tier"].entries()) {
     await expect(rungs.nth(i)).toContainText(name);

@@ -1,13 +1,16 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { CREATOR_SHARE_FLOOR_BPS, type CreatorEarningsDestination, type LaunchVenue } from "@launchpad/contract";
 import { creatorBuybacks, creatorForwards, graduations, launches, ledgerEntries, quoteAssets, rewardPayouts, rewardRounds, trades, type Db } from "@launchpad/db";
+import { allVenues } from "../venues";
 import { poolShareBps } from "./ladder";
 
 /**
- * What Creators earn (ADR 0009, ADR 0020): their share of what the platform collects on their Launches' trades.
- * - on the curve, half of each trade's Platform Fee;
- * - after Graduation, each pool creator fee collection from the coin's pool at the share of the Creator Tier the coin
- *   held when it was collected: half on the first tier, more on the second and the top (`ladder.ts`).
+ * What Creators earn (ADR 0009, ADR 0020): their share of what the platform collects on their Launches' trades, on
+ * either venue, which on Meteora is a fifth less than a trader paid (ADR 0031).
+ * - on the curve, half of each trade's Platform Fee, as the trade's own row carries it;
+ * - after Graduation, each `pool_fee` collection from the coin's pool (LaunchLab's pool creator fee, the fees of
+ *   Meteora's locked position) at the share of the Creator Tier the coin held when it was collected: half on the first
+ *   tier, more on the second and the top (`ladder.ts`).
  * Both are in the Launch's Quote Asset, and each share is rounded down on its own, so a sum per Creator, per Launch or
  * per asset is the same whichever way the fees are grouped. Everything here is a sum over indexed trades, the Ledger,
  * the published ladder and the recorded tiers, so anyone can redo it. A coin's Graduation Fee (ADR 0015) comes out of
@@ -44,12 +47,24 @@ const poolShare = sql`coalesce(sum(floor(${ledgerEntries.amount} * ${poolShareBp
 const ledgerTime = (time: Date) => sql`${time.toISOString()}::timestamptz`;
 
 /**
- * A curve trade's fee has been collected once a Platform Fee claim for its Quote Asset landed at or after the trade:
- * the vault it was paid into was emptied into the operations wallet. With `before`, only claims that landed before
- * that time count, which is what had been collected by then.
+ * As SQL over `launches` and a Ledger entry `le`: the entry is a claim that took this coin's curve fees. Where a venue
+ * keeps one vault for every coin of a Quote Asset (LaunchLab), that is any claim of the Quote Asset that names no coin;
+ * where every curve is claimed from by itself (Meteora, ADR 0031), it is a claim of the coin's own. Each venue says
+ * which it is (`Venue.curveClaims`), so one database can hold coins of both and neither's claims pay for the other's.
+ */
+const claimsCoin = () => {
+  const perCoin = allVenues().filter((v) => v.curveClaims === "per-coin").map((v) => v.name);
+  const ofQuoteAsset = sql`(le.launch_mint is null and le.asset_mint = ${launches.quoteMint})`;
+  return perCoin.length ? sql`(case when ${inArray(launches.venue, perCoin)} then le.launch_mint = ${launches.mint} else ${ofQuoteAsset} end)` : ofQuoteAsset;
+};
+
+/**
+ * A curve trade's fee has been collected once a Platform Fee claim that took its coin's fees landed at or after the
+ * trade: what it had paid was moved into the operations wallet. With `before`, only claims that landed before that
+ * time count, which is what had been collected by then.
  */
 const collected = (before?: Date) => sql`${trades.slot} <= coalesce(
-  (select max(le.slot) from ${ledgerEntries} le where le.chain = 'solana' and le.kind = 'platform_fee' and le.asset_mint = ${launches.quoteMint}${before ? sql` and le.block_time < ${ledgerTime(before)}` : sql``}), -1)`;
+  (select max(le.slot) from ${ledgerEntries} le where le.chain = 'solana' and le.kind = 'platform_fee' and ${claimsCoin()}${before ? sql` and le.block_time < ${ledgerTime(before)}` : sql``}), -1)`;
 
 type Scope = {
   /** Only what the platform has already collected, which is what it owes; otherwise everything earned so far. */
@@ -177,6 +192,25 @@ export async function committedForwards(db: Db, creator?: string) {
     .where(and(inArray(creatorForwards.status, ["sending", "paid"]), creator ? eq(creatorForwards.creator, creator) : undefined))
     .groupBy(creatorForwards.creator, creatorForwards.assetMint);
   return new Map(rows.map((r) => [`${r.creator} ${r.mint}`, BigInt(r.amount)]));
+}
+
+/**
+ * What each Creator is owed right now in each Quote Asset, on the coins that pay their wallet: what the platform has
+ * collected for them there, less every forward that landed or may still land, less the Graduation Fees withheld out
+ * of it. The one sum the Creator Forward pays from and a Graduation Fee is withheld from; an amount can be negative
+ * only while a forward is in flight for more than is now owed, and nothing is then paid or withheld.
+ */
+export async function owedToCreators(db: Db): Promise<{ creator: string; mint: string; amount: bigint }[]> {
+  const [shares, committed, withheld] = await Promise.all([
+    // Only the coins that pay their Creator's wallet: a coin with a rule has a pot of its own (ADR 0011).
+    creatorShares(db, { collectedOnly: true, walletOnly: true }),
+    committedForwards(db),
+    withheldGraduationFees(db, undefined, undefined, true),
+  ]);
+  return shares.map((s) => {
+    const key = `${s.creator} ${s.mint}`;
+    return { creator: s.creator, mint: s.mint, amount: s.curve + s.pool - (committed.get(key) ?? 0n) - (withheld.get(key) ?? 0n) };
+  });
 }
 
 /**

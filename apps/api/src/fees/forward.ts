@@ -5,7 +5,7 @@ import { creatorForwards, ledgerEntries, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction } from "../indexer";
 import { JobFailure } from "../jobs";
-import { committedForwards, creatorShares, withheldGraduationFees } from "./creatorShares";
+import { owedToCreators } from "./creatorShares";
 import { revenueHeld } from "./held";
 import { withholdGraduationFees, type Withheld } from "./graduationFee";
 import { applyEarningsRules, type RulesSummary } from "./rules";
@@ -64,15 +64,8 @@ export async function forwardCreatorShares({ db, cfg, operations }: ForwardDeps)
   }
 
   summary.graduationFees = await withholdGraduationFees(db, connection, ops);
-  const [shares, committed, withheld, worth] = await Promise.all([
-    // Only the coins that pay their Creator's wallet: a coin with a rule has a pot of its own (ADR 0011).
-    creatorShares(db, { collectedOnly: true, walletOnly: true }),
-    committedForwards(db),
-    withheldGraduationFees(db, undefined, undefined, true),
-    valuer(db, cfg.creatorForwardMinLamports),
-  ]);
-  const owed = shares
-    .map((s) => ({ creator: s.creator, mint: s.mint, amount: s.curve + s.pool - (committed.get(`${s.creator} ${s.mint}`) ?? 0n) - (withheld.get(`${s.creator} ${s.mint}`) ?? 0n) }))
+  const [owedNow, worth] = await Promise.all([owedToCreators(db), valuer(db, cfg.creatorForwardMinLamports)]);
+  const owed = owedNow
     .filter((o) => o.amount > 0n && !busy.has(`${o.creator} ${o.mint}`))
     // Asset by asset, the largest share first: the Ledger lists a run's forwards in the order they were paid, and a
     // Creator's address says nothing to a reader.

@@ -10,6 +10,7 @@ import { watchAddresses } from "./helius";
 import { differs, insertTrade, openMarket, rewriteTrade, type TradeWritten } from "./market";
 import { relabelQuoteMints } from "./quotes/labels";
 import { recordPlatformFees } from "./routes/operator";
+import { fetchRawTransaction } from "./transactions";
 import { allVenues, type CurveTradeIndexed, type GraduationIndexed, type LaunchIndexed, type PlatformFeesChanged, type PoolTradeIndexed } from "./venues";
 
 export type IndexResult = { launched: number; traded: number; graduated: number; airdropped: number };
@@ -107,8 +108,6 @@ async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result:
   result.airdropped += await indexAirdropPayments(db, tx);
 }
 
-/** The newest transaction version the Indexer reads: legacy, 0 and 1 all decode from the same JSON. */
-const MAX_TRANSACTION_VERSION = 1;
 
 const SIGNATURE_PAGE = 1000;
 // How many transactions a backfill fetches from the node at once.
@@ -392,24 +391,4 @@ async function indexPoolTrade(db: Db, e: PoolTradeIndexed, mode: Mode): Promise<
   return written;
 }
 
-/**
- * Fetches one transaction in the same JSON shape Helius raw webhooks deliver. It asks for transactions up to version 1:
- * a node answers a version 1 transaction only to a caller that names it, and with an error to one that names 0
- * (routers send a share of mainnet's trades that way since 2026-10), while legacy and version 0 are served the same.
- */
-export async function fetchRawTransaction(rpcUrl: string, signature: string): Promise<RawTransaction | null> {
-  const res = await fetch(rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "getTransaction",
-      params: [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION }],
-    }),
-  });
-  if (!res.ok) throw new Error(`RPC getTransaction failed: ${res.status}`);
-  const body = (await res.json()) as { result: RawTransaction | null; error?: { message: string } };
-  if (body.error) throw new Error(`RPC getTransaction failed: ${body.error.message}`);
-  return body.result;
-}
+export { fetchRawTransaction };

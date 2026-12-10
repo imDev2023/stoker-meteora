@@ -62,6 +62,7 @@ import { budgetRoutes, operatorBudgetRoutes } from "./routes/budget";
 import { ladderRoutes, operatorLadderRoutes } from "./routes/ladder";
 import { rebateRoutes } from "./routes/rebates";
 import { burnRoutes, operatorBurnRoutes } from "./routes/burns";
+import { feeModel } from "./fees/model";
 import { announcementRoutes, operatorFeeRoutes, operatorViewRoutes, platformFees } from "./routes/operator";
 import { runBurns } from "./burn/engine";
 import { runRewardRounds } from "./rewards/engine";
@@ -139,7 +140,8 @@ app.get("/v1/platform", async (c) => {
       ladder,
     },
     budgetTable,
-    referralShareBps: cfg.referralShareBps,
+    referralShareBps: fees.referralBps,
+    feeModel: feeModel(cfg.launchVenue, fees),
     solRoute: cfg.solRoute?.source ?? null,
     solRouteToleranceBps: ROUTE_TOLERANCE_BPS,
     // Each EVM chain's figures, read from its contracts (#256); none where this API reads no EVM chain.
