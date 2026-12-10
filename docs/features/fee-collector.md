@@ -157,6 +157,15 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 - The poll interval `POLL_MS = 400` is declared separately in `apps/api/src/fees/collector.ts:291` and `apps/api/src/fees/forward.ts:15`.
 - The token account rent `2_039_280n` appears once (`apps/api/src/env.ts:392`); searched for `2_039_280` and `2039280` across `apps`, `packages` and `tools`.
 
+### Docs and copy that disagree with the code
+
+This record changed none of them, and each is named on issue #23 of this repository.
+
+- The comment above the crons in `apps/api/wrangler.jsonc:80` says a bare `GET /__scheduled` runs "all three" jobs; there are five crons, and a run with no cron does every job (`apps/api/src/index.ts:515`).
+- The Stats page (`apps/web/src/components/StatsDashboard.tsx:396`) says that above the threshold "everything above" the float moves on and "every other token moves on whole"; the Sweep also keeps the Budget Table's unspent rows, what Creators are owed and the Reward Sales' SOL pots, and moves of a token only its unswept revenue less what Creators are owed.
+- `docs/runbooks/mainnet.md:42` calls the float "1 SOL by default"; `SWEEP_FLOAT_LAMPORTS` has no default in `apps/api/src/env.ts`, and 1 SOL is only the value in `apps/api/wrangler.jsonc`.
+- `CONTEXT.md` says the Fee Collector sweeps "less what is owed to Creators"; the code also leaves the float, the Budget Table's unspent rows and the Reward Sales' SOL pots (an omission, not a contradiction).
+
 ## History
 
 - 2026-09-27, commit b5ead182: ADR 0004, one hot Operations Wallet and one cold admin key.

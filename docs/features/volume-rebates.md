@@ -218,6 +218,13 @@ Hazards from the traps:
 - The test share, 2000: `tests/backend/src/rebates.test.ts:28`, `tests/backend/src/evm-ladder-rebates.test.ts:16` and `tests/ui/src/rewards.spec.ts:105` sit exactly at `TRADER_PROGRAMS_MAX_BPS`, so lowering the ceiling breaks all three.
 - The owner's first share to announce, 10% from the Burn: prose only (ADR 0021, `docs/agents/settled.md`, runbook sections 14 and 17 with `"burn":5000 ... "rebates":1000`); no code constant was found (searched `rebates: 1000` and `"rebates":1000` under the `apps`, `packages` and `tools` folders with no hit; `tests/backend/src/budget-table.test.ts` announces a share of 1000, taken from the treasury).
 
+### Docs and copy that disagree with the code
+
+This record changed none of them, and each is named on issue #23 of this repository.
+
+- `docs/adr/0021-volume-rebates.md:77` and `docs/agents/settled.md:71` name the map `SPENT_KIND`; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
+- `WalletRebate` in `packages/contract/src/rebates.ts` carries a `chain`, but no endpoint reads `evm_rebates`, and the wallet route refuses an EVM address with 400.
+
 ## History
 
 - 2026-11-09: the `rebates` row exists at 0% in the Budget Table (stoker#187, PR stoker#189, ADR 0019).

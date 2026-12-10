@@ -164,6 +164,14 @@ Hazards from the traps:
 - The Ledger kinds a Creator's share leaves under: `apps/api/src/fees/creatorShares.ts:23`, written again as string literals in `apps/api/src/fees/forward.ts:192`, `apps/api/src/fees/rules/buyback.ts:31` and `apps/api/src/rewards/engine.ts:478`.
 - `POLL_MS = 400`: `apps/api/src/fees/forward.ts:15`, `apps/api/src/fees/rules/buyback.ts:19`, `apps/api/src/fees/rules/liquidity.ts:96`.
 
+### Docs and copy that disagree with the code
+
+This record changed none of them, and each is named on issue #23 of this repository.
+
+- `docs/adr/0009-creator-earnings-off-chain.md:52` says the pool figure is "0.125% on the local chain, 0.5% on mainnet"; the local chain has carried mainnet's 1% config since 2026-10-25, and the test reads 47.5 basis points there.
+- `docs/agents/traps/api-jobs.md:59` says `creatorForward.poolBps` "is half the creator fee of the CPMM config"; the code takes Raydium's share off first (`apps/api/src/index.ts:132`).
+- The site says "about 0.5%" and "half" of a share that is 0.475% of a pool trade on the first tier; that wording is the owner's choice (`docs/agents/settled.md`), listed here so a change of the config's rates is not missed in the copy.
+
 ## History
 
 - 2026-10-03: stoker#56 (for stoker#53 and stoker#42, commit 234e1e18), ADR 0007: the 0.75% / 0.25% split and the Creator Forward, the `creator_forwards` table (migration `0013`).

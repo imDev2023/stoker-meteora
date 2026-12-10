@@ -138,6 +138,13 @@ Hazards:
 - "Hourly": `apps/web/src/app/(terminal)/fees/page.tsx:340` ("before each hourly collection") and the comment in `packages/contract/src/ladder.ts:82`.
 - The Active Day count has two implementations with the same shape: `countActiveDays` in `apps/api/src/fees/ladder.ts:90` and in `apps/api/src/chains/evm/ladder.ts:79`.
 
+### Docs and copy that disagree with the code
+
+This record changed none of them, and each is named on issue #23 of this repository.
+
+- `docs/adr/0020-the-creator-ladder.md:35` and `CONTEXT.md` ("Active Day") say the count of Active Days only grows; `recordCreatorTiers` in `apps/api/src/fees/ladder.ts` recounts every day since Graduation under the floor in force and stores the result, so a version with a higher floor can lower a stored count.
+  The tier does not fall, which is the promise that matters; no test covers the falling count.
+
 ## History
 
 - 2026-11-09: stoker#189 (for stoker#187, commit 20e1834b), ADR 0019: a tier table whose Graduated tier paid 60% from the Graduation itself; the owner set the floor at 50%.

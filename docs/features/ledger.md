@@ -156,6 +156,13 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 - The wrapped SOL mint as a literal in the web app: `apps/web/src/components/LedgerList.tsx:130` and `apps/web/src/lib/format.ts:9`, beside `packages/chain/src/programs.ts:33` (the web app may not import the chain package, ADR 0003).
 - The ordering expression is written once, in `apps/api/src/routes/revenue.ts:138`; the burns page orders its own Ledger reads by slot, signature and index (`apps/api/src/routes/burns.ts:56`).
 
+### Docs and copy that disagree with the code
+
+This record changed none of them, and each is named on issue #23 of this repository.
+
+- The comment on `kind` in `packages/db/src/schema.ts:472` lists 19 kinds "so far"; the contract's enum has 30, the EVM kinds among them.
+- `GET /v1/launches/:mint/ledger` is served and tested (on the EVM fork alone) but has no caller in `apps/web` and no entry in the API reference.
+
 ## History
 
 - 2026-09-28, commits cc01d3c5, 9080d4fd, 34c43f0d and 2ed3b38e (no PR numbers): the table with its append-only trigger, the kinds `platform_fee`, `pool_fee`, `fee_key` and `sweep`, the two read endpoints, the public revenue page, entries shown SOL first.

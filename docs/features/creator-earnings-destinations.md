@@ -8,7 +8,8 @@ The form's "Creator earnings" section offers them as "Your wallet", "Your holder
 Any launch type goes with any Destination, with one exception: a Liquidity Launch (the Stoke Launch) may not choose `holders`, because it pays its holders nothing; the API refuses it with 400 and the form removes the row.
 The share itself is the same wherever it goes: half, and more of a graduated coin's pool fees as it climbs the Creator Ladder.
 
-How it is chosen and kept:
+### How it is chosen and kept
+
 `POST /v1/launches/prepare` takes the field `earningsDestination` and refuses any value but the four with 400.
 The choice is written on the `launch_drafts` row when the launch is first prepared, read back by a retry (`POST /v1/launches/:mint/prepare` sends no fields), and copied to `launches.earnings_destination` by the Indexer when the launch transaction is indexed.
 A coin launched on the PlatformConfig without the API has no draft and pays the wallet.
@@ -19,7 +20,8 @@ The pot is the Creator's share the platform has collected on that coin, less the
 Applied means, for `holders`, every payout of the coin's earnings rounds that is `paid`, `sending` or `unpaid` (a `returned` one stays in the pot), and for a buyback, what every landed run spent plus the budget of every run still `sending`.
 A Creator Forward is owed only on the coins that pay the wallet, so a rule coin's share never reaches the Creator's wallet.
 
-How the rules run:
+### How the rules run
+
 The `creator-forward` job applies every Solana coin's rule right after its wallet forwards, hourly, one action per coin per run.
 It first settles every buyback an earlier run left `sending`; a coin with one still in flight is skipped.
 A coin's rule runs once what it can use is worth `CREATOR_FORWARD_MIN_LAMPORTS` at the Quote Registry's price (an unpriced asset always is); a smaller pot waits and grows.
@@ -50,14 +52,16 @@ Coins the deposit leaves stay in an account of the rule's own (a seeded address,
 The transaction only fits through the Platform Lookup Table; if the table lacks the three addresses an addition names, the rule extends the table itself and adds on a later run, 64 slots after the extension.
 It is skipped while the pool is paused or not open.
 
-What a buyback records:
+### What a buyback records
+
 Each run of `burn` or `liquidity` is one `creator_buybacks` row written with its signature and its budget before it is sent, and settled by its transaction.
 A landed one writes two Ledger entries of kind `creator_burn` or `creator_liquidity`: index 0 is the Quote Asset that left the wallet (destination the curve or the pool), index 1 is the coins burned (destination the burn address) or the coins added to the pool.
 The Quote Asset spent is read from the chain: for SOL, what the market's accounts gained in wrapped SOL; for any other asset, what left the operations wallet's accounts of it.
 The buy is also indexed as a trade of the coin by the operations wallet.
 A liquidity addition also registers its Fee Key in `fee_keys`.
 
-Where it shows:
+### Where it shows
+
 `GET /v1/launches/:mint` carries `earningsDestination`.
 `GET /v1/launches/:mint/earnings` carries the Destination, `collected`, `withheld`, `applied`, `waiting`, `minLamports` (for `liquidity` the larger of the two minimums), `waitsForGraduation`, the latest ten rounds or buybacks, and all-time totals.
 `GET /v1/creators/:address/earnings` carries each coin's `destination` and `applied`, and per Quote Asset `toRule`.
@@ -228,6 +232,12 @@ Hazards from the traps:
 - The Ledger kinds: `apps/api/src/fees/creatorShares.ts:23` beside `apps/api/src/fees/rules/buyback.ts:31` `{ burn: "creator_burn", liquidity: "creator_liquidity" }` and `apps/api/src/rewards/engine.ts:478` `kind: "holder_dividend"`.
 - "about once an hour" on the card: `apps/web/src/components/EarningsCard.tsx:14` to `:16` and `:160`, against the cron in `apps/api/wrangler.jsonc:81`.
 - The Liquidity Launch refusal is written three times: `apps/api/src/launch.ts:192` (API), `apps/web/src/components/LaunchOptions.tsx:343` and `:160` (form), `packages/db/src/schema.ts:131` and `:409` (database check).
+
+### Docs and copy that disagree with the code
+
+This record changed none of them, and each is named on issue #23 of this repository.
+
+- `docs/adr/0011-creator-earnings-destination.md:14` and the comment at `packages/contract/src/launchModes.ts:75` say holders are paid "pro rata"; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
 
 ## History
 
