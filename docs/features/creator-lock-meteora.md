@@ -50,7 +50,7 @@ Agent's calls of issue #13, made with the owner away, each the owner's to overru
   Nothing can change that, so the API, the glossary and this record name the sell-out; the keeper graduates within a minute of it, so the two are a minute apart.
 - The release named everywhere is one second after the cliff, when the whole lock is free, so that no claim ever pays all but one raw unit.
 - A launch request names a step in the request's existing fields, `lockBps` and `lockCliffSeconds`, with `lockUnlockSeconds` left out; the steps a deployment offers are read from `GET /v1/platform`.
-- The length of a day of a lock's cliff is a setting, a day everywhere but on a test stack, as the Creator Ladder's and the Holding Weight's days are; mainnet refuses any other length.
+- The length of a day of a lock's cliff is a setting, a day everywhere but on a test stack, as the Creator Ladder's and the Holding Weight's days are; mainnet refuses it.
 - The lock is read and claimed through Meteora's MIT lock SDK (`@meteora-ag/met-lock-sdk`), for the IDL of the Locker it ships; nothing of the Locker's source is used.
 
 ## Settings
@@ -58,7 +58,7 @@ Agent's calls of issue #13, made with the owner away, each the owner's to overru
 | Setting | Where it is set | Value today | Who may change it |
 |---|---|---|---|
 | The sizes and lock times offered | `CREATOR_LOCK_STEPS` in `packages/chain/src/meteora/config.ts` | 500, 1,000 and 2,000 basis points; 7 and 30 days | The owner, by a deploy; a new step is a new config per Quote Asset |
-| The length of a day of a lock's cliff | Env var `CREATOR_LOCK_DAY_SECONDS`, read in `apps/api/src/env.ts`; `LOCK_DAY_SECONDS` in `packages/chain/src/meteora/config.ts` when unset | Unset, so 86,400; the lock's backend test sets 6; mainnet refuses any other length | Only a test stack |
+| The length of a day of a lock's cliff | `LOCK_DAY_SECONDS` in `packages/chain/src/meteora/config.ts`, unless the env var `CREATOR_LOCK_DAY_SECONDS` (read in `apps/api/src/env.ts`) shortens it | 86,400, the env var unset; the lock's backend test sets 6; mainnet refuses the env var | Only a test stack |
 | One coin's lock | The coin's config on chain, then the Locker's escrow; copied to `launches.locked_amount`, `lock_cliff_seconds` and `lock_unlock_seconds` by the Indexer, and kept as `launch_drafts.creator_lock_bps` and its two schedule columns from prepare | Per coin | Nobody; the escrow's recipient alone may name another recipient |
 | The claim's compute-unit limit | `CLAIM_COMPUTE_UNITS` in `apps/api/src/venues/meteora/creatorLock.ts` | 200,000 | A change that measures it |
 | The lock SDK | `@meteora-ag/met-lock-sdk` in `packages/chain/package.json`, pinned exactly | 1.0.1 (the Locker's IDL 0.5.0) | A change that runs `pnpm test:chain` |
@@ -116,8 +116,8 @@ The site's side (the form's steps, the coin page's mark and claim) is issue #18'
   A size above 2,000 basis points also needs the check `launch_drafts_creator_lock` in `packages/db/src/schema.ts` raised, by a migration.
 - Take a step away: remove it from the list.
   Its configs stay on chain and in the registry, coins on them keep their locks and their claims, and anyone can still launch on one by calling DBC.
-- Switch the lock off for new coins: empty both lists of `CREATOR_LOCK_STEPS`; `creatorLockProblem` then refuses every lock, and the largest step, 0, is every asset's cap on the Quote Registry's next refresh.
-  There is no environment switch.
+- Switch the lock off for new coins: empty both lists of `CREATOR_LOCK_STEPS`; `creatorLockProblem` then refuses every lock, and every asset's cap is 0 on the Quote Registry's next refresh.
+  There is no environment switch, and the empty lists are not tested, since they are constants.
 - Offer a gradual unlock: DBC's vesting can release by periods, so it is a change to what `buildConfig` writes for a step and to `lockStep`, with a config per schedule; the read already counts periods as the Locker does.
 - Change the claim: `claimCreatorLockInstructions`, held to the lock SDK's own transaction.
 - A lock SDK upgrade: change the pinned version and run `pnpm test:chain`.

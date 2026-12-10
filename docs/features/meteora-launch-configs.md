@@ -31,7 +31,7 @@ The builder takes the lock out of the sale, and devnet's deployed program accept
 - The fees: `METEORA_FEES` in `packages/chain/src/meteora/config.ts`: `curveBps` 100, `graduatedPoolBps` 125, `compoundingBps` 0, `creatorTradingFeePercentage` 0.
   This constant is read when a config is created and nowhere else; every fee shown to a visitor is read back from a config on chain.
 - The Creator Lock's steps: `CREATOR_LOCK_STEPS` in `packages/chain/src/meteora/config.ts`: shares of 500, 1,000 and 2,000 basis points, cliffs of 7 and 30 days.
-- The length of a day of a lock's cliff: `LOCK_DAY_SECONDS` in the same file, 86,400, unless a caller passes `lockDaySeconds` to `buildConfig` and `readLaunchConfig`, which the API does from its `CREATOR_LOCK_DAY_SECONDS`; only a test stack sets it, and mainnet refuses it.
+- The length of a day of a lock's cliff: `LOCK_DAY_SECONDS` in the same file, 86,400, unless a caller passes `lockDaySeconds` to `buildConfig` and `readLaunchConfig`, which the API does where its `CREATOR_LOCK_DAY_SECONDS` is set; only a test stack sets it, and mainnet refuses it.
 - The tax steps: `REWARD_TAX_BPS` in `packages/chain/src/shape.ts`: 100 to 500 basis points.
 - Fixed in `buildConfig`, not settings: the whole graduated liquidity to the platform and permanently locked, the coin's metadata immutable, the tax withdrawn by the platform and unchangeable after Graduation, activation by timestamp, no pool creation fee, no migration fee.
 - The Graduation Target is an argument, in the Quote Asset's raw units; who chooses it per Quote Asset is the config registry's concern (issue #10 and #11).

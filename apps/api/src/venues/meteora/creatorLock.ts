@@ -9,7 +9,8 @@ import BN from "bn.js";
 import { HTTPException } from "hono/http-exception";
 import { unsignedTransaction } from "@launchpad/chain";
 import {
-  claimCreatorLockInstructions, configCreatorLock, CREATOR_LOCK_STEPS, curveStatus, decodeCurve, decodeLockEscrow, lockedAmount, lockReleasedAt, lockUnlockedAt, meteoraPdas,
+  claimCreatorLockInstructions, configCreatorLock, CREATOR_LOCK_STEPS, curveStatus, decodeCurve, decodeLockEscrow, LOCK_DAY_SECONDS, lockedAmount, lockReleasedAt,
+  lockUnlockedAt, meteoraPdas,
   type CreatorLockStep,
 } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
@@ -18,23 +19,28 @@ import { loadConfig } from "./chain";
 
 type LockDay = Pick<Config, "creatorLockDaySeconds">;
 
+/** How long a day of a lock's cliff lasts on this deployment, in seconds: a day, unless a test stack shortened it (`CREATOR_LOCK_DAY_SECONDS`). */
+export const lockDaySeconds = (cfg: LockDay) => cfg.creatorLockDaySeconds ?? LOCK_DAY_SECONDS;
+
 /**
  * The steps a launch may ask for, in a launch request's own terms: a size in basis points of the supply (`lockBps`)
- * and how long after the curve sells out the lock is released, in seconds (`lockCliffSeconds`). A day of a cliff is a
- * day everywhere but on a test stack (`CREATOR_LOCK_DAY_SECONDS`).
+ * and how long after the curve sells out the lock is released, in seconds (`lockCliffSeconds`).
  */
 export const creatorLockSteps = (cfg: LockDay): CreatorLockSteps => ({
   sizesBps: [...CREATOR_LOCK_STEPS.shareBps],
-  cliffSeconds: CREATOR_LOCK_STEPS.cliffDays.map((days) => days * cfg.creatorLockDaySeconds),
+  cliffSeconds: CREATOR_LOCK_STEPS.cliffDays.map((days) => days * lockDaySeconds(cfg)),
 });
 
-/** The largest lock a coin may have here: the largest step. Any Quote Asset admits it, since a lock is the coin's config's. */
-export const CREATOR_LOCK_CAP_BPS = Math.max(...CREATOR_LOCK_STEPS.shareBps);
+/**
+ * The largest lock a coin may have here: the largest step, and none where no step is offered. Any Quote Asset admits
+ * it, since a lock is the coin's config's.
+ */
+export const CREATOR_LOCK_CAP_BPS = Math.max(0, ...CREATOR_LOCK_STEPS.shareBps);
 
 /** The step a Creator's choice names: one of the sizes, one of the cliffs, released all at once. Null for anything else. */
 export function lockStep(cfg: LockDay, lock: CreatorLockChoice): CreatorLockStep | null {
   const shareBps = CREATOR_LOCK_STEPS.shareBps.find((bps) => bps === lock.bps);
-  const cliffDays = CREATOR_LOCK_STEPS.cliffDays.find((days) => days * cfg.creatorLockDaySeconds === lock.cliffSeconds);
+  const cliffDays = CREATOR_LOCK_STEPS.cliffDays.find((days) => days * lockDaySeconds(cfg) === lock.cliffSeconds);
   return shareBps && cliffDays && lock.unlockSeconds === 0 ? { shareBps, cliffDays } : null;
 }
 
@@ -47,6 +53,7 @@ const list = (items: readonly (string | number)[]) => (items.length < 2 ? items.
 export function creatorLockProblem(cfg: Config, _quote: LaunchQuote, lock: CreatorLockChoice, coin: Pick<LaunchOptions, "rewardTaxBps">): string | null {
   if (coin.rewardTaxBps) return "A coin with a tax can't have a Creator Lock. Leave the lock out, or launch a standard coin.";
   if (lockStep(cfg, lock)) return null;
+  if (CREATOR_LOCK_CAP_BPS === 0) return "A Creator Lock isn't offered for new coins. Launch without one.";
   const sizes = list(CREATOR_LOCK_STEPS.shareBps.map((bps) => `${bps / 100}%`));
   return `A Creator Lock is ${sizes} of the supply, released all at once ${list(CREATOR_LOCK_STEPS.cliffDays)} days after the curve sells out. Choose one of each.`;
 }

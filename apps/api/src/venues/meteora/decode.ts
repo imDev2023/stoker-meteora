@@ -60,7 +60,7 @@ export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: 
     if (!config) continue;
     const landed = { signature: e.signature, slot: e.slot, blockTime: e.blockTime };
     if (e.kind === "meteora_launch") {
-      const lock = lockOf(config.options, cfg.creatorLockDaySeconds);
+      const lock = lockOf(cfg, config.options);
       events.push({
         kind: "launch",
         ...landed,

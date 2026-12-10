@@ -9,7 +9,7 @@ import type { Config } from "../../env";
 import { quoteTicker } from "../../quotes/ticker";
 import type { BuiltLaunch, FirstBuy, LaunchOptions, LaunchQuote, LaunchRequest, QuoteAssetRow, VenueContext } from "../venue";
 import { chainTime } from "./chain";
-import { builtConfig, configOptions, ensureConfig } from "./configs";
+import { builtConfig, configDay, configOptions, ensureConfig } from "./configs";
 import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
 
 const WSOL = WSOL_MINT.toBase58();
@@ -50,7 +50,7 @@ const isPriced = (b: FirstBuy): b is PricedFirstBuy => "priced" in b;
  * amount buys fewer coins.
  */
 export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">) {
-  const built = builtConfig({ target: BigInt(quote.graduationTarget.raw), options: configOptions(cfg, options), lockDaySeconds: cfg.creatorLockDaySeconds });
+  const built = builtConfig({ target: BigInt(quote.graduationTarget.raw), options: configOptions(cfg, options), ...configDay(cfg) });
   const q = priceFirstBuy(built, { amountIn: amount, slippageBps: 0, currentPoint: await chainTime(connection) }, quote.tokenProgram);
   const fee = curveFeeBps(built.params.poolFees.baseFee.cliffFeeNumerator);
   const rewardTaxBps = built.transferFee?.transferFeeBasisPoints ?? 0;
@@ -88,9 +88,7 @@ export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: La
 
 /** The config a launch with these choices is made on: the registry's, made now if this is the first launch to ask for it. */
 export function launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey> {
-  return ensureConfig(ctx, operations, {
-    quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(ctx.cfg, options), lockDaySeconds: ctx.cfg.creatorLockDaySeconds,
-  });
+  return ensureConfig(ctx, operations, { quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(ctx.cfg, options), ...configDay(ctx.cfg) });
 }
 
 /** The curve a draft's launch creates: DBC derives it from the config, the coin and the Quote Asset. */

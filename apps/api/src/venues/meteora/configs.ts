@@ -16,15 +16,18 @@ import type { Config } from "../../env";
 import { watchAddresses } from "../../helius";
 import type { LaunchOptions, VenueContext } from "../venue";
 import { LandedFailure, loadConfig, sendAndLand } from "./chain";
-import { lockStep } from "./creatorLock";
+import { lockDaySeconds, lockStep } from "./creatorLock";
 
 const VENUE = "meteora" as const;
 
 /**
  * What a config is made for: a Quote Asset, the Graduation Target in its raw units, and the launch options it carries,
- * with the length of a day of a Creator Lock's cliff on this deployment (`cfg.creatorLockDaySeconds`).
+ * with the length of a day of a Creator Lock's cliff on this deployment (`configDay`).
  */
 export type ConfigKey = { quoteMint: PublicKey; target: bigint; options: ConfigOptions; lockDaySeconds: number };
+
+/** The part of every key that is the deployment's own: how long a day of a Creator Lock's cliff lasts here. */
+export const configDay = (cfg: Pick<Config, "creatorLockDaySeconds">) => ({ lockDaySeconds: lockDaySeconds(cfg) });
 
 /** A config of the registry, as the Indexer and the read API need it: what it pins, and the curve that follows from it. */
 export type RegisteredConfig = {
@@ -57,9 +60,9 @@ export function configOptions(cfg: Pick<Config, "creatorLockDaySeconds">, o: Pic
  * A Creator Lock as the Launch records it, from the step a config carries: its coins, and the seconds after the curve
  * sells out when it is released, all at once.
  */
-export const lockOf = (options: ConfigOptions, lockDaySeconds: number) =>
+export const lockOf = (cfg: Pick<Config, "creatorLockDaySeconds">, options: ConfigOptions) =>
   options.creatorLock
-    ? { lockedAmount: creatorLockAmount(options.creatorLock).toString(), cliffSeconds: options.creatorLock.cliffDays * lockDaySeconds, unlockSeconds: 0 }
+    ? { lockedAmount: creatorLockAmount(options.creatorLock).toString(), cliffSeconds: options.creatorLock.cliffDays * lockDaySeconds(cfg), unlockSeconds: 0 }
     : null;
 
 /** The config for a key, as `create_config2` takes it; a key no config can be built for is refused in words for the Creator. */

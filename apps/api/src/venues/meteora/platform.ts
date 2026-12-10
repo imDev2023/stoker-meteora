@@ -7,14 +7,14 @@ import { curveFeeBps, graduatedPoolFeeBps } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
 import type { LaunchRule, PlatformFees, VenueContext, VenueQuoteAsset } from "../venue";
 import { loadConfig } from "./chain";
-import { builtConfig, configAddress, findConfig } from "./configs";
+import { builtConfig, configAddress, configDay, findConfig } from "./configs";
 import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
 
 /** Nothing of this venue's settings can contradict another: it has none of its own. */
 export function checkConfig() {}
 
 /** The key of the config a standard coin paired with SOL launches on, at the deployment's Graduation Target. */
-const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {}, lockDaySeconds: cfg.creatorLockDaySeconds });
+const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {}, ...configDay(cfg) });
 
 /**
  * The fees as the chain has them, under the contract's names of today (the fees slice reshapes them): what the platform

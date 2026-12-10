@@ -41,7 +41,7 @@ Agent's call of issue #13: the length of a day of a Creator Lock's cliff (`CREAT
 |---|---|---|---|
 | What a config is made with (the launch shape, the fees, the lock's and the tax's steps) | `buildConfig` in `packages/chain/src/meteora/config.ts`; see `docs/features/meteora-launch-configs.md` | The launch shape; 1.00% on the curve, 1.25% after Graduation | The owner; it reaches configs made afterwards only |
 | Which launch options a launch may ask for | `configOptions` in `apps/api/src/venues/meteora/configs.ts` | A standard coin, with or without one of the Creator Lock's six steps | The slice that opens the tax steps (#14) |
-| The length of a day of a Creator Lock's cliff | Env var `CREATOR_LOCK_DAY_SECONDS`, read in `apps/api/src/env.ts`; part of every `ConfigKey` | Unset, so 86,400; mainnet refuses any other length | Only a test stack |
+| The length of a day of a Creator Lock's cliff | `configDay` in `apps/api/src/venues/meteora/configs.ts`, part of every `ConfigKey`; see `docs/features/creator-lock-meteora.md` | 86,400 | Only a test stack, by `CREATOR_LOCK_DAY_SECONDS` |
 | Which Quote Assets a launch may pair with | `blocker` in `apps/api/src/venues/meteora/launch.ts` | SOL alone | The config registry's next slice (#11) |
 | The Graduation Target of a coin paired with SOL | `GRADUATION_TARGET_LAMPORTS`, read once in `apps/api/src/env.ts` | 85 SOL on mainnet's settings, 1 SOL on the test stack | The owner, per deployment; a new value is a new config |
 | Who pays for a config and owns its fees | The API's `OPERATIONS_KEY` | The operations wallet | The owner; another wallet has other configs |
