@@ -176,6 +176,12 @@ function decodeEvent(program: Program, data: Buffer): Decoded | null {
   }
 }
 
+/** The name of a DBC or DAMM v2 instruction from its bytes, in the IDL's camelCase; null for anything else. For a report, not for the Indexer. */
+export function meteoraInstructionName(program: PublicKey, data: Buffer): string | null {
+  const of = program.equals(METEORA.dbc) ? dbcProgram() : program.equals(METEORA.dammV2) ? dammProgram() : null;
+  return of ? (decodeIx(of, data)?.name ?? null) : null;
+}
+
 /**
  * The launches, curve trades, Graduations and pool swaps one confirmed transaction holds, in execution order.
  * A failed transaction yields nothing, and so does anything of another program.

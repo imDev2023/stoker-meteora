@@ -3,6 +3,7 @@
 // sell it, the curve sells out, the graduation watch graduates it into a DAMM v2 pool as the keeper, and trading goes
 // on there. Every amount is the API's quote, and the coin reads from the board, the coin endpoint, the trades and the
 // candles like any other. The file ends on the chain alone, proving which figure DBC holds a trade's floor to.
+import { writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ComputeBudgetProgram, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, Transaction, sendAndConfirmTransaction, type TransactionInstruction } from "@solana/web3.js";
 import { ACCOUNT_SIZE, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync, getMint } from "@solana/spl-token";
@@ -94,7 +95,10 @@ describe("a standard coin on Meteora, through the API", () => {
       const res = await prepare({ creator: creator.publicKey.toBase58(), name: `Meteora tracer bullet coin ${tag}`.slice(0, 32).padEnd(32, "x"), symbol: `MTR${tag}X`.slice(0, 10), exact: true, firstBuy: firstBuy.toString() });
       if (!res.ok) throw new Error(`prepare failed: ${res.status} ${await res.text()}`);
       const p = PreparedLaunch.parse(await res.json());
-      expect(Buffer.from(p.transaction, "base64").length).toBeLessThanOrEqual(1232);
+      // Solana's limit for a transaction is 1,232 bytes; `TRACER_REPORT=<file>` writes what this one took.
+      const bytes = Buffer.from(p.transaction, "base64").length;
+      expect(bytes).toBeLessThanOrEqual(1232);
+      if (process.env.TRACER_REPORT) writeFileSync(process.env.TRACER_REPORT, JSON.stringify({ launchWithFirstBuyBytes: bytes }));
       expect(p.firstBuy).toEqual(asked);
       expect(asked).toMatchObject({ venue: "curve", side: "buy", amountIn: firstBuy.toString(), completesCurve: false, feeBps: { raydium: 20, platform: 80, creator: 0 } });
 
@@ -324,14 +328,16 @@ describe("a standard coin on Meteora, through the API", () => {
   it("reads a LaunchLab coin beside it: one API reaches each coin through the venue it launched on", async () => {
     // A coin launched through the suite's own API, on LaunchLab, whose launch this API's Indexer is then handed.
     const { prepared: onLaunchLab, signature } = await launch(await fundedWallet());
+    await deliverWebhook([signature]);
+    const asTheSuitePricesIt = await quoted(onLaunchLab.mint, "buy", SOL(0.01));
     await api.on(async () => {
       expect(await (await deliverWebhook([signature])).json()).toEqual({ launched: 1, traded: 0, graduated: 0, airdropped: 0 });
       expect((await getLaunch(onLaunchLab.mint)).launch).toMatchObject({ venue: "launchlab", config: env().platform.solGlobalConfig, pool: onLaunchLab.pool });
       const there = await quoted(onLaunchLab.mint, "buy", SOL(0.01));
       const here = await quoted(coin.mint, "buy", SOL(0.01));
-      // LaunchLab's curve at LaunchLab's fees, and the graduated coin's DAMM v2 pool at Meteora's.
+      // LaunchLab's curve, priced to the unit as the suite's own API prices it, and the graduated coin's DAMM v2 pool.
+      expect(there).toEqual(asTheSuitePricesIt);
       expect(there.venue).toBe("curve");
-      expect(there.feeBps).not.toEqual(here.feeBps);
       expect(here).toMatchObject({ venue: "pool", feeBps: { raydium: 25, platform: 100, creator: 0 } });
       // And it trades there: the trade is LaunchLab's own transaction, built by the venue the coin launched on.
       const buyer = await fundedWallet();

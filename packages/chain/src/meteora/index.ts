@@ -26,6 +26,6 @@ export {
 export { curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
 export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, type FeeSplit } from "./fees";
 export {
-  decodeMeteoraTransaction,
+  decodeMeteoraTransaction, meteoraInstructionName,
   type MeteoraEvent, type MeteoraGraduation, type MeteoraLaunch, type MeteoraPoolSwap, type MeteoraTrade,
 } from "./decode";

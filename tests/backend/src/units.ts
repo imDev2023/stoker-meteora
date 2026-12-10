@@ -6,6 +6,7 @@
 import { writeFileSync } from "node:fs";
 import { ComputeBudgetProgram, Connection } from "@solana/web3.js";
 import { cpmmCoder, launchlabCoder, lockCoder, programsFor } from "@launchpad/chain";
+import { METEORA, meteoraInstructionName } from "@launchpad/chain/meteora";
 
 export type UnitsRow = {
   /** The limit asked for and what the transaction did: our programs' instructions by name, in order. */
@@ -28,7 +29,7 @@ export type UnitsRow = {
 const SET_LIMIT = 2;
 const UNITS_A_TRY = 1_500;
 
-/** Every transaction on the chain that set a compute-unit limit and called one of Raydium's programs, grouped by that limit and by what it did. */
+/** Every transaction on the chain that set a compute-unit limit and called one of Raydium's or Meteora's programs, grouped by that limit and by what it did. */
 export async function unitsReport(rpcUrl: string): Promise<UnitsRow[]> {
   const connection = new Connection(rpcUrl, "confirmed");
   const programs = programsFor("localnet");
@@ -53,6 +54,9 @@ export async function unitsReport(rpcUrl: string): Promise<UnitsRow[]> {
     if (!limitIx) return;
     const limit = Buffer.from(limitIx.data).readUInt32LE(1);
     const names = top.flatMap((ix) => {
+      const program = keys.get(ix.programIdIndex)!;
+      // Meteora's two programs (#10) are named from the IDLs their SDKs ship.
+      if (program.equals(METEORA.dbc) || program.equals(METEORA.dammV2)) return [`${program.equals(METEORA.dbc) ? "dbc" : "damm"}.${meteoraInstructionName(program, Buffer.from(ix.data)) ?? "?"}`];
       const coder = coders.get(programOf(ix));
       if (!coder) return [];
       try {
