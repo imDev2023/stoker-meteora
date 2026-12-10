@@ -146,7 +146,7 @@ function worthInQuote(pool: Pool, coin: PublicKey, coins: bigint, quote: bigint)
  */
 export async function planRewardLiquidity(
   { cfg, connection }: VenueContext, operations: Keypair, coin: CoinRef & { quoteMint: string }, kept: RewardLiquidityKept,
-  worth: (quoteMint: string, amount: bigint) => Promise<boolean>,
+  waitsOn: (quoteMint: string, amount: bigint) => Promise<string | null>,
 ): Promise<RewardLiquidityPlan | { waits: string }> {
   const ops = operations.publicKey;
   const mint = new PublicKey(coin.mint);
@@ -156,8 +156,8 @@ export async function planRewardLiquidity(
   if (!pool) return { waits: "the coin's pool is not there yet" };
   if (!pool.swapEnabled || !pool.depositEnabled) return { waits: "the pool is paused" };
   if (pool.chainTime < pool.openTime) return { waits: "the pool is not open yet" };
-  if (!(await worth(coin.quoteMint, worthInQuote(pool, mint, kept.coinAccount.amount, kept.quoteAccount.amount))))
-    return { waits: "waits until what is kept is worth a locked position of its own" };
+  const unworthy = await waitsOn(coin.quoteMint, worthInQuote(pool, mint, kept.coinAccount.amount, kept.quoteAccount.amount));
+  if (unworthy) return { waits: unworthy };
   const table = await loadLookupTable(connection, cfg.lookupTable);
   const tableWaits = await lookupTableWaits(connection, operations, cfg, table, pool.ammConfig);
   if (tableWaits) return { waits: tableWaits };

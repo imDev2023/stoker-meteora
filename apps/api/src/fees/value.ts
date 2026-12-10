@@ -75,15 +75,29 @@ export function rawWorth(mint: string, lamports: bigint, q: QuotePrice | undefin
   return (lamports * unit * scale + divisor - 1n) / divisor;
 }
 
+/** How an amount of an asset stands against a minimum in SOL: worth it, worth too little, or of a worth nobody knows for want of a price. */
+export type Worth = "enough" | "too-little" | "unpriced";
+
+/**
+ * How an amount of an asset stands against a minimum in SOL at the Quote Registry's latest price. An asset the registry
+ * has no price for is `unpriced`, whatever the amount: what each rule makes of that is the rule's own (`valuer` lets it
+ * pass; a liquidity addition waits, since its minimum is what keeps additions rare, ADR 0006).
+ */
+export async function worthAgainst(db: Db, minLamports: bigint) {
+  const prices = await quotePrices(db);
+  return (mint: string, amount: bigint): Worth => {
+    if (amount <= 0n) return "too-little";
+    const lamports = lamportsWorth(mint, amount, prices.get(mint));
+    return lamports === null ? "unpriced" : lamports >= minLamports ? "enough" : "too-little";
+  };
+}
+
 /**
  * Whether an amount of an asset is worth acting on: at least the minimum in SOL at the Quote Registry's latest price.
- * An asset without a price always is, whenever there is any, since there is no telling what it is worth.
+ * An asset without a price always is, whenever there is any, since there is no telling what it is worth. A liquidity
+ * addition does not go by this: it asks `worthAgainst`, and waits for a price.
  */
 export async function valuer(db: Db, minLamports: bigint) {
-  const prices = await quotePrices(db);
-  return (mint: string, amount: bigint) => {
-    if (amount <= 0n) return false;
-    const lamports = lamportsWorth(mint, amount, prices.get(mint));
-    return lamports === null ? true : lamports >= minLamports;
-  };
+  const worth = await worthAgainst(db, minLamports);
+  return (mint: string, amount: bigint) => worth(mint, amount) !== "too-little";
 }

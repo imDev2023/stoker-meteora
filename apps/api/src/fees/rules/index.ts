@@ -10,7 +10,7 @@ import { PublicKey } from "@solana/web3.js";
 import { readTokenHoldings, WSOL_MINT } from "@launchpad/chain";
 import { rulePots } from "../creatorShares";
 import { revenueHeld } from "../held";
-import { valuer } from "../value";
+import { valuer, worthAgainst } from "../value";
 import { planBurn } from "./burn";
 import { sendBuyback, settlePendingBuybacks, type BuybackReport } from "./buyback";
 import { openDividendRound, type DividendRound } from "./holders";
@@ -46,7 +46,7 @@ export async function applyEarningsRules(deps: RuleDeps, now = new Date()): Prom
 
   const pots = (await rulePots(db)).filter((p) => p.available > 0n);
   if (!pots.length) return summary;
-  const [worthARun, worthAPosition] = await Promise.all([valuer(db, cfg.creatorForwardMinLamports), valuer(db, cfg.liquidityAddMinLamports)]);
+  const [worthARun, asAPosition] = await Promise.all([valuer(db, cfg.creatorForwardMinLamports), worthAgainst(db, cfg.liquidityAddMinLamports)]);
   // Only revenue is ever used: the wallet's account of a token can also hold a Reward Round's pot.
   const tokenMints = [...new Set(pots.map((p) => p.quoteMint).filter((m) => m !== WSOL))];
   const held = new Map((await readTokenHoldings(connection, operations.publicKey, tokenMints.map((m) => new PublicKey(m)))).map((t) => [t.mint.toBase58(), t.amount]));
@@ -59,8 +59,15 @@ export async function applyEarningsRules(deps: RuleDeps, now = new Date()): Prom
     }
     const amount = pot.quoteMint === WSOL ? pot.available : min(pot.available, held.get(pot.quoteMint) ?? 0n, revenue.get(pot.quoteMint) ?? 0n);
     if (amount < pot.available) summary.problems.push(`${pot.symbol} (${pot.mint}) has ${pot.available} of ${pot.quoteMint} in its pot, but the operations wallet holds only ${amount} of it as revenue`);
-    if (!worthARun(pot.quoteMint, amount) || (pot.destination === "liquidity" && !worthAPosition(pot.quoteMint, amount))) {
+    const position = pot.destination === "liquidity" ? asAPosition(pot.quoteMint, amount) : "enough";
+    if (!worthARun(pot.quoteMint, amount) || position === "too-little") {
       summary.belowMinimum++;
+      continue;
+    }
+    // An addition's minimum is what keeps additions rare (ADR 0006), and it cannot be held against a pot nobody can
+    // value: without a price of its Quote Asset the pot waits, whole, and the summary says so.
+    if (position === "unpriced") {
+      summary.skipped.push({ mint: pot.mint, reason: "waits for a price of its Quote Asset: without one nobody can say whether the pot is worth a liquidity addition" });
       continue;
     }
     try {
