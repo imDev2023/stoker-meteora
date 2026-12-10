@@ -2,33 +2,41 @@ import { Connection, PublicKey, type Keypair } from "@solana/web3.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { curves, graduations, launches, operatorAlerts, type Db } from "@launchpad/db";
 import type { Config } from "./env";
-import { fetchRawTransaction, indexAccountHistory, indexTransactions } from "./indexer";
+import { fetchRawTransaction, indexTransactions } from "./indexer";
+import { JobFailure } from "./jobs";
+import { pollChain, type Polled } from "./poll";
 import { venueOf } from "./venues";
 
-export type GraduationWatch = {
+export type GraduationWatch = Polled & {
   /** Launches found migrated on-chain whose migration the Indexer had missed, now indexed. */
   recovered: string[];
   /** Launches newly alerted as stuck: sold out past the threshold with no migration. */
   alerted: string[];
-  /** Pool trades of newly graduated Launches that the webhook had not delivered, now indexed from the pool's history. */
-  backfilled: { mint: string; trades: number }[];
+  /** The keeper's wallet: what it holds, in lamports, and whether that is under its least (`keeper_low`). */
+  keeper: { lamports: string; low: boolean };
 };
 
 // How far back through a curve's transactions to look for a migration the webhook never delivered.
 const BACKFILL_SIGNATURES = 50;
-// The most pool transactions one run of the watch backfills, over every pool: a run stays well inside a minute or two,
-// and a busy pool is caught up over the next runs.
-const POOL_BACKFILL_PER_RUN = 150;
 
 /**
  * The scheduled graduation watch. Each sold-out curve is put to its venue (`Venue.graduate`): one that sends Graduation
- * itself does so on every run; on LaunchLab, where Raydium's crank migrates a sold-out curve within seconds and only it
- * can (we cannot migrate our own curves), the venue is asked once a Launch has waited past the threshold, since it then
- * needs the operator. Before alerting, the chain has the last word: if the curve did migrate and only the webhook missed
- * it, the migration is indexed instead.
+ * itself does so on every run, as the keeper, unless the deployment's keeper is switched off (`GRADUATION_KEEPER`); on
+ * LaunchLab, where Raydium's crank migrates a sold-out curve within seconds and only it can (we cannot migrate our own
+ * curves), the venue is asked once a Launch has waited past the threshold, since it then needs the operator. Before
+ * alerting, the chain has the last word: if the curve did graduate, by our keeper or anyone's, and only the webhook
+ * missed it, the Graduation is indexed instead.
+ *
+ * The same run reads the chain for what the webhook did not deliver (`pollChain`) and looks at the keeper's balance.
+ * One coin or one account that fails never stops the others: the run does everything it can, and then fails as a whole
+ * with what it did in its summary, so the operator hears of it.
  */
 export async function watchGraduations(db: Db, cfg: Config, operations: Keypair, now = new Date()): Promise<GraduationWatch> {
   const cutoff = new Date(now.getTime() - cfg.graduationAlertAfterSeconds * 1000);
+  const connection = new Connection(cfg.rpcUrl, "confirmed");
+  const polled = await pollChain(db, cfg, connection, now);
+  const failures = polled.unread.map((f) => `${f.address}: ${f.error}`);
+  // After the poll, which may just have indexed a sold-out curve's last buy or its Graduation.
   const soldOut = await db
     .select({ mint: launches.mint, curve: launches.pool, venue: launches.venue, symbol: launches.symbol, completedAt: curves.completedAt, updatedAt: curves.updatedAt })
     .from(curves)
@@ -40,12 +48,17 @@ export async function watchGraduations(db: Db, cfg: Config, operations: Keypair,
   const overdue = (w: (typeof soldOut)[number]) => (w.completedAt ?? w.updatedAt) < cutoff;
   const waiting = soldOut.filter((w) => venueOf(w.venue).sendsGraduation || overdue(w));
 
-  const result: GraduationWatch = { recovered: [], alerted: [], backfilled: [] };
-  const connection = new Connection(cfg.rpcUrl, "confirmed");
-  await backfillPools(db, cfg, connection, now, result);
-  if (waiting.length === 0) return result;
+  const result: GraduationWatch = { recovered: [], alerted: [], ...polled, keeper: { lamports: "0", low: false } };
   for (const w of waiting) {
-    const state = await venueOf(w.venue).graduate({ db, cfg, connection }, { mint: w.mint, pool: w.curve }, operations);
+    // A Graduation that throws (a node that refuses it, a blockhash that expires) is that coin's alone: the others are
+    // still graduated, and this one is alerted like any other that waited too long.
+    const state = await venueOf(w.venue)
+      .graduate({ db, cfg, connection }, { mint: w.mint, pool: w.curve }, cfg.graduationKeeper ? operations : null)
+      .catch((e: Error) => {
+        console.error(`the Graduation of ${w.mint} failed`, e);
+        failures.push(`the Graduation of ${w.mint}: ${e.message}`);
+        return { graduated: false, stuck: `the keeper could not graduate it: ${e.message}` };
+      });
     if (state.graduated && (await backfillMigration(db, cfg, connection, w.curve))) {
       result.recovered.push(w.mint);
       continue;
@@ -63,9 +76,43 @@ export async function watchGraduations(db: Db, cfg: Config, operations: Keypair,
       .returning({ subject: operatorAlerts.subject });
     if (raised.length > 0) result.alerted.push(w.mint);
   }
+  result.keeper = await watchKeeperBalance(db, cfg, connection, operations.publicKey);
   await notifyPending(db, cfg);
+  if (failures.length) throw new JobFailure(`${failures.length} of the watch's steps failed: ${failures.join("; ")}`, result);
   return result;
 }
+
+/**
+ * The keeper's one alert (`keeper_low`, subject `solana`): raised while the operations wallet holds less than
+ * `KEEPER_MIN_LAMPORTS`, and resolved by the run that finds it funded again. The wallet sends and pays for every
+ * Graduation and every config (ADR 0031), so an empty one stops coins graduating: this says so before it does.
+ * While it is open the message is kept current and it is not posted again; raised again after it was resolved, it is.
+ */
+export async function watchKeeperBalance(db: Db, cfg: Config, connection: Connection, keeper: PublicKey): Promise<GraduationWatch["keeper"]> {
+  const lamports = BigInt(await connection.getBalance(keeper, "confirmed"));
+  const alert = and(eq(operatorAlerts.kind, "keeper_low"), eq(operatorAlerts.subject, KEEPER_SUBJECT));
+  if (lamports >= cfg.keeperMinLamports) {
+    await db.update(operatorAlerts).set({ resolvedAt: sql`now()` }).where(and(alert, isNull(operatorAlerts.resolvedAt)));
+    return { lamports: lamports.toString(), low: false };
+  }
+  const message = `The operations wallet ${keeper.toBase58()} holds ${lamports} lamports, under the ${cfg.keeperMinLamports} it needs: it pays for every Graduation and every launch config, and they stop when it runs out. Fund it.`;
+  await db
+    .insert(operatorAlerts)
+    .values({ kind: "keeper_low", subject: KEEPER_SUBJECT, message })
+    .onConflictDoUpdate({
+      target: [operatorAlerts.kind, operatorAlerts.subject],
+      set: {
+        message,
+        raisedAt: sql`case when ${operatorAlerts.resolvedAt} is null then ${operatorAlerts.raisedAt} else now() end`,
+        notifiedAt: sql`case when ${operatorAlerts.resolvedAt} is null then ${operatorAlerts.notifiedAt} else null end`,
+        resolvedAt: null,
+      },
+    });
+  return { lamports: lamports.toString(), low: true };
+}
+
+/** The subject of Solana's `keeper_low` alert: the chain, as an EVM chain's Keeper alert names its own. */
+const KEEPER_SUBJECT = "solana";
 
 /**
  * Sends every open alert that has not reached the alert webhook yet; one that fails is tried again next run. An alert is
@@ -88,37 +135,6 @@ export async function notifyPending(db: Db, cfg: Config) {
       .update(operatorAlerts)
       .set({ notifiedAt: null })
       .where(and(eq(operatorAlerts.kind, a.kind), eq(operatorAlerts.subject, a.subject)));
-  }
-}
-
-/**
- * The pool backfill. A webhook takes minutes to start delivering a newly added address (a pool trade a minute after
- * Graduation never arrived on devnet), so until `POOL_BACKFILL_SECONDS` after a Graduation was indexed, every run reads
- * what the new pool did since the last pass and indexes it. The pass that finds the window over is the last: it closes
- * the backfill, and the pool's trades arrive through the webhook alone from then on. Indexing is idempotent, so a trade
- * the webhook did deliver is counted once. A run backfills at most `POOL_BACKFILL_PER_RUN` transactions, oldest
- * Graduation first; a pool it could not finish stays open and is carried on from its cursor by the next run.
- */
-async function backfillPools(db: Db, cfg: Config, connection: Connection, now: Date, result: GraduationWatch) {
-  const open = await db
-    .select({ mint: graduations.mint, pool: graduations.pool, until: graduations.backfilledUntil, indexedAt: graduations.indexedAt })
-    .from(graduations)
-    // Solana's pools alone: an EVM coin never moves pools, and its chain's Indexer reads its pool from launch (#252).
-    .where(and(eq(graduations.chain, "solana"), isNull(graduations.backfillClosedAt)))
-    .orderBy(graduations.slot);
-  let budget = POOL_BACKFILL_PER_RUN;
-  for (const g of open) {
-    if (budget <= 0) break;
-    const last = now.getTime() - g.indexedAt.getTime() >= cfg.poolBackfillSeconds * 1000;
-    const { newest, indexed, complete, seen } = await indexAccountHistory(db, cfg, connection, new PublicKey(g.pool), g.until, budget);
-    budget -= seen;
-    // A pass cut short, by the run's budget or by a transaction the node could not serve yet, leaves the backfill
-    // open for the next run.
-    await db
-      .update(graduations)
-      .set({ backfilledUntil: newest, ...(last && complete ? { backfillClosedAt: now } : {}) })
-      .where(eq(graduations.mint, g.mint));
-    if (indexed.traded > 0) result.backfilled.push({ mint: g.mint, trades: indexed.traded });
   }
 }
 

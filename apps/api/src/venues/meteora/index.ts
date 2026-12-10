@@ -5,6 +5,7 @@
 // Graduation by the watch, the Indexer. What it leaves to the slices after it is in ./later.
 import type { Venue } from "../venue";
 import { decode } from "./decode";
+import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import {
   creatorLock, decodeLiquidityAdd, decodeRevenue, feeClaims, lockTax, planExactBuy, planLiquidityAdd, planRewardLiquidity, planSale, planSolBuy,
@@ -35,6 +36,7 @@ export const meteora: Venue = {
   planSale,
   holderKinds,
   decode,
+  followedAccounts,
   // Any wallet may graduate a sold-out curve, and nobody else does on devnet: the graduation watch is the keeper.
   sendsGraduation: true,
   graduate,
