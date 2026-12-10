@@ -10,7 +10,7 @@ export {
 } from "./config";
 export { curveStatus, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodePosition, graduationStep, type GraduationStep } from "./state";
 export {
-  quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
+  poolTakesSwaps, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
   type CurveQuote, type CurveTrade, type DepositQuote, type PoolQuote, type PoolTrade,
 } from "./quotes";
 export {
@@ -23,7 +23,9 @@ export {
   addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolSwapIx,
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
+export { curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
+export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, type FeeSplit } from "./fees";
 export {
-  decodeMeteoraTransaction,
+  decodeMeteoraTransaction, meteoraInstructionName,
   type MeteoraEvent, type MeteoraGraduation, type MeteoraLaunch, type MeteoraPoolSwap, type MeteoraTrade,
 } from "./decode";

@@ -19,11 +19,12 @@ The wallet that launched a coin and is entitled to its Creator Earnings.
 _Avoid_: Dev, deployer, owner
 
 **Graduation**:
-The moment a Launch's curve sells out and its liquidity moves to a Raydium CPMM pool, after which it trades like any other coin.
-_Avoid_: Migration (that is Raydium's mechanism), bonding, completion
+The moment a Launch's curve sells out and its liquidity moves to its Venue's pool (a Raydium CPMM pool, or on Meteora a DAMM v2 pool), after which it trades like any other coin.
+On LaunchLab only Raydium can send it; on Meteora it is ours to send, and the graduation watch does, with the Operations Wallet (ADR 0031).
+_Avoid_: Migration (that is the Venue's mechanism), bonding, completion
 
 **Venue**:
-Where a Solana Launch's curve lives and the pool it graduates into: `launchlab` (Raydium LaunchLab, then a Raydium CPMM pool) for every coin so far, and Meteora's Dynamic Bonding Curve and DAMM v2 for new coins once ADR 0031 is built.
+Where a Solana Launch's curve lives and the pool it graduates into: `launchlab` (Raydium LaunchLab, then a Raydium CPMM pool), or `meteora` (Meteora's Dynamic Bonding Curve, then a DAMM v2 pool; ADR 0031), which new coins move to slice by slice.
 A Launch keeps the Venue it launched on for good, with the on-chain config it was made on, and the API reaches the chain for it through that Venue alone (`docs/features/venue-seam.md`).
 A coin on an EVM chain has none: it trades in its chain's Uniswap v4 pool from launch.
 _Avoid_: DEX, AMM, platform, protocol; and "venue" for whether a trade ran on the curve or in the pool, which is the trade's own `venue` in the contract
@@ -31,6 +32,16 @@ _Avoid_: DEX, AMM, platform, protocol; and "venue" for whether a trade ran on th
 **Graduation Target**:
 The amount of Quote Asset a Launch's curve must raise to graduate, fixed once at launch as the equivalent of a set amount of SOL.
 _Avoid_: Bonding target, market cap target, fund raising
+
+**Launch Config**:
+The on-chain config a Launch is made on at its Venue, kept on the Launch for good.
+On Meteora it is a Dynamic Bonding Curve config of the platform's, which pins a Quote Asset, a Graduation Target and a set of launch options (a standard coin, a Creator Lock step or a tax step) and can never be closed or changed; on LaunchLab it is the Quote Asset's GlobalConfig, which Raydium made.
+_Avoid_: Pool config, curve config, partner config; "the config" for a deployment's settings
+
+**Config Registry**:
+The platform's record of the Launch Configs it has made on Meteora, one for each Quote Asset, set of launch options and Graduation Target, each made by the Operations Wallet the first time a launch asks for it (`docs/features/config-registry.md`).
+A coin on Meteora is the platform's when its Launch Config is in the registry, whoever sent its launch.
+_Avoid_: Config list, whitelist, partner registry
 
 **Launch Shape**:
 What every new Launch's coin and curve are, pinned on-chain by our curve rules: a supply of 1 trillion coins at 6 decimals, 793.1 billion of them sold on the curve, the rest moving to the pool at Graduation, with no vesting (since #166; coins launched before it keep the 1 billion shape, 793.1 million sold).
