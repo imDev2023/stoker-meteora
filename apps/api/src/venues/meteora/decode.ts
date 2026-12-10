@@ -49,7 +49,7 @@ function poolTrade(e: MeteoraPoolSwap): PoolTradeIndexed {
  * What a confirmed transaction did on DBC and DAMM v2. A launch, a curve trade and a Graduation count only on a config
  * of the registry; a pool swap is passed on whatever its pool, for the Indexer to keep when the pool is one of ours.
  */
-export async function decode({ db }: Pick<VenueContext, "db">, tx: RawTransaction): Promise<IndexEvent[]> {
+export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: RawTransaction): Promise<IndexEvent[]> {
   const events: IndexEvent[] = [];
   for (const e of decodeMeteoraTransaction(tx)) {
     if (e.kind === "meteora_pool_swap") {
@@ -60,7 +60,7 @@ export async function decode({ db }: Pick<VenueContext, "db">, tx: RawTransactio
     if (!config) continue;
     const landed = { signature: e.signature, slot: e.slot, blockTime: e.blockTime };
     if (e.kind === "meteora_launch") {
-      const lock = lockOf(config.options);
+      const lock = lockOf(cfg, config.options);
       events.push({
         kind: "launch",
         ...landed,
@@ -108,7 +108,7 @@ export async function decode({ db }: Pick<VenueContext, "db">, tx: RawTransactio
         },
       });
     } else {
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool });
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: e.sender });
     }
   }
   return events;

@@ -9,7 +9,7 @@ import { jobRuns, jobTransactions, launches, ledgerEntries } from "@launchpad/db
 import { operationsKey, type AppEnv } from "../env";
 import { creatorMoney, unforwarded } from "../fees/creatorShares";
 import { revenueAssets } from "../fees/ledger";
-import { chainNets } from "../fees/budget";
+import { chainNets, REVENUE_KINDS } from "../fees/budget";
 import { chainFilter } from "../chains/filter";
 import { toJobRun } from "../jobs";
 
@@ -20,10 +20,13 @@ const WSOL = WSOL_MINT.toBase58();
 /** Days with revenue the answer carries: enough for the Stats page's 90-day average. */
 const REVENUE_DAYS = 90;
 
-type StreamSums = { platform_fee?: bigint; pool_fee?: bigint; fee_key?: bigint };
+type StreamSums = { platform_fee?: bigint; pool_fee?: bigint; fee_key?: bigint; graduation_surplus?: bigint };
+
+/** What the curves brought in: their trades' Platform Fee, and on Meteora a Graduation's surplus, which a curve also pays. */
+const fromCurves = (s: StreamSums) => (s.platform_fee ?? 0n) + (s.graduation_surplus ?? 0n);
 
 function streams(s: StreamSums): RevenueStreams {
-  const platformFee = s.platform_fee ?? 0n;
+  const platformFee = fromCurves(s);
   const poolFee = s.pool_fee ?? 0n;
   const feeKey = s.fee_key ?? 0n;
   return { platformFee: platformFee.toString(), poolFee: poolFee.toString(), feeKey: feeKey.toString(), total: (platformFee + poolFee + feeKey).toString() };
@@ -50,7 +53,7 @@ revenueRoutes.get("/revenue", async (c) => {
         select to_char(${ledgerEntries.blockTime} at time zone 'UTC', 'YYYY-MM-DD') as day, ${ledgerEntries.chain} as chain, ${ledgerEntries.assetMint} as mint,
           max(${ledgerEntries.assetDecimals}) as decimals, ${ledgerEntries.kind} as kind, sum(${ledgerEntries.amount})::text as amount
         from ${ledgerEntries}
-        where ${ledgerEntries.kind} in ('platform_fee', 'pool_fee', 'fee_key') ${onChain}
+        where ${inArray(ledgerEntries.kind, REVENUE_KINDS)} ${onChain}
         group by 1, 2, 3, 5
       )
       select * from daily where day in (select distinct day from daily order by day desc limit ${REVENUE_DAYS})`),
@@ -67,7 +70,7 @@ revenueRoutes.get("/revenue", async (c) => {
 
   const byAsset = new Map<string, StreamSums & { sweep?: bigint; graduation_fee?: bigint }>();
   for (const r of totals) byAsset.set(keyOf(r.chain, r.mint), { ...byAsset.get(keyOf(r.chain, r.mint)), [r.kind]: BigInt(r.amount) });
-  const collected = (s: StreamSums) => (s.platform_fee ?? 0n) + (s.pool_fee ?? 0n) + (s.fee_key ?? 0n);
+  const collected = (s: StreamSums) => fromCurves(s) + (s.pool_fee ?? 0n) + (s.fee_key ?? 0n);
   // Solana first and SOL first within it, then by chain and ticker: amounts in different assets don't compare.
   const label = (key: string) => asset(parts(key).mint).symbol ?? parts(key).mint;
   const order = ([a]: [string, StreamSums], [b]: [string, StreamSums]) =>

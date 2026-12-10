@@ -8,7 +8,7 @@ import { ROUTE_TOLERANCE_BPS, type RawTransaction } from "@launchpad/chain";
 import {
   LAUNCH_IMAGE_MAX_BYTES, LAUNCH_IMAGE_TYPES, PrepareLaunchFields, type JobName, type OperatorAlertList, type PlatformInfo,
 } from "@launchpad/contract";
-import { ReplayIndexer, type Chain, type IndexerFailureList } from "@launchpad/contract";
+import { ReplayIndexer, ReplaySolanaIndexer, type Chain, type IndexerFailureList, type SolanaIndexerReplay } from "@launchpad/contract";
 import { createDb, launchMetadata, operatorAlerts } from "@launchpad/db";
 import { apiKeyMiddleware, keyRoutes, operatorKeyRoutes, pruneUsage } from "./apiKeys";
 import { config, operationsKey, quoteMarket, solRoutes, type AppEnv, type Bindings } from "./env";
@@ -18,7 +18,7 @@ import { publishedLadder } from "./fees/ladder";
 import { CREATOR_SHARE_BPS } from "./fees/creatorShares";
 import { forwardCreatorShares } from "./fees/forward";
 import { notifyPending, watchGraduations } from "./graduation";
-import { fetchRawTransaction, IndexBatchError, indexTransactions } from "./indexer";
+import { fetchRawTransaction, IndexBatchError, indexTransactions, replayTransactions } from "./indexer";
 import { sniffImageType } from "./images";
 import {
   buildLaunch, creatorLockChoice, launchQuoteAsset, loadDraft, newMintKeyNonce, refuseWith, resolveLaunchModes, saveDraft, taxChoice,
@@ -62,6 +62,7 @@ import { budgetRoutes, operatorBudgetRoutes } from "./routes/budget";
 import { ladderRoutes, operatorLadderRoutes } from "./routes/ladder";
 import { rebateRoutes } from "./routes/rebates";
 import { burnRoutes, operatorBurnRoutes } from "./routes/burns";
+import { feeModel } from "./fees/model";
 import { announcementRoutes, operatorFeeRoutes, operatorViewRoutes, platformFees } from "./routes/operator";
 import { runBurns } from "./burn/engine";
 import { runRewardRounds } from "./rewards/engine";
@@ -121,6 +122,8 @@ app.get("/v1/platform", async (c) => {
     platformConfig: cfg.platformConfig.toBase58(),
     graduationTargetLamports: cfg.graduationTargetLamports.toString(),
     graduationFeeLamports: cfg.graduationFeeLamports.toString(),
+    // The Creator Locks a new launch may ask for, where the venue new launches use offers steps (Meteora, ADR 0031).
+    creatorLockSteps: newLaunchVenue(cfg).creatorLockSteps(cfg),
     platformFeeBps: fees.platformFeeBps,
     poolCreatorFeeBps: fees.poolCreatorFeeBps,
     poolCreatorFeeShareBps: fees.poolCreatorFeeShareBps,
@@ -137,7 +140,8 @@ app.get("/v1/platform", async (c) => {
       ladder,
     },
     budgetTable,
-    referralShareBps: cfg.referralShareBps,
+    referralShareBps: fees.referralBps,
+    feeModel: feeModel(cfg.launchVenue, fees),
     solRoute: cfg.solRoute?.source ?? null,
     solRouteToleranceBps: ROUTE_TOLERANCE_BPS,
     // Each EVM chain's figures, read from its contracts (#256); none where this API reads no EVM chain.
@@ -429,7 +433,9 @@ app.get("/v1/operator/indexer/failures", async (c) => {
  * own end, past where the replay reads to.
  */
 app.post("/v1/operator/indexer/replay", async (c) => {
-  const body = ReplayIndexer.safeParse(await c.req.json().catch(() => null));
+  const asked: unknown = await c.req.json().catch(() => null);
+  if ((asked as { chain?: unknown } | null)?.chain === "solana") return replaySolana(c, asked);
+  const body = ReplayIndexer.safeParse(asked);
   if (!body.success) return c.json({ error: "invalid replay", details: body.error.issues }, 400);
   const deployment = evmChains(c.env).find((d) => d.chain === body.data.chain);
   if (!deployment) return c.json({ error: `this API reads no EVM chain called ${body.data.chain}` }, 400);
@@ -444,6 +450,21 @@ app.post("/v1/operator/indexer/replay", async (c) => {
     return c.json({ error: withoutRpcUrl(e, deployment).message.split("\n")[0] }, 502);
   }
 });
+
+/**
+ * Solana's replay (stoker-meteora #16): one transaction, by its signature, indexed again with every row it finds
+ * already written set to what the decoder gives now (`replayTransactions`). Solana's Indexer is pushed and holds no
+ * lease: a delivery of the same transaction beside the replay writes the same rows.
+ */
+async function replaySolana(c: Context<AppEnv>, asked: unknown) {
+  const body = ReplaySolanaIndexer.safeParse(asked);
+  if (!body.success) return c.json({ error: "invalid replay", details: body.error.issues }, 400);
+  const raw = await fetchRawTransaction(c.get("cfg").rpcUrl, body.data.transaction);
+  if (!raw) return c.json({ error: "transaction not found or not confirmed yet" }, 404);
+  const replayed = await replayTransactions(c.get("db"), c.get("cfg"), [raw]).catch(indexingFailed);
+  const res: SolanaIndexerReplay = { chain: "solana", transaction: body.data.transaction, ...replayed };
+  return c.json(res);
+}
 
 app.post("/v1/operator/jobs/metadata-upload", (c) => manualJob(c, "metadata-upload", () => uploadMetadata(uploadDeps(c.env, c.get("db")))));
 

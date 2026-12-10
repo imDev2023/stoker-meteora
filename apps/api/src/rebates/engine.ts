@@ -87,6 +87,30 @@ export function platformWallets(cfg: Config, operations: PublicKey) {
   return [...new Set([operations, cfg.platformAdmin, ...(cfg.treasury ? [cfg.treasury] : [])].map((k) => k.toBase58()))];
 }
 
+/** The stretches of a week in which trades earn, and the largest share the row had in force in it: the cap on what the week gives. */
+export function earningIn(spans: Span[], start: number, end: number) {
+  const earning = spans.map((s) => ({ from: Math.max(s.from, start), to: Math.min(s.to, end), shareBps: s.shareBps })).filter((s) => s.from < s.to);
+  return { earning, capBps: earning.reduce((most, s) => Math.max(most, s.shareBps), 0) };
+}
+
+/** What the row can give a week: what it has left, less the rebates of earlier weeks that are still to be paid; never negative. */
+export const rebateBudget = (available: bigint, owed: bigint) => (available > owed ? available - owed : 0n);
+
+/**
+ * A week's pot and each trader's part of it, on any chain (ADR 0021), from the Platform Fees each wallet's trades
+ * paid, already valued in lamports: the pot is the budget, or the cap's share of the fees where that is less, and a
+ * trader's rebate is the pot times their part of the fees, rounded down. The one place this arithmetic is written.
+ */
+export function weekPot(feesOf: Map<string, bigint>, capBps: number, budget: bigint) {
+  let fees = 0n;
+  for (const worth of feesOf.values()) fees += worth;
+  if (fees === 0n) return { fees, pot: 0n, shares: [] as { wallet: string; fees: bigint; amount: bigint }[] };
+  const cap = (fees * BigInt(capBps)) / BigInt(BUDGET_TOTAL_BPS);
+  const pot = budget < cap ? budget : cap;
+  const shares = [...feesOf].map(([wallet, paid]) => ({ wallet, fees: paid, amount: (pot * paid) / fees })).sort((a, b) => a.wallet.localeCompare(b.wallet));
+  return { fees, pot, shares };
+}
+
 /**
  * What a week gives each trader, from the indexed trades alone. Every trade of a coin, on its curve and in its pool, a
  * buy or a sell, counts by the Platform Fee it paid (after Graduation the pool's creator fee, which is the platform's,
@@ -97,8 +121,7 @@ export function platformWallets(cfg: Config, operations: PublicKey) {
 async function planWeek(db: Db, excluded: string[], spans: Span[], index: number, weekMs: number, budget: bigint): Promise<WeekPlan> {
   const start = weekStart(index, weekMs);
   const end = start + weekMs;
-  const earning = spans.map((s) => ({ from: Math.max(s.from, start), to: Math.min(s.to, end), shareBps: s.shareBps })).filter((s) => s.from < s.to);
-  const capBps = earning.reduce((most, s) => Math.max(most, s.shareBps), 0);
+  const { earning, capBps } = earningIn(spans, start, end);
   const plan: WeekPlan = { start: new Date(start), end: new Date(end), capBps, budget, fees: 0n, pot: 0n, shares: [] };
   if (!earning.length) return plan;
   const paid = await db
@@ -114,20 +137,13 @@ async function planWeek(db: Db, excluded: string[], spans: Span[], index: number
     const worth = lamportsWorth(p.mint, BigInt(p.amount), prices.get(p.mint)) ?? 0n;
     if (worth > 0n) feesOf.set(p.wallet, (feesOf.get(p.wallet) ?? 0n) + worth);
   }
-  for (const worth of feesOf.values()) plan.fees += worth;
-  if (plan.fees === 0n) return plan;
-  const cap = (plan.fees * BigInt(capBps)) / BigInt(BUDGET_TOTAL_BPS);
-  plan.pot = budget < cap ? budget : cap;
-  plan.shares = [...feesOf]
-    .map(([wallet, fees]) => ({ wallet, fees, amount: (plan.pot * fees) / plan.fees }))
-    .sort((a, b) => a.wallet.localeCompare(b.wallet));
-  return plan;
+  return { ...plan, ...weekPot(feesOf, capBps, budget) };
 }
 
 /** What the row can give a week: what it has left, less the rebates of earlier weeks that are still to be paid. */
 async function weekBudget(db: Db, now: Date) {
   const [{ rows }, owed] = [await budgets(db, now), await rebatesOwed(db)];
-  return rows.rebates.available > owed ? rows.rebates.available - owed : 0n;
+  return rebateBudget(rows.rebates.available, owed);
 }
 
 /**

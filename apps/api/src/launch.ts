@@ -104,11 +104,12 @@ const lockTerms = (c: CreatorLockChoice): CreatorLockTerms => ({
 });
 
 /**
- * Checks a Creator Lock against our limits (ADR 0023) and the Quote Asset's cap, which is what the venue admits for it
- * on-chain: a lock above it would be refused by the chain.
+ * Checks a Creator Lock against what the venue launches: our limits (ADR 0023) and the Quote Asset's cap on LaunchLab,
+ * the steps on Meteora, where a coin with a tax has no lock at all (ADR 0031). A lock the chain would refuse is refused
+ * here, in words, before anything is priced or built.
  */
-export function checkCreatorLock(venue: Venue, quote: QuoteAsset, c: CreatorLockChoice) {
-  const problem = venue.creatorLockProblem(quote, c);
+export function checkCreatorLock(venue: Venue, cfg: Config, quote: QuoteAsset, c: CreatorLockChoice, coin: { rewardTaxBps: RewardTaxBps | null }) {
+  const problem = venue.creatorLockProblem(cfg, quote, c, coin);
   if (problem) throw new LaunchModeError(problem);
 }
 
@@ -179,7 +180,7 @@ export async function resolveLaunchModes(
     ? { bps: rewardTaxBps, payout: rewardPayout ?? ("coin" as const), burnBps: rewardBurnBps ?? 0, liquidityBps: rewardLiquidityBps ?? 0 }
     : null;
   const liquidityTax = liquidityLaunch ? { bps: rewardTaxBps } : null;
-  if (lock) checkCreatorLock(venue, quote, lock);
+  if (lock) checkCreatorLock(venue, cfg, quote, lock, { rewardTaxBps });
   const creatorLock = lock && lockTerms(lock);
   const bought = firstBuy ? await quoteLaunchFirstBuy(venue, ctx, quote, firstBuy, rewardTaxBps, lock) : null;
   if (bought) await checkQuoteBalance(connection, quote, creator, bought.amountIn);

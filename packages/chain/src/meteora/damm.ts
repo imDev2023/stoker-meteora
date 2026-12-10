@@ -57,6 +57,21 @@ export function poolSwapIx(p: GraduatedPoolKeys, s: PoolSwap): TransactionInstru
   );
 }
 
+/**
+ * A buy of an exact number of coins on a graduated pool: `swap2` in exact-out mode, paid from the buyer's Quote Asset
+ * account, which takes no more than `maximumAmountIn`. Quote it with `quotePoolBuyExactOut`.
+ */
+export function poolBuyExactOutIx(
+  p: GraduatedPoolKeys, s: Pick<PoolSwap, "trader" | "inputTokenAccount" | "outputTokenAccount"> & { amountOut: BN; maximumAmountIn: BN },
+): TransactionInstruction {
+  return programInstruction(
+    dammProgram(),
+    "swap2",
+    { params: { amount0: s.amountOut, amount1: s.maximumAmountIn, swapMode: SwapMode.ExactOut } },
+    { ...poolAccounts(p), inputTokenAccount: s.inputTokenAccount, outputTokenAccount: s.outputTokenAccount, payer: s.trader, referralTokenAccount: null },
+  );
+}
+
 /** A position, by the mint of the NFT that owns it: the account and the token account the NFT sits in are derived. */
 export type PositionKeys = { nftMint: PublicKey; owner: PublicKey };
 
