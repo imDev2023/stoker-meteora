@@ -21,7 +21,12 @@ export type PlatformConfigArgs = {
   admin: PublicKey;
   /** The hot operations wallet, in every day-to-day role. */
   operations: PublicKey;
-  /** The CPMM config graduated pools use; it fixes the post-Graduation Platform Fee for good (ADR 0009). */
+  /**
+   * The CPMM config graduated pools use: it sets the fee after Graduation of every pool that graduates while the
+   * PlatformConfig names it, and a graduated pool keeps the config it was created with (ADR 0009). Not for good for the
+   * platform: LaunchLab's IDL lists a `CpSwapConfig` variant of `update_platform_config`, which this code neither builds
+   * nor tests.
+   */
   cpswapConfig: PublicKey;
   name: string;
   web: string;

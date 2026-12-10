@@ -194,7 +194,8 @@ Change how many coins the Flywheel picks, or its window:
 
 1. `FLYWHEEL_TOP_N` in `apps/api/wrangler.jsonc`, then deploy; it must be a whole number above zero.
 2. The 24-hour window is a SQL literal in `flywheelPicks`, repeated in the rule's words and on the Burns page.
-3. CONTEXT.md calls the Flywheel's rule "announced", but neither figure has a version or a lead time; a change takes effect at the deploy.
+3. Neither figure has a version or a lead time; a change takes effect at the deploy.
+   `CONTEXT.md` called the Flywheel's rule "announced" until 2026-12-10 and calls it published since, naming both figures as unversioned (issue #53 of this repository).
 
 Change the minimums:
 

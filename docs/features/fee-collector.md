@@ -166,7 +166,7 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 This record changed none of them, and each is named on issue #23 of this repository.
 
 - The Stats page (`apps/web/src/components/StatsDashboard.tsx:396`) says that above the threshold "everything above" the float moves on and "every other token moves on whole"; the Sweep also keeps the Budget Table's unspent rows, what Creators are owed and the Reward Sales' SOL pots, and moves of a token only its unswept revenue less what Creators are owed.
-- `docs/runbooks/mainnet.md:48` calls the float "1 SOL by default"; `SWEEP_FLOAT_LAMPORTS` has no default in `apps/api/src/env.ts`, and 1 SOL is only the value in `apps/api/wrangler.jsonc`.
+- `docs/runbooks/mainnet.md:48` called the float "1 SOL by default"; `SWEEP_FLOAT_LAMPORTS` has no default in `apps/api/src/env.ts`, and 1 SOL is only the value in `apps/api/wrangler.jsonc`, which is what the runbook says since 2026-12-10 (issue #53 of this repository).
 - `CONTEXT.md` says the Fee Collector sweeps "less what is owed to Creators"; the code also leaves the float, the Budget Table's unspent rows and the Reward Sales' SOL pots (an omission, not a contradiction).
 
 ## History

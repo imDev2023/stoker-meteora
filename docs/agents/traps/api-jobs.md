@@ -56,7 +56,7 @@ The text is the original's, one sentence a line.
   The Quote Asset the swap delivers beyond what the pool took stays in the operations wallet, outside the Ledger.
   Until the Platform Token has graduated every run skips it with "no SOL route to the Platform Token".
   A Reward Launch's coin account in the operations wallet holds the tax harvested for holders and the buy's own withheld tax, so a burn of a coin with a transfer fee leaves the account open, and the rent of one it opens is kept out of the Ledger's spend (found on devnet).
-- What a Creator earns after Graduation is shown from the chain too: `creatorForward.poolBps` on `GET /v1/platform` is half the creator fee of the CPMM config the PlatformConfig names.
+- What a Creator earns after Graduation is shown from the chain too: `creatorForward.poolBps` on `GET /v1/platform` is the first tier's half of the creator fee of the CPMM config the PlatformConfig names, taken after the share Raydium keeps of that fee (`poolCreatorFeeShareBps`) has come off: 47.5 basis points on mainnet's 1% config, of which Raydium keeps 5% (`apps/api/src/index.ts`).
   Since 2026-10-25 the local chain's PlatformConfig names a clone of mainnet's chosen config (`CRRS5i...`'s data at `DHHEU8...`, the devnet-derived address for its index, 1%), so the local site reads mainnet's one figure for both venues (owner: never show the 0.125% that devnet's 0.25% config gives); the devnet rehearsal still reads "~0.5% on the curve and ~0.125% after graduation" (`apps/web/src/lib/fees.ts`).
 
 ## Jobs and outside APIs
