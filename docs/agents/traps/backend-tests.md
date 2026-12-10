@@ -6,6 +6,9 @@ The text is the original's, one sentence a line.
 
 ## The shared stack
 
+- In CI a file runs with the ten or so other files of its share, never with the whole suite (#35, `docs/features/ci.md`), and which files those are changes whenever a file is added or the times are recorded again.
+  So a file may count on nothing another file did before it, as well as allow for anything another file left behind: any order was already the rule, and now any subset is too.
+  A test that passes in the whole suite on the Mac and fails in CI is first to be run as its share, `BACKEND_SHARE=<n>/5 pnpm test:backend` (`node scripts/backend-shares.mjs show` lists the shares), and then alone.
 - Backend test files share one stack and run in an order that changes between runs, so a test that adds up the operations wallet's SOL or the Ledger must allow for what any other file leaves behind: a SOL pot of a Quote Asset payout (`rewardPots()` in `fee-collector.test.ts`) and `reward_sale` entries, which are never revenue.
   Name revenue kinds positively (`platform_fee`, `pool_fee`, `fee_key`), never by excluding the others; `GET /v1/revenue` does the same for its days.
 - The Fee Collector's cron (`15 * * * *`) runs two jobs, so a test that asserts the operations wallet's balance or a sweep's amount after it must allow for the Creator Forward: the sweep leaves the Creators' share behind and the forward then pays it (`forwarded()` and `pendingForCreators()` in `fee-collector.test.ts`).
@@ -90,8 +93,11 @@ The text is the original's, one sentence a line.
   Tests allow a wallet first: `allowAirdrops` in both suites' helpers, and the backend `prepare` helper does it unless `unlisted` is set.
 - The Reward Engine's job summary (`POST /v1/operator/jobs/reward-rounds`) covers every Reward Launch there is: a test reads its own coin's entries by mint, and runs the engine once first when it wants a run's `sold` or `paid` to be its coin's alone.
   A Quote Asset payout's sale is bounded by the market as it stands at that run, so compute the cap (`loadCurve`, 0.5% of `virtualBase - realBase`) right before the run that sells.
-- Before landing a lane's PR, read each new test's time in CI's `backend` log against its timeout (2026-11-28, #302): a test of PR #293 launched 101 coins on the fork, took 415 of its 600 seconds on the lane's green run, and timed out on the next run of the same sources, failing the test after it too, which started from what it left.
+- Before landing a lane's PR, read each new test's time in CI against its timeout, in the log of the `share` job that ran it (the job's summary lists each file's seconds) (2026-11-28, #302): a test of PR #293 launched 101 coins on the fork, took 415 of its 600 seconds on the lane's green run, and timed out on the next run of the same sources, failing the test after it too, which started from what it left.
   A test over half its timeout in CI fails by the runner; ask for the limit it works against as a setting of the stack, so it needs a handful of coins.
   The same review missed that the fix had raised the limit the test relied on, so the test no longer failed without the fix: after any fix, ask which single line's removal turns its test red.
 - Three lanes' PRs called final were reviewed on 2026-11-28 and none could land as it stood; what the reviews kept finding is in `docs/agents/history.md` under that date.
   A lane's final head goes stale the moment another PR lands: check `git merge-tree --write-tree origin/main <head>` before reading, and have the lane merge `main` in and prove again.
+- A program started by name from a test costs 0.6 seconds on the owner's Mac (#35, 2026-12-10): under `pnpm exec`, each folder of `PATH` that does not hold the program costs a failed start of about 20 ms, and `PATH` there has forty folders before `/usr/bin`.
+  `execFileSync("git", ...)` took 600 ms inside vitest and 30 ms in a plain shell, and a file that starts git two hundred times took two minutes instead of ten seconds.
+  A test that starts a program more than a few times finds its path once and gives a script it starts that folder first on `PATH` (`GIT` in `tests/backend/src/ci.test.ts`); Node by `process.execPath` is already a full path.

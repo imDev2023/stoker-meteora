@@ -62,6 +62,7 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 | The Platform Net and the Budget Table | [budget-table.md](budget-table.md) | Any: divides what the Ledger shows was collected |
 | The Burn, the Flywheel and the budget destinations | [burn-and-flywheel.md](burn-and-flywheel.md) | CPMM |
 | Chart Marks and Mentions | [chart-marks.md](chart-marks.md) | Any: reads indexed trades |
+| CI | [ci.md](ci.md) | None: it runs the lint, the backend suite on the test bed, and the contracts |
 | Copy Protection | [copy-protection.md](copy-protection.md) | Any: reads the index alone |
 | Creator Earnings Destinations | [creator-earnings-destinations.md](creator-earnings-destinations.md) | LaunchLab and CPMM |
 | Creator Earnings and the Creator Forward | [creator-earnings.md](creator-earnings.md) | LaunchLab and CPMM |

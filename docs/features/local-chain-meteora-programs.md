@@ -24,6 +24,7 @@ Agent's calls, issue #8, 2026-12-10, the owner's to overrule:
 - Only the customizable migration config is cloned, of DAMM v2's seven: ADR 0031 gives every graduated pool a fee the DBC config chooses.
 - The cache is a folder of the checkout, so each worktree fetches once; `LOCALNET_PROGRAM_CACHE` points several at one folder.
 - CI keeps no cache between runs and fetches on every run: a cache in GitHub Actions would be a copy of Meteora's binaries held by a public repository.
+  Since issue #35 CI runs the backend suite in five shares, each on a runner and a chain of its own, so one push fetches the programs five times, a second each; the fetch tries five times before it gives up.
 - A source that is not devnet is refused by its genesis hash, so a mainnet RPC named by mistake fetches nothing.
 
 ## Settings
@@ -47,7 +48,7 @@ Agent's calls, issue #8, 2026-12-10, the owner's to overrule:
   `startLocalnet` takes a `meteora` option, the same `source`, which only tests use.
 - `tools/stack/src/index.ts` starts every suite's chain through `startLocalnet`, so the stacks need no code of their own.
 - `scripts/meteora-binaries.mjs` is the lint check; it reads the ids from `tools/localnet/meteora.json`.
-- `.github/workflows/ci.yml`: the `backend` job runs the suite on Surfpool, which fetches the programs as the stack starts.
+- `.github/workflows/ci.yml`: each `share` job runs its part of the suite on Surfpool, which fetches the programs as its stack starts (`docs/features/ci.md`).
 
 ## What guards it
 
@@ -85,3 +86,4 @@ What depends on it: every backend and UI test of a coin on DBC or DAMM v2, and t
 
 - 2026-12-10, issue #8: built. The spike's recipe (`spike/meteora-dbc-devnet/localnet.sh`) cloned at every start with `--clone-upgradeable-program`; this keeps a cache so a start needs devnet only for a first fetch or a redeploy, and so Surfpool, which has no clone flag, loads the same files.
   Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), which settles the spike's open question; the cache is kept because it is what lets a chain start with devnet out of reach.
+- 2026-12-10, issue #35: CI's five shares each fetch the programs; still no cache in CI, which stays the owner's call.

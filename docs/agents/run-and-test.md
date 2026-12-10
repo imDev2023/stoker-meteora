@@ -24,15 +24,15 @@ The text is the original's, one sentence a line.
   `LOCALNET_PROGRAM_CACHE` moves the cache, for one cache shared by every worktree.
 - When devnet redeploys a program nothing is to be done by hand: the next start of any chain fetches it.
   If a suite fails right after such a line, the program changed under the code, on devnet as on the local chain: read Meteora's changelog and the knowledge base, move the SDK and the code, and if DBC now stores a config differently record `tests/backend/src/fixtures/dbc-standard-config.json` again from a config made on the new program.
-  The cache holds one version, so the old program cannot be brought back; CI has no cache at all and fetches on every run.
+  The cache holds one version, so the old program cannot be brought back; CI has no cache at all, and each of its five shares fetches on every run.
 - The programs run the same on both runtimes: the spike's whole flow (46 transactions: configs, launches, trades, the tax, `create_locker`, `migration_damm_v2`, additions to a locked position) passed on `solana-test-validator` and on Surfpool on 2026-12-10 (#8).
   Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), so it needs no file at all; the cache is kept because it is what starts a chain offline.
 
 ## The suites
 
 - Tests: `pnpm test:backend` and `pnpm test:ui`, each on its own throwaway stack; the chain takes a free block of ports, so checkouts and agents can run suites side by side (`TEST_RPC_PORT` pins it).
-  `pnpm lint`, `pnpm typecheck`; CI runs both plus the backend suite.
-  The lint also runs checks of its own: the web's type scale and contrast (`apps/web/scripts`), `CLAUDE.md`'s size, Row-Level Security on every table of the latest migration snapshot (`scripts/row-security.mjs`, #201), and that git holds no program of Meteora's nor any program file outside the fixtures (`scripts/meteora-binaries.mjs`, #8).
+  `pnpm lint`, `pnpm typecheck`; CI runs both plus the backend suite, in five shares ("CI", below).
+  The lint also runs checks of its own: the web's type scale and contrast (`apps/web/scripts`), `CLAUDE.md`'s size, Row-Level Security on every table of the latest migration snapshot (`scripts/row-security.mjs`, #201), that git holds no program of Meteora's nor any program file outside the fixtures (`scripts/meteora-binaries.mjs`, #8), and that CI's shares of the backend suite are the whole suite, each test file once (`scripts/backend-shares.mjs`, #35).
   Without docker, `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres` makes the stack create a throwaway database on that server instead (the user a superuser, since the stack gives each database to a plain owner role, `launchpad_stack`, that the migrations and the API use, #201; the Hyperdrive binding refuses a URL without a password); `STACK_LOG_DIR` keeps each process's log.
   The backend suite takes about eight minutes on Surfpool.
   `UNITS_REPORT=<file> pnpm test:backend` also writes, as the suite ends, what every kind of transaction used of its compute-unit limit (`tests/backend/src/units.ts`, #282): run it after Raydium upgrades a program or a builder gains an instruction, and read `docs/agents/traps/chain.md` before sizing a limit from it.
@@ -79,14 +79,14 @@ The text is the original's, one sentence a line.
 - After each run the Indexer also looks for other pools holding our coins (#256, `apps/api/src/evm/outside.ts`): one more `eth_getLogs` a range for every pool created on the chain's Uniswap v2, v3 and v4 venues, and one or two for their swaps once any is found, behind the Indexer's own cursor.
   On the free tier that is about twice the Indexer's `eth_getLogs` while it catches up; the owner's choice of an RPC tier (#279) should count it.
 - `evm-site.test.ts` (#256) moves the fork's clock forward (an hour for a Graduation Hold, then a Creator Lock's cliff and half its release, about two and a half weeks): files run one after another, and no later file reads a time from before it; a test that needs a coin's clock fresh launches its own coin.
-- The ABIs and the bytecode in `packages/evm/src/generated/` come from the contracts' build: after a contract change, `forge build` in `contracts/` (a clean build of everything takes about five minutes), then `node packages/evm/scripts/artifacts.mjs`, and commit the result; CI's `contracts` job runs it with `--check`.
+- The ABIs and the bytecode in `packages/evm/src/generated/` come from the contracts' build: after a contract change, `forge build` in `contracts/` (a clean build of everything takes about five minutes), then `node packages/evm/scripts/artifacts.mjs`, and commit the result; CI's `foundry` job, whose verdict is `contracts`, runs it with `--check`.
   A contract slice that changes an event changes what the Indexer reads: rerun the backend suite with the fork after regenerating.
 
 ## The EVM contracts
 
 - `contracts/` is a Foundry workspace of its own (#241): `./script/deps.sh`, then `forge test --no-match-path 'test/fork/**'` with no RPC, and `forge test --match-path 'test/fork/**'` with `ROBINHOOD_RPC_URL`, an archive endpoint (from a worktree, through `direnv exec "/Volumes/Farhan/Work Folder/Dev/AI/stoker" sh -c '...'`).
   It touches no stack, no port and no suite of the site, so it runs beside anything; its gotchas are at the end of `contracts/README.md`.
-  CI's `contracts` job runs the fork tests only where the repository has the `ROBINHOOD_RPC_URL` secret, which only the owner can set.
+  CI's `foundry` job runs the fork tests only where the repository has the `ROBINHOOD_RPC_URL` secret, which only the owner can set.
 
 ## The devnet rehearsal
 
@@ -103,6 +103,24 @@ Nothing is deployed from this repository to those Workers or domains (`CLAUDE.md
   The keypairs, the database password and the operator token are files under `~/.config/stoker/devnet/` on the owner's Mac, never in the repo; under `~/.config/stoker/mainnet/` only the database password, the operator token, the webhook id and secret, `mint-key-secret` remain (the three wallet keypairs were deleted after the Worker secrets were set and live on paper and in a Phantom wallet; `platform-token.json` was stored on the mainnet API and deleted on 2026-10-24, so the production database holds the STOKER mint key's only copy; `OPERATIONS_KEY` can never be re-put from a file, so never delete the `stoker-api` Worker).
   The owner's shared API keys are in `~/.config/env/global.env`, loaded by direnv through the project's `.envrc`; an agent's shell has not run direnv, so read one in a subshell (`set -a; source ~/.config/env/global.env; set +a`) and never print a value.
   That token reads the zone's settings (`always_use_https` was off on 2026-10-08, a #23 item) but not its DNS.
+
+## CI
+
+The record is `docs/features/ci.md`; this is what a session needs day to day.
+
+- Wait for three names on a pull request's head, as before: `check`, `backend` and `contracts`.
+  `gh pr checks` lists more lines than those: `scope` (what the push must run), `share (1)` to `share (5)` (the backend suite, each share on a runner and a stack of its own) and `foundry` (the contracts).
+  `backend` and `contracts` are the verdicts on the shares and on `foundry`: green when all passed or when none was due, red when one failed, was cancelled or never ran.
+- What runs: Markdown alone runs `check` alone, and the other two names turn green within a minute or two.
+  Anything else runs every share.
+  `foundry` runs only when the push changes `contracts/`, `packages/evm/`, the workflow or `scripts/ci-scope.mjs`, and on every push to `main`; a `share` or `foundry` line that reads `skipping` is not a fault.
+- A newer push to a pull request cancels the run of the push before it.
+- A share's log holds its files' results, and its summary on the run's page lists what each file took; `backend`'s summary has each share's time and the whole wait.
+- One share by hand: `BACKEND_SHARE=2/5 pnpm test:backend`; `node scripts/backend-shares.mjs show` prints what each share holds.
+  A failure in CI that the whole suite does not show on the Mac is first to be tried as its share.
+- A new test file is in a share from its first push, dealt as a file of median time.
+  The times the shares are dealt by are in `tests/backend/shares.json`; record them again when the shares have grown uneven: `gh run download <run id> --pattern 'backend-share-*' --dir <a folder>`, then `node scripts/backend-shares.mjs record <that folder>`.
+- A share that stops at once with "the local chain cannot start ... devnet could not be reached" met devnet down or limiting its runner: run the failed job again (`gh run rerun <run id> --failed`).
 
 ## CI's one secret in this repository
 
