@@ -102,6 +102,9 @@ The text is the original's, one sentence a line.
 
 ## What a test must set up
 
+- An alert raised through an API started without `ALERT_WEBHOOK_URL` stays owed to the webhook (#34), and the suite's own API posts it to the shared alert sink on its next delivery pass, which any manual job or cron run makes: such a test resolves its alert before it ends (`operator.test.ts` runs the job again), and a test that counts what the sink received filters by its own kind, subject and `raisedAt`.
+- A second chain inside a test file goes on Surfpool on a port pair of its own (`local-chain.test.ts` sets `LOCALNET_RUNTIME` for the one call and puts it back): a `solana-test-validator` takes a block of some sixty ports and a minute.
+
 - The Snipe Window is 40 slots on the backend stack (`startStack`'s `snipeWindowSlots`; a buy inside it, then one after a wait of about 16 s, `trust.test.ts`) and 100,000 on the UI stack (`global-setup.ts`), so every seeded trade is a snipe and the coin baselines never depend on how long the seed took; the card prints whatever window the API reports ("the launch's first 100,000 slots (about 11 hours)" in the shots).
   Three buys sent at once on a fresh curve fail two of them with 6004 at the default 1% slippage, since each was quoted before the others landed: make a test's snipes one after another.
 - Copy Protection refuses a second coin with a launched coin's name, ticker or image for the test stack's 45-second window, so the backend client's `prepare` gives every launch a name and ticker of its own (`uniqueTag`) and the UI suite's `launchViaApi` and `fillForm` a picture of its own (`coinImage(symbol)`); a test that launches two coins with the same explicit ticker from different wallets within 45 seconds sees the second refused with 409. A PNG with fewer than 6 hash bits (flat, or one straight edge) is never compared, so a test that wants an image copy caught uses stripes.

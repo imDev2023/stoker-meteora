@@ -3,7 +3,17 @@
 The record of what was built, merged, decided and redeployed, with its dates.
 The sections below are `CLAUDE.md`'s read-first paragraph as it stood on 2026-11-12, moved here whole, one sentence a line, grouped by subject in rough date order.
 Where it says "the settled bullet below", read `settled.md`.
-The live frontier (what is next, what is deployed, what the owner owes) is in `CLAUDE.md`; when a line leaves the frontier, it is appended to the log at the end of this file with its date.
+The live frontier (what is next, what is deployed, what the owner owes) is in `CLAUDE.md`; when a line leaves the frontier, it becomes an entry of the log with its date.
+
+## Where a new entry goes
+
+Since 2026-12-10 an entry is a file of its own under `docs/agents/history/`, never a new line of this file (#58).
+Every lane used to append its line after this file's last one, so two pull requests that each recorded something conflicted there, and each conflict cost another run of CI.
+
+- Name the file `<YYYY-MM-DD>-<a few words>.md`, in lower case with hyphens, the ticket's number first among the words when there is one: `2026-12-10-58-shared-places.md`.
+- Open it with `# <that date>` and what happened in a line (`# 2026-12-10: ...`, or `# 2026-12-10, the evening: ...`), then say the rest below, one sentence a line; a title alone is a whole entry when a line says it all.
+- The log is read in the order of the names, after this file: `ls docs/agents/history`, or `cat docs/agents/history/*.md` for all of it.
+- This file keeps every line it has and takes no new one: `pnpm lint` fails on an entry here dated after 2026-12-10, and on a file of the folder that is not named and opened as above (`scripts/checks/history-entries.mjs`).
 
 ## The PRD and the rehearsal
 
@@ -61,7 +71,7 @@ Push every working branch: a cloud session can't see a local-only branch and reb
 
 ## Log
 
-Newest last, one dated line or short paragraph per event.
+Newest last, one dated line or short paragraph per event, through 2026-12-10; every later entry is a file under `docs/agents/history/` ("Where a new entry goes", above).
 
 - 2026-11-12: `CLAUDE.md` cut from 126,567 bytes to an index; its long form moved to `docs/agents/`, a lint check holds it under 20,000 bytes, and a SessionStart hook fast-forwards the main checkout.
 - 2026-11-12: Supabase's security advisor flagged both databases (no Row-Level Security on any table, so the anon key could read them through the Data API); the owner switched the Data API off in both projects the same day, every `/rest/v1/` request answers 503 since, and the durable fix (Row-Level Security on every table, with a lint check) is #201.
@@ -114,3 +124,4 @@ Newest last, one dated line or short paragraph per event.
 - 2026-12-10, #33 (lane `web`): the site's inherited defects from #30. The contrast lint reads the tokens as the cascade resolves them (`apps/web/scripts/tokens.mjs`) and prints the same 39 lines in dark as in light, with no colour moved; `card.mjs` holds the share cards' colours to Teal's dark block and `api-reference.mjs` the `/api` reference's operator section to the API, both in `pnpm lint`; the sitemap lists `/api` once and the five pages it listed without a canonical link use `pageMeta`; the one-row footer says `RISK_SENTENCE`; a chart offers "Posts" only once its coin has a post; the operator page drops a refused token. The owner's verdicts of the same day on #30: the unused `Gated` export removed, and Switzerland named to every visitor (`EXCLUDED_REGIONS`, ADR 0028). 244 baselines re-shot, each measured against `main` and looked at, and proven by two plain runs of the whole UI suite (358 passed).
 - 2026-12-10, lane `chain`: the tracer bullet (#10). A second venue, `meteora`, behind the seam (`apps/api/src/venues/meteora`): a standard coin paired with SOL is launched on a DBC config the operations wallet makes on first use (the config registry, table `launch_configs`, migration `0041`), traded on its curve, bought out by a partial fill, graduated by the graduation watch into a DAMM v2 pool whose whole liquidity is one locked position of the platform's, and traded there, each amount the API's quote, with the Indexer storing all of it. `LAUNCH_VENUE` stays `launchlab` by default, so nothing a visitor sees changed. The tracer's test runs on a second API with a database of its own; the relay had started the ticket twice, and the first session kept it.
 - 2026-12-10, lane `papers`: the second docs round (#53, PR #55), from the findings of the fee and earnings records (#45) and the launch type and reward records (#43). Dated notes under ADRs 0009, 0011, 0020 and 0021; `CONTEXT.md` (Active Day, Flywheel), the api-jobs trap, `settled.md` and the mainnet runbook corrected in place; three comments (`packages/db/src/schema.ts`, `packages/contract/src/launchModes.ts`, `tools/mainnet/platform-config.ts`); the feature records that quoted them brought into step. Left to others by the ticket: the Creator Lock's "after Graduation" (#13), and what a trader pays on the curve in ADR 0031 and `CLAUDE.md`, which waits for the owner's answer on #12.
+- 2026-12-10, lane `api`: the API's and the local chain's inherited defects (#34, PR #63), the items of #30 that live in `apps/api`, `packages/contract` and `tools/localnet`, each with a failing backend test first. Stoker's testnet 46630 `EVM_DEPLOYMENTS` block and its logs endpoint are out of this project's `env.devnet`, and `scripts/deploy-targets.mjs` refuses the rehearsal's nine contracts in a wrangler file. The API: the CORS rule allows the region gates' `PUT`, a stored gates table that is not JSON reads as empty, `reward_tax_unlocked` is resolved when the tax is final, an alert raised with no webhook stays owed until one is named, a manual run answers with its own run (`settleJob`), a Creator Lock's claim is a prepare request, and the operator's and Helius's paths are never counted or refused for an API key. The local chain: Surfpool takes a chosen port, so `pnpm localnet` runs on it, the local PlatformConfig names port 3100, and the SOL route pools' reserves follow `LOCAL_QUOTE_PRICES_USD`. Left to the owner on #30: whether a key should have a prepare limit of its own. The relay started two sessions on this ticket 13 seconds apart; the second stood down and landed #51 (PR #56) instead.

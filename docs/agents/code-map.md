@@ -1,8 +1,27 @@
 # Code map
 
 What each package holds, in full.
-Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; `CLAUDE.md` keeps the index.
+Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; the index `CLAUDE.md` kept followed on 2026-12-10 (#58) and opens this file, and `CLAUDE.md` points here.
 The text is the original's, one sentence a line.
+
+## In short
+
+A line or two for each package: what `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was brought under 18,000 bytes (#58).
+Keep it true when a package is added or moved; everything under "In full" says the same at length.
+
+- `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only; what the rebuild replaces first.
+  The Meteora venue is its subpath `@launchpad/chain/meteora` (#9).
+- `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
+- `packages/contract` - the zod API contract shared by the API and every client.
+- `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
+- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five crons, which run sixteen jobs (in full below).
+- `apps/api/src/venues` - the venue seam (`docs/features/venue-seam.md`): the API's one way to a coin's chain; lint-held.
+- `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
+- `tools/localnet` - the local chain with Raydium's devnet programs and Meteora's, fetched from devnet at start into an ignored cache (#8); `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
+- `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
+- `scripts` - `lint.mjs` is `pnpm lint`: eslint, then every check; a new check is a new file in `scripts/checks/` (`docs/features/lint.md`).
+
+## In full
 
 - `packages/chain` - LaunchLab and CPMM PDAs, instruction builders from the IDLs (Anchor coder), launch, curve and pool trades (transfer-fee aware, `transferFee.ts`; referral share fee), migration, decoder.
   The Creator Lock (ADR 0023): its limits and the rule constraints that admit one in `shape.ts`, the reader, the unlock arithmetic and the claim in `creatorLock.ts`, proven by `tests/backend/src/creator-lock.test.ts`.
@@ -23,8 +42,12 @@ The text is the original's, one sentence a line.
   Since stoker-meteora #21 (migration `0040`) a Launch and a draft carry `venue` (`launchlab` on Solana, null on an EVM chain) and `config`, the venue's on-chain config the launch was made on (LaunchLab's GlobalConfig, the column that was `global_config`); the check `launches_venue` holds every Solana Launch to a venue.
   Since #10 (migration `0041`) `launch_configs` is the config registry: one row per on-chain config the platform made for new launches on Meteora, keyed by venue, Quote Asset, launch options and Graduation Target, never updated or deleted; a Launch's `venue` may be `meteora`, with a DBC config as its `config`.
   Every table is declared with `.enableRLS()` (Row-Level Security with no policy, #201: the API is the tables' owner, any other role reads nothing); `src/migrate.ts`'s `runMigrations` applies the migrations and then refuses a database where a `public` table lacks it (`tablesWithoutRowSecurity`).
-- `scripts` - the lint's own checks: `claude-md-size.mjs` (`CLAUDE.md` under 20,000 bytes), `row-security.mjs` (every table of the latest migration snapshot has Row-Level Security; a snapshot's path as its argument checks that one), `evm-deployments.mjs` (every record under `packages/evm/deployments/` is whole and held to the API's type, stoker#251), `deploy-targets.mjs` (no wrangler file names a Worker, domain, database or bucket of stoker's), `feature-records.mjs` (every record under `docs/features/` has its sections, is indexed and names files that exist) `meteora-binaries.mjs` (git holds no program of Meteora's nor any program file outside the fixtures, #8) and `web-imports.mjs` (the eslint rule that keeps `apps/web` a pure client still refuses each import it must, ADR 0003).
-  Two are CI's (#35, `docs/features/ci.md`): `ci-scope.mjs` decides what a push must run (Markdown alone runs `check` alone; the contracts only when the EVM side or CI changed, and on `main`), and `backend-shares.mjs` is the lint's check that CI's shares of the backend suite are the whole suite, each file once, with `show`, `summary` and `record` for the shares' times.
+- `scripts` - `lint.mjs` is `pnpm lint` (#58; the record is `docs/features/lint.md`): eslint, then every check, each a file that exits 0 or says what is wrong; all of them run, and every failure is named at the end.
+  No file lists the checks: `pnpm lint --list` prints each one, in the order they run, with what it holds, and `pnpm lint <name>` runs one alone.
+  A new check is a new file in `scripts/checks/` that opens with one `// ` line saying what it holds; the runner finds it there, so two pull requests that each add a check edit no common line.
+  The folder holds `claude-md-size.mjs` (`CLAUDE.md` under its 20,000-byte cap, measured as it would stand on `main`, with a margin of 1,000), `history-entries.mjs` (every entry under `docs/agents/history/` is a file named by its date) and `lint-line.mjs` (the `lint` line of `package.json` is the runner alone) and every check added since.
+  The checks that predate the folder stay where records, tests and CI name them, in `scripts/` and `apps/web/scripts/`, and the runner's `PREDATING` names each once, with what it holds.
+  Two files here are CI's (#35, `docs/features/ci.md`): `ci-scope.mjs` decides what a push must run (Markdown alone runs `check` alone; the contracts only when the EVM side or CI changed, and on `main`) and is no check, and `backend-shares.mjs` is the lint's check that CI's shares of the backend suite are the whole suite, each file once, with `show`, `summary` and `record` for the shares' times.
 - `packages/contract` - zod API contract shared by the API and every client.
   `src/venues.ts` (stoker-meteora #21): `LAUNCH_VENUES` and `LaunchVenue`, the venues a Solana coin can launch on, and `venue` on every `LaunchSummary` (null on an EVM chain).
   Since #10 the venues are `launchlab` and `meteora`, and a `LaunchSummary` carries `config`, the on-chain config the coin launched on (null on an EVM chain).
@@ -111,6 +134,7 @@ The text is the original's, one sentence a line.
 - `tests/backend` - black-box tests: only HTTP API and chain, never internals.
   `meteora-programs.test.ts` (#8) holds the local chain to Meteora's programs: the three are executable, one `create_config2` replayed from the spike's devnet transaction (`src/fixtures/dbc-standard-config.json`) stores what devnet's DBC stored, the cache follows a stand-in devnet's deployments and stands in for it when it is out of reach, and the lint check fails on a binary in git.
   `meteora-tracer.test.ts` (#10) is the tracer bullet: on a second API whose new launches go to Meteora (`meteora.ts`: the suite's chain and stand-ins, a database and an operations wallet of its own, `LAUNCH_VENUE=meteora`), one standard coin paired with SOL is launched with a First Buy on a config made on first use, bought, sold, bought out by a partial fill, graduated by one run of the graduation watch into one locked position the operations wallet holds, and traded on its DAMM v2 pool, each amount the API's quote, read from the board, the coin endpoint, the trades and the candles before and after; a LaunchLab coin is indexed, quoted and traded by the same API beside it; and on the chain alone a taxed coin proves that DBC holds a trade's floor to what reaches the wallet.
+  `local-chain.test.ts` (#34) holds the local chain's own settings: Surfpool on a chosen port, the local PlatformConfig's site, and the SOL route pools' reserves worked out from the stack's prices; `deploy-targets.test.ts` (#34) runs `scripts/deploy-targets.mjs` on copies of the wrangler files that name a Worker or an EVM contract of stoker's.
   `shares.ts` (#35) deals the test files into the shares CI runs at once, by the times in `shares.json`; `vitest.config.ts` runs one share when `BACKEND_SHARE=<n>/<shares>` is set and writes what each file took, through `times.ts`, when `BACKEND_REPORT` names a file; `src/ci.test.ts` proves the dealing, the lint's check and `scripts/ci-scope.mjs`.
   `src/units.ts` (#282) is the one tool among them: with `UNITS_REPORT=<file>` the suite ends by writing what every kind of transaction used of its compute-unit limit (`docs/agents/traps/chain.md`).
   `src/solana-rpc.ts` (#52) is the stand-in for one API's Solana RPC provider, a JSON-RPC proxy in front of a stack's local chain that sends without the node's preflight, runs a test's own step before a transaction goes on, answers an account's data as changed, or pins the blockhash (`startSolanaRpcStandIn`, `startApiBehind`); `reward-engine-faults.test.ts` uses it on a stack of its own for a payout and a Reward Sale that fail on chain, a paused pool and two payouts on one blockhash, and `budget-minimum.test.ts`, `creator-ladder-versions.test.ts` and `mainnet-day-lengths.test.ts` hold the Burn's minimum, the Creator Ladder across versions and the day lengths mainnet refuses.

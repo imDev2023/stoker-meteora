@@ -134,9 +134,9 @@ Value today: no Listing exists on mainnet, since nothing is deployed there; the 
 | Chain profile: chain id, finality depth, blocks read again, widest log range, explorer, wallet RPC, Multicall3, the native asset and its price twin, Uniswap's addresses | `ROBINHOOD_CHAIN` and `ROBINHOOD_TESTNET` in `packages/evm/src/chains.ts` | 4663 and 46630; `finalityDepth` 25; `rereadBlocks` 25; `logBlockRange` 10 | A slice, in code |
 | The chains and the networks a deployment may name | `EVM_CHAINS` and `EVM_NETWORKS` in `packages/evm/src/chains.ts`; `CHAINS` in `packages/contract/src/chains.ts` | `robinhood`; `robinhood` and `robinhood-testnet`; `solana`, `robinhood` | A slice, in code |
 | A First Buy's gas allowance | `FIRST_BUY_GAS` in `packages/evm/src/chains.ts` | 330000 native, 440000 ERC-20 | A slice, after measuring again |
-| The deployments an API reads | The API's variable `EVM_DEPLOYMENTS`, parsed by `apps/api/src/chains/evm/config.ts` | Unset at the top level of `apps/api/wrangler.jsonc`; the `devnet` environment carries testnet 46630's block with two `quotes` and `logBlockRange` 20000 | The operator; the lint holds it to the published record |
+| The deployments an API reads | The API's variable `EVM_DEPLOYMENTS`, parsed by `apps/api/src/chains/evm/config.ts` | Unset in every block of `apps/api/wrangler.jsonc` since #34: the `devnet` environment arrived carrying testnet 46630's block, which is stoker's rehearsal, and it was taken out | The operator; the lint holds a block to its published record (`scripts/evm-deployments.mjs`) and refuses stoker's nine addresses in any wrangler file (`scripts/deploy-targets.mjs`) |
 | A chain's RPC | Secret `<CHAIN>_RPC_URL` (today `ROBINHOOD_RPC_URL`); a deployment without one is refused | The owner's secret; not set for this project | The owner |
-| A chain's endpoint for `eth_getLogs` alone | `<CHAIN>_LOGS_RPC_URL` (today `ROBINHOOD_LOGS_RPC_URL`) | A plain variable in the `devnet` environment: the testnet's public RPC | The operator |
+| A chain's endpoint for `eth_getLogs` alone | `<CHAIN>_LOGS_RPC_URL` (today `ROBINHOOD_LOGS_RPC_URL`) | Unset in `apps/api/wrangler.jsonc` since #34 (it went with the block it served); stoker's rehearsal sets the testnet's public RPC | The operator |
 | The server keys | Secrets `<CHAIN>_KEEPER_KEY`, `<CHAIN>_LADDER_KEY`, `<CHAIN>_ROUND_KEY` | The owner's to write; a job without its key does nothing on that chain and says so | The owner |
 | The Keeper's gas ceiling | `gasCeiling` of a deployment in `EVM_DEPLOYMENTS`; default `GAS_CEILING_DEFAULT` in `apps/api/src/chains/evm/sender.ts` | 2 gwei unless set | The operator |
 | The least worth of a Keeper payment | `keeperMinLamports` of a deployment; default the API's `CREATOR_FORWARD_MIN_LAMPORTS` | 10,000,000 lamports unless either is set | The operator |
@@ -355,7 +355,7 @@ The Keeper's `gasCeiling`, `keeperMinLamports`, `keeperMinBalance`, the Indexer'
 - The tax rates and share steps: the factory's `_writeTaxTerms`, and `REWARD_TAX_RATES`, `REWARD_BURN_SHARES` and `REWARD_SHARES_MAX_BPS` in `packages/contract/src/launchModes.ts`, which `apps/api/src/evm/options.ts` answers because the factory has no view of them.
 - The gas of a native payment: `NATIVE_PAYOUT_GAS` and the call's overhead in `contracts/src/StokerHook.sol`, and `OWNER_GAS` in `apps/api/src/chains/evm/keeper.ts`.
 - The top Creator Tier: `TOP_TIER` in `contracts/src/StokerHook.sol` and in `apps/api/src/chains/evm/ladder.ts`.
-- The testnet deployment's addresses: `packages/evm/deployments/46630.json` and `EVM_DEPLOYMENTS` in `apps/api/wrangler.jsonc` (held by `scripts/evm-deployments.mjs`).
+- The testnet deployment's addresses: `packages/evm/deployments/46630.json`, and `STOKER_EVM_CONTRACTS` in `scripts/deploy-targets.mjs`, which lists the same nine as stoker's so no wrangler file here names them (since #34 `EVM_DEPLOYMENTS` in `apps/api/wrangler.jsonc` is unset; a block put there is held to its record by `scripts/evm-deployments.mjs`).
 - The Unaudited statement's sentence: `CONTEXT.md`, ADR 0030 and `apps/web/src/components/UnauditedStatement.tsx`.
 
 ### What cannot change
@@ -399,3 +399,4 @@ The Keeper's `gasCeiling`, `keeperMinLamports`, `keeperMinBalance`, the Indexer'
 - 2026-12-08, stoker#320 (PR stoker#326): a logs-only RPC endpoint a chain.
 - 2026-12-09, PR #4 (the map is #1): this repository set up as a copy of stoker at 2a3ec870; the EVM side is untouched, and CI here runs without `ROBINHOOD_RPC_URL`.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #34: testnet 46630's `EVM_DEPLOYMENTS` block and `ROBINHOOD_LOGS_RPC_URL` are out of this project's `env.devnet`, since the contracts are stoker's rehearsal; `pnpm lint` fails when a wrangler file names one of the nine (`scripts/deploy-targets.mjs`, `tests/backend/src/deploy-targets.test.ts`). The record `packages/evm/deployments/46630.json`, the contracts and the EVM tests are untouched.

@@ -1,11 +1,13 @@
 // The operator view, alerts and fee-change announcements (#22): an internal view of every Launch, round, burn and job
 // run; alerts when a job fails, a round stalls or a Launch is stuck; and a Platform Fee or Creator Fee change that can
 // only be prepared once its announcement's lead time has passed, for the cold admin key to sign.
+import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
 import { Transaction } from "@solana/web3.js";
 import { launchlabCoder } from "@launchpad/chain";
 import { localnetKeys } from "@launchpad/localnet";
-import { FeeAnnouncementList, OperatorAlertList, OperatorOverview, PlatformInfo } from "@launchpad/contract";
+import { freePort, startApi } from "@launchpad/stack";
+import { FeeAnnouncementList, JobRun, OperatorAlertList, OperatorOverview, PlatformInfo } from "@launchpad/contract";
 import { connection, env, fundedWallet, launchedCoin, trade, SOL } from "./client";
 
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
@@ -40,6 +42,93 @@ describe("the operator view", () => {
     const resolved = (await alerts()).find((a) => a.kind === "job_failed" && a.subject === "fee-collector");
     expect(resolved!.resolvedAt).not.toBeNull();
   });
+});
+
+type PostedAlert = { text: string; alert: { kind: string; subject: string; raisedAt: string } };
+
+/** A chat webhook of the test's own: keeps what is posted to it, and holds each answer back for `holdMs`. */
+async function startWebhook(holdMs = 0) {
+  const received: PostedAlert[] = [];
+  let arrived: () => void = () => undefined;
+  const firstPost = new Promise<void>((resolve) => (arrived = resolve));
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      received.push(JSON.parse(body) as PostedAlert);
+      arrived();
+      setTimeout(() => res.writeHead(204).end(), holdMs);
+    });
+  });
+  const port = await freePort();
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${port}`, received, firstPost, stop: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+}
+
+describe("the delivery of alerts, and the answer of a run made by hand (#34)", () => {
+  const job = (url: string, name: string, query = "") => fetch(`${url}/v1/operator/jobs/${name}${query}`, { method: "POST", headers: operator() });
+
+  it("posts an alert raised while no webhook was named as soon as one is", async () => {
+    const h = env();
+    // An API of the same deployment that was never told where alerts go, as one is before the owner sets the secret.
+    const { ALERT_WEBHOOK_URL: sink, ...withoutWebhook } = h.apiVars;
+    expect(sink).toBe(h.alertSinkUrl);
+    const silent = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: withoutWebhook });
+    const since = Date.now();
+    try {
+      expect((await job(silent.url, "quote-registry", "?fail=simulated")).status).toBe(500);
+      // A second pass with nowhere to post changes nothing: the alert is open and still owed to the webhook.
+      expect((await job(silent.url, "metadata-upload")).status).toBe(200);
+      const open = (await alerts()).find((a) => a.kind === "job_failed" && a.subject === "quote-registry");
+      expect(open).toMatchObject({ resolvedAt: null });
+      expect(Date.parse(open!.raisedAt)).toBeGreaterThanOrEqual(since - 1_000);
+      const sent = async () =>
+        ((await (await fetch(h.alertSinkUrl)).json()) as PostedAlert[]).filter((a) => a.alert.kind === "job_failed" && a.alert.subject === "quote-registry" && a.alert.raisedAt === open!.raisedAt);
+      expect(await sent()).toEqual([]);
+
+      // The suite's own API has the webhook, as the deployment does once the variable is set: its next pass posts the
+      // alert (the pass after any job; another job's, so the failed one is not resolved first), and posts it once.
+      expect((await job(h.apiUrl, "metadata-upload")).status).toBe(200);
+      expect(await sent()).toHaveLength(1);
+      expect((await sent())[0]!.text).toBe(open!.message);
+      expect((await job(h.apiUrl, "metadata-upload")).status).toBe(200);
+      expect(await sent()).toHaveLength(1);
+    } finally {
+      await silent.stop();
+      // The job runs again, so its alert is over for every file after this one.
+      expect((await job(h.apiUrl, "quote-registry")).status).toBe(200);
+    }
+    expect((await alerts()).find((a) => a.kind === "job_failed" && a.subject === "quote-registry")!.resolvedAt).not.toBeNull();
+  }, 240_000);
+
+  it("answers a run that failed with that run, not with a run of the same job that started after it", async () => {
+    const h = env();
+    // An API whose webhook is slow to answer, so the failed run's request is still posting its alert while the suite's
+    // own API runs the same job: the newest run of the job is then another one, which is what the answer used to be.
+    const hook = await startWebhook(3_000);
+    const slow = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, ALERT_WEBHOOK_URL: hook.url } });
+    try {
+      const failing = job(slow.url, "metadata-upload", "?fail=simulated");
+      await hook.firstPost;
+      const meanwhile = await job(h.apiUrl, "metadata-upload");
+      expect(meanwhile.status).toBe(200);
+      const later = JobRun.parse(await meanwhile.json());
+      expect(later.status).toBe("succeeded");
+
+      const answer = await failing;
+      expect(answer.status).toBe(500);
+      const failed = JobRun.parse(await answer.json());
+      expect(failed).toMatchObject({ job: "metadata-upload", status: "failed", error: "failure simulated by the operator" });
+      expect(failed.id).not.toBe(later.id);
+      expect(Date.parse(failed.startedAt)).toBeLessThanOrEqual(Date.parse(later.startedAt));
+      expect(hook.received.filter((a) => a.alert.kind === "job_failed" && a.alert.subject === "metadata-upload")).toHaveLength(1);
+      // The later run was a success, so the alert the failed one raised is over.
+      expect((await alerts()).find((a) => a.kind === "job_failed" && a.subject === "metadata-upload")!.resolvedAt).not.toBeNull();
+    } finally {
+      await slow.stop();
+      await hook.stop();
+    }
+  }, 240_000);
 });
 
 describe("fee-change announcements", () => {
