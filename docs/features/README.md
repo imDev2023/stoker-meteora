@@ -78,6 +78,7 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 | The keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
 | A Launch | [launch.md](launch.md) | LaunchLab |
 | The Ledger | [ledger.md](ledger.md) | Any: every venue's jobs write to it |
+| Meteora's programs on the local chain | [local-chain-meteora-programs.md](local-chain-meteora-programs.md) | Meteora: the local chain and CI |
 | Launch configs on the Dynamic Bonding Curve: the launch shape, the fees, the Creator Lock's and the tax's steps | [meteora-launch-configs.md](meteora-launch-configs.md) | DBC and DAMM v2 |
 | The Meteora venue in `packages/chain`: addresses, instructions, quotes and the decoder | [meteora-venue.md](meteora-venue.md) | DBC and DAMM v2 |
 | The operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab and CPMM |

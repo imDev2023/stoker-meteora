@@ -39,7 +39,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - No key is copied from stoker's folder, `~/.config/stoker/` or stoker's Workers: this project's keys are made here, in ignored folders.
 - This repository is public.
   Nothing from stonkfun.xyz or from the private `imDev2023/Stoker-Markets-research` ever comes in, stonkfun.xyz is never fetched, and its copy is never pasted (`docs/agents/traps/research-legal.md`).
-- Meteora: its SDKs (MIT) and the IDLs they ship are what the code is built from; its program source is under a non-commercial licence and is never copied in, and what the local chain may run is in the spike's README (question 6).
+- Meteora: its SDKs (MIT) and the IDLs they ship are what the code is built from; its program source is under a non-commercial licence and is never copied in, and no binary of it is ever committed (`pnpm lint` fails on one).
 - Never edit `apps/api`, `packages/*` or `tools/*` while a backend run is in progress, a comment included, nor `apps/web` during a UI run: the stack hot-reloads and the results are meaningless.
   Finish the whole change, typecheck, then run.
 - Ports 8787, 3000 and 8792 belong to other projects or sessions; this code's are 3100, 8791, 8796, 8797, 8798, 8899 and 5442, and a worktree's own stack takes 8793 and 3101.
@@ -66,7 +66,7 @@ The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
 - `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five jobs (graduation watch, Quote Registry, Fee Collector with the Creator Forward and the rebates, Reward Engine, Burn).
 - `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
-- `tools/localnet` - the local chain with Raydium's devnet programs; `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
+- `tools/localnet` - the local chain with Raydium's devnet programs and Meteora's, fetched from devnet at start into an ignored cache (#8); `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
 - `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
 
 ## Run and test

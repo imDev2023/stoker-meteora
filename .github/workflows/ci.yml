@@ -26,7 +26,11 @@ jobs:
 
   # The black-box backend suite: the API under wrangler, a real Postgres, and the local chain on Surfpool (the Raydium
   # devnet programs from fixtures, embedded in the test process; see tools/localnet), since runners have no
-  # solana-test-validator. With the ROBINHOOD_RPC_URL secret the stack also forks Robinhood Chain under anvil with our
+  # solana-test-validator. Meteora's programs (DBC, DAMM v2, the Locker) are never in git: the chain fetches them from
+  # devnet's public RPC as the stack starts (ADR 0031, tools/localnet/src/meteora.ts), on every run, since a cache kept
+  # here would be a copy of Meteora's binaries held by a public repository. A run that stops at once with "the local
+  # chain cannot start ... devnet could not be reached" met devnet down or limiting the runner: run it again.
+  # With the ROBINHOOD_RPC_URL secret the stack also forks Robinhood Chain under anvil with our
   # contracts deployed (#252); without it (a pull request from a fork gets no secrets) the EVM tests skip by name.
   backend:
     runs-on: ubuntu-latest
