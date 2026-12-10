@@ -57,7 +57,9 @@ test("a token the API refuses is dropped at once, and a reload does not send it 
   await page.goto("/operator");
   await page.getByLabel("Operator token").fill("not-the-operator-token");
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("That token was refused.");
+  // The form's own alert: Next's route announcer is an alert too.
+  const refused = page.locator("form").getByRole("alert");
+  await expect(refused).toHaveText("That token was refused.");
   await expect(page.getByLabel("Operator token")).toBeVisible();
   expect(sent.length).toBeGreaterThan(0);
   expect(new Set(sent)).toEqual(new Set(["Bearer not-the-operator-token"]));
@@ -70,7 +72,7 @@ test("a token the API refuses is dropped at once, and a reload does not send it 
   await expect(page.getByLabel("Operator token")).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(sent).toEqual([]);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(refused).toHaveCount(0);
 
   // The right token still opens the page, and that one is kept across a reload.
   await page.getByLabel("Operator token").fill(stack.operatorToken);
