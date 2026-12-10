@@ -144,6 +144,7 @@ Backend, `tests/backend/src/burn.test.ts` (the stack picks 3 coins and has minim
 Backend, others:
 
 - `tests/backend/src/budget-table.test.ts`, first test: `GET /v1/burns` reads its shares from the Budget Table and its `revenueLamports` equals the net.
+- `tests/backend/src/budget-minimum.test.ts`, on a stack of its own, "waits and grows, is spent by the run after it passes the minimum, and each row waits on its own": with the Platform Token named and the Burn's budget under `BURN_MIN_SPEND_LAMPORTS`, a run buys nothing, writes nothing, sends nothing and calls nothing skipped; a collection that leaves the budget under the minimum grows it and it still waits; the run after it passes the minimum buys and burns with all of it but the slippage allowance; and the Flywheel's budget, still under the same minimum, is left alone by that run.
 - `tests/backend/src/evm-robustness.test.ts`, "every Solana job succeeds with EVM coins on the board, whatever the order of the files": the Flywheel's picks hold no EVM coin (the job itself is deliberately not run there).
 - `tests/backend/src/operator.test.ts`, "shows every Launch, round, burn and job run at a glance, and answers where a wallet's rewards are": parses the overview, which carries the burn count, and asserts nothing about burns.
 - `tests/backend/src/operator.test.ts`, "raises an alert when a scheduled job fails, and resolves it when the job succeeds again": the failed-job alert path, shown with the Fee Collector, not the Burn.
@@ -158,7 +159,7 @@ UI (darwin only, never in CI):
 Promises with no test:
 
 - The Burn does nothing until the Platform Token is named: not tested by a run.
-- A budget under `BURN_MIN_SPEND_LAMPORTS` waits: not tested (the tests fund above it).
+- A budget under `BURN_MIN_SPEND_LAMPORTS` waits when its destination is liquidity: not tested (`tests/backend/src/budget-minimum.test.ts` covers a burn).
 - "the Flywheel budget is too small to split this far": not tested.
 - A liquidity addition waits under `LIQUIDITY_ADD_MIN_LAMPORTS`: not tested for these budgets.
 - A coin paired with another Quote Asset is skipped when the budget points at liquidity: not tested (the test only checks that any skip has a reason).

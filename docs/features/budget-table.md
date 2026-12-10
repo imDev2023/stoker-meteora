@@ -119,6 +119,7 @@ Backend, others:
 - `tests/backend/src/burn.test.ts`, "burns the Platform Token with exactly the burn share of revenue, and the Flywheel's picks with theirs": the Burn's and the Flywheel's remainders are 6000 and 500 basis points of the net before any spending.
 - `tests/backend/src/burn.test.ts`, "runs on its Cron Trigger too, and the Fee Collector's sweep leaves the unspent budgets behind", and `tests/backend/src/fee-collector.test.ts`, "moves the operations wallet's SOL above its float to the treasury once it holds more than the threshold": the sweep leaves every row's remainder behind.
 - `tests/backend/src/rebates.test.ts` (second test): a `rebate` payment raises the row's `spentLamports` by exactly the payment.
+- `tests/backend/src/budget-minimum.test.ts`, on a stack of its own: a row's budget under the Burn's minimum stays the row's, to the lamport, through every run that leaves it waiting; the run that spends it raises the row's `spentLamports` by exactly what the buy cost and takes the same off its `availableLamports`, and the other row's figures do not move.
 
 UI (darwin only, never in CI):
 
