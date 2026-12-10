@@ -35,6 +35,7 @@ async function onMainnet(extra: Record<string, string>, check: (url: string) => 
       GRADUATION_TARGET_LAMPORTS: h.platform.graduationTargetLamports,
       HELIUS_WEBHOOK_SECRET: WEBHOOK_SECRET,
       MINT_KEY_SECRET: "a-test-secret-that-is-at-least-32-characters",
+      ANON_RATE_LIMIT_SALT: "a-test-salt-that-is-at-least-32-characters",
       TURBO_UPLOAD_URL: "https://upload.ardrive.io",
       TURBO_PAYMENT_URL: "https://payment.ardrive.io",
       ARWEAVE_GATEWAY_URL: "https://arweave.net",

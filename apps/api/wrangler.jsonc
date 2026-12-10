@@ -76,8 +76,10 @@
     "SOL_ROUTE_POOLS": "{\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\":\"5xFjKk9ca4K82RgiExkLGHZisPtGkLpWRQoSw3xfLazW\",\"jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL\":\"FHDkeZECVQ2aWkLwhyZtdAsCXeQQop1uNkChDM6cGbYy\"}"
   },
   // Scheduled jobs: five crons for sixteen jobs, every minute, every five, every ten, and at 15 and 45 past the hour
-  // (`CRONS` and `scheduled` in src/index.ts say which job runs on which). Locally, `wrangler dev --test-scheduled`
-  // runs one cron's jobs on GET /__scheduled?cron=<the cron>, and on a bare GET the jobs of all five.
+  // (`CRONS` and `scheduled` in src/index.ts say which job runs on which, and `pnpm lint` fails when this list, the
+  // devnet environment's below or `CRONS` differs from the others: scripts/checks/cron-list.mjs). Locally,
+  // `wrangler dev --test-scheduled` runs one cron's jobs on GET /__scheduled?cron=<the cron>, and on a bare GET the
+  // jobs of all five.
   "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
   "hyperdrive": [
     {
@@ -163,7 +165,8 @@
     }
   }
   // Secrets, set with `wrangler secret put` and in `.dev.vars` locally: OPERATIONS_KEY, HELIUS_WEBHOOK_SECRET,
-  // MINT_KEY_SECRET, OPERATOR_TOKEN, and optionally JUPITER_API_KEY, ALERT_WEBHOOK_URL, and HELIUS_API_KEY together
+  // MINT_KEY_SECRET, ANON_RATE_LIMIT_SALT (32+ random characters; the API refuses to start without it),
+  // OPERATOR_TOKEN, and optionally JUPITER_API_KEY, ALERT_WEBHOOK_URL, and HELIUS_API_KEY together
   // with HELIUS_WEBHOOK_ID (the Indexer then adds each graduated pool to the Helius webhook through its API, never a
   // quote mint; without them the webhook's addresses are managed by hand).
 }

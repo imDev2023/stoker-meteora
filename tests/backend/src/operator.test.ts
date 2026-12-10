@@ -131,6 +131,26 @@ describe("the delivery of alerts, and the answer of a run made by hand (#34)", (
   }, 240_000);
 });
 
+describe("the Operations Wallet's least balance (issue #16's `keeper_low`; its setting's refusal, stoker-meteora #39)", () => {
+  it("is refused when it is not under the sweep's float, which every sweep would leave the wallet short of", async () => {
+    const h = env();
+    const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, KEEPER_MIN_LAMPORTS: h.sweepFloatLamports } });
+    try {
+      expect((await fetch(`${api.url}/health`)).status).toBe(500);
+      await expect.poll(() => api.log(), { timeout: 10_000 }).toContain(`KEEPER_MIN_LAMPORTS (${h.sweepFloatLamports}) must be below SWEEP_FLOAT_LAMPORTS (${h.sweepFloatLamports})`);
+    } finally {
+      await api.stop();
+    }
+    // One lamport under the float is a floor a sweep leaves the wallet above.
+    const under = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, KEEPER_MIN_LAMPORTS: (BigInt(h.sweepFloatLamports) - 1n).toString() } });
+    try {
+      expect((await fetch(`${under.url}/health`)).status).toBe(200);
+    } finally {
+      await under.stop();
+    }
+  }, 120_000);
+});
+
 describe("fee-change announcements", () => {
   it("can't be prepared before the announced time, and after it builds the admin's transaction which changes the fees", async () => {
     const original = PlatformInfo.parse(await (await api("/v1/platform")).json());

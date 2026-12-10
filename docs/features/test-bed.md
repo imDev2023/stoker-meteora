@@ -198,6 +198,7 @@ What the stack sets on the API beside the addresses, each a figure of another fe
 | `FLYWHEEL_TOP_N` | 3 | 10 |
 | `REFERRAL_SHARE_BPS` | 50 | 50 |
 | `ANON_RATE_LIMIT_PER_MINUTE`, `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` | 1,000,000 each | 300, 25 |
+| `ANON_RATE_LIMIT_SALT` | 64 random hex characters, new for each stack | a secret the owner sets; the API does not start without one (#39) |
 | `MENTIONS_COINS_MAX` | 100 | 10, the default in `apps/api/src/env.ts` |
 | `COUNTRY_HEADER` | `x-test-country` | refused on mainnet |
 | `PRICE_SOURCE`, `SOL_ROUTE_SOURCE` | `static`, `raydium-cpmm` | `jupiter`; both stack values refused on mainnet |
@@ -363,3 +364,4 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-12-10, #52: the Solana RPC stand-in, for the Reward Engine's tests of a failed payout, a failed sale, a paused pool and two payouts on one blockhash.
 - 2026-12-10, issue #13: `startMeteoraApi` takes settings of its own for its API, and `tests/backend/src/meteora-lock.test.ts` uses them to shorten a Creator Lock's day.
 - 2026-12-10, #61: Surfpool's start is made again when it loses one of its two ports ("Address already in use", seen once in CI); the start that never returns when the port is lost earlier is #68, open.
+- 2026-12-10, #39: the stack gives its API a limiter's salt; `tests/backend/src/database.ts` (`ownDatabase`) makes a test a database of its own on the stack's server, for what must not reach the suite's (a Ledger entry nothing can take back, a migration as another role).

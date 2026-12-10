@@ -187,6 +187,12 @@ export type Bindings = {
   ANON_RATE_LIMIT_PER_MINUTE?: string;
   /** Prepare requests (transactions built for a wallet) a minute one IP may make without an API key; 25 unless set. */
   ANON_PREPARE_RATE_LIMIT_PER_MINUTE?: string;
+  /**
+   * The key the anonymous limiter hashes a caller's IP address with (stoker-meteora #39), so the stored hash cannot be
+   * turned back into an address by hashing every address there is. A secret of at least 32 characters; the API
+   * refuses to start without it, since there is no limiter without a salt.
+   */
+  ANON_RATE_LIMIT_SALT: string;
   /** The PlatformConfig's admin, the cold key that signs fee changes (ADR 0004); PLATFORM_CONFIG is derived from it. */
   PLATFORM_ADMIN: string;
   /**
@@ -287,6 +293,8 @@ export type Config = {
   feeChangeLeadSeconds: number;
   anonRateLimitPerMinute: number;
   anonPrepareRateLimitPerMinute: number;
+  /** The secret the anonymous limiter keys its hash of an IP address with. */
+  anonRateLimitSalt: string;
   quoteRuleWritesMax: number;
   solRoute: SolRouteConfig | null;
   arweave: ArweaveConfig;
@@ -376,10 +384,13 @@ export const EMPTY_ACCOUNT_RENT_LAMPORTS = 890_880n;
 const QUOTE_RULE_WRITES_DEFAULT = 120;
 /** On mainnet a fee change to every live curve is announced at least this long ahead, whatever the setting says. */
 const FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS = 60 * 60;
+/** On mainnet a change to the Reward Round rules is announced at least a day ahead, whatever the setting says: ADR 0006 promises holders that day. */
+const REWARD_RULES_LEAD_MAINNET_MIN_SECONDS = 24 * 60 * 60;
 
 export type SolRouteConfig = { source: "jupiter" } | { source: "raydium-cpmm"; pools: Map<string, PublicKey> };
 
 const MINT_KEY_SECRET_MIN_LENGTH = 32;
+const ANON_RATE_LIMIT_SALT_MIN_LENGTH = 32;
 
 /**
  * Every coin's metadata URL is built from this address and written on-chain at launch, where nobody can change it
@@ -431,6 +442,8 @@ function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
     throw new Error(`REBATE_WEEK_SECONDS shortens the Rebate Week for tests; on mainnet it is a UTC week (${REBATE_WEEK_DEFAULT_SECONDS} seconds), so leave it unset`);
   if (env.FEE_CHANGE_LEAD_SECONDS && seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") < FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS)
     throw new Error(`FEE_CHANGE_LEAD_SECONDS must be at least ${FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS} on mainnet: a fee change hits every live curve at once`);
+  if (env.REWARD_RULES_LEAD_SECONDS && seconds(env.REWARD_RULES_LEAD_SECONDS, "REWARD_RULES_LEAD_SECONDS") < REWARD_RULES_LEAD_MAINNET_MIN_SECONDS)
+    throw new Error(`REWARD_RULES_LEAD_SECONDS must be at least ${REWARD_RULES_LEAD_MAINNET_MIN_SECONDS} on mainnet: holders are promised a day's notice of a change to the Reward Round rules (ADR 0006)`);
 }
 
 /** A followed account is read again a quarter of an hour after its last read, unless `INDEXER_POLL_SECONDS` says otherwise. */
@@ -453,6 +466,16 @@ const SWEEP_FLOAT_MIN_LAMPORTS = TOKEN_ACCOUNT_RENT_LAMPORTS * SWEEP_ACCOUNTS_PE
 function mintKeySecret(raw: string | undefined) {
   if (typeof raw !== "string" || raw.length < MINT_KEY_SECRET_MIN_LENGTH)
     throw new Error(`MINT_KEY_SECRET must be a secret of at least ${MINT_KEY_SECRET_MIN_LENGTH} characters`);
+  return raw;
+}
+
+/**
+ * The anonymous limiter's salt. There is no fallback: with none, or a short one, the hash of an IP address is one
+ * anybody can compute for every address there is, which is the address itself in another spelling.
+ */
+function anonRateLimitSalt(raw: string | undefined) {
+  if (typeof raw !== "string" || raw.length < ANON_RATE_LIMIT_SALT_MIN_LENGTH)
+    throw new Error(`ANON_RATE_LIMIT_SALT must be a secret of at least ${ANON_RATE_LIMIT_SALT_MIN_LENGTH} characters: the anonymous rate limit hashes each caller's IP address with it`);
   return raw;
 }
 
@@ -528,6 +551,7 @@ export function config(env: Bindings): Config {
     referralShareBps: bps(env.REFERRAL_SHARE_BPS, "REFERRAL_SHARE_BPS", 50),
     anonRateLimitPerMinute: perMinute(env.ANON_RATE_LIMIT_PER_MINUTE, "ANON_RATE_LIMIT_PER_MINUTE", 300),
     anonPrepareRateLimitPerMinute: perMinute(env.ANON_PREPARE_RATE_LIMIT_PER_MINUTE, "ANON_PREPARE_RATE_LIMIT_PER_MINUTE", 25),
+    anonRateLimitSalt: anonRateLimitSalt(env.ANON_RATE_LIMIT_SALT),
     feeChangeLeadSeconds: env.FEE_CHANGE_LEAD_SECONDS ? seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") : FEE_CHANGE_LEAD_DEFAULT_SECONDS,
     quoteRuleWritesMax: env.QUOTE_RULE_WRITES_MAX ? seconds(env.QUOTE_RULE_WRITES_MAX, "QUOTE_RULE_WRITES_MAX") : QUOTE_RULE_WRITES_DEFAULT,
     solRoute: solRouteConfig(env),

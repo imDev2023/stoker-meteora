@@ -10,12 +10,13 @@ Every one of those tables has Row-Level Security switched on, with no policy and
 Postgres does not apply Row-Level Security to a table's owner, and the API connects as that owner, so the API reads and writes exactly as it did before.
 Every other role gets nothing, whatever it was granted: a read answers zero rows without an error, an update or a delete touches zero rows, and an insert is refused with SQLSTATE `42501`.
 That is what closes a hosted Postgres's own HTTP API over the same schema (Supabase's Data API, which is PostgREST, behind an anon key that is designed to be public): its `anon` and `authenticated` roles have nothing to read.
-Two kinds of role still pass it: a superuser, and Supabase's `service_role` key, which passes by design and is a secret the project never uses or publishes.
+Three kinds of role still pass it: a superuser, a role with `BYPASSRLS`, and Supabase's `service_role` key, which passes by design and is a secret the project never uses or publishes.
+The migrations refuse to run as either of the first two (#39): the tables belong to the role that migrates and the API connects as it, so under such a role nothing run against the database could show that Row-Level Security holds.
 
 What each party can rely on:
 
 - A visitor, a Creator or a trader: the site and every client read through the API alone; no second door onto the tables gives rows away.
-- The operator: migrations are applied from a machine, never by the Worker, and `runMigrations` ends by refusing a database where any `public` table lacks Row-Level Security.
+- The operator: migrations are applied from a machine, never by the Worker; `runMigrations` begins by refusing a role that is a superuser or has `BYPASSRLS`, before it makes anything, and ends by refusing a database where any `public` table lacks Row-Level Security.
 - A developer: a table declared without `.enableRLS()` fails `pnpm lint`, so it cannot reach `main` through CI.
 - A test author: the test stack's database belongs to a plain role that is neither a superuser nor exempt, so a green backend suite is proof that the owner's path works under Row-Level Security.
 
@@ -78,6 +79,7 @@ The standing rules beside it, and where each is written:
 | Local database for `wrangler dev` | `localConnectionString` in `apps/api/wrangler.jsonc`, top level | the dev database of `docker-compose.yml`: user `launchpad`, database `launchpad`, host port 5442 | a PR |
 | The API's client | `createDb` in `packages/db/src/index.ts` | postgres.js with `max: 5`, `fetch_types: false`, `prepare: false`; `close` ends it with a 5 second timeout | a PR |
 | The migration client | `runMigrations` in `packages/db/src/migrate.ts` | postgres.js with `max: 1`, notices silenced, ended in `finally` | a PR |
+| A throwaway database | `throwaway` in `MigrateOptions`, the second argument of `runMigrations` in `packages/db/src/migrate.ts` | unset everywhere in the code: the stacks migrate as their plain role and need none; a developer passes `{ throwaway: true }` by hand to migrate the dev database, whose only user is a superuser | whoever calls it; never for a hosted database |
 | The stack's owner role | `DATABASE_OWNER` in `tools/stack/src/index.ts` | `launchpad_stack`, created `login nosuperuser nobypassrls nocreatedb nocreaterole`, with a fixed throwaway password in the same constant | a PR |
 | The stack's server | environment variable `STACK_DATABASE_URL`, read in `startPostgres` in `tools/stack/src/index.ts` | unset on the Mac (a `postgres:17-alpine` container whose user is `test`); set in CI | whoever runs the suite; its user must be a superuser |
 | The stack's database name | `startPostgres` in `tools/stack/src/index.ts` | `launchpad` in the container; `launchpad_test_` plus the pid and the time on a named server | a PR |
@@ -93,9 +95,9 @@ The roles, as the code and the docs give them:
 - On the test stack that role is `launchpad_stack`, and it is `databaseUrl` in the stack's environment.
   `databaseAdminUrl` is the server's superuser on the same database, for a test that needs a role of its own.
 - On the dev stack the API connects as `launchpad`, the dev container's own user (`POSTGRES_USER` in `docker-compose.yml`).
-  The stack's code treats the same image's `POSTGRES_USER` as a superuser (it uses that user to create the plain role), so the dev database is not a place to observe Row-Level Security; that the dev user is a superuser is not stated anywhere in the repository.
+  That user is the container's superuser (the stack uses the same image's `POSTGRES_USER` to create its plain role), so the dev database is not a place to observe Row-Level Security, and `runMigrations` migrates it only when told it is a throwaway one: `runMigrations(url, { throwaway: true })`.
 - On stoker's hosted databases (Supabase `stoker-devnet` and `stoker-mainnet`) the docs say the migrations run through the session pooler as the user `postgres.<ref>`, and that the Hyperdrive connects as the role that ran them.
-  Whether that hosted role is a superuser or carries `BYPASSRLS` is not established from the repository.
+  Whether that hosted role is a superuser or carries `BYPASSRLS` is not established from the repository; since #39 `runMigrations` asks the database itself and refuses either.
 - This project has no hosted database: `CLAUDE.md` says a Postgres of its own behind its own Hyperdrive does not exist yet.
 - Supabase's `anon` and `authenticated` are granted the schema and every privilege on its tables on a new project (the test's comment), and read nothing; `service_role` passes Row-Level Security by design.
 
@@ -104,7 +106,9 @@ The roles, as the code and the docs give them:
 The owning module is `packages/db` (`@launchpad/db`), with two entry points:
 
 - `packages/db/src/index.ts`: `createDb(connectionString)` returns `{ db, close }`, and the package re-exports every table of the schema and the `Db` type.
-- `packages/db/src/migrate.ts` (`@launchpad/db/migrate`): `runMigrations(connectionString)` applies `packages/db/migrations` with Drizzle's postgres.js migrator, then calls `tablesWithoutRowSecurity(client)` and throws, naming the tables, when the list is not empty.
+- `packages/db/src/migrate.ts` (`@launchpad/db/migrate`): `runMigrations(connectionString, opts)` first asks `roleAboveRowSecurity(client)` and throws, before anything is made, when the connection's role is a superuser or has `BYPASSRLS` (unless `opts.throwaway`); the message names the role, says why, and gives the two ways on: a plain role that owns the database, or the throwaway setting.
+  It then applies `packages/db/migrations` with Drizzle's postgres.js migrator, calls `tablesWithoutRowSecurity(client)` and throws, naming the tables, when the list is not empty.
+  `roleAboveRowSecurity` reads `rolsuper` and `rolbypassrls` of `current_user` from `pg_roles` and answers the role with the reason, or null for a plain role.
   `tablesWithoutRowSecurity` returns the names of the `public` schema's ordinary and partitioned tables whose `relrowsecurity` is false, in name order.
   It does not look at views, at other schemas, at policies or at whether a table is forced.
 
@@ -147,7 +151,7 @@ The docs that restate the rules: `docs/agents/settled.md`, `docs/agents/traps/de
 
 ## What guards it
 
-`tests/backend/src/row-security.test.ts` (four tests, on the suite's shared stack):
+`tests/backend/src/row-security.test.ts`, "Row-Level Security" (four tests, on the suite's shared stack):
 
 - "is on for every table, and no table has a policy": the acceptance query counts zero ordinary `public` tables without Row-Level Security, more than 30 tables exist, and `pg_policies` holds no row for `public`.
 - "leaves the API as it was: it connects as the tables' owner, a role that is neither a superuser nor exempt": the role behind `databaseUrl` has `rolsuper` and `rolbypassrls` both false, owns every `public` table, no table is forced, and it reads rows of `quote_assets`.
@@ -157,11 +161,23 @@ The docs that restate the rules: `docs/agents/settled.md`, `docs/agents/traps/de
 Every other file of the backend suite guards the owner's path: the stack's API connects as `launchpad_stack`, so any table the API could not read under Row-Level Security would fail the test that uses it.
 `tests/backend/vitest.config.ts` runs the files one after another on one database.
 
+The same file, "the migrations refuse a role Row-Level Security does not apply to" (four tests, each on a database of its own on the stack's server, made by `ownDatabase` in `tests/backend/src/database.ts` and dropped at the end):
+
+- "refuses a superuser, saying why and what to do, and makes nothing": as the server's superuser `runMigrations` rejects with a message naming the role, "is a superuser", the plain role to use and `{ throwaway: true }`, and the database holds no table of ours and none of the migrator's.
+- "refuses a role with BYPASSRLS that is no superuser, and makes nothing": the same for a role made `nosuperuser bypassrls` that owns its database.
+- "migrates as such a role only a database named a throwaway one, as the dev stack's is": with `{ throwaway: true }` the superuser's run makes the tables.
+- "migrates as the plain role every stack's database belongs to, with no setting".
+
+The same file, "the Ledger is append-only" (two tests):
+
+- "refuses an update and a delete from the API's own role on the API's own database, whatever rows they name": on the suite's database, as the role that owns `ledger_entries`, an update and a delete that name no row are refused with `ledger_entries is append-only` (the trigger is on the statement, so it speaks before any row is looked at and the suite's Ledger is not touched).
+- "keeps an entry as it was written through an update, a delete and a truncate by the tables' owner": on a database of the test's own, an entry is written, an update of it, an update of every row, a delete of it, a delete of every row and a truncate are each refused, the entry reads back unchanged, and a second entry is taken.
+
 `scripts/row-security.mjs` guards the schema at lint time, in CI's `check` job.
-Its failure path has no automated test: not tested (PR stoker#204 records a probe table tried by hand and removed).
+The same file, "the lint's check of the schema's snapshot" (three tests): the check passes on the repository's latest snapshot, fails with exit 1 naming each table on a copy where two tables lack `isRLSEnabled`, and fails on a file that names no table.
 
 `runMigrations` runs at the start of every backend and UI stack, so its passing path is exercised by every suite run.
-Its refusal (the throw when a `public` table lacks Row-Level Security) is not tested.
+Its last refusal (the throw when a `public` table lacks Row-Level Security) is not tested.
 `tablesWithoutRowSecurity` is called by `runMigrations` alone and has no test of its own: not tested.
 
 Not tested, in so many words:
@@ -169,7 +185,6 @@ Not tested, in so many words:
 - That a table made only by hand-written SQL is caught: the comment on `runMigrations` promises it, no test makes such a table.
 - That a partitioned table is covered: `runMigrations` checks `relkind in ('r', 'p')`, while the test's acceptance query checks `relkind = 'r'` alone; no partitioned table exists today.
 - `createDb`'s options (`max: 5`, `fetch_types: false`, `prepare: false`) and the per-request close: no test names them; the suites exercise them only by using the API.
-- The Ledger's append-only trigger: no file under `tests/backend` updates or deletes a row of `ledger_entries` to see it refused.
 - The order "database first, then the API, then the web" on a deploy: a procedure in the docs, with no check in code.
 - The hosted databases themselves: nothing in this repository reads them; `docs/runbooks/mainnet.md` gives the query and the advisor findings to check by hand.
 - `scripts/deploy-targets.mjs` refusing one of stoker's Hyperdrive ids: no automated test.
@@ -211,10 +226,16 @@ Give this project a database of its own (owed by the owner before the first devn
 
 1. The owner creates a managed Postgres reachable from Cloudflare, with a password (Hyperdrive refuses a URL without one).
 2. Run `runMigrations` from a machine, as the role that will own the tables; on Supabase the docs say to use the session pooler from a Mac, since the direct host is IPv6-only.
+   That role must be a plain one: `runMigrations` refuses a superuser and a role with `BYPASSRLS`, and a host's own admin role may be either (ask it: `select rolsuper, rolbypassrls from pg_roles where rolname = current_user`).
+   Where it is, make a role for the API first, as the host's admin: `create role <name> login password '<password>' nosuperuser nobypassrls`, then `alter database <database> owner to <name>`, and migrate as that role, as the stacks do (`createOwnedDatabase` in `tools/stack/src/index.ts`).
+   Never pass `throwaway` for a hosted database.
 3. Create a Hyperdrive that connects as that same role, and put its id in `env.devnet` of `apps/api/wrangler.jsonc` in place of the zeros.
 4. The owner closes the host's own HTTP API; on Supabase, `/rest/v1/` must answer 503.
 5. Check the acceptance query on the database (section 4 of `docs/runbooks/mainnet.md`).
 6. `scripts/deploy-targets.mjs` fails the lint if the id is one of stoker's.
+
+Migrate the dev database, or any throwaway one whose only user is a superuser: `pnpm exec tsx -e 'import("@launchpad/db/migrate").then(m => m.runMigrations("<url>", { throwaway: true }))'` from `tools/stack`.
+Without the setting it stops with "Not migrated" and the reason.
 
 Hazards: the same figure written in more than one place.
 
@@ -260,4 +281,5 @@ Since migration `0040` (#21) a Launch and a draft carry `venue` and `config`, th
 - 2026-11-25 to 2026-11-29: migrations `0035` (stoker#252, PR stoker#272), `0036` (stoker#279, PR stoker#281), `0037` (stoker#254, PR stoker#293), `0038` (stoker#255, PR stoker#301) and `0039` (stoker#256, PR stoker#307) add 14 tables, each with Row-Level Security, for 52 in all; stoker#307's migration became `0039` after stoker#301's `0038`.
 - 2026-12-09, #4: in this repository the Hyperdrive ids of `apps/api/wrangler.jsonc` become all zeros, and `scripts/deploy-targets.mjs` fails the lint when a wrangler file names one of stoker's Hyperdrives.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #39: `runMigrations` refuses a superuser or a role with `BYPASSRLS` unless the database is named a throwaway one; tests for that refusal, for the failure path of `scripts/row-security.mjs` and for the Ledger's append-only trigger. Policies and forcing are still not checked at migrate time (the first two tests of the suite hold them on the stack's database).
 - 2026-12-10, #21: migration `0040` renamed `global_config` to `config` on `launches` and `launch_drafts` and added `venue` with the check `launches_venue`; Row-Level Security is on every table as before.
