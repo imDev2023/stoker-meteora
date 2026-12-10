@@ -135,6 +135,24 @@ test("the chart marks who traded, the visitor's own trades among them, and the p
   // Two traders, then the visitor's own wallet, buy; a post names the coin, and the mentions job finds it in the stand-in.
   for (const sol of [0.1, 0.05]) await tradeViaApi(await fundedKeypair(), mint, "buy", BigInt(sol * LAMPORTS_PER_SOL));
   await tradeViaApi(wallet.keypair, mint, "buy", BigInt(0.02 * LAMPORTS_PER_SOL));
+
+  // No post has named the coin yet, which is every coin while the Mentions are off (ADR 0018): the chart marks the
+  // trades and offers their toggle alone, with no "Posts" toggle and no "Post on X" in the legend for posts that
+  // cannot arrive.
+  await page.goto(`/coin/${mint}`);
+  const plot = chart(page).locator("[data-chart]");
+  const toggles = chart(page).getByRole("group", { name: "Marks on the chart" });
+  const legend = chart(page).getByRole("list", { name: "What the circles mean" });
+  await expect(plot).toHaveAttribute("data-chart", "ready", { timeout: 60_000 });
+  await expect(plot).toHaveAttribute("data-marks", /^[1-9]\d*$/);
+  await expect(toggles.getByRole("button")).toHaveText(["Trades"]);
+  await expect(legend.getByRole("listitem")).toHaveText(["Buy", "Sell"]);
+  // With the trades off nothing is marked, and nothing is left for a legend to explain.
+  await toggles.getByRole("button", { name: "Trades" }).click();
+  await expect(plot).toHaveAttribute("data-marks", "0");
+  await expect(legend).toBeHidden();
+  await expect(toggles.getByRole("button")).toHaveText(["Trades"]);
+
   const postId = String(1_910_000_000_000_000_000n + BigInt(Date.now()));
   await postOnX({ id: postId, text: `The MARK chart is heating up ${mint}`, author: { id: "5502", userName: "mark_watcher", name: "Mark Watcher" } });
   await runMentions();
@@ -145,12 +163,13 @@ test("the chart marks who traded, the visitor's own trades among them, and the p
   const marks = MarkList.parse(await (await keyMarks).json());
   expect(marks.trades.find((m) => m.wallet === wallet.keypair.publicKey.toBase58())?.roles).toContain("you");
   expect(marks.mentions.map((m) => m.id)).toEqual([postId]);
-  const plot = chart(page).locator("[data-chart]");
   await expect(plot).toHaveAttribute("data-chart", "ready", { timeout: 60_000 });
   await expect(plot).toHaveAttribute("data-marks", String(marks.trades.length + 1));
 
-  // The legend says what the rings mean and whose trades are marked, and every trade is one click away.
-  const legend = chart(page).getByRole("list", { name: "What the circles mean" });
+  // The coin has a post now, so its toggle is offered, pressed like the trades'. The legend says what the rings mean
+  // and whose trades are marked, and every trade is one click away.
+  await expect(toggles.getByRole("button")).toHaveText(["Trades", "Posts"]);
+  await expect(toggles.getByRole("button", { name: "Posts" })).toHaveAttribute("aria-pressed", "true");
   await expect(legend.getByRole("listitem")).toHaveText(["Buy", "Sell", "Post on X"]);
   await expect(chart(page).getByText("Trades by you, the Creator, the snipers, the top holders and known wallets.")).toBeVisible();
   const every = page.waitForResponse((r) => r.url().includes(`/launches/${mint}/marks?`) && r.url().includes("trades=all"));
@@ -160,7 +179,6 @@ test("the chart marks who traded, the visitor's own trades among them, and the p
   await chart(page).getByRole("button", { name: "Key wallets only" }).click();
 
   // The posts alone: the trades' rings leave the chart and the legend.
-  const toggles = chart(page).getByRole("group", { name: "Marks on the chart" });
   await toggles.getByRole("button", { name: "Trades" }).click();
   await expect(toggles.getByRole("button", { name: "Trades" })).toHaveAttribute("aria-pressed", "false");
   await expect(plot).toHaveAttribute("data-marks", "1");
@@ -178,10 +196,11 @@ test("the chart marks who traded, the visitor's own trades among them, and the p
   await page.mouse.click(at.x, at.y);
   await expect(await opened).toHaveURL(`https://x.com/mark_watcher/status/${postId}`);
 
-  // Neither feed: no marks and no legend.
+  // Neither feed: no marks and no legend. The toggle stays, so the posts can be switched back on.
   await toggles.getByRole("button", { name: "Posts" }).click();
   await expect(plot).toHaveAttribute("data-marks", "0");
   await expect(legend).toBeHidden();
+  await expect(toggles.getByRole("button", { name: "Posts" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the chart follows the header's light or dark toggle", async ({ page }) => {
