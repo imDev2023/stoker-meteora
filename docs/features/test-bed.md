@@ -16,7 +16,7 @@ Nobody outside the project sees it; a developer, an agent session and CI rely on
   `LOCALNET_RUNTIME` forces one; any other value throws.
 - The validator takes a block of ports derived from its RPC port (RPC, the websocket one above, the faucet 1,000 above, gossip 2,000 above, thirty more above that) and is ready only when the chain answering is this validator (its identity is compared), so two chains never share or kill each other.
   Without a chosen port it picks a free block between 20,000 and 39,950.
-  Surfpool picks its own ports, so the chain is reached through two forwarded ports side by side (web3.js expects the websocket one above the RPC), and a chosen port is refused with an error.
+  Surfpool picks its own ports, so the chain is reached through two forwarded ports side by side (web3.js expects the websocket one above the RPC): a free pair, or a chosen port and the one above it, refused before anything starts when either is taken (since #34; before it any chosen port was refused).
 - At start the chain is loaded with account files (`accountFiles`): the devnet accounts in `tools/localnet/fixtures/accounts`, the Quote Asset mints in `tools/localnet/fixtures/quotes` with the local admin key written in as their mint authority, and a GlobalConfig planted for every Quote Asset.
   The GlobalConfigs are copies of devnet's SOL GlobalConfig (`7ZR4zD...`) with three fields patched: the quote mint, the migrate wallet (a local stand-in key, since only that wallet may migrate and there is no Raydium crank locally) and, where the set says so, the referral allowance.
 - Two sets of Quote Assets (`QuoteSet`): `cases`, the six the tests pin (SOL, USDC, NVDAx, JTO, BULLWHALE and the taxed `TAXQ`), and `mainnet`, the snapshot of mainnet's 605 Quote Assets in `tools/localnet/fixtures/mainnet` beside the cases.
@@ -34,7 +34,7 @@ Nobody outside the project sees it; a developer, an agent session and CI rely on
 - Four local keypairs (admin, operations, migrate, liquidity) are generated on first use into a git-ignored keys folder inside the localnet tool and reused, so addresses stay stable in a checkout.
 - `pnpm localnet` (`tools/localnet/src/cli.ts`) starts the development chain on port 8899, bootstraps it with an 85 SOL Graduation Target, seeds the route pools, runs the crank and writes a state file named `state.json` into the tool's git-ignored ledger folder.
   The state file holds the RPC URL, the LaunchLab program, the PlatformConfig, the SOL GlobalConfig, the Platform Lookup Table, the admin, the operations wallet, the Graduation Target in lamports, the quote set with its count, and the route pools by quote mint.
-  It always asks for a chosen port, so it needs `solana-test-validator`: with the Surfpool runtime it stops with "Surfpool picks its own ports".
+  It always asks for a chosen port, which both runtimes take: `LOCALNET_RUNTIME=surfpool pnpm localnet` runs the development chain on a machine without `solana-test-validator` (proven by hand on 2026-12-10 with the `mainnet` quote set, #34).
   A chain on a chosen port keeps its ledger folder for inspection; one on a picked port removes it on stop.
 
 ### The throwaway stack (`tools/stack`)
@@ -140,9 +140,9 @@ Whether the owner chose black-box testing over HTTP and the chain is not establi
 | `UNLUCKY_QUOTE_TRIES` | `tools/localnet/src/index.ts` | 14, with `UNLUCKY_QUOTE_DECIMALS` 6 | A session (each try more doubles the search) |
 | `LOCAL_QUOTE_PRICES_USD` | `tools/localnet/src/index.ts` | SOL 150, USDC 1, NVDAx 180, JTO 2.5, TAXQ 1; BULLWHALE none | A session |
 | `LOCAL_QUOTE_TOKEN_LIST`, `LOCAL_QUOTE_LOGOS` | `tools/localnet/src/index.ts` | The stand-in for Jupiter's list (verified flag, liquidity, tags) and a drawn mark per priced asset | A session |
-| `LOCAL_SOL_ROUTES` | `tools/localnet/src/routes.ts` | 1,000 SOL against 150,000 USDC; 1,000 SOL against 60,000 JTO | A session |
+| `LOCAL_SOL_ROUTES` | `tools/localnet/src/routes.ts` | USDC and JTO, 1,000 SOL each; what a pool holds of its asset is worked out from `LOCAL_QUOTE_PRICES_USD` when it is opened (`solRouteQuoteAmount`): 150,000 USDC and 60,000 JTO at today's prices | A session |
 | `LOOKUP_QUOTES_FROM_SNAPSHOT` | `tools/localnet/src/index.ts` | 40 of the snapshot's deepest markets in the lookup tables | A session |
-| Local PlatformConfig | `bootstrapPlatform` in `tools/localnet/src/index.ts` | Fee rate 10,000 (1.00%), Creator Fee rate 0, name "Stoker (localnet)", web and image at `http://localhost:3000` | A session; fixed once created on a chain |
+| Local PlatformConfig | `bootstrapPlatform` in `tools/localnet/src/index.ts` | Fee rate 10,000 (1.00%), Creator Fee rate 0, name "Stoker (localnet)", web and image at `LOCAL_WEB_URL` (`http://localhost:3100`, the dev web's own port) | A session; fixed once created on a chain |
 | Bootstrap airdrops | same | Admin 100 SOL, operations 10 SOL, migrate 100 SOL | A session |
 | Crank interval | `startCrank` | 3 s, a failing curve retried after up to 60 s | A session |
 | Start waits | `startTestValidator`, `startSurfpool` | 60 s for the validator, 30 s for Surfpool | A session |
@@ -158,7 +158,7 @@ Whether the owner chose black-box testing over HTTP and the chain is not establi
 | `ROBINHOOD_RPC_URL` | Environment, a secret in CI | An archive endpoint, or unset for Solana alone | The owner |
 | `STACK_EVM` | Environment | Unset; `off` skips the fork | Whoever runs it |
 | `EVM_FORK_PORT`, `TURBO_PORT`, `MARKET_PORT`, `RPC_URL` | Environment, read by `tools/stack/src/evm-fork.ts` and `tools/stack/src/stand-ins.ts` | 8796, 8797, 8798, `http://127.0.0.1:8899` | Whoever runs it |
-| `TEST_RPC_PORT` | Environment, read by both global setups | Unset; pins the chain's port, the validator only | Whoever runs it |
+| `TEST_RPC_PORT` | Environment, read by both global setups | Unset; pins the chain's port, on either runtime | Whoever runs it |
 | `UNITS_REPORT` | Environment, read by `tests/backend/src/harness.ts` | Unset | Whoever runs it |
 | `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` | Read by `apps/web/scripts/charting-library.mjs` | Needed by a stack with the web (ADR 0017) | The owner |
 | Database role | `DATABASE_OWNER` in `tools/stack/src/index.ts` | `launchpad_stack` | A session |
@@ -230,6 +230,9 @@ What holds each part to the real thing:
 | `TAXQ` withholds 1% as a real taxed Quote Asset | `tests/backend/src/transfer-fee.test.ts`; `tests/backend/src/labels.test.ts` reads the fee from the mint | Buys, sells and a First Buy fill as quoted with the fee allowed for |
 | The unlucky Quote Asset is unlucky | `tests/backend/src/fee-collector.test.ts`, the block "a Quote Asset whose account for the operations wallet has an unlucky address" | At least `UNLUCKY_QUOTE_TRIES` tries, and the Platform Fee claim still lands |
 | The route pools stand in for a SOL route | `tests/backend/src/pay-with-sol.test.ts` | A buy paid with SOL swaps through the local pool; NVDAx says it has no route |
+| The route pools open at the stack's prices | `tests/backend/src/local-chain.test.ts` | `solRouteQuoteAmount` gives today's reserves from today's prices and other reserves from other prices, refuses a price that is not a plain decimal above zero, and each pool on the suite's chain has the LP supply those reserves make |
+| Surfpool takes a chosen port | `tests/backend/src/local-chain.test.ts` | A second chain, on Surfpool, answers on the port asked for, a third asked onto the same port is refused by name, and the port is free again after the stop |
+| The local PlatformConfig names the dev web | `tests/backend/src/local-chain.test.ts` | Its `web` is the API's local `WEB_ORIGIN` (`http://localhost:3100`) and its `img` the icon under it |
 | The alert sink receives what the operator would | `tests/backend/src/graduation.test.ts`, "alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates" | One alert posted, its text the alert's message |
 | The Helius stand-in keeps a webhook as Helius does | `tests/backend/src/helius.test.ts` | The pool is added on Graduation, the other fields travel back unchanged, a wrong key answers 401 |
 | The Turbo stand-in takes, charges and serves items | `tests/backend/src/arweave.test.ts` | The on-chain URI resolves, nothing uploads twice, a large image is paid in SOL through the deposit address |
@@ -245,7 +248,7 @@ Not tested:
 - That any stand-in answers as the real service does today (Helius, ArDrive Turbo, the Arweave gateway, twitterapi.io, Jupiter, Alchemy): not tested; each was written by hand to the real service's shapes.
 - The market stand-in: not tested, and no suite starts it; only its URL being refused on mainnet is.
 - The two runtimes against each other: not tested; CI runs the backend suite on Surfpool and a machine with the validator installed runs it on the validator, and nothing compares them.
-- `pnpm localnet`, `pnpm stand-ins`, the dev fork, the crank (`startCrank`), the `mainnet` quote set and `tools/localnet/src/snapshot.ts`: not tested; they serve development alone.
+- `pnpm localnet` itself, `pnpm stand-ins`, the dev fork, the crank (`startCrank`), the `mainnet` quote set and `tools/localnet/src/snapshot.ts`: not tested; they serve development alone (the chain start `pnpm localnet` makes, a chosen port on either runtime, is).
 - The cleanup of dead runs' containers, databases and web build folders, and `STACK_LOG_DIR`: not tested.
 - The UI suite in CI: it never runs there, so a change that breaks only the stack's web side is caught on a Mac alone.
 
@@ -293,15 +296,14 @@ None of these is fixed here.
 - Port 8797: home the `TURBO_PORT` default in `tools/stack/src/stand-ins.ts`; copies `TURBO_UPLOAD_URL`, `TURBO_PAYMENT_URL` and `ARWEAVE_GATEWAY_URL` in the top-level `vars` of `apps/api/wrangler.jsonc`.
 - Port 8798: home the `MARKET_PORT` default in `tools/stack/src/stand-ins.ts`; copy `JUPITER_API_URL` in `apps/api/wrangler.jsonc`.
 - Port 8791: home the `dev` script in `apps/api/package.json`; copies `PUBLIC_API_URL` in the top-level `vars` of `apps/api/wrangler.jsonc` and `API_URL` in `apps/web/src/lib/api.ts`.
-- Port 3100: home the `dev` script in `apps/web/package.json`; copies `WEB_ORIGIN` in the top-level `vars` of `apps/api/wrangler.jsonc` and `siteOrigin` in `apps/web/src/lib/origin.ts`.
+- Port 3100: home the `dev` script in `apps/web/package.json`; copies `WEB_ORIGIN` in the top-level `vars` of `apps/api/wrangler.jsonc`, `siteOrigin` in `apps/web/src/lib/origin.ts` and `LOCAL_WEB_URL` in `tools/localnet/src/index.ts`, which `tests/backend/src/local-chain.test.ts` holds to the wrangler file's.
 - Port 5442: home `docker-compose.yml`; copy `localConnectionString` in `apps/api/wrangler.jsonc`.
 - Port 8796: home `PORT` in `tools/stack/src/evm-fork.ts`; restated in `docs/agents/run-and-test.md`.
 - Every dev port is restated in `docs/agents/run-and-test.md` and the project's instructions file, and 8793 and 3101 exist in `docs/agents/traps/dev-stacks.md` alone.
-- Port 3000, another project's, is written into the local PlatformConfig's `web` and `img` (`bootstrapPlatform` in `tools/localnet/src/index.ts`), while the dev web is on 3100.
 - The fork block 120,800,000: `FORK_BLOCK` in `tools/stack/src/evm.ts`, in `contracts/test/fork/ForkBase.sol`, in `contracts/test/fork/ForkDeploymentGate.t.sol` and in `spike/evm-robinhood-fork/test/Base.t.sol`, and four cache keys in `.github/workflows/ci.yml` (the `key` and the two `restore-keys` that start `backend-fork-4663-120800000` in the `share` job, and the `key` `contracts-fork-4663-120800000` in the `foundry` job).
 - The fork's deployment settings in `tools/stack/src/evm.ts` (tick spacing, fee and tier shares, Opening Fee, Tax Vault pieces, Reference Price, start tick, multiple, Referrer Fee cap, hook flags) repeat `contracts/test/utils/StokerTestBase.sol`.
 - The program ids: home `DEVNET` in `packages/chain/src/programs.ts`; copies in the fixture file names, the `solana program dump` loop of `tools/localnet/refresh-fixtures.sh`, `LAUNCHLAB_PROGRAM`, `CPMM_PROGRAM` and `LOCK_PROGRAM` in both the top-level `vars` and `env.devnet.vars` of `apps/api/wrangler.jsonc`, `LAUNCHLAB` and `CPMM` in `tests/ui/src/graduation.spec.ts`, which fail loudly if they drift, and `forbidden` in `tests/ui/src/flows.spec.ts`, "no Raydium SDK or program code ships to the browser", where a drifted id matches nothing and the test still passes.
-- The local prices: home `LOCAL_QUOTE_PRICES_USD` (`tools/localnet/src/index.ts`); the route pools' reserves in `LOCAL_SOL_ROUTES` (`tools/localnet/src/routes.ts`) restate SOL at 150 and JTO at 2.5 as amounts, so a changed price leaves the pools trading at the old one; the comment above `QUOTES` in `tests/ui/src/fixtures.ts` and the header comment of `tests/backend/src/pay-with-sol.test.ts` ("seeds it at SOL = 150 USDC") restate them.
+- The local prices: home `LOCAL_QUOTE_PRICES_USD` in `tools/localnet/src/index.ts`; the route pools' reserves follow it since #34 (a pool already opened on a running chain keeps what it was opened with); the comment above `QUOTES` in `tests/ui/src/fixtures.ts` and the header comment of `tests/backend/src/pay-with-sol.test.ts` ("seeds it at SOL = 150 USDC") restate them.
 - The route pools' addresses: derived in `tools/localnet/src/routes.ts`, and written out as the dev API's default `SOL_ROUTE_POOLS` in `apps/api/wrangler.jsonc`.
 - The 85 SOL Graduation Target of development: the `GRADUATION_TARGET_SOL` default in `tools/localnet/src/cli.ts` and `GRADUATION_TARGET_LAMPORTS` in the top-level `vars` of `apps/api/wrangler.jsonc`.
 - The cron strings: the API's top-level `triggers` in `apps/api/wrangler.jsonc`, copied as the constants `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`.
@@ -341,3 +343,4 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-12-08, stoker#326 (stoker#320): the RPC stand-in's `headLagBlocks` and a result of its own.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, issue #35: CI runs the backend suite in five shares, each on a stack of its own; the stack itself is unchanged (`docs/features/ci.md`).
+- 2026-12-10, #34: Surfpool takes a chosen port, so `pnpm localnet` runs on it; the local PlatformConfig names the dev web's port 3100, not another project's 3000; the SOL route pools' reserves are worked out from `LOCAL_QUOTE_PRICES_USD`; `tests/backend/src/local-chain.test.ts`.
