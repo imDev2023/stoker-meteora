@@ -120,5 +120,5 @@ Known limits a second venue meets, each for the slice named:
 
 ## History
 
-- 2026-12-10, issue #21: the seam is built. Migration 0040 (`global_config` becomes `config`, `venue` added and backfilled to `launchlab` on `launches` and `launch_drafts`), `LaunchVenue` and `venue` on `LaunchSummary`, the `Venue` interface with LaunchLab behind it, the `LAUNCH_VENUE` setting, and the ESLint rule. No behaviour changed.
+- 2026-12-10, issue #21 (PR #42): the seam is built. Migration 0040 (`global_config` becomes `config`, `venue` added and backfilled to `launchlab` on `launches` and `launch_drafts`), `LaunchVenue` and `venue` on `LaunchSummary`, the `Venue` interface with LaunchLab behind it, the `LAUNCH_VENUE` setting, and the ESLint rule. No behaviour changed.
 - 2026-12-10, the migration's proof: a throwaway Postgres was migrated to 0039, given two Solana Launches, an EVM one and a draft, and then migrated by the repository's folder. Both Solana Launches came out with `launchlab` and their GlobalConfig as `config`, the EVM one with both null, the draft with `launchlab` and its config; `launches_venue` refused a Solana Launch whose venue was set to null; no table lacked Row-Level Security.
