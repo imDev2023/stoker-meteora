@@ -1,32 +1,33 @@
-import { Connection, PublicKey, Transaction, type Keypair, type TransactionInstruction } from "@solana/web3.js";
+import { Connection, type Keypair } from "@solana/web3.js";
 import { getTableColumns, sql } from "drizzle-orm";
-import {
-  createCurveRuleIx, creatorLockCapBps, listGlobalConfigs, readCurveRuleGroups, readQuoteMints, RULE_GROUP, updateCurveRuleIx, WSOL_MINT, type RuleConstraint,
-} from "@launchpad/chain";
+import { readQuoteMints, WSOL_MINT } from "@launchpad/chain";
 import { quoteAssets, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { divide, formatDecimal, graduationTargetRaw, type Decimal, type QuoteMarket } from "./pricing";
 import { quoteCategory, quoteIssuer } from "./categories";
 import { listLabels, mintLabels, sortLabels, tickerOf } from "./labels";
-import { bandOf, lockCapOf, ruleUpdate } from "./rules";
 import { refreshPlatformFees } from "../routes/operator";
+import { newLaunchVenue } from "../venues";
 
 export type RefreshDeps = { db: Db; cfg: Config; market: QuoteMarket; operations: Keypair };
 
 /**
- * The Quote Registry refresh, run by the Cron Trigger: every LaunchLab GlobalConfig becomes a Quote Asset with its mint's
- * metadata, a price, and a Graduation Target at that price, and our curve rule for it is brought in line (ADR 0005).
- * Rule writes are signed by the operations wallet as the curve rule manager. Safe to run twice at once: both write the same rules.
+ * The Quote Registry refresh, run by the Cron Trigger: every Quote Asset the venue of new launches can launch against
+ * (on LaunchLab, every GlobalConfig) gets its mint's metadata, a price, and a Graduation Target at that price, and the
+ * venue's launch rule for it is brought in line on-chain (ADR 0005). Rule writes are signed by the operations wallet.
+ * Safe to run twice at once: both write the same rules.
  */
 export async function refreshQuoteRegistry({ db, cfg, market, operations }: RefreshDeps) {
   const connection = new Connection(cfg.rpcUrl, "confirmed");
+  const venue = newLaunchVenue(cfg);
+  const ctx = { db, cfg, connection };
   // The Platform Fee and Creator Fee as the chain has them, for every page that shows them.
   await refreshPlatformFees(db, cfg, connection);
-  const configs = await listGlobalConfigs(connection, cfg.launchlab);
-  const { slot: mintsSlot, mints } = await readQuoteMints(connection, configs.map((c) => c.quoteMint));
+  const configs = await venue.quoteAssets(ctx);
+  const { slot: mintsSlot, mints } = await readQuoteMints(connection, configs.map((c) => c.mint));
   const quotes = configs.flatMap((config) => {
-    const mint = mints.get(config.quoteMint.toBase58());
-    return mint ? [{ config, mint, isSol: config.quoteMint.equals(WSOL_MINT) }] : [];
+    const mint = mints.get(config.mint.toBase58());
+    return mint ? [{ config, mint, isSol: config.mint.equals(WSOL_MINT) }] : [];
   });
 
   const usd = await market.usdPrices(quotes.map((q) => q.mint.mint.toBase58()));
@@ -41,33 +42,9 @@ export async function refreshQuoteRegistry({ db, cfg, market, operations }: Refr
     return { ...q, quoteUsd, priceSol, target };
   });
 
-  const globalConfigs = priced.map((q) => q.config.address);
-  const before = await readCurveRuleGroups(connection, cfg.launchlab, cfg.platformConfig, globalConfigs);
-  // Each rule has two groups, one per kind of Launch, kept in step: a standard coin's, and a Reward Launch's taxed coin's.
-  // Both admit a Creator Lock up to what the asset's GlobalConfig leaves room for (ADR 0023), or none where it leaves none.
-  const writes = priced.flatMap((q) => {
-    const rule = before.get(q.config.address.toBase58()) ?? null;
-    const maxLockBps = creatorLockCapBps(q.config);
-    const groups: { id: number; next: RuleConstraint[] }[] = [];
-    for (const [id, kind] of [[RULE_GROUP.standard, "standard"], [RULE_GROUP.reward, "reward"]] as const) {
-      const next = ruleUpdate(rule ? (rule.get(id) ?? []) : null, q.target, q.isSol, kind, maxLockBps);
-      if (next) groups.push({ id, next });
-    }
-    if (!groups.length) return [];
-    return [{
-      missing: rule === null,
-      ixs: [
-        ...(rule === null ? [createCurveRuleIx(cfg.launchlab, operations.publicKey, cfg.platformConfig, q.config.address)] : []),
-        ...groups.map((g) => updateCurveRuleIx(cfg.launchlab, operations.publicKey, cfg.platformConfig, q.config.address, g.id, g.next)),
-      ],
-    }];
-  });
-  // A Quote Asset without a rule account is unrestricted, so closing those gaps goes first; the rest wait for the next
-  // run when there are more than one run writes (QUOTE_RULE_WRITES_MAX), as on a first run over mainnet's hundreds.
-  writes.sort((a, b) => Number(b.missing) - Number(a.missing));
-  const sent = await sendInstructionGroups(connection, operations, writes.slice(0, cfg.quoteRuleWritesMax).map((w) => w.ixs));
-  const afterGroups = writes.length ? await readCurveRuleGroups(connection, cfg.launchlab, cfg.platformConfig, globalConfigs) : before;
-  const after = new Map([...afterGroups].map(([g, rule]) => [g, rule ? (rule.get(RULE_GROUP.standard) ?? []) : null]));
+  // The venue's own launch rules, brought in line with each target (on LaunchLab, our curve rules), at most
+  // QUOTE_RULE_WRITES_MAX writes a run, and what the chain admits for each asset once they have landed.
+  const synced = await venue.syncLaunchRules(ctx, operations, priced.map((q) => ({ asset: q.config, target: q.target, exact: q.isSol })), cfg.quoteRuleWritesMax);
 
   const known = new Map((await db.select({ mint: quoteAssets.mint, logo: quoteAssets.logo }).from(quoteAssets)).map((r) => [r.mint, r.logo]));
   const logos = await market.logos(priced.map((q) => q.mint.mint.toBase58()).filter((m) => !known.get(m)));
@@ -76,12 +53,12 @@ export async function refreshQuoteRegistry({ db, cfg, market, operations }: Refr
 
   const rows = priced.map((q) => {
     const mint = q.mint.mint.toBase58();
-    const standard = after.get(q.config.address.toBase58()) ?? null;
-    const band = bandOf(standard);
+    const rule = synced.rules.get(q.config.config.toBase58());
+    const band = rule?.band ?? null;
     const ticker = tickerOf(q.mint);
     return {
       mint,
-      globalConfig: q.config.address.toBase58(),
+      globalConfig: q.config.config.toBase58(),
       tokenProgram: q.mint.tokenProgram.toBase58(),
       decimals: q.mint.decimals,
       symbol: q.mint.symbol,
@@ -96,8 +73,8 @@ export async function refreshQuoteRegistry({ db, cfg, market, operations }: Refr
       ruleMin: band?.min.toString() ?? null,
       ruleMax: band?.max.toString() ?? null,
       // What the rule on-chain admits now, read back like the band: a write that failed leaves the cap where it was.
-      creatorLockCapBps: lockCapOf(standard),
-      maxShareFeeRate: q.config.maxShareFeeRate.toNumber(),
+      creatorLockCapBps: rule?.creatorLockCapBps ?? 0,
+      maxShareFeeRate: q.config.maxShareFeeRate,
       liquidityUsd: listings.get(mint)?.liquidityUsd ?? null,
       labels: sortLabels([...mintLabels(q.mint, ticker), ...listLabels(listings.get(mint), ticker, market.listName)]),
       labelsSlot: mintsSlot,
@@ -126,90 +103,9 @@ export async function refreshQuoteRegistry({ db, cfg, market, operations }: Refr
   return {
     quoteAssets: rows.length,
     priced: rows.filter((r) => r.priceSol).length,
-    // GlobalConfigs that had no rule account when the run began (unrestricted until this run's write landed).
-    rulesMissing: writes.filter((w) => w.missing).length,
-    ruleWrites: sent.landed,
-    ruleWriteFailures: sent.failed,
+    // Quote Assets that had no launch rule on-chain when the run began (unrestricted until this run's write landed).
+    rulesMissing: synced.missing,
+    ruleWrites: synced.landed,
+    ruleWriteFailures: synced.failed,
   };
-}
-
-const TX_MAX_BYTES = 1232;
-/** Transactions in flight at once: under a Worker's six concurrent connections, and gentle on a rate-limited RPC. */
-const PARALLEL_SENDS = 4;
-/** Any well-formed hash does to measure a transaction: its size doesn't depend on the blockhash. */
-const SIZING_BLOCKHASH = PublicKey.default.toBase58();
-
-type SendOutcome = { landed: number; failed: number };
-
-/**
- * Packs instruction groups into as few transactions as fit (one asset's two group updates are 772 bytes, so in practice
- * one asset a transaction and one base fee a band move) and sends them a few at a time, each batch with a fresh
- * blockhash and confirmed (or expired) before the next: on the first mainnet run, ten sends at once with one blockhash
- * for the whole run were stretched by the RPC's throttling past the blockhash's validity, so most were rejected
- * ("Blockhash not found") or cancelled by the Worker's connection cap, while the run reported every write as made.
- * Failures are logged and counted, not thrown: the caller re-reads the chain, so a failed write shows up as a rule left
- * as it was. Polls signature statuses because Workers can't hold the websocket `confirmTransaction` uses.
- */
-async function sendInstructionGroups(connection: Connection, payer: Keypair, groups: TransactionInstruction[][]): Promise<SendOutcome> {
-  const outcome: SendOutcome = { landed: 0, failed: 0 };
-  if (!groups.length) return outcome;
-  // web3.js serializes into a packet-sized buffer and throws past it, so a message too large to measure doesn't fit either.
-  const sizeOf = (ixs: TransactionInstruction[]) => {
-    try {
-      return new Transaction({ feePayer: payer.publicKey, blockhash: SIZING_BLOCKHASH, lastValidBlockHeight: 0 }).add(...ixs).serializeMessage().length + 1 + 64;
-    } catch {
-      return Infinity;
-    }
-  };
-  const packed: { ixs: TransactionInstruction[]; groups: number }[] = [];
-  for (const group of groups) {
-    const last = packed.at(-1);
-    if (last && sizeOf([...last.ixs, ...group]) <= TX_MAX_BYTES) {
-      last.ixs.push(...group);
-      last.groups += 1;
-    } else packed.push({ ixs: [...group], groups: 1 });
-  }
-  for (let i = 0; i < packed.length; i += PARALLEL_SENDS) {
-    const batch = packed.slice(i, i + PARALLEL_SENDS);
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
-    const sent = await Promise.allSettled(
-      batch.map((p) => {
-        const tx = new Transaction({ feePayer: payer.publicKey, blockhash, lastValidBlockHeight }).add(...p.ixs);
-        tx.sign(payer);
-        return connection.sendRawTransaction(tx.serialize());
-      }),
-    );
-    const pending: { signature: string; groups: number }[] = [];
-    sent.forEach((s, j) => {
-      const groupsIn = batch[j]!.groups;
-      if (s.status === "fulfilled") pending.push({ signature: s.value, groups: groupsIn });
-      else {
-        outcome.failed += groupsIn;
-        console.error("curve rule write rejected", s.reason);
-      }
-    });
-    while (pending.length) {
-      const { value } = await connection.getSignatureStatuses(pending.map((p) => p.signature));
-      for (let k = value.length - 1; k >= 0; k--) {
-        const status = value[k];
-        const p = pending[k]!;
-        if (status?.err) {
-          console.error("curve rule write failed", p.signature, status.err);
-          outcome.failed += p.groups;
-          pending.splice(k, 1);
-        } else if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
-          outcome.landed += p.groups;
-          pending.splice(k, 1);
-        }
-      }
-      if (!pending.length) break;
-      if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
-        for (const p of pending) console.error("curve rule write expired", p.signature);
-        outcome.failed += pending.reduce((n, p) => n + p.groups, 0);
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 500));
-    }
-  }
-  return outcome;
 }

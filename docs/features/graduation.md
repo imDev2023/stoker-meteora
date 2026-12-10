@@ -105,7 +105,8 @@ This project has deployed nothing: the values under "Today" are what the reposit
 
 ## Where the code lives
 
-There is no single module behind one interface for Graduation today: it is spread over the chain package, the Indexer, the watch and the trade routes, and the venue seam of the Meteora rebuild is what gathers it.
+Graduation is spread over the chain package, the Indexer, the watch and the trade routes.
+Since #21 what belongs to the venue is behind the venue seam (`docs/features/venue-seam.md`): `Venue.graduate` and `sendsGraduation` for the watch, `Venue.decode` for the migration and the pool's swaps, `Venue.tradeMarket` for where a coin trades; LaunchLab's are in `apps/api/src/venues/launchlab/market.ts` and `apps/api/src/venues/launchlab/decode.ts`.
 
 On the chain, `packages/chain`:
 
@@ -122,7 +123,8 @@ In the API, `apps/api`:
 - `apps/api/src/index.ts`: the `scheduled` handler runs job `graduation-watch` under its lease on the every-minute cron, then `notifyPending`; `GET /v1/operator/alerts`; `POST /v1/webhooks/helius` and the fast path `POST /v1/transactions/:signature`, both of which index a migration.
 - `apps/api/src/indexer.ts`: `indexGraduation` (the webhook's address first, then the `graduations` row, then the alert resolved), the first read of the new pool's history, `indexPoolTrade`, `indexAccountHistory`, and `completedAt` stamped on the curve by the buy that sells it out.
 - `apps/api/src/helius.ts`: `watchAddresses`, the one call to Helius's webhook API.
-- `apps/api/src/routes/trades.ts`: `venueOf` picks the curve or the pool from the chain and holds the three 409 refusals; `curveProgress` is the status every summary shows.
+- `apps/api/src/venues/launchlab/market.ts`: `tradeMarket` picks the curve or the pool from the chain and holds the three 409 refusals; `graduate` reads whether Raydium has migrated a curve and gives the stuck alert its last sentence.
+- `apps/api/src/routes/trades.ts`: `curveProgress` is the status every summary shows.
 - `apps/api/src/routes/launches.ts`: the `graduation` object on a coin's summary, and the board's `status` filter and `graduation` sort.
 - `apps/api/src/jobs.ts`: `runJob`, the lease and the run's record that `GET /v1/operator/jobs?job=graduation-watch` reads.
 - `apps/api/src/env.ts`: the settings above.
@@ -276,3 +278,4 @@ What the Meteora rebuild moves:
 - 2026-11-25, stoker#272 (for stoker#252): the watch, the pool backfill and pool trades read Solana's rows alone, beside the EVM chains'.
 - 2026-12-09: ADR 0031 accepted by the owner; Graduation on Meteora is not built.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
+- 2026-12-10, #21: the watch asks the coin's venue (`Venue.graduate`) and is handed the operations key, for a venue that sends Graduation itself; LaunchLab's answer and the alert's words are unchanged.

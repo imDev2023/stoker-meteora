@@ -63,10 +63,10 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
 - `packages/chain/src/launch.ts`: `prepareLaunch` puts `create_vesting_account` for the Creator right after the launch instruction, and `quoteFirstBuy` prices a First Buy on the smaller sale.
 - `packages/chain/src/instructions.ts`: the vesting parameters of a launch, `createVestingAccountIx` and `claimVestedTokenIx`.
 - `packages/chain/src/decode.ts`: a decoded launch's `lock` and `standardShape`.
-- `apps/api/src/launch.ts`: `creatorLockChoice`, `checkCreatorLock`, `lockOf` and the draft's lock.
+- `apps/api/src/launch.ts`: `creatorLockChoice`, `checkCreatorLock` and the draft's lock. Since #21 the check itself, the lock in the chain's terms (`lockOf`) and the shortest schedule a quote assumes are the venue's (`Venue.creatorLockProblem`, `Venue.shortestLock`; LaunchLab's in `apps/api/src/venues/launchlab/launch.ts`).
 - `apps/api/src/routes/launchModes.ts`: the launch quote takes `lockBps`.
-- `apps/api/src/routes/creatorLock.ts`: `GET /v1/launches/:mint/lock` and `POST /v1/launches/:mint/lock/claim`, which hand an EVM coin to `apps/api/src/evm/coinReads.ts`.
-- `apps/api/src/quotes/rules.ts` and `apps/api/src/quotes/registry.ts`: `ruleUpdate` with `maxLockBps`, `lockCapOf`, and the stored cap.
+- `apps/api/src/routes/creatorLock.ts`: `GET /v1/launches/:mint/lock` and `POST /v1/launches/:mint/lock/claim`, which hand an EVM coin to `apps/api/src/evm/coinReads.ts` and read a Solana coin's lock through its venue (`Venue.creatorLock`, `Venue.prepareCreatorLockClaim`; LaunchLab's in `apps/api/src/venues/launchlab/creatorLock.ts`).
+- `apps/api/src/venues/launchlab/rules.ts`, `apps/api/src/venues/launchlab/quotes.ts` and `apps/api/src/quotes/registry.ts`: `ruleUpdate` with `maxLockBps`, `lockCapOf`, and the stored cap.
 - `apps/api/src/indexer.ts`: ignores an off-shape launch and stores the lock as the launch transaction set it.
 - `apps/api/src/routes/launches.ts`: `creatorLock` on every coin summary, and the holder list's `lock` label.
 - `packages/contract/src/launchModes.ts`: `lockBps`, `lockCliffSeconds`, `lockUnlockSeconds`, `CreatorLockTerms` and `CREATOR_LOCK_LIMITS`.
@@ -112,7 +112,7 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
   The EVM launch form reads the same steps (`apps/web/src/components/EvmLaunchOptions.tsx`).
   Two things do not follow the constants: the button's words "Gradually after 7 days", written out in both forms, and the starting lock time, an index into the list in both, so a step added before it moves the default without a word.
   `tests/ui/src/creatorLock.spec.ts` asserts both lists and the 30-day start.
-- Hold the API to the form's steps: a check in `checkCreatorLock`; the Indexer would still list a coin with any size up to the cap that was sent straight to the chain, by the session's call.
+- Hold the API to the form's steps: a check in the venue's `creatorLockProblem`, which `checkCreatorLock` asks; the Indexer would still list a coin with any size up to the cap that was sent straight to the chain, by the session's call.
 - Switch the lock off for new coins: there is no switch.
   The Quote Registry writes each rule with what `creatorLockCapBps` answers, so `CREATOR_LOCK.maxBps` at 0 pins every rule to no lock on the next refresh and makes every cap 0; the form then leaves the section out and prepare refuses.
   Coins already launched keep their locks and their claims.
@@ -131,3 +131,4 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
 - 2026-11-29, PR stoker#307: an EVM coin's lock and claim through the same two endpoints (stoker#256).
 - 2026-12-09, ADR 0031: amended for Meteora, not built.
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
+- 2026-12-10, #21: the lock's check, its read and its claim are reached through the venue seam (`docs/features/venue-seam.md`); nothing about a lock changed.

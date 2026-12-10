@@ -64,7 +64,7 @@ On an EVM chain there is no Fee Collector, no Operations Wallet and no Treasury:
 | The float's floor | `SWEEP_FLOAT_MIN_LAMPORTS` in `apps/api/src/env.ts` | `2_039_280 * 4 + 2_000_000` = 10,157,120 lamports | A code change |
 | `COLLECT_MIN_LAMPORTS` | Wrangler var, no default in code | `1000000` locally (0.001 SOL), `100000` in `env.devnet`, `100000` on the test stack | The owner |
 | `OPERATIONS_KEY` | Worker secret (a JSON array of the secret key bytes) | Not in the repository | The owner only |
-| Locked positions looked at per run | `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/fees/collector.ts` | `25` | A code change |
+| Locked positions looked at per run | `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/venues/launchlab/fees.ts` | `25` | A code change |
 | Tokens per sweep transaction | The literal `4` in `sweep` in `apps/api/src/fees/collector.ts`, and `SWEEP_ACCOUNTS_PER_TRANSACTION` in `apps/api/src/env.ts` | `4` and `4n` | A code change, in both places |
 | Compute-unit limits | `PLATFORM_FEE_CLAIM_COMPUTE_UNITS`, `POOL_CREATOR_FEE_COMPUTE_UNITS`, `FEE_KEY_COMPUTE_UNITS` in `packages/chain/src/revenue.ts` | `250_000` each | A code change |
 | The job's lease | `LEASE_SECONDS` in `apps/api/src/jobs.ts` | `15 * 60` seconds | A code change |
@@ -82,8 +82,9 @@ On an EVM chain there is no Fee Collector, no Operations Wallet and no Treasury:
 - What Creators are owed: `apps/api/src/fees/creatorShares.ts` (`creatorMoney`, `unforwarded`, `creatorPaid`).
 - What the Budget Table reserves: `apps/api/src/fees/budget.ts` (`reservedLamports`, `REVENUE_KINDS`).
 - The SOL pots the Sweep leaves: `rewardPotLamports` in `apps/api/src/rewards/sales.ts`.
-- Chain side: `packages/chain/src/revenue.ts` (`readPlatformFeeVaults`, `platformFeeClaimInstructions`, `poolCreatorFeeInstructions`, `findFeeKeys`, `simulateFeeKeyCollection`, `feeKeyInstructions`, `readTokenHoldings`, `sweepInstructions`, `signedTransaction`, `decodeRevenue`) and `packages/chain/src/vaults.ts` (`readFeeVaults`).
-- Recording: `recordRevenue` and `revenueContext` in `apps/api/src/fees/ledger.ts`.
+- What there is to claim, since #21: each venue's `Venue.feeClaims`, one claim at a time, which the collector sends or leaves to grow (`docs/features/venue-seam.md`); LaunchLab's three streams, its turns over the Fee Keys and the search for a migration's Fee Key are `apps/api/src/venues/launchlab/fees.ts`.
+- Chain side, called from there and from the Sweep: `packages/chain/src/revenue.ts` (`readPlatformFeeVaults`, `platformFeeClaimInstructions`, `poolCreatorFeeInstructions`, `findFeeKeys`, `simulateFeeKeyCollection`, `feeKeyInstructions`, `readTokenHoldings`, `sweepInstructions`, `signedTransaction`, `decodeRevenue`) and `packages/chain/src/vaults.ts` (`readFeeVaults`).
+- Recording: `recordRevenue` and `revenueContext` in `apps/api/src/fees/ledger.ts`, which take a transaction's movements from the venue that decodes it (`Venue.decodeRevenue`).
 - Job runner: `apps/api/src/jobs.ts` (`runJob`, `withLease`, `JobFailure`, `toJobRun`).
 - Scheduling and the manual endpoint: `apps/api/src/index.ts` (`CRONS`, `scheduled`, `manualJob`, `POST /v1/operator/jobs/fee-collector` with `?fail=simulated`).
 - Operator view: `GET /v1/operator/jobs` in `apps/api/src/routes/revenue.ts` (`operatorJobRoutes`), and the overview in `apps/api/src/routes/operator.ts`.
@@ -145,23 +146,23 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 
 ### Repeated figures (hazards)
 
-- The cron `15 * * * *`: `apps/api/wrangler.jsonc:81` and `apps/api/wrangler.jsonc:163` (`"15 * * * *"`), `apps/api/src/index.ts:516` (`feeCollector: "15 * * * *"`), `tools/stack/src/index.ts:300` (`FEE_COLLECTOR_CRON = "15 * * * *"`), and in prose in `docs/agents/run-and-test.md:11` and `docs/agents/traps/backend-tests.md:11`.
+- The cron `15 * * * *`: `apps/api/wrangler.jsonc:81` and `apps/api/wrangler.jsonc:163` (`"15 * * * *"`), `apps/api/src/index.ts:522` (`feeCollector: "15 * * * *"`), `tools/stack/src/index.ts:300` (`FEE_COLLECTOR_CRON = "15 * * * *"`), and in prose in `docs/agents/run-and-test.md:11` and `docs/agents/traps/backend-tests.md:11`.
 - "Every hour" as copy: `apps/web/src/components/StatsDashboard.tsx:263` ("The Fee Collector runs every hour"), `apps/web/src/components/StatsDashboard.tsx:396` ("Fees are collected into the operations wallet every hour"), `apps/web/src/app/(terminal)/fees/page.tsx:70` ("for the treasury every hour"), `apps/web/src/app/(terminal)/fees/page.tsx:340` ("before each hourly collection"), `apps/web/src/app/(terminal)/fees/page.tsx:350` and `apps/web/src/components/CreatorDashboard.tsx:166` ("within about an hour"), and the comment in `apps/api/wrangler.jsonc:79` ("the Fee Collector hourly").
-- Four tokens a sweep transaction: `apps/api/src/fees/collector.ts:284` (`Math.ceil(tokens.length / 4)` and `tokens.slice(i * 4, i * 4 + 4)`) and `apps/api/src/env.ts:393` (`SWEEP_ACCOUNTS_PER_TRANSACTION = 4n`); the float's floor is only right while the two agree.
-- The unswept-revenue sum is written twice, identically: `apps/api/src/fees/collector.ts:262` and `apps/api/src/fees/held.ts:19`.
+- Four tokens a sweep transaction: `apps/api/src/fees/collector.ts:152` (`Math.ceil(tokens.length / 4)` and `tokens.slice(i * 4, i * 4 + 4)`) and `apps/api/src/env.ts:402` (`SWEEP_ACCOUNTS_PER_TRANSACTION = 4n`); the float's floor is only right while the two agree.
+- The unswept-revenue sum is written twice, identically: `apps/api/src/fees/collector.ts:130` and `apps/api/src/fees/held.ts:19`.
 - The revenue kinds: `apps/api/src/fees/budget.ts:17` (`["platform_fee", "pool_fee", "fee_key"]`), `apps/api/src/routes/revenue.ts:53` (`in ('platform_fee', 'pool_fee', 'fee_key')`), `apps/api/src/routes/revenue.ts:23` (`StreamSums`), `packages/chain/src/revenue.ts:369` (`RevenueKind`), and `tests/backend/src/fee-collector.test.ts:581`.
 - The threshold and float values: `apps/api/wrangler.jsonc:22` and `apps/api/wrangler.jsonc:23` (`"5000000000"`, `"1000000000"`), `apps/api/wrangler.jsonc:124` and `apps/api/wrangler.jsonc:125` (`"2100000000"`, `"1900000000"`), the comments at `apps/api/wrangler.jsonc:19` ("more than 5 SOL, down to 1 SOL") and `apps/api/wrangler.jsonc:120` ("above 2.1 SOL down to 1.9"), `tools/stack/src/index.ts:481` and `tools/stack/src/index.ts:482` (5 SOL and 2 SOL), and `docs/runbooks/mainnet.md:48` and `docs/runbooks/mainnet.md:130`.
 - The collection minimum: `apps/api/wrangler.jsonc:24` (`"1000000"`), `apps/api/wrangler.jsonc:126` (`"100000"`), `tools/stack/src/index.ts:483` (`"100000"`), the comment at `apps/api/wrangler.jsonc:20` ("under 0.001 SOL"), and the test comment at `tests/backend/src/fee-collector.test.ts:447` ("under the 100,000 minimum").
 - The compute-unit limits and their measurements are repeated in prose in `docs/agents/traps/chain.md:44`.
 - The 25 positions a run is repeated in prose in `docs/agents/traps/backend-tests.md:22`.
-- The poll interval `POLL_MS = 400` is declared separately in `apps/api/src/fees/collector.ts:291` and `apps/api/src/fees/forward.ts:15`.
-- The token account rent `2_039_280n` appears once (`apps/api/src/env.ts:392`); searched for `2_039_280` and `2039280` across `apps`, `packages` and `tools`.
+- The poll interval `POLL_MS = 400` is declared separately in `apps/api/src/fees/collector.ts:159` and `apps/api/src/fees/forward.ts:15`.
+- The token account rent `2_039_280n` appears once (`apps/api/src/env.ts:401`); searched for `2_039_280` and `2039280` across `apps`, `packages` and `tools`.
 
 ### Docs and copy that disagree with the code
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- The comment above the crons in `apps/api/wrangler.jsonc:80` says a bare `GET /__scheduled` runs "all three" jobs; there are five crons, and a run with no cron does every job (`apps/api/src/index.ts:515`).
+- The comment above the crons in `apps/api/wrangler.jsonc:80` says a bare `GET /__scheduled` runs "all three" jobs; there are five crons, and a run with no cron does every job (`apps/api/src/index.ts:521`).
 - The Stats page (`apps/web/src/components/StatsDashboard.tsx:396`) says that above the threshold "everything above" the float moves on and "every other token moves on whole"; the Sweep also keeps the Budget Table's unspent rows, what Creators are owed and the Reward Sales' SOL pots, and moves of a token only its unswept revenue less what Creators are owed.
 - `docs/runbooks/mainnet.md:48` calls the float "1 SOL by default"; `SWEEP_FLOAT_LAMPORTS` has no default in `apps/api/src/env.ts`, and 1 SOL is only the value in `apps/api/wrangler.jsonc`.
 - `CONTEXT.md` says the Fee Collector sweeps "less what is owed to Creators"; the code also leaves the float, the Budget Table's unspent rows and the Reward Sales' SOL pots (an omission, not a contradiction).
@@ -183,3 +184,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-27, stoker#284 (stoker#282): the three compute-unit limits raised to 250,000 after the Platform Fee claim failed on every run at 100,000; the unlucky Quote Asset joins the test stack.
 - 2026-11-28, stoker#293 (stoker#254): the unswept sums select `chain = 'solana'`; revenue is reported per chain.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #21: the collector asks each venue for its claims (`docs/features/venue-seam.md`); the streams, the minimum, the turns and the Sweep are unchanged.

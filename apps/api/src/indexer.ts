@@ -1,9 +1,7 @@
 import { Connection, type PublicKey } from "@solana/web3.js";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import {
-  curvePrice, decodeTransaction, initialCurveReserves, poolPrice, RATE_DENOMINATOR, writableAccounts, type Graduated,
-  type LaunchCreated, type PlatformConfigUpdated, type PoolSwapExecuted, type RawTransaction, type TradeExecuted,
-} from "@launchpad/chain";
+import { writableAccounts, type RawTransaction } from "@launchpad/chain";
+import type { LaunchVenue } from "@launchpad/contract";
 import { curves, feeAnnouncements, graduations, launchDrafts, launches, launchMetadata, operatorAlerts, trades, type Db } from "@launchpad/db";
 import { checkCopies, firstCopy, launchKeys } from "./copies/check";
 import { indexAirdropPayments } from "./airdrop";
@@ -12,6 +10,7 @@ import { watchAddresses } from "./helius";
 import { insertTrade, openMarket } from "./market";
 import { relabelQuoteMints } from "./quotes/labels";
 import { recordPlatformFees } from "./routes/operator";
+import { allVenues, type CurveTradeIndexed, type GraduationIndexed, type LaunchIndexed, type PlatformFeesChanged, type PoolTradeIndexed } from "./venues";
 
 export type IndexResult = { launched: number; traded: number; graduated: number; airdropped: number };
 
@@ -23,9 +22,9 @@ export class IndexBatchError extends Error {
 }
 
 /**
- * Writes the Launches, curve trades, Graduations and pool trades in a batch of confirmed transactions. Launches, trades
- * and Graduations count only on our PlatformConfig; a pool trade, when its pool is one our Launches graduated into. An
- * airdrop payment counts when its airdrop was prepared through our API.
+ * Writes the Launches, curve trades, Graduations and pool trades in a batch of confirmed transactions, as each venue
+ * decodes them (`Venue.decode`): launches, trades and Graduations on our platform alone; a pool trade, when its pool is
+ * one our Launches graduated into. An airdrop payment counts when its airdrop was prepared through our API.
  * Idempotent: the same transaction delivered twice (webhook retries, the client fast path, backfills) writes one row.
  * One transaction that can't be indexed never stops the others: the batch goes on, and `IndexBatchError` names what
  * failed at the end, so a retry of the batch only has those to bring back.
@@ -54,35 +53,24 @@ export async function indexTransactions(db: Db, cfg: Config, txs: RawTransaction
 }
 
 async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result: IndexResult) {
-  for (const e of decodeTransaction(tx, cfg)) {
-    if (e.kind === "pool_swap") {
-      result.traded += await indexPoolTrade(db, e);
-      continue;
-    }
-    if (!e.platformConfig.equals(cfg.platformConfig)) continue;
-    if (e.kind === "platform_config_updated") {
-      await indexPlatformConfigUpdate(db, e);
-      continue;
-    }
-    if (e.kind === "launch_created") {
-      // A GlobalConfig newer than the last Quote Registry refresh lets such a launch through (ADR 0005), and so does a
-      // rule that admits a Creator Lock, which cannot hold the sale and the lock to one sum (ADR 0023): never listed.
-      if (!e.standardShape) {
-        console.warn("ignoring a launch outside our launch shape", e.signature);
-        continue;
-      }
-      result.launched += await indexLaunch(db, cfg, e);
-    } else if (e.kind === "trade") result.traded += await indexTrade(db, e);
-    else {
-      const graduated = await indexGraduation(db, cfg, e);
-      result.graduated += graduated;
-      // Swaps in the new pool may have been delivered before the migration (webhooks promise no order) and were
-      // dropped, since the pool was not ours yet. Now that it is, its history so far is indexed and counted here. The
-      // graduation watch carries on from there, for the minutes a webhook takes to start delivering a new address.
-      if (graduated) {
-        const backfilled = await indexAccountHistory(db, cfg, new Connection(cfg.rpcUrl, "confirmed"), e.pool, null);
-        for (const k of Object.keys(result) as (keyof IndexResult)[]) result[k] += backfilled.indexed[k];
-        await db.update(graduations).set({ backfilledUntil: backfilled.newest }).where(eq(graduations.mint, e.baseMint.toBase58()));
+  // A transaction is one venue's or nobody's: each venue decodes only its own programs' events, in the order they ran.
+  for (const venue of allVenues()) {
+    for (const e of venue.decode(tx, cfg)) {
+      if (e.kind === "pool_trade") result.traded += await indexPoolTrade(db, e);
+      else if (e.kind === "platform_fees") await indexPlatformFees(db, e);
+      else if (e.kind === "launch") result.launched += await indexLaunch(db, cfg, venue.name, e);
+      else if (e.kind === "curve_trade") result.traded += await indexTrade(db, e);
+      else {
+        const graduated = await indexGraduation(db, cfg, e);
+        result.graduated += graduated;
+        // Swaps in the new pool may have been delivered before the migration (webhooks promise no order) and were
+        // dropped, since the pool was not ours yet. Now that it is, its history so far is indexed and counted here. The
+        // graduation watch carries on from there, for the minutes a webhook takes to start delivering a new address.
+        if (graduated) {
+          const backfilled = await indexAccountHistory(db, cfg, new Connection(cfg.rpcUrl, "confirmed"), e.pool, null);
+          for (const k of Object.keys(result) as (keyof IndexResult)[]) result[k] += backfilled.indexed[k];
+          await db.update(graduations).set({ backfilledUntil: backfilled.newest }).where(eq(graduations.mint, e.mint.toBase58()));
+        }
       }
     }
   }
@@ -141,7 +129,7 @@ export async function indexAccountHistory(
 
 const time = (blockTime: number | null) => new Date((blockTime ?? Math.floor(Date.now() / 1000)) * 1000);
 
-async function indexLaunch(db: Db, cfg: Config, e: LaunchCreated) {
+async function indexLaunch(db: Db, cfg: Config, venue: LaunchVenue, e: LaunchIndexed) {
   // A Reward Launch's Payout Asset (ADR 0006, #43), Reward Burn (#183) and Reward Liquidity (#214), and where the
   // Creator's earnings go (ADR 0011, #113) are the Creator's choices at prepare time, kept with the draft; a coin launched
   // on our PlatformConfig without our API has no draft, pays its Holder Rewards in the coin, as every Reward Launch did
@@ -152,12 +140,12 @@ async function indexLaunch(db: Db, cfg: Config, e: LaunchCreated) {
     .select({ rewardPayout: launchDrafts.rewardPayout, rewardBurnBps: launchDrafts.rewardBurnBps, rewardLiquidityBps: launchDrafts.rewardLiquidityBps,
       taxKind: launchDrafts.taxKind, earningsDestination: launchDrafts.earningsDestination })
     .from(launchDrafts)
-    .where(eq(launchDrafts.mint, e.baseMint.toBase58()))
+    .where(eq(launchDrafts.mint, e.mint.toBase58()))
     .limit(1);
   // Copy Protection (#120, ADR 0012): the keys the coin is protected under from now on, and whether it took an earlier
   // coin's name, ticker or image, which labels it (a refusal is prepare's; a launch made without our API, one prepared
   // in the minute before the original was indexed, and one after the original's window all land, with the label).
-  const [metadata] = await db.select({ imageHash: launchMetadata.imageHash }).from(launchMetadata).where(eq(launchMetadata.id, e.baseMint.toBase58())).limit(1);
+  const [metadata] = await db.select({ imageHash: launchMetadata.imageHash }).from(launchMetadata).where(eq(launchMetadata.id, e.mint.toBase58())).limit(1);
   const imageHash = metadata?.imageHash ?? null;
   const copy = firstCopy(await checkCopies(db, cfg, { name: e.name, symbol: e.symbol, imageHash, creator: e.creator.toBase58() }, time(e.blockTime), { window: false }));
   const taxKind = e.rewardTaxBps === null ? null : (draft?.taxKind ?? "reward");
@@ -168,26 +156,28 @@ async function indexLaunch(db: Db, cfg: Config, e: LaunchCreated) {
       imageHash,
       copyOf: copy?.of?.mint ?? null,
       copyKind: copy?.kind ?? null,
-      mint: e.baseMint.toBase58(),
+      mint: e.mint.toBase58(),
       pool: e.pool.toBase58(),
       creator: e.creator.toBase58(),
       quoteMint: e.quoteMint.toBase58(),
-      globalConfig: e.globalConfig.toBase58(),
+      // The venue the launch transaction was decoded by, and the venue's config it was made on, for good (#21).
+      venue,
+      config: e.config.toBase58(),
       name: e.name,
       symbol: e.symbol,
       metadataUri: e.uri,
       decimals: e.decimals,
       supply: e.supply.toString(),
       totalBaseSell: e.totalBaseSell.toString(),
-      graduationTarget: e.graduationTargetRaw.toString(),
+      graduationTarget: e.graduationTarget.toString(),
       rewardTaxBps: e.rewardTaxBps,
       taxKind,
       rewardPayout: taxKind === "reward" ? (draft?.rewardPayout ?? "coin") : null,
       rewardBurnBps: taxKind === "reward" ? (draft?.rewardBurnBps ?? 0) : null,
       rewardLiquidityBps: taxKind === "reward" ? (draft?.rewardLiquidityBps ?? 0) : null,
       earningsDestination: draft?.earningsDestination ?? "wallet",
-      // The Creator Lock (ADR 0023) as the launch transaction set it, whoever built it: `standardShape` has already held
-      // it to our limits and to the shape, its coins taken out of the sale.
+      // The Creator Lock (ADR 0023) as the launch transaction set it, whoever built it: the venue's decoder has already
+      // held it to our limits and to the shape, its coins taken out of the sale.
       lockedAmount: e.lock?.lockedAmount.toString() ?? null,
       lockCliffSeconds: e.lock?.cliffSeconds ?? null,
       lockUnlockSeconds: e.lock?.unlockSeconds ?? null,
@@ -197,16 +187,13 @@ async function indexLaunch(db: Db, cfg: Config, e: LaunchCreated) {
     })
     .onConflictDoNothing()
     .returning({ mint: launches.mint });
-  const start = initialCurveReserves({
-    supply: e.supply, totalBaseSell: e.totalBaseSell, fundRaising: e.graduationTargetRaw, ...(e.lock ? { lockedAmount: e.lock.lockedAmount } : {}),
-  });
-  await openMarket(db, e.baseMint.toBase58(), curvePrice(start, e.decimals, e.quoteDecimals), e.slot);
+  await openMarket(db, e.mint.toBase58(), e.openingPrice, e.slot);
   return inserted.length;
 }
 
-async function indexTrade(db: Db, e: TradeExecuted) {
-  const mint = e.baseMint.toBase58();
-  const price = curvePrice(e.after, e.baseDecimals, e.quoteDecimals);
+async function indexTrade(db: Db, e: CurveTradeIndexed) {
+  const mint = e.mint.toBase58();
+  const price = e.priceAfter;
   const inserted = await insertTrade(db, {
     signature: e.signature,
     eventIndex: e.index,
@@ -214,14 +201,14 @@ async function indexTrade(db: Db, e: TradeExecuted) {
     venue: "curve",
     trader: e.trader.toBase58(),
     side: e.side,
-    baseAmount: (e.side === "buy" ? e.amountOut : e.amountIn).toString(),
-    quoteAmount: (e.side === "buy" ? e.amountIn : e.amountOut).toString(),
+    baseAmount: e.baseAmount.toString(),
+    quoteAmount: e.quoteAmount.toString(),
     protocolFee: e.fees.protocol.toString(),
     platformFee: e.fees.platform.toString(),
     creatorFee: e.fees.creator.toString(),
     shareFee: e.fees.share.toString(),
     referrer: e.fees.share.isZero() ? null : (e.referrer?.toBase58() ?? null),
-    priceBefore: curvePrice(e.before, e.baseDecimals, e.quoteDecimals),
+    priceBefore: e.priceBefore,
     priceAfter: price,
     slot: e.slot,
     blockTime: time(e.blockTime),
@@ -234,12 +221,12 @@ async function indexTrade(db: Db, e: TradeExecuted) {
     .insert(curves)
     .values({
       mint,
-      realQuote: e.after.realQuote.toString(),
-      realBase: e.after.realBase.toString(),
+      realQuote: e.curve.realQuote.toString(),
+      realBase: e.curve.realBase.toString(),
       price,
-      status: e.status,
+      status: e.curve.status,
       slot: e.slot,
-      completedAt: e.status === "live" ? null : time(e.blockTime),
+      completedAt: e.curve.status === "live" ? null : time(e.blockTime),
     })
     .onConflictDoUpdate({
       target: curves.mint,
@@ -252,27 +239,25 @@ async function indexTrade(db: Db, e: TradeExecuted) {
         completedAt: sql`coalesce(${curves.completedAt}, excluded.completed_at)`,
         updatedAt: sql`now()`,
       },
-      setWhere: sql`excluded.slot > ${curves.slot} or (excluded.slot = ${curves.slot} and ${curves.realBase} = ${e.before.realBase.toString()} and ${curves.realQuote} = ${e.before.realQuote.toString()})`,
+      setWhere: sql`excluded.slot > ${curves.slot} or (excluded.slot = ${curves.slot} and ${curves.realBase} = ${e.curve.before.realBase.toString()} and ${curves.realQuote} = ${e.curve.before.realQuote.toString()})`,
     });
   return Number(inserted);
 }
 
 /**
- * The admin changed our PlatformConfig's fees: the earliest announcement that named these rates and is not yet applied
+ * The admin changed the fees traders pay on a venue's curves (on LaunchLab, our PlatformConfig's): the earliest announcement that named these rates and is not yet applied
  * records the transaction that applied it (#22). The block time is not compared with the announced time: the local
  * chain's clock lags the wall clock, and a change the admin applied early is still that announcement applied.
  */
-async function indexPlatformConfigUpdate(db: Db, e: PlatformConfigUpdated) {
-  if (e.feeRate === null || e.creatorFeeRate === null) return 0;
-  const toBps = (rate: { toNumber(): number }) => (rate.toNumber() * 10_000) / RATE_DENOMINATOR;
-  await recordPlatformFees(db, { platformFeeBps: toBps(e.feeRate), creatorFeeBps: toBps(e.creatorFeeRate) });
+async function indexPlatformFees(db: Db, e: PlatformFeesChanged) {
+  await recordPlatformFees(db, { platformFeeBps: e.platformFeeBps, creatorFeeBps: e.creatorFeeBps });
   const [due] = await db
     .select({ id: feeAnnouncements.id })
     .from(feeAnnouncements)
     .where(
       and(
-        eq(feeAnnouncements.platformFeeBps, toBps(e.feeRate)),
-        eq(feeAnnouncements.creatorFeeBps, toBps(e.creatorFeeRate)),
+        eq(feeAnnouncements.platformFeeBps, e.platformFeeBps),
+        eq(feeAnnouncements.creatorFeeBps, e.creatorFeeBps),
         isNull(feeAnnouncements.appliedSignature),
       ),
     )
@@ -288,13 +273,13 @@ async function indexPlatformConfigUpdate(db: Db, e: PlatformConfigUpdated) {
 }
 
 /**
- * Raydium migrated one of our curves: the Launch has graduated, and any alert about it waiting is resolved. The new
+ * One of our curves moved into its pool: the Launch has graduated, and any alert about it waiting is resolved. The new
  * pool joins the Helius webhook first, where one is configured, so its swaps keep arriving; if that fails the
  * migration is not recorded, the batch fails, and Helius delivers it again. The Graduation Fee (ADR 0015) is fixed
  * here, as the setting stands, for the Fee Collector and the Creator Forward to withhold from the Creator's share.
  */
-async function indexGraduation(db: Db, cfg: Config, e: Graduated) {
-  const mint = e.baseMint.toBase58();
+async function indexGraduation(db: Db, cfg: Config, e: GraduationIndexed) {
+  const mint = e.mint.toBase58();
   await watchAddresses(cfg, [e.pool.toBase58()]);
   const inserted = await db
     .insert(graduations)
@@ -309,7 +294,7 @@ async function indexGraduation(db: Db, cfg: Config, e: Graduated) {
 }
 
 /** A trade in a pool one of our Launches graduated into; swaps in any other pool are ignored. */
-async function indexPoolTrade(db: Db, e: PoolSwapExecuted) {
+async function indexPoolTrade(db: Db, e: PoolTradeIndexed) {
   const [g] = await db
     .select({ mint: graduations.mint, quoteMint: launches.quoteMint })
     .from(graduations)
@@ -318,11 +303,9 @@ async function indexPoolTrade(db: Db, e: PoolSwapExecuted) {
     .where(and(eq(launches.chain, "solana"), eq(graduations.pool, e.pool.toBase58())))
     .limit(1);
   if (!g) return 0;
-  const buy = e.inputMint.toBase58() === g.quoteMint;
-  // Prices are Quote Asset per coin at the pool's constant-product position, fees excluded.
-  const price = ([input, output]: typeof e.before) =>
-    buy ? poolPrice(output, input, e.outputDecimals, e.inputDecimals) : poolPrice(input, output, e.inputDecimals, e.outputDecimals);
-  const priceAfter = price(e.after);
+  // Which of the pool's two mints was paid in says whether the swap bought the coin or sold it.
+  const t = e.priced(g.quoteMint);
+  const priceAfter = t.priceAfter;
   // Through insertTrade like a curve trade, so the board's price, market cap and volume follow the coin into its pool.
   const inserted = await insertTrade(db, {
     signature: e.signature,
@@ -330,14 +313,13 @@ async function indexPoolTrade(db: Db, e: PoolSwapExecuted) {
     mint: g.mint,
     venue: "pool",
     trader: e.trader.toBase58(),
-    side: buy ? "buy" : "sell",
-    baseAmount: (buy ? e.amountOut : e.amountIn).toString(),
-    quoteAmount: (buy ? e.amountIn : e.amountOut).toString(),
-    protocolFee: e.tradeFee.toString(),
-    // Our platform is every graduated pool's creator, so the pool's creator fee is platform revenue (ADR 0001).
-    platformFee: e.creatorFee.toString(),
+    side: t.side,
+    baseAmount: t.baseAmount.toString(),
+    quoteAmount: t.quoteAmount.toString(),
+    protocolFee: e.protocolFee.toString(),
+    platformFee: e.platformFee.toString(),
     creatorFee: "0",
-    priceBefore: price(e.before),
+    priceBefore: t.priceBefore,
     priceAfter,
     slot: e.slot,
     blockTime: time(e.blockTime),

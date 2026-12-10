@@ -14,7 +14,7 @@ Every kind, and the module that writes it:
 
 | Kind | Chain | Writer | Indexes and meaning |
 | --- | --- | --- | --- |
-| `platform_fee` | Solana | `recordRevenue` in `apps/api/src/fees/ledger.ts`, from `decodeRevenue` in `packages/chain/src/revenue.ts`, called by the Fee Collector's `settle` | One per claim of a Platform Fee vault; source the vault, destination the Operations Wallet, no Launch |
+| `platform_fee` | Solana | `recordRevenue` in `apps/api/src/fees/ledger.ts`, from the venue's `Venue.decodeRevenue` (LaunchLab's wraps `decodeRevenue` in `packages/chain/src/revenue.ts`), called by the Fee Collector's `settle` | One per claim of a Platform Fee vault; source the vault, destination the Operations Wallet, no Launch |
 | `pool_fee` | Solana | Same | A graduated pool's creator fee, per token paid; source the pool, with the Launch |
 | `fee_key` | Solana | Same | A locked position's LP fees, in both of the pool's tokens; source the pool, with the Launch |
 | `sweep` | Solana | Same | What left the Operations Wallet for the Treasury, per asset |
@@ -80,7 +80,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 | A metadata upload's indexes | `LEDGER_INDEX` in `apps/api/src/metadata.ts` | image `900`, metadata `901` | Same |
 | Entries per EVM log | `PER_LOG` in `apps/api/src/chains/evm/books.ts` and again in `apps/api/src/chains/evm/roots.ts` | `100` in both | A code change, in both |
 | Append-only | The trigger `ledger_entries_append_only` in `packages/db/migrations/0007_fee_ledger.sql` | BEFORE UPDATE OR DELETE OR TRUNCATE, raises | A migration |
-| The context that decides which transfers are revenue | `revenueContext` in `apps/api/src/fees/ledger.ts`: the three program ids, the PlatformConfig, the Operations Wallet, the Treasury | From `apps/api/src/env.ts` | The owner |
+| The context that decides which transfers are revenue | `revenueContext` in `apps/api/src/venues/launchlab/fees.ts`: the three program ids, the PlatformConfig, the Operations Wallet, the Treasury | From `apps/api/src/env.ts` | The owner |
 
 ## Where the code lives
 
@@ -88,7 +88,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
   There is no database enum: `kind` is text, and the contract's zod enum is the list.
 - Contract: `packages/contract/src/revenue.ts` (`LedgerKind`, `LedgerEntry`, `LedgerPage`, `LedgerQuery`, `RevenueAsset`, `RevenueStreams`, `RevenueTotal`, `RevenueDay`, `Revenue`, and the job types `JobName`, `JobRun`, `PendingJobTransaction`, `JobRunList`).
 - Revenue writer and asset display: `apps/api/src/fees/ledger.ts` (`recordRevenue`, `revenueContext`, `revenueAssets`).
-- Decoder: `decodeRevenue` in `packages/chain/src/revenue.ts`.
+- Decoder: each venue's `Venue.decodeRevenue` since #21; LaunchLab's is `apps/api/src/venues/launchlab/fees.ts` over `decodeRevenue` in `packages/chain/src/revenue.ts`, and a transaction's movements are the first venue's that finds any.
 - The other writers: the table above.
 - Read endpoints: `apps/api/src/routes/revenue.ts` (`GET /v1/revenue` with `?chain=`, `GET /v1/ledger` and `GET /v1/launches/:mint/ledger` with `limit`, `before`, `kind`, `chain`), mounted in `apps/api/src/index.ts`.
 - Readers of the table for their own figures: `apps/api/src/fees/creatorShares.ts`, `apps/api/src/fees/budget.ts`, `apps/api/src/fees/held.ts`, `apps/api/src/fees/collector.ts`, `apps/api/src/routes/burns.ts`, `apps/api/src/routes/operator.ts`.
@@ -144,7 +144,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 
 ### Repeated figures (hazards)
 
-- The kind list: `packages/contract/src/revenue.ts:78` (the enum, 30 kinds), `packages/db/src/schema.ts:472` (a comment listing 19 kinds "so far", without the EVM kinds), `apps/web/src/components/LedgerList.tsx:11` (`KIND`, typed against the enum), and prose in `apps/web/src/app/(terminal)/api/reference.tsx:165`.
+- The kind list: `packages/contract/src/revenue.ts:78` (the enum, 30 kinds), `packages/db/src/schema.ts:491` (a comment listing 19 kinds "so far", without the EVM kinds), `apps/web/src/components/LedgerList.tsx:11` (`KIND`, typed against the enum), and prose in `apps/web/src/app/(terminal)/api/reference.tsx:165`.
 - The revenue kinds: `apps/api/src/fees/budget.ts:17`, `apps/api/src/routes/revenue.ts:53` (`in ('platform_fee', 'pool_fee', 'fee_key')`), `apps/api/src/routes/revenue.ts:23`, `tests/backend/src/fee-collector.test.ts:581`, and prose in `docs/adr/0019-the-platform-net-and-the-budget-table.md:14`.
 - The Creator-paid kinds: `apps/api/src/fees/creatorShares.ts:23` and `tests/backend/src/fee-collector.test.ts:599` (`["creator_forward", "holder_dividend", "creator_burn", "creator_liquidity"]`).
 - Which kinds are money out, on the page only: `apps/web/src/components/LedgerList.tsx:49` (`OUT`), `apps/web/src/components/LedgerList.tsx:52` (`NEITHER`), `apps/web/src/components/LedgerList.tsx:58` (`BUYBACK`); the API has no such flag, so the page's sign is the web's own rule.
@@ -160,7 +160,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- The comment on `kind` in `packages/db/src/schema.ts:472` lists 19 kinds "so far"; the contract's enum has 30, the EVM kinds among them.
+- The comment on `kind` in `packages/db/src/schema.ts:491` lists 19 kinds "so far"; the contract's enum has 30, the EVM kinds among them.
 - `GET /v1/launches/:mint/ledger` is served and tested (on the EVM fork alone) but has no caller in `apps/web` and no entry in the API reference.
 
 ## History
@@ -180,3 +180,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-29, stoker#301 (stoker#255): `reward_claim`, `dividend_claim`.
 - 2026-12-04, stoker#319 (stoker#315): the EVM payment split fixed (a payment went whole to the owner's oldest coin).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #21: revenue is decoded through the venue (`docs/features/venue-seam.md`); every entry is unchanged.

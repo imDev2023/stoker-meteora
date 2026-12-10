@@ -1,5 +1,5 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
-import { CREATOR_SHARE_FLOOR_BPS, type CreatorEarningsDestination } from "@launchpad/contract";
+import { CREATOR_SHARE_FLOOR_BPS, type CreatorEarningsDestination, type LaunchVenue } from "@launchpad/contract";
 import { creatorBuybacks, creatorForwards, graduations, launches, ledgerEntries, quoteAssets, rewardPayouts, rewardRounds, trades, type Db } from "@launchpad/db";
 import { poolShareBps } from "./ladder";
 
@@ -219,7 +219,9 @@ export type RulePot = {
   symbol: string;
   creator: string;
   destination: Exclude<CreatorEarningsDestination, "wallet">;
-  /** The coin's curve (`launches.pool`); its CPMM pool is found from it once it has graduated. */
+  /** The venue the coin launched on, through which a buyback reaches its market. */
+  venue: LaunchVenue | null;
+  /** The coin's curve (`launches.pool`); its venue finds its pool from it once it has graduated. */
   curve: string;
   coinDecimals: number;
   quoteMint: string;
@@ -246,7 +248,7 @@ export async function rulePots(db: Db, mints?: string[]): Promise<RulePot[]> {
   if (mints && !mints.length) return [];
   const coins = await db
     .select({
-      mint: launches.mint, symbol: launches.symbol, creator: launches.creator, destination: launches.earningsDestination, curve: launches.pool,
+      mint: launches.mint, symbol: launches.symbol, creator: launches.creator, destination: launches.earningsDestination, venue: launches.venue, curve: launches.pool,
       coinDecimals: launches.decimals, quoteMint: launches.quoteMint, quoteDecimals: quoteAssets.decimals, withheld: graduations.feeWithheld,
     })
     .from(launches)

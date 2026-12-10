@@ -61,10 +61,10 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - `apps/api/src/index.ts`: `POST /v1/launches/prepare`, the two cron jobs and `POST /v1/operator/jobs/reward-rounds`.
 - `apps/api/src/routes/launchModes.ts`: `GET /v1/launch-quote`.
 - `apps/api/src/indexer.ts`: the Launch row, with the rate from the chain and the kind from the draft.
-- `apps/api/src/rewardTax.ts`: `lockRewardTaxes`, the `reward-tax-lock` job.
+- `apps/api/src/rewardTax.ts`: `lockRewardTaxes`, the `reward-tax-lock` job, which since #21 has the coin's venue make the tax final (`Venue.lockTax`; LaunchLab's, which gives up the authority the migration hands over, is `apps/api/src/venues/launchlab/tax.ts`).
 - `apps/api/src/rewards/engine.ts`: `harvestToMint`, `collectTax` and `taxWaiting`.
 - `apps/api/src/rewards/holders.ts`: `readCoinAccounts`, every account of the coin with what is withheld in it.
-- `apps/api/src/quotes/rules.ts` and `apps/api/src/quotes/registry.ts`: the Quote Registry writes group 1 for every Quote Asset.
+- `apps/api/src/venues/launchlab/rules.ts`, `apps/api/src/venues/launchlab/quotes.ts` and `apps/api/src/quotes/registry.ts`: the Quote Registry writes group 1 for every Quote Asset.
 - `packages/db/src/schema.ts`: `launches` and `launch_drafts`; migrations `packages/db/migrations/0008_reward_launch.sql` and `packages/db/migrations/0034_liquidity_launch.sql`.
 - `apps/web/src/components/LaunchOptions.tsx`: the launch type and the rate on the form.
 - `apps/web/src/lib/coinTax.ts`: a coin's rate and what reaches a wallet after it, for the coin's page.
@@ -120,3 +120,4 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - 2026-11-16, PR stoker#219: `tax_kind` beside `reward_tax_bps`, so the same tax can be a Stoke Launch's (stoker#215).
 - 2026-11-17, PR stoker#225: a taxed coin's trade result and First Buy name the wallet's amounts (stoker#221).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
+- 2026-12-10, #21: the tax lock and the curve rules are reached through the venue seam (`docs/features/venue-seam.md`); a Reward Launch is unchanged.

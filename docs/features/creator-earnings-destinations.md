@@ -97,7 +97,7 @@ The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Sup
 | The deposit's slack | `LIQUIDITY_DEPOSIT_SLACK_BPS` in `packages/chain/src/liquidity.ts` | `100` | A code change; shared as above |
 | Slots to wait after extending the lookup table | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/fees/rules/liquidity.ts` | `64` | A code change |
 | The Platform Lookup Table | Env var `PLATFORM_LOOKUP_TABLE` | `""` in both wrangler blocks (not deployable yet) | The owner |
-| Locked positions looked at per Fee Collector run | `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/fees/collector.ts` | `25` | A code change |
+| Locked positions looked at per Fee Collector run | `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/venues/launchlab/fees.ts` | `25` | A code change |
 | How long a sent buyback is watched before the run reports it pending | `apps/api/src/fees/rules/buyback.ts` | 150 blocks past its last valid block height | A code change |
 | Rounds and buybacks listed on the coin's earnings endpoint | `EARNINGS_LIST` in `apps/api/src/routes/creatorEarnings.ts` | `10` | A code change |
 | The minimum holding for a Holder Dividend | The Reward Round rules version in force (`rulesInForce` in `apps/api/src/rewards/engine.ts`) | Per rules version | The operator, by announcing a rules version |
@@ -112,8 +112,8 @@ The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Sup
 - The runner is `apps/api/src/fees/rules/index.ts`: `applyEarningsRules(deps, now)` returning `RulesSummary`, called by `forwardCreatorShares` in `apps/api/src/fees/forward.ts`.
 - `apps/api/src/fees/rules/types.ts`: `RuleDeps`, `Skipped`, `isSkipped`, `BuybackPlan`, `BuybackOutcome`.
 - `apps/api/src/fees/rules/holders.ts`: `openDividendRound(deps, pot, amount, now)`.
-- `apps/api/src/fees/rules/burn.ts`: `planBurn(deps, pot, amount)`, `decodeBurnRun`.
-- `apps/api/src/fees/rules/liquidity.ts`: `planLiquidityAdd`, `lookupTableWaits`, `transactionBytes`, `decodeLiquidityRun`, `registerFeeKey`.
+- `apps/api/src/fees/rules/burn.ts`: `planBurn(deps, pot, amount)`, `decodeBurnRun`; the buy itself is the coin's venue's since #21 (`Venue.planExactBuy`, LaunchLab's in `apps/api/src/venues/launchlab/market.ts`).
+- `apps/api/src/fees/rules/liquidity.ts`: `planLiquidityAdd`, `decodeLiquidityRun`, `registerFeeKey`, each asking the coin's venue since #21; the plan, `lookupTableWaits` and the read-back are LaunchLab's in `apps/api/src/venues/launchlab/liquidity.ts`, and `transactionBytes` is `apps/api/src/transactions.ts`.
 - `apps/api/src/fees/rules/buyback.ts`: `sendBuyback`, `settleBuyback`, `settlePendingBuybacks`, `quoteSpent`.
 - `apps/api/src/fees/held.ts`: `revenueHeld`.
 - `packages/chain/src/liquidity.ts`: `planLiquidityAddition`, `liquidityAddInstructions`, `liquidityCoinAccount`, `liquidityLookupAddresses`, `decodeLiquidityAddition`.
@@ -222,16 +222,16 @@ Hazards from the traps:
 
 ### Repeated figures (hazards)
 
-- The four Destinations: `packages/contract/src/launchModes.ts:80`; `packages/db/src/schema.ts:61` and `:388` (`enum: ["wallet", "holders", "burn", "liquidity"]`); the literal `'wallet'` in `apps/api/src/fees/creatorShares.ts:65` and `:256`; `["holders", "burn", "liquidity"]` in `apps/api/src/chains/evm/keeper.ts:190`; the records keyed by Destination in `apps/web/src/lib/earnings.ts:11`, `:37`, `:47` and `:54`; the refusal text "Choose your wallet, a burn or liquidity." in `apps/api/src/launch.ts:193`.
-- 1% slippage and slack: `apps/api/src/fees/rules/burn.ts:25` `const SLIPPAGE_BPS = 100;`; `packages/chain/src/liquidity.ts:33` `LIQUIDITY_BUY_SLIPPAGE_BPS = 100` and `:41` `LIQUIDITY_DEPOSIT_SLACK_BPS = 100`; the test bound `tests/backend/src/earnings-burn.test.ts:166` `(coin.waiting * 98n) / 100n`; "a 1% slippage allowance" in `docs/adr/0011-creator-earnings-destination.md`.
-- 64 slots: `apps/api/src/fees/rules/liquidity.ts:95` `const LOOKUP_SETTLE_SLOTS = 64;` and `tests/backend/src/earnings-liquidity.test.ts:484` `lastExtendedSlot + 64`.
-- 0.25 SOL: `apps/api/src/env.ts:313`, `apps/api/wrangler.jsonc:29` (and `:130` for devnet's 0.005), `tools/stack/src/index.ts:527`, `docs/runbooks/mainnet.md:132`, `docs/agents/settled.md` and `docs/adr/0011-creator-earnings-destination.md` ("0.25 SOL on mainnet").
+- The four Destinations: `packages/contract/src/launchModes.ts:80`; `packages/db/src/schema.ts:72` and `:407` (`enum: ["wallet", "holders", "burn", "liquidity"]`); the literal `'wallet'` in `apps/api/src/fees/creatorShares.ts:65` and `:258`; `["holders", "burn", "liquidity"]` in `apps/api/src/chains/evm/keeper.ts:190`; the records keyed by Destination in `apps/web/src/lib/earnings.ts:11`, `:37`, `:47` and `:54`; the refusal text "Choose your wallet, a burn or liquidity." in `apps/api/src/launch.ts:148`.
+- 1% slippage and slack: `apps/api/src/fees/rules/burn.ts:24` `const SLIPPAGE_BPS = 100;`; `packages/chain/src/liquidity.ts:33` `LIQUIDITY_BUY_SLIPPAGE_BPS = 100` and `:41` `LIQUIDITY_DEPOSIT_SLACK_BPS = 100`; the test bound `tests/backend/src/earnings-burn.test.ts:166` `(coin.waiting * 98n) / 100n`; "a 1% slippage allowance" in `docs/adr/0011-creator-earnings-destination.md`.
+- 64 slots: `apps/api/src/venues/launchlab/liquidity.ts:92` `const LOOKUP_SETTLE_SLOTS = 64;` and `tests/backend/src/earnings-liquidity.test.ts:484` `lastExtendedSlot + 64`.
+- 0.25 SOL: `apps/api/src/env.ts:322`, `apps/api/wrangler.jsonc:29` (and `:130` for devnet's 0.005), `tools/stack/src/index.ts:527`, `docs/runbooks/mainnet.md:132`, `docs/agents/settled.md` and `docs/adr/0011-creator-earnings-destination.md` ("0.25 SOL on mainnet").
 - Ten listed: `apps/api/src/routes/creatorEarnings.ts:156` `const EARNINGS_LIST = 10;` and the words "the latest ten" in `packages/contract/src/creatorEarnings.ts:146` and `:148`.
 - Transaction sizes asserted to the byte: `tests/backend/src/earnings-liquidity.test.ts:294` (1195), `:344` (1065), `:429` (1226), `:451` (1156), and "1,226 bytes" in `docs/agents/traps/backend-tests.md`.
-- 25 positions a run: `apps/api/src/fees/collector.ts:29` and `docs/agents/traps/backend-tests.md`.
-- The Ledger kinds: `apps/api/src/fees/creatorShares.ts:23` beside `apps/api/src/fees/rules/buyback.ts:31` `{ burn: "creator_burn", liquidity: "creator_liquidity" }` and `apps/api/src/rewards/engine.ts:478` `kind: "holder_dividend"`.
+- 25 positions a run: `apps/api/src/venues/launchlab/fees.ts:24` and `docs/agents/traps/backend-tests.md`.
+- The Ledger kinds: `apps/api/src/fees/creatorShares.ts:23` beside `apps/api/src/fees/rules/buyback.ts:32` `{ burn: "creator_burn", liquidity: "creator_liquidity" }` and `apps/api/src/rewards/engine.ts:480` `kind: "holder_dividend"`.
 - "about once an hour" on the card: `apps/web/src/components/EarningsCard.tsx:14` to `:16` and `:160`, against the cron in `apps/api/wrangler.jsonc:81`.
-- The Liquidity Launch refusal is written three times: `apps/api/src/launch.ts:192` (API), `apps/web/src/components/LaunchOptions.tsx:343` and `:160` (form), `packages/db/src/schema.ts:131` and `:409` (database check).
+- The Liquidity Launch refusal is written three times: `apps/api/src/launch.ts:147` (API), `apps/web/src/components/LaunchOptions.tsx:343` and `:160` (form), `packages/db/src/schema.ts:142` and `:428` (database check).
 
 ### Docs and copy that disagree with the code
 
@@ -255,3 +255,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-02: stoker#314 (for stoker#257): all four Destinations on the EVM form.
 - 2026-12-04: stoker#319 (for stoker#315, commit a65bb6a): an EVM Destination's payment split by coin correctly.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #21: a Destination's buy and its liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); every rule, pot and record is unchanged.

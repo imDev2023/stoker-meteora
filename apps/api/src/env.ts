@@ -1,11 +1,13 @@
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import BN from "bn.js";
-import { launchlabPdas, type Cluster } from "@launchpad/chain";
+import type { Cluster } from "@launchpad/chain";
+import { LAUNCH_VENUES, type LaunchVenue } from "@launchpad/contract";
 import type { Db } from "@launchpad/db";
 import type { ApiKeyContext } from "./apiKeys";
 import type { HeliusConfig } from "./helius";
 import { jupiterMarket, staticMarket, type QuoteMarket } from "./quotes/pricing";
-import { cpmmSolRoutes, jupiterSolRoutes, type SolRoutes } from "./solRoutes";
+import { jupiterSolRoutes, type SolRoutes } from "./solRoutes";
+import { allVenues, venueNamed } from "./venues";
 
 export type Bindings = {
   CLUSTER: Cluster;
@@ -42,6 +44,11 @@ export type Bindings = {
    * snapshot the local chain quotes (tools/localnet/fixtures/mainnet). Refused on mainnet.
    */
   JUPITER_API_URL?: string;
+  /**
+   * The venue new launches are prepared on (stoker-meteora #21): one of the contract's `LAUNCH_VENUES`, "launchlab"
+   * when unset. A coin already launched, and a draft already prepared, keep the venue they were made on.
+   */
+  LAUNCH_VENUE?: string;
   /**
    * Curve rule writes per Quote Registry refresh, most urgent first (default 120): a first run over mainnet's hundreds
    * of Quote Assets completes over a few runs. The local chain sets it high enough for one run.
@@ -205,6 +212,8 @@ export type Config = {
   cpmm: PublicKey;
   platformConfig: PublicKey;
   platformAdmin: PublicKey;
+  /** The venue new launches are prepared on (`LAUNCH_VENUE`). */
+  launchVenue: LaunchVenue;
   lookupTable: PublicKey;
   graduationTargetLamports: BN;
   graduationAlertAfterSeconds: number;
@@ -418,9 +427,9 @@ export function config(env: Bindings): Config {
   refuseLocalOnlySettingsOnMainnet(env);
   const platformConfig = key("PLATFORM_CONFIG");
   const platformAdmin = key("PLATFORM_ADMIN");
-  if (!launchlabPdas(key("LAUNCHLAB_PROGRAM")).platformConfig(platformAdmin).equals(platformConfig))
-    throw new Error("PLATFORM_ADMIN is not the admin PLATFORM_CONFIG was created by: the PlatformConfig address derives from its admin");
-  return {
+  const launchVenue = venueNamed(env.LAUNCH_VENUE || "launchlab")?.name;
+  if (!launchVenue) throw new Error(`LAUNCH_VENUE must be one of ${LAUNCH_VENUES.join(", ")} (got ${env.LAUNCH_VENUE})`);
+  const cfg: Config = {
     cluster: env.CLUSTER,
     rpcUrl: env.RPC_URL,
     publicRpcUrl: publicRpcUrl(env),
@@ -429,6 +438,7 @@ export function config(env: Bindings): Config {
     cpmm: key("CPMM_PROGRAM"),
     platformConfig,
     platformAdmin,
+    launchVenue,
     lookupTable: key("PLATFORM_LOOKUP_TABLE"),
     graduationTargetLamports: new BN(env.GRADUATION_TARGET_LAMPORTS),
     graduationAlertAfterSeconds: seconds(env.GRADUATION_ALERT_AFTER_SECONDS, "GRADUATION_ALERT_AFTER_SECONDS"),
@@ -468,6 +478,9 @@ export function config(env: Bindings): Config {
     mentions: mentionsConfig(env),
     webOrigin: env.WEB_ORIGIN.split(",")[0]!.trim().replace(/\/$/, ""),
   };
+  // Each venue's own settings must agree with each other (LaunchLab: the PlatformConfig derives from its admin).
+  for (const venue of allVenues()) venue.checkConfig(cfg);
+  return cfg;
 }
 
 const HELIUS_API_URL = "https://api.helius.xyz";
@@ -510,7 +523,10 @@ export function solRoutes(env: Bindings, cfg: Config, connection: Connection): S
   const r = cfg.solRoute;
   if (!r) return null;
   if (r.source === "jupiter") return jupiterSolRoutes(env.JUPITER_API_KEY || undefined, env.JUPITER_API_URL || undefined);
-  return cpmmSolRoutes(connection, cfg.cpmm, r.pools);
+  // Any other source is a venue's own pools of SOL against Quote Assets, which the venue reads.
+  const venue = allVenues().find((v) => v.solRouteSource === r.source);
+  if (!venue) throw new Error(`no venue serves the SOL route source ${r.source}`);
+  return venue.solRoutes(connection, cfg, r.pools);
 }
 
 export function quoteMarket(env: Bindings): QuoteMarket {

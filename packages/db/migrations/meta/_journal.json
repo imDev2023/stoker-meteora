@@ -281,6 +281,13 @@
       "when": 1795982995042,
       "tag": "0039_evm_outside_trading",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796874506125,
+      "tag": "0040_launch_venue",
+      "breakpoints": true
     }
   ]
 }

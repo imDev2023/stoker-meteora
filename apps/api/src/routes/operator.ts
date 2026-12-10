@@ -1,19 +1,18 @@
 // The operator view and fee-change announcements (#22).
 import { Hono } from "hono";
-import { Connection, PublicKey, Transaction } from "@solana/web3.js";
+import { Connection } from "@solana/web3.js";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import BN from "bn.js";
-import { cpmmCoder, launchlabCoder, listGlobalConfigs, RATE_DENOMINATOR, updatePlatformConfigIx, WSOL_MINT, type PlatformConfigInfo } from "@launchpad/chain";
 import {
   AnnounceFeeChange, PrepareFeeChange, type FeeAnnouncement, type FeeAnnouncementList, type OperatorOverview, type PreparedFeeChange,
 } from "@launchpad/contract";
 import {
-  curves, feeAnnouncements, graduations, jobRuns, launches, ledgerEntries, operatorAlerts, platformSettings, quoteAssets, rewardRounds, type Db,
+  curves, feeAnnouncements, graduations, jobRuns, launches, ledgerEntries, operatorAlerts, platformSettings, rewardRounds, type Db,
 } from "@launchpad/db";
 import type { AppEnv, Config } from "../env";
 import { chainFilter } from "../chains/filter";
 import { toJobRun } from "../jobs";
 import { uploadCounts } from "../metadata";
+import { newLaunchVenue, type PlatformFees } from "../venues";
 
 /** Where the fees as last read from the chain are kept, so every page can show them without an RPC call. */
 export const FEE_SETTINGS = {
@@ -93,9 +92,9 @@ announcementRoutes.get("/announcements", async (c) => {
 });
 
 /**
- * Operator: announces a Platform Fee or Creator Fee change, and once its lead time has passed prepares the
- * `update_platform_config` transaction for the cold admin key to sign (ADR 0004). Rates are in basis points; LaunchLab
- * stores them in its 1e6 denominator.
+ * Operator: announces a Platform Fee or Creator Fee change, and once its lead time has passed prepares the transaction
+ * that applies it on the venue of new launches (`Venue.prepareFeeChange`; LaunchLab's `update_platform_config`) for the
+ * cold admin key to sign (ADR 0004). Rates are in basis points.
  */
 export const operatorFeeRoutes = new Hono<AppEnv>();
 
@@ -127,98 +126,22 @@ operatorFeeRoutes.post("/fees/prepare", async (c) => {
   if (a.effectiveAt.getTime() > Date.now())
     return c.json({ error: `This change takes effect at ${a.effectiveAt.toISOString()}; it can't be prepared before then.` }, 422);
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const { admin, info, cpswapConfig } = await currentPlatformInfo(connection, cfg);
-  const toRate = (bps: number) => new BN((bps * RATE_DENOMINATOR) / 10_000);
-  const next: PlatformConfigInfo = { ...info, feeRate: toRate(a.platformFeeBps), creatorFeeRate: toRate(a.creatorFeeBps) };
-  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
-  // `AllInfo` checks the platform's CPMM config against the account passed alongside, so the current one goes with it.
-  const tx = new Transaction({ feePayer: admin, blockhash, lastValidBlockHeight }).add(updatePlatformConfigIx(cfg.launchlab, admin, { AllInfo: [next] }, [cpswapConfig]));
+  const prepared = await newLaunchVenue(cfg).prepareFeeChange({ db, cfg, connection }, { platformFeeBps: a.platformFeeBps, creatorFeeBps: a.creatorFeeBps });
   const res: PreparedFeeChange = {
     id: a.id,
-    admin: admin.toBase58(),
+    admin: cfg.platformAdmin.toBase58(),
     platformFeeBps: a.platformFeeBps,
     creatorFeeBps: a.creatorFeeBps,
-    transaction: Buffer.from(tx.serialize({ requireAllSignatures: false, verifySignatures: false })).toString("base64"),
-    lastValidBlockHeight,
+    transaction: prepared.transaction,
+    lastValidBlockHeight: prepared.lastValidBlockHeight,
   };
   return c.json(res);
 });
 
-type PlatformConfigData = {
-  platform_fee_wallet: PublicKey; platform_nft_wallet: PublicKey; platform_scale: BN; creator_scale: BN; burn_scale: BN; fee_rate: BN;
-  name: number[]; web: number[]; img: number[]; cpswap_config: PublicKey; transfer_fee_extension_auth: PublicKey; creator_fee_rate: BN;
-  platform_vesting_scale: BN; platform_vesting_wallet: PublicKey;
-};
+export type { PlatformFees };
 
-/** The PlatformConfig as it is, and its admin (the address it is derived from, found among its own fields). */
-async function currentPlatformInfo(connection: Connection, cfg: Config) {
-  const account = await connection.getAccountInfo(cfg.platformConfig, "confirmed");
-  if (!account) throw new Error("PlatformConfig not found");
-  const p = launchlabCoder.accounts.decode("PlatformConfig", account.data) as PlatformConfigData;
-  const text = (bytes: number[]) => Buffer.from(bytes).toString("utf8").replace(/\0+$/, "");
-  const info: PlatformConfigInfo = {
-    feeWallet: p.platform_fee_wallet,
-    nftWallet: p.platform_nft_wallet,
-    migrateNftInfo: { platformScale: p.platform_scale, creatorScale: p.creator_scale, burnScale: p.burn_scale },
-    feeRate: p.fee_rate,
-    name: text(p.name),
-    web: text(p.web),
-    img: text(p.img),
-    transferFeeExtensionAuth: p.transfer_fee_extension_auth,
-    creatorFeeRate: p.creator_fee_rate,
-    platformVestingScale: p.platform_vesting_scale,
-    vestingWallet: p.platform_vesting_wallet,
-  };
-  return { admin: cfg.platformAdmin, info, cpswapConfig: p.cpswap_config };
-}
-
-const toBps = (rate: BN) => (rate.toNumber() * 10_000) / RATE_DENOMINATOR;
-
-export type PlatformFees = {
-  platformFeeBps: number;
-  creatorFeeBps: number;
-  /** The creator fee of the CPMM config graduated pools use, which the platform collects. */
-  poolCreatorFeeBps: number;
-  /**
-   * The share of that creator fee Raydium keeps for itself when it is collected (`creator_fee_share_rate` on the CPMM
-   * config), in basis points of the fee: 500 on mainnet's 1% config, so the platform receives 0.95% of a pool trade.
-   */
-  poolCreatorFeeShareBps: number;
-  /** Raydium's own fee on a curve trade, from SOL's GlobalConfig (every GlobalConfig charged the same on 2026-10-25). */
-  raydiumCurveFeeBps: number;
-  /** Raydium's own fee on a pool trade, the CPMM config's trade fee. */
-  raydiumPoolFeeBps: number;
-  /**
-   * The share of that trade fee the liquidity providers keep (the fee less the config's protocol and fund rates), in
-   * basis points of the fee: 8400 on mainnet's config, which reaches the platform through each pool's Fee Key.
-   */
-  raydiumPoolLpShareBps: number;
-};
-
-/**
- * The fees as the chain has them now: the curve's Platform Fee and Creator Fee from the PlatformConfig, the creator fee
- * of the CPMM config its graduated pools use, which the platform collects after Graduation, and Raydium's own fee on
- * either venue, which a trader pays on top. SOL's GlobalConfig stands for every Quote Asset's: the registry has its
- * address, or the chain is listed for it on a stack whose registry has not run yet.
- */
-async function feesOnChain(db: Db, connection: Connection, cfg: Config): Promise<PlatformFees> {
-  const { info, cpswapConfig } = await currentPlatformInfo(connection, cfg);
-  const [sol] = await db.select({ globalConfig: quoteAssets.globalConfig }).from(quoteAssets).where(eq(quoteAssets.mint, WSOL_MINT.toBase58())).limit(1);
-  const solConfig = sol ? new PublicKey(sol.globalConfig) : (await listGlobalConfigs(connection, cfg.launchlab)).find((g) => g.quoteMint.equals(WSOL_MINT))?.address;
-  if (!solConfig) throw new Error("no LaunchLab GlobalConfig quotes SOL on this chain");
-  const [cpmm, global] = await connection.getMultipleAccountsInfo([cpswapConfig, solConfig], "confirmed");
-  if (!cpmm) throw new Error(`the PlatformConfig's CPMM config ${cpswapConfig.toBase58()} was not found`);
-  if (!global) throw new Error(`SOL's GlobalConfig ${solConfig.toBase58()} was not found`);
-  const { creator_fee_rate, trade_fee_rate, creator_fee_share_rate, protocol_fee_rate, fund_fee_rate } = cpmmCoder.accounts.decode("AmmConfig", cpmm.data) as {
-    creator_fee_rate: BN; trade_fee_rate: BN; creator_fee_share_rate: BN; protocol_fee_rate: BN; fund_fee_rate: BN;
-  };
-  const g = launchlabCoder.accounts.decode("GlobalConfig", global.data) as { trade_fee_rate: BN };
-  return {
-    platformFeeBps: toBps(info.feeRate), creatorFeeBps: toBps(info.creatorFeeRate), poolCreatorFeeBps: toBps(creator_fee_rate),
-    poolCreatorFeeShareBps: toBps(creator_fee_share_rate), raydiumCurveFeeBps: toBps(g.trade_fee_rate), raydiumPoolFeeBps: toBps(trade_fee_rate),
-    raydiumPoolLpShareBps: 10_000 - toBps(protocol_fee_rate) - toBps(fund_fee_rate),
-  };
-}
+/** The fees as the chain has them now, as the venue of new launches reads them (`Venue.platformFees`). */
+const feesOnChain = (db: Db, connection: Connection, cfg: Config): Promise<PlatformFees> => newLaunchVenue(cfg).platformFees({ db, cfg, connection });
 
 /**
  * The Platform Fee and Creator Fee in basis points, and the pool creator fee after Graduation, as last read from the

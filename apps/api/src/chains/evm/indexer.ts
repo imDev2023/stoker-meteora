@@ -700,7 +700,6 @@ async function writeLaunch(db: Db, c: EvmChainConfig, client: PublicClient, e: L
       pool: e.poolId,
       creator: e.creator,
       quoteMint: e.quote,
-      globalConfig: null,
       // The factory takes any string: a NUL would be refused by Postgres, a long one would fill the page, an override
       // would reorder it, and one with nothing to show goes by the coin's address.
       name: orAddress(cleanText(name, NAME_MAX), e.coin),

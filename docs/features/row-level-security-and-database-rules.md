@@ -242,7 +242,8 @@ What cannot be changed:
 - Stoker's own databases and Hyperdrives, which this project never touches (Hard rules of `CLAUDE.md`).
 
 What the Meteora rebuild will move: none of this feature's own files names LaunchLab.
-The schema does hold LaunchLab-specific columns (for example `global_config` on `launches`, commented as the LaunchLab GlobalConfig); changing them is a new migration under the rules above.
+The schema does hold LaunchLab-specific columns (for example `global_config` on `quote_assets`, the LaunchLab GlobalConfig); changing them is a new migration under the rules above.
+Since migration `0040` (#21) a Launch and a draft carry `venue` and `config`, the venue's own config, in place of their `global_config`, and the check `launches_venue` holds every Solana Launch to a venue.
 
 ## History
 
@@ -256,3 +257,4 @@ The schema does hold LaunchLab-specific columns (for example `global_config` on 
 - 2026-11-25 to 2026-11-29: migrations `0035` (stoker#252, PR stoker#272), `0036` (stoker#279, PR stoker#281), `0037` (stoker#254, PR stoker#293), `0038` (stoker#255, PR stoker#301) and `0039` (stoker#256, PR stoker#307) add 14 tables, each with Row-Level Security, for 52 in all; stoker#307's migration became `0039` after stoker#301's `0038`.
 - 2026-12-09, #4: in this repository the Hyperdrive ids of `apps/api/wrangler.jsonc` become all zeros, and `scripts/deploy-targets.mjs` fails the lint when a wrangler file names one of stoker's Hyperdrives.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #21: migration `0040` renamed `global_config` to `config` on `launches` and `launch_drafts` and added `venue` with the check `launches_venue`; Row-Level Security is on every table as before.
