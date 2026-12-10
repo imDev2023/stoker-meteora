@@ -1,14 +1,13 @@
-// The deployment's side of the Meteora venue: its fee figures, and its part of the Quote Registry. There is no account
-// of the platform's own to check or change here: a fee is each config's, fixed when the config is made (ADR 0031).
+// The deployment's side of the Meteora venue: its fee figures. There is no account of the platform's own to check or
+// change here: a fee is each config's, fixed when the config is made (ADR 0031). Its part of the Quote Registry is ./quotes.
 import { HTTPException } from "hono/http-exception";
-import { PublicKey, type Keypair } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 import { WSOL_MINT } from "@launchpad/chain";
 import { curveFeeBps, graduatedPoolFeeBps, METEORA_SHARES } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
-import type { LaunchRule, PlatformFees, VenueContext, VenueQuoteAsset } from "../venue";
+import type { PlatformFees, VenueContext } from "../venue";
 import { loadConfig } from "./chain";
-import { builtConfig, configAddress, configDay, findConfig } from "./configs";
-import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
+import { builtConfig, configDay, findConfig } from "./configs";
 
 /** Nothing of this venue's settings can contradict another: it has none of its own. */
 export function checkConfig() {}
@@ -56,26 +55,6 @@ export function prepareFeeChange(): Promise<never> {
   throw new HTTPException(409, {
     message: "On Meteora a fee is fixed in each launch config when it is made and nothing changes it. New fees are a change to the configs new launches use.",
   });
-}
-
-/**
- * The Quote Assets a coin can launch against here: SOL, in this slice. The config that stands on the registry's row is
- * the one a standard coin paired with it launches on at the deployment's Graduation Target, by its address, made or not.
- */
-export function quoteAssets({ cfg }: VenueContext, operations: Keypair): Promise<VenueQuoteAsset[]> {
-  return Promise.resolve([{ mint: WSOL_MINT, config: configAddress(operations, solStandard(cfg)), maxShareFeeRate: 0, creatorLockCapBps: CREATOR_LOCK_CAP_BPS }]);
-}
-
-/**
- * Nothing is written: a config is made for exactly the Graduation Target its launch carries, on first use, so there is
- * no rule on chain to keep in step with a price. Each asset admits its target and nothing else, and a Creator Lock up
- * to the largest step, which is the coin's config's and no asset's.
- */
-export function syncLaunchRules(
-  _ctx: VenueContext, _operations: Keypair, assets: { asset: VenueQuoteAsset; target: bigint | null; exact: boolean }[],
-): Promise<{ rules: Map<string, LaunchRule>; missing: number; landed: number; failed: number }> {
-  const rules = new Map(assets.map((q): [string, LaunchRule] => [q.asset.config.toBase58(), { band: q.target === null ? null : { min: q.target, max: q.target }, creatorLockCapBps: CREATOR_LOCK_CAP_BPS }]));
-  return Promise.resolve({ rules, missing: 0, landed: 0, failed: 0 });
 }
 
 /**

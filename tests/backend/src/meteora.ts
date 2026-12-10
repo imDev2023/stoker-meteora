@@ -27,6 +27,8 @@ export type MeteoraApi = {
   on: <T>(work: () => Promise<T>) => Promise<T>;
   /** Runs this API's graduation watch once, as its Cron Trigger would. */
   watchGraduations: () => Promise<void>;
+  /** Runs this API's Quote Registry refresh once, as its Cron Trigger would, and answers how it went: a run that fails answers so, it does not throw. */
+  refreshQuotes: () => Promise<{ ok: boolean; status: number; text: string }>;
   /** This API's database, as its owner. */
   sql: ReturnType<typeof postgres>;
   /** This API's operations wallet: the fee claimer of its configs, the keeper of its Graduations, the payer of its jobs. */
@@ -43,7 +45,8 @@ export type MeteoraApi = {
 
 /**
  * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would.
- * `settings` are this API's own in place of the suite's, as a file needs them (a short day for a Creator Lock's cliff).
+ * `settings` are this API's own in place of the suite's, as a file needs them (a short day for a Creator Lock's cliff,
+ * a price source the file moves by hand, a SOL route source).
  */
 export async function startMeteoraApi(settings: Record<string, string> = {}): Promise<MeteoraApi> {
   const suite = env();
@@ -101,6 +104,10 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
       stack,
       on: (work) => onStack(stack, work),
       watchGraduations: () => scheduled(GRADUATION_WATCH_CRON),
+      refreshQuotes: async () => {
+        const res = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(QUOTE_REGISTRY_CRON)}`);
+        return { ok: res.ok, status: res.status, text: await res.text() };
+      },
       sql,
       operations,
       treasury: treasuryKey,

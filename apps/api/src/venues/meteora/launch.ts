@@ -1,43 +1,18 @@
-// A launch on Meteora: whether a pairing can launch, what a First Buy gets on a curve that does not exist yet, the
-// config the launch is made on, and the launch transaction. The curve is a DBC pool on a config of ours (ADR 0031).
+// A launch on Meteora: what a First Buy gets on a curve that does not exist yet, the config the launch is made on, and
+// the launch transaction. The curve is a DBC pool on a config of ours (ADR 0031). Whether a pairing can launch, and at
+// which Graduation Target, is ./quotes.
 import { ComputeBudgetProgram, PACKET_DATA_SIZE, PublicKey, TransactionMessage, VersionedTransaction, type Keypair } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { HTTPException } from "hono/http-exception";
-import { LAUNCH_SHAPE, loadLookupTable, tradeAccounts, TransactionTooLargeError, WSOL_MINT } from "@launchpad/chain";
+import { LAUNCH_SHAPE, loadLookupTable, tradeAccounts, TransactionTooLargeError } from "@launchpad/chain";
 import { curveFeeBps, launchInstructions, meteoraPdas, quoteFirstBuy as priceFirstBuy, sqrtPriceToPrice, type CurveQuote, type LaunchKeys } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
-import { quoteTicker } from "../../quotes/ticker";
-import type { BuiltLaunch, FirstBuy, LaunchOptions, LaunchQuote, LaunchRequest, QuoteAssetRow, VenueContext } from "../venue";
+import type { BuiltLaunch, FirstBuy, LaunchOptions, LaunchQuote, LaunchRequest, VenueContext } from "../venue";
 import { chainTime } from "./chain";
 import { builtConfig, configDay, configOptions, ensureConfig } from "./configs";
-import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
-
-const WSOL = WSOL_MINT.toBase58();
-
-/**
- * Why a Quote Asset cannot be launched against here, in words for the Creator; null when it can. This slice pairs new
- * coins with SOL alone: the config registry's slice opens every asset the Quote Registry prices (ADR 0031).
- */
-function blocker(asset: QuoteAssetRow, target: bigint | null): string | null {
-  const ticker = quoteTicker(asset);
-  if (asset.mint !== WSOL) return `New coins can't be paired with ${ticker} yet. Pair with SOL.`;
-  if (target === null || target <= 0n) return `No reliable price for ${ticker} yet, so its Graduation Target can't be set.`;
-  return null;
-}
-
-/**
- * Whether a coin can launch against the asset at this Graduation Target. Nothing on chain needs asking: a config is
- * made for exactly the target the launch carries, so no rule can have drifted from it. A Creator Lock is the config's
- * too, so every asset a coin can launch against admits the largest step.
- */
-export function launchTerms(_ctx: VenueContext, asset: QuoteAssetRow, target: bigint | null) {
-  const blocked = blocker(asset, target);
-  return Promise.resolve(blocked ? { blocked } : { creatorLockCapBps: CREATOR_LOCK_CAP_BPS });
-}
-
-/** The same from the registry's row alone. */
-export const launchBlocker = (asset: QuoteAssetRow) => blocker(asset, asset.graduationTarget ? BigInt(asset.graduationTarget) : null);
+import { quotePairing } from "./pairing";
+import { offerTarget } from "./quotes";
 
 /** A First Buy as this venue priced it: the curve's own quote rides along for the launch transaction to be built from. */
 type PricedFirstBuy = FirstBuy & { priced: CurveQuote };
@@ -88,15 +63,19 @@ export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: La
 }
 
 /**
- * The config a launch with these choices is made on: the registry's, made now if this is the first launch to ask for it.
+ * The config a launch with these choices is made on: the registry's, made now if this is the first launch to ask for
+ * it. A launch priced outside the band of the asset's offered target makes its own target the offered one first, so the
+ * launches after it reuse the config this one makes.
  * A Reward Launch's tax is harvested and paid by the Reward Engine as on any venue (stoker-meteora #14). A Stoke Launch
  * is refused until the slice that adds a tax to a coin's one locked position on DAMM v2 (ADR 0031): its config would be
  * the same one, but its whole tax would wait with nothing to add it, so the launch type is not offered before then.
  */
-export function launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey> {
+export async function launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey> {
   if (options.rewardTaxBps && options.taxKind === "liquidity")
     throw new HTTPException(422, { message: "Stoke Launches aren't open for new coins yet. Launch a Reward Launch or a standard coin." });
-  return ensureConfig(ctx, operations, { quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(ctx.cfg, options), ...configDay(ctx.cfg) });
+  const key = { quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(ctx.cfg, options), ...configDay(ctx.cfg) };
+  await offerTarget(ctx, operations, quote.asset, key.target);
+  return ensureConfig(ctx, operations, key);
 }
 
 /** The curve a draft's launch creates: DBC derives it from the config, the coin and the Quote Asset. */
@@ -122,8 +101,11 @@ export async function prepareLaunch({ cfg, connection }: VenueContext, r: Launch
   const firstBuy = r.firstBuy;
   if (firstBuy?.takesCurve) throw new Error("a First Buy must leave coins on the curve");
   const token2022 = Boolean(configOptions(cfg, r.options).taxBps);
+  // Only a Token-2022 Quote Asset can be one DBC pairs by Meteora's badge, which the launch then names as its config did.
+  const quoteBadged = r.quote.tokenProgram.equals(TOKEN_2022_PROGRAM_ID) && (await quotePairing(connection, r.quote.mint, r.quote.ticker)).quoteBadged;
   const keys: LaunchKeys = {
     config: r.config, creator: r.creator, payer: r.creator, baseMint: mintKey.publicKey, quoteMint: r.quote.mint, quoteTokenProgram: r.quote.tokenProgram, token2022,
+    quoteBadged,
   };
   const coin = { name: r.name, symbol: r.symbol, uri: r.uri };
   const instructions = [ComputeBudgetProgram.setComputeUnitLimit({ units: LAUNCH_COMPUTE_UNITS + (firstBuy ? FIRST_BUY_COMPUTE_UNITS : 0) })];

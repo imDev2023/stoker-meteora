@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Chain } from "./chains";
 import { JobRun } from "./revenue";
+import { LaunchVenue } from "./venues";
 
 /**
  * The operator view and fee-change announcements (#22). The view is behind the operator token; announcements are public,
@@ -30,6 +31,38 @@ export const OperatorOverview = z.object({
   fees: z.object({ platformFeeBps: z.number(), creatorFeeBps: z.number() }),
 });
 export type OperatorOverview = z.infer<typeof OperatorOverview>;
+
+/**
+ * One launch config of the config registry (stoker-meteora #11, `docs/features/config-registry.md`): a config the
+ * platform made on a venue whose configs are its own, with what it pins and what it cost.
+ */
+export const OperatorLaunchConfig = z.object({
+  /** The config's address on chain. */
+  config: z.string(),
+  venue: LaunchVenue,
+  /** The Quote Asset it pins; its ticker and decimals are null for a mint the Quote Registry no longer lists. */
+  quote: z.object({ mint: z.string(), symbol: z.string().nullable(), decimals: z.number().int().nullable() }),
+  /** The launch options it carries, by their stable name: `standard`, `lock-<basis points>-<days>d` or `tax-<basis points>`. */
+  options: z.string(),
+  /** The Graduation Target it pins, in the Quote Asset's raw units. */
+  graduationTarget: z.string().regex(/^\d+$/),
+  /** Whether new launches are still prepared on it: its target is the one the Quote Registry offers for its asset now. */
+  offered: z.boolean(),
+  createdAt: z.iso.datetime(),
+  /** How long ago it was made, in seconds. */
+  ageSeconds: z.number().int(),
+  /** The transaction that created it; null for a config found on chain already made, whose creation could not be traced. */
+  createdSignature: z.string().nullable(),
+  /** What it cost the operations wallet, rent and fee, in lamports, as the Ledger has it (`launch_config`); null when nothing was booked here. */
+  costLamports: z.string().regex(/^\d+$/).nullable(),
+  /** The coins launched on it so far, whoever sent the launch. */
+  launches: z.number().int(),
+});
+export type OperatorLaunchConfig = z.infer<typeof OperatorLaunchConfig>;
+
+/** Every config of the registry, newest first. */
+export const OperatorLaunchConfigList = z.object({ configs: z.array(OperatorLaunchConfig) });
+export type OperatorLaunchConfigList = z.infer<typeof OperatorLaunchConfigList>;
 
 /** LaunchLab caps each of the platform's two fee rates; 10000 basis points is its 1e6 denominator's whole. */
 export const FEE_BPS_MAX = 10_000;

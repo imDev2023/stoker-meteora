@@ -65,6 +65,11 @@ export interface QuoteMarket {
   listings(mints: string[]): Promise<Map<string, TokenListing>>;
   /** How the token list is named to people in a label's source: "Jupiter's token list". */
   listName: string;
+  /**
+   * The mints the source's own list offers as Quote Assets: what a venue that can pair any mint lists, since it has no
+   * list of its own (ADR 0031: "any SPL mint the registry prices"). A venue with a list of its own never asks.
+   */
+  listed(): Promise<string[]>;
 }
 
 /**
@@ -98,12 +103,19 @@ export function staticMarket(pricesJson: string, tokenListJson = "{}", logosJson
     logos: async (mints) => new Map(mints.flatMap((m) => (logos.has(m) ? [[m, logos.get(m)!] as const] : []))),
     listings: async (mints) => new Map(mints.flatMap((m) => (listings.has(m) ? [[m, listings.get(m)!] as const] : []))),
     listName: "the local token list",
+    // The token list is the list: a mint that is only priced (the EVM chains' price twin) is no Quote Asset.
+    listed: async () => [...listings.keys()],
   };
 }
 
 const JUPITER_PRICE_IDS_MAX = 50;
 const JUPITER_TOKEN_IDS_MAX = 100;
 /** How often a call refused with 429 is tried again, and the longest one wait for the window to turn. */
+/**
+ * How many of Jupiter's verified tokens are offered as Quote Assets, the deepest markets first. Its verified list held
+ * 3,840 mints on 2026-12-10, and every listed mint is read, priced and labelled on every refresh, 50 prices a call.
+ */
+const JUPITER_LISTED_MAX = 1_000;
 const JUPITER_RETRIES = 3;
 const JUPITER_WAIT_MAX_MS = 15_000;
 
@@ -134,6 +146,8 @@ export function jupiterMarket(apiKey: string | undefined, apiUrl?: string): Quot
   // rather than fail the whole run.
   let remaining: number | null = null;
   let windowResetsAt = 0;
+  // What `listed` read of each mint, for the calls of the same run that ask about it again.
+  const known = new Map<string, JupiterToken>();
   const get = async (path: string): Promise<unknown> => {
     for (let attempt = 0; ; attempt++) {
       if (remaining !== null && remaining <= 0 && windowResetsAt > Date.now()) await sleep(Math.min(windowResetsAt - Date.now(), JUPITER_WAIT_MAX_MS) + 200);
@@ -184,11 +198,22 @@ export function jupiterMarket(apiKey: string | undefined, apiUrl?: string): Quot
       return out;
     },
     listName: "Jupiter's token list",
+    async listed() {
+      const verified = ((await get("/tokens/v2/tag?query=verified")) as JupiterToken[] | null) ?? [];
+      const deepest = verified
+        .filter((t) => typeof t.id === "string" && t.isVerified !== false)
+        .sort((a, b) => (b.liquidity ?? -1) - (a.liquidity ?? -1))
+        .slice(0, JUPITER_LISTED_MAX);
+      // The list's own entries answer the logo and listing calls that follow in the same run.
+      for (const t of deepest) known.set(t.id, t);
+      return deepest.map((t) => t.id);
+    },
   };
   async function tokens(mints: string[]) {
-    const out: JupiterToken[] = [];
-    for (let i = 0; i < mints.length; i += JUPITER_TOKEN_IDS_MAX)
-      out.push(...(((await get(`/tokens/v2/search?query=${mints.slice(i, i + JUPITER_TOKEN_IDS_MAX).join(",")}`)) as JupiterToken[] | null) ?? []));
+    const out: JupiterToken[] = mints.flatMap((m) => known.get(m) ?? []);
+    const unknown = mints.filter((m) => !known.has(m));
+    for (let i = 0; i < unknown.length; i += JUPITER_TOKEN_IDS_MAX)
+      out.push(...(((await get(`/tokens/v2/search?query=${unknown.slice(i, i + JUPITER_TOKEN_IDS_MAX).join(",")}`)) as JupiterToken[] | null) ?? []));
     return out;
   }
 }

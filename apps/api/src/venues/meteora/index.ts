@@ -5,7 +5,8 @@
 // Graduation by the watch, the Indexer. The Creator Lock's steps (#13) are in ./creatorLock. The fees slice (#12) added
 // what follows a fee: the platform's claims (./fees), the referral DBC pays, and the buy a Creator Earnings
 // Destination's burn makes. A Reward Launch (#14) is a tax step of the config registry, a Reward Sale in ./market, and
-// ./tax. What is left to the slices after them is in ./later.
+// ./tax. The config registry's slice (#11) pairs a coin with any mint the Quote Registry prices (./quotes, ./pairing)
+// and brings buys paid with SOL (./solRoute). What is left to the slices after them is in ./later.
 import type { Venue } from "../venue";
 import { creatorLock, creatorLockProblem, creatorLockSteps, prepareCreatorLockClaim, shortestLock } from "./creatorLock";
 import { decode } from "./decode";
@@ -13,17 +14,20 @@ import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import { decodeRevenue, feeClaims } from "./fees";
 import {
-  decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, planSolBuy, readRewardLiquidity, recordPosition, solRoutes,
+  decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, planSolBuy, readRewardLiquidity, recordPosition,
 } from "./later";
-import { launchAddress, launchBlocker, launchConfig, launchTerms, prepareLaunch, quoteFirstBuy } from "./launch";
+import { launchAddress, launchConfig, prepareLaunch, quoteFirstBuy } from "./launch";
 import { graduatedPool, holderKinds, planExactBuy, planSale, tradeMarket } from "./market";
-import { checkConfig, platformFees, prepareFeeChange, quoteAssets, referralShare, syncLaunchRules } from "./platform";
+import { checkConfig, platformFees, prepareFeeChange, referralShare } from "./platform";
+import { launchBlocker, launchTerms, quoteAssets, syncLaunchRules } from "./quotes";
+import { solRoutes } from "./solRoute";
 import { lockTax } from "./tax";
 
 export const meteora: Venue = {
   name: "meteora",
   checkConfig,
-  solRouteSource: null,
+  // DAMM v2 pools of SOL against Quote Assets, where a deployment names them (the local chain, devnet).
+  solRouteSource: "meteora-damm-v2",
   solRoutes,
   platformFees,
   prepareFeeChange,

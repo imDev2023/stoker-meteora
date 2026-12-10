@@ -2,15 +2,9 @@
 // is told, in words its summary shows, that there is nothing it can do for the coin now, and never fails on one. A
 // trader's own path (launch, trade, Graduation, the Indexer) is in the files beside this one. Each answer names the
 // slice of ADR 0031 that replaces it; the slice deletes its lines here.
-import type { SolRoutes } from "../../solRoutes";
 import type { LiquidityAdded, LiquidityPlan, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy } from "../venue";
 
 const NOT_YET = "is not built for coins on Meteora yet";
-
-/** This venue's pools serve no SOL route: the config registry's slice brings buys paid with SOL. */
-export function solRoutes(): SolRoutes {
-  throw new Error("the Meteora venue serves no SOL route source");
-}
 
 /** The Burn's and the Flywheel's slice. */
 export const planSolBuy = (): Promise<SolBuy | null> => Promise.resolve(null);

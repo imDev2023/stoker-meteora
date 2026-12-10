@@ -3,10 +3,11 @@ import { Hono } from "hono";
 import { Connection } from "@solana/web3.js";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
-  AnnounceFeeChange, PrepareFeeChange, type FeeAnnouncement, type FeeAnnouncementList, type OperatorOverview, type PreparedFeeChange,
+  AnnounceFeeChange, PrepareFeeChange, type FeeAnnouncement, type FeeAnnouncementList, type OperatorLaunchConfigList, type OperatorOverview,
+  type PreparedFeeChange,
 } from "@launchpad/contract";
 import {
-  curves, feeAnnouncements, graduations, jobRuns, launches, ledgerEntries, operatorAlerts, platformSettings, rewardRounds, type Db,
+  curves, feeAnnouncements, graduations, jobRuns, launchConfigs, launches, ledgerEntries, operatorAlerts, platformSettings, quoteAssets, rewardRounds, type Db,
 } from "@launchpad/db";
 import type { AppEnv, Config } from "../env";
 import { chainFilter } from "../chains/filter";
@@ -70,6 +71,48 @@ operatorViewRoutes.get("/overview", async (c) => {
     jobs: latestRuns.map(toJobRun),
     openAlerts: openAlerts[0]!.n,
     fees,
+  };
+  return c.json(res);
+});
+
+/**
+ * The config registry (stoker-meteora #11, `docs/features/config-registry.md`): every launch config the platform made,
+ * newest first, each with the Quote Asset, the launch options and the Graduation Target it pins, its age, what it cost
+ * (the Ledger's `launch_config` entry of its creating transaction) and how many coins launched on it. `offered` says
+ * whether new launches are still prepared on it: its venue is the one new launches use, and its target is the one the
+ * Quote Registry offers for its asset now. A config that is no longer offered stays on chain, and its coins trade on.
+ */
+operatorViewRoutes.get("/configs", async (c) => {
+  const db = c.get("db");
+  const cfg = c.get("cfg");
+  const rows = await db
+    .select({
+      config: launchConfigs,
+      symbol: quoteAssets.symbol,
+      decimals: quoteAssets.decimals,
+      offeredTarget: quoteAssets.graduationTarget,
+      cost: ledgerEntries.amount,
+      launches: sql<number>`(select count(*) from ${launches} where ${launches.config} = ${launchConfigs.config})::int`,
+    })
+    .from(launchConfigs)
+    .leftJoin(quoteAssets, eq(quoteAssets.mint, launchConfigs.quoteMint))
+    .leftJoin(ledgerEntries, and(eq(ledgerEntries.signature, launchConfigs.createdSignature), eq(ledgerEntries.kind, "launch_config")))
+    .orderBy(desc(launchConfigs.createdAt), launchConfigs.config);
+  const now = Date.now();
+  const res: OperatorLaunchConfigList = {
+    configs: rows.map((r) => ({
+      config: r.config.config,
+      venue: r.config.venue,
+      quote: { mint: r.config.quoteMint, symbol: r.symbol, decimals: r.decimals },
+      options: r.config.options,
+      graduationTarget: r.config.graduationTarget,
+      offered: r.config.venue === cfg.launchVenue && r.offeredTarget === r.config.graduationTarget,
+      createdAt: r.config.createdAt.toISOString(),
+      ageSeconds: Math.max(0, Math.floor((now - r.config.createdAt.getTime()) / 1000)),
+      createdSignature: r.config.createdSignature,
+      costLamports: r.cost,
+      launches: r.launches,
+    })),
   };
   return c.json(res);
 });

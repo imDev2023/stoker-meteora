@@ -1,22 +1,25 @@
-// The config registry (stoker-meteora #10, ADR 0031): the DBC configs the platform has made, keyed by Quote Asset,
-// launch options and Graduation Target, and the one place that makes a new one. A config pins all three for good and
-// can never be closed or changed, so a launch asks for its key and gets a config's address: the one already there, or
-// one made now, by the operations wallet, the first time the key is asked for. `docs/features/config-registry.md`.
+// The config registry (stoker-meteora #10 and #11, ADR 0031): the DBC configs the platform has made, keyed by Quote
+// Asset, launch options and Graduation Target, and the one place that makes a new one. A config pins all three for good
+// and can never be closed or changed, so a launch asks for its key and gets a config's address: the one already there,
+// or one made now, by the operations wallet, the first time the key is asked for. What a config cost is booked on the
+// Ledger. Which target is offered for an asset is ./quotes. `docs/features/config-registry.md`.
 import { createHmac } from "node:crypto";
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import { LAUNCH_SHAPE } from "@launchpad/chain";
+import { LAUNCH_SHAPE, WSOL_MINT } from "@launchpad/chain";
 import {
   buildConfig, ConfigRefusedError, createConfigIx, creatorLockAmount, LAUNCH_OPTIONS, launchCurve, launchOptionsKey, readLaunchConfig,
   type BuiltConfig, type LaunchOptions as ConfigOptions,
 } from "@launchpad/chain/meteora";
-import { launchConfigs, type Db } from "@launchpad/db";
+import { launchConfigs, ledgerEntries, type Db } from "@launchpad/db";
 import type { Config } from "../../env";
 import { watchAddresses } from "../../helius";
+import { quoteTicker } from "../../quotes/ticker";
 import type { LaunchOptions, VenueContext } from "../venue";
 import { LandedFailure, loadConfig, sendAndLand } from "./chain";
 import { lockDaySeconds, lockStep } from "./creatorLock";
+import { quotePairing } from "./pairing";
 
 const VENUE = "meteora" as const;
 
@@ -152,10 +155,48 @@ async function isOurs(connection: Connection, address: PublicKey, operations: Pu
   );
 }
 
+/** The Ledger's kind for what a config cost the operations wallet (`packages/contract/src/revenue.ts`). */
+const COST_KIND = "launch_config";
+/** How far back a config's own transactions are read to find the one that created it: one page. */
+const CREATION_SEARCH = 1_000;
+const TRANSACTION_TRIES = 20;
+const TRANSACTION_WAIT_MS = 250;
+
+/** A config's creating transaction as the chain has it: when it landed, and what the wallet that paid for it paid, rent and fee. */
+async function creation(connection: Connection, signature: string, payer: PublicKey) {
+  for (let attempt = 0; attempt < TRANSACTION_TRIES; attempt++) {
+    const tx = await connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    if (tx?.meta) {
+      // The fee payer is a transaction's first account.
+      if (!tx.transaction.message.staticAccountKeys[0]?.equals(payer) || tx.meta.err) return null;
+      const paid = BigInt(tx.meta.preBalances[0]!) - BigInt(tx.meta.postBalances[0]!);
+      return { signature, slot: tx.slot, blockTime: tx.blockTime ? new Date(tx.blockTime * 1000) : new Date(), paid };
+    }
+    // A node answers a transaction's status a moment before it can hand out the transaction itself.
+    await new Promise((r) => setTimeout(r, TRANSACTION_WAIT_MS));
+  }
+  return null;
+}
+
+/**
+ * The transaction that created a config found on chain already made, when the operations wallet paid for it: the
+ * oldest of the config's own transactions. Null when its history is longer than one page (a busy config adopted by a
+ * new database, whose cost another database booked) or somebody else paid.
+ */
+async function tracedCreation(connection: Connection, address: PublicKey, payer: PublicKey) {
+  const history = await connection.getSignaturesForAddress(address, { limit: CREATION_SEARCH }, "confirmed");
+  const oldest = history.at(-1);
+  if (!oldest || history.length === CREATION_SEARCH) return null;
+  return creation(connection, oldest.signature, payer);
+}
+
 /**
  * The config for a key: the registry's, or one made now. The operations wallet pays its rent and is its fee claimer and
  * its leftover receiver, so the fees of every coin on it and its graduated liquidity are the platform's. Safe to run
  * twice at once: both runs derive the same address, one creates the account, and the other finds it there.
+ *
+ * What the config cost, its rent and its transaction's fee, goes on the Ledger as a `launch_config` entry keyed by the
+ * creating transaction, so a second booking of the same config writes nothing.
  */
 export async function ensureConfig({ db, cfg, connection }: VenueContext, operations: Keypair, key: ConfigKey): Promise<PublicKey> {
   const found = await findConfig(db, key);
@@ -165,8 +206,11 @@ export async function ensureConfig({ db, cfg, connection }: VenueContext, operat
   const address = account.publicKey;
   let signature: string | null = null;
   if ((await isOurs(connection, address, operations.publicKey, key)) === null) {
+    // A Token-2022 Quote Asset that DBC takes only by Meteora's badge has the badge named when its config is made.
+    const { quoteBadged, blocked } = await quotePairing(connection, key.quoteMint, quoteTicker({ symbol: null, mint: key.quoteMint.toBase58() }));
+    if (blocked) throw new HTTPException(422, { message: blocked });
     const create = createConfigIx(built, {
-      config: address, feeClaimer: operations.publicKey, leftoverReceiver: operations.publicKey, quoteMint: key.quoteMint, payer: operations.publicKey,
+      config: address, feeClaimer: operations.publicKey, leftoverReceiver: operations.publicKey, quoteMint: key.quoteMint, payer: operations.publicKey, quoteBadged,
     });
     signature = await sendAndLand(connection, operations, [create], [account], `creating the launch config ${address.toBase58()}`).catch((e: unknown) => {
       // Another run created it between the look and the send: the account is then there, and checked below like any other.
@@ -176,13 +220,22 @@ export async function ensureConfig({ db, cfg, connection }: VenueContext, operat
   }
   if (!(await isOurs(connection, address, operations.publicKey, key)))
     throw new Error(`the account at ${address.toBase58()} is not the launch config ${launchOptionsKey(key.options)} for ${key.quoteMint.toBase58()} at ${key.target}`);
+  const created = signature ? await creation(connection, signature, operations.publicKey) : await tracedCreation(connection, address, operations.publicKey);
+  if (created)
+    await db
+      .insert(ledgerEntries)
+      .values({
+        signature: created.signature, eventIndex: 0, kind: COST_KIND, assetMint: WSOL_MINT.toBase58(), assetDecimals: 9, amount: created.paid.toString(),
+        source: operations.publicKey.toBase58(), destination: address.toBase58(), slot: created.slot, blockTime: created.blockTime,
+      })
+      .onConflictDoNothing();
   // Every launch and curve trade on the config names it, so the webhook follows the platform's coins by watching it.
   await watchAddresses(cfg, [address.toBase58()]);
   await db
     .insert(launchConfigs)
     .values({
       config: address.toBase58(), venue: VENUE, quoteMint: key.quoteMint.toBase58(), options: launchOptionsKey(key.options),
-      graduationTarget: key.target.toString(), createdSignature: signature,
+      graduationTarget: key.target.toString(), createdSignature: created?.signature ?? signature,
     })
     .onConflictDoNothing();
   return address;

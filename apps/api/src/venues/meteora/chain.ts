@@ -40,6 +40,16 @@ export async function loadGraduatedPool(connection: Connection, address: PublicK
   return account ? decodeGraduatedPool(account.data) : null;
 }
 
+/** How many accounts one `getMultipleAccounts` call may ask for. */
+const ACCOUNTS_PER_CALL = 100;
+
+/** Many accounts as they stand, in the order asked, null where there is none. */
+export async function loadAccounts(connection: Connection, addresses: PublicKey[]) {
+  const pages = [];
+  for (let i = 0; i < addresses.length; i += ACCOUNTS_PER_CALL) pages.push(connection.getMultipleAccountsInfo(addresses.slice(i, i + ACCOUNTS_PER_CALL), "confirmed"));
+  return (await Promise.all(pages)).flat();
+}
+
 const CLOCK_UNIX_TIMESTAMP_OFFSET = 32;
 
 /**

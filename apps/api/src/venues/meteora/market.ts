@@ -3,9 +3,9 @@
 // the trader's account and what reaches it.
 import { HTTPException } from "hono/http-exception";
 import { ComputeBudgetProgram, PublicKey, type TransactionInstruction } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, getMint, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
-import { LAUNCH_SHAPE, minAmountOut, rewardTaxFee, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
+import { LAUNCH_SHAPE, minAmountOut, rewardTaxFee, routedQuoteAccount, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
 import {
   curveBuyExactOutIx, curveCoinReserve, curveCoinsSold, curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolBuyExactOutIx, poolSwapIx, poolTakesSwaps,
   quoteCurveBuyExactOut, quoteCurveTrade, quotePoolBuyExactOut, quotePoolSwap, sqrtPriceToPrice,
@@ -15,7 +15,7 @@ import type { HolderKind, TradeSide } from "@launchpad/contract";
 import { quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
 import type { Config } from "../../env";
-import type { CoinRef, ExactBuy, MarketQuote, PlannedSale, ReferralPlan, Skipped, TradeMarket, VenueContext } from "../venue";
+import type { CoinRef, ExactBuy, MarketQuote, PlannedSale, ReferralPlan, RoutedBuy, Skipped, TradeMarket, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./chain";
 import { lockHolder } from "./creatorLock";
 
@@ -80,16 +80,47 @@ async function prepared(
   ]);
 }
 
-/** A buy paid with SOL for a coin paired with another asset waits for the slice that brings every Quote Asset here. */
-const noRoutedBuy = (quoteSymbol: string) => () => {
-  throw new HTTPException(422, { message: `Paying with SOL isn't available for this coin yet. Pay in ${quoteSymbol} instead.` });
-};
+/** What opening the trader's coin account and checking the swap's own accounts takes, beside the swap and the trade. */
+const ROUTED_ACCOUNTS_COMPUTE_UNITS = 60_000;
+
+/**
+ * A buy paid with SOL for a coin paired with another asset, in one transaction: the swap of SOL into the Quote Asset,
+ * delivered to the trader's own account for it, then the buy, which spends from that account no more than the least
+ * the swap may deliver. Either both happen or nothing does; what the swap delivered beyond its least stays with the
+ * trader as the Quote Asset, and Quote Asset they already held is never spent (`apps/api/src/solRoutes.ts`).
+ */
+async function routedBuy(
+  { connection }: VenueContext, keys: Pick<CurveKeys, "baseMint" | "baseTokenProgram" | "quoteMint" | "quoteTokenProgram">, buy: RoutedBuy,
+  trade: (accounts: { input: PublicKey; output: PublicKey }) => ReturnType<typeof curveSwapIx>, opens: ReturnType<typeof curveSwapIx>[] = [],
+): Promise<PreparedTrade> {
+  const coins = getAssociatedTokenAddressSync(keys.baseMint, buy.trader, false, keys.baseTokenProgram);
+  const paidFrom = routedQuoteAccount(buy.trader, keys.quoteMint, keys.quoteTokenProgram);
+  return steppedTransaction(
+    connection,
+    buy.trader,
+    [
+      {
+        step: "setup",
+        instructions: [
+          ComputeBudgetProgram.setComputeUnitLimit({ units: buy.swap.computeUnits + TRADE_COMPUTE_UNITS + ROUTED_ACCOUNTS_COMPUTE_UNITS }),
+          createAssociatedTokenAccountIdempotentInstruction(buy.trader, coins, buy.trader, keys.baseMint, keys.baseTokenProgram),
+          ...opens,
+          ...buy.swap.setup,
+        ],
+      },
+      { step: "route", instructions: buy.swap.swap },
+      { step: "trade", instructions: [trade({ input: paidFrom, output: coins })] },
+      { step: "cleanup", instructions: buy.swap.cleanup },
+    ],
+    [...buy.lookupTables, ...buy.swap.lookupTables],
+  );
+}
 
 /**
  * Where the coin trades now, for a trader, read from the chain rather than the index: its curve while the curve sells,
  * its DAMM v2 pool once it has graduated, and neither in the moment between, while the graduation watch moves it.
  */
-export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol: string): Promise<TradeMarket> {
+export async function tradeMarket(ctx: VenueContext, coin: CoinRef): Promise<TradeMarket> {
   const { db, connection } = ctx;
   const pool = new PublicKey(coin.pool);
   const loaded = await loadCurve(connection, pool);
@@ -102,6 +133,11 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
   const price = (sqrtPrice: BN) => sqrtPriceToPrice(sqrtPrice, LAUNCH_SHAPE.decimals, asset.decimals);
   const taxBps = config.transferFeeFlag === 1 ? config.transferFeeBasisPoints : 0;
   const step = graduationStep(curve);
+  // A Token-2022 Quote Asset's own mint goes into a curve quote with the epoch, so a transfer fee its issuer starts to
+  // charge after the coin launched is allowed for rather than failing the trade's floor.
+  const quoteMint = keys.quoteTokenProgram.equals(TOKEN_2022_PROGRAM_ID)
+    ? await Promise.all([getMint(connection, keys.quoteMint, "confirmed", TOKEN_2022_PROGRAM_ID), connection.getEpochInfo("confirmed")])
+    : null;
 
   if (step === "locker" || step === "migration")
     throw new HTTPException(409, { message: "This coin's curve has sold out and it is moving to its pool. Trading opens there within a minute." });
@@ -146,7 +182,9 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
               poolSwapIx(graduated, { trader, inputTokenAccount: a.input, outputTokenAccount: a.output, amountIn, minimumAmountOut: min })),
         };
       },
-      prepareRoutedBuy: noRoutedBuy(quoteSymbol),
+      prepareRoutedBuy: (buy) =>
+        routedBuy(ctx, keys, buy, (a) =>
+          poolSwapIx(graduated, { trader: buy.trader, inputTokenAccount: a.input, outputTokenAccount: a.output, amountIn: buy.quoteAmount, minimumAmountOut: buy.minAmountOut })),
     };
   }
 
@@ -157,7 +195,14 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
     referral: curveReferral(fee),
     price: (side, amount, referral): MarketQuote => {
       const referred = refers(referral);
-      const q = quote(() => quoteCurveTrade(curve, config, { side, amountIn: amount, slippageBps: 0, currentPoint: now, hasReferral: referred }), "curve");
+      const q = quote(
+        () =>
+          quoteCurveTrade(curve, config, {
+            side, amountIn: amount, slippageBps: 0, currentPoint: now, hasReferral: referred,
+            ...(quoteMint ? { quoteMint: quoteMint[0], currentEpoch: quoteMint[1].epoch } : {}),
+          }),
+        "curve",
+      );
       if (q.amountOut.isZero()) throw new HTTPException(400, { message: "amount is too small to trade" });
       const [quoteFee, baseFee] = side === "buy" ? [q.transferFees.in, q.transferFees.out] : [q.transferFees.out, q.transferFees.in];
       return {
@@ -194,7 +239,20 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
         },
       };
     },
-    prepareRoutedBuy: noRoutedBuy(quoteSymbol),
+    // Like any buy on the curve it is a partial fill, so one that completes the curve takes only what the curve has
+    // left; and like any buy on the curve it names its referrer's account, when it has one.
+    prepareRoutedBuy: (buy) => {
+      const paid = refers(buy.referral) ? referralAccount(keys, buy.trader, buy.referral!.referrer) : null;
+      return routedBuy(
+        ctx, keys, buy,
+        (a) =>
+          curveSwapIx(keys, {
+            trader: buy.trader, inputTokenAccount: a.input, outputTokenAccount: a.output, side: "buy", amountIn: buy.quoteAmount, minimumAmountOut: buy.minAmountOut,
+            referralTokenAccount: paid?.account ?? null,
+          }),
+        paid ? [paid.open] : [],
+      );
+    },
   };
 }
 
