@@ -226,6 +226,7 @@ function toSummary(cfg: Config, r: Row, creatorTier: CoinCreatorTier | null = nu
       pool: r.graduation.pool,
       signature: r.graduation.signature,
       graduatedAt: r.graduation.graduatedAt.toISOString(),
+      sender: r.graduation.sender,
       price: r.graduation.price,
       fee: graduationFeeOf(r.graduation),
       creatorTier,

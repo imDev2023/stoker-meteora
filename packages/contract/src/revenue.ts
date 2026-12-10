@@ -13,9 +13,17 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
 
 /**
  * What a Ledger entry records.
- * - `platform_fee`: the Platform Fee claimed from LaunchLab's vault for one Quote Asset, paid by every curve trade.
- * - `pool_fee`: a graduated coin's CPMM pool creator fee, which the platform collects after Graduation (ADR 0009).
- * - `fee_key`: the LP fees of a graduated pool's locked liquidity, collected with its Fee Key, in both of the pool's tokens.
+ * - `platform_fee`: the Platform Fee curve trades paid. On LaunchLab, claimed from the one vault of a Quote Asset; on
+ *   Meteora (ADR 0031), claimed from a coin's own curve, so the entry names the coin: the platform's four fifths of the
+ *   curve's trading fee, Meteora's fifth never arriving.
+ * - `pool_fee`: what the platform collects of a graduated coin's pool and shares with its Creator (ADR 0009): on
+ *   LaunchLab the CPMM pool's creator fee; on Meteora the fees of the coin's one locked position in its DAMM v2 pool,
+ *   again less Meteora's fifth.
+ * - `fee_key`: the LP fees of a graduated pool's locked liquidity, collected with its Fee Key, in both of the pool's
+ *   tokens; LaunchLab's alone, since on Meteora the position's fees are the `pool_fee`.
+ * - `graduation_surplus`: on Meteora, the platform's part of what a coin's curve raised above its Graduation Target,
+ *   claimed once after Graduation with the last of the curve's fees; nothing a Creator has a share of. A curve of ours
+ *   ends at its Graduation price, so this is a raw unit of rounding where it is anything at all.
  * - `sweep`: revenue moved from the operations wallet to the treasury (ADR 0004).
  * - `creator_forward`: a Creator's share of that revenue, paid from the operations wallet to the Creator (ADR 0009).
  * - `burn`: SOL spent on the Platform Token and the Platform Token destroyed, two entries of one transaction.
@@ -76,7 +84,7 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
  *   from a Reward Round of the coin's Reward Tax or of its Creator's earnings (Holder Dividends).
  */
 export const LedgerKind = z.enum([
-  "platform_fee", "pool_fee", "fee_key", "sweep", "creator_forward", "burn", "flywheel", "arweave_top_up", "metadata_upload", "reward_sale", "graduation_fee",
+  "platform_fee", "pool_fee", "fee_key", "graduation_surplus", "sweep", "creator_forward", "burn", "flywheel", "arweave_top_up", "metadata_upload", "reward_sale", "graduation_fee",
   "holder_dividend", "creator_burn", "creator_liquidity", "rebate", "reward_burn",
   "burn_liquidity", "flywheel_liquidity", "reward_liquidity",
   "creator_credit", "referrer_fee", "support_liquidity", "earnings_applied", "burn_funded", "support_funded", "funded_burn", "funded_liquidity", "burn_carry",
@@ -134,6 +142,7 @@ export type LedgerQuery = z.infer<typeof LedgerQuery>;
 
 /** Revenue collected in one asset, by stream. */
 export const RevenueStreams = z.object({
+  /** What the curves paid: `platform_fee` entries, and with them any `graduation_surplus`. */
   platformFee: raw,
   poolFee: raw,
   feeKey: raw,

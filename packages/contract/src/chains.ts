@@ -130,6 +130,27 @@ export const ReplayIndexer = z
   .refine((r) => r.toBlock === undefined || (r.fromBlock !== undefined && r.toBlock >= r.fromBlock), { message: "toBlock goes with a fromBlock at or before it" });
 export type ReplayIndexer = z.infer<typeof ReplayIndexer>;
 
+/**
+ * Operator: indexes one Solana transaction again, by its signature, and sets every row it finds already written to
+ * what the decoder gives now (stoker-meteora #16): the way a decoder fix reaches the rows from before it. The Ledger
+ * is never written. A transaction the Indexer never had is simply indexed.
+ */
+export const ReplaySolanaIndexer = z.object({ chain: z.literal("solana"), transaction: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/) });
+export type ReplaySolanaIndexer = z.infer<typeof ReplaySolanaIndexer>;
+
+export const SolanaIndexerReplay = z.object({
+  chain: z.literal("solana"),
+  transaction: z.string(),
+  /** Rows the replay wrote for the first time, as any delivery of the transaction counts them. */
+  launched: z.number().int(),
+  traded: z.number().int(),
+  graduated: z.number().int(),
+  airdropped: z.number().int(),
+  /** Rows it found already written and set to what the decoder gives now. */
+  corrected: z.number().int(),
+});
+export type SolanaIndexerReplay = z.infer<typeof SolanaIndexerReplay>;
+
 export const IndexerReplay = z.object({
   chain: Chain,
   from: z.number().int(),

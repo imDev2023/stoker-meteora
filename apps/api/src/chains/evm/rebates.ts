@@ -6,13 +6,12 @@
 // with the transaction's hash before it is sent, `paid` and on the Ledger once it has landed.
 import { and, desc, eq, gte, inArray, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Address, Hex } from "viem";
-import { BUDGET_TOTAL_BPS } from "@launchpad/contract";
 import { NATIVE, stokerKeysAbi } from "@launchpad/evm";
 import { chainCursors, evmJobTransactions, evmRebates, evmRebateWeeks, launches, ledgerEntries, trades, type Db } from "@launchpad/db";
 import type { Bindings, Config } from "../../env";
 import { budgets, budgetVersions, split } from "../../fees/budget";
 import { allPrices, evmRawFor, priceKey, worthOn, type QuotePrice } from "../../fees/value";
-import { dueWeeks, earningSpans, weekIndex, weekStart } from "../../rebates/engine";
+import { dueWeeks, earningIn, earningSpans, rebateBudget, weekIndex, weekStart, weekPot } from "../../rebates/engine";
 import { ourAddresses, type EvmChainConfig } from "./config";
 import { evmClient } from "./indexer";
 import { keeperMinBalanceOf, perChain } from "./keeper";
@@ -92,8 +91,7 @@ async function settleWeek(
 ) {
   const start = weekStart(index, weekMs);
   const end = start + weekMs;
-  const earning = spans.map((s) => ({ from: Math.max(s.from, start), to: Math.min(s.to, end), shareBps: s.shareBps })).filter((s) => s.from < s.to);
-  const capBps = earning.reduce((most, s) => Math.max(most, s.shareBps), 0);
+  const { earning, capBps } = earningIn(spans, start, end);
   const paid = earning.length
     ? await db
         .select({ wallet: trades.trader, mint: launches.quoteMint, amount: sql<string>`sum(${trades.platformFee})::text` })
@@ -111,16 +109,11 @@ async function settleWeek(
     const worth = worthOn(c.chain, p.mint, BigInt(p.amount), prices) ?? 0n;
     if (worth > 0n) feesOf.set(p.wallet, (feesOf.get(p.wallet) ?? 0n) + worth);
   }
-  const fees = [...feesOf.values()].reduce((a, b) => a + b, 0n);
   const { rows } = await budgets(db, clock, c.chain);
-  const owed = await owedLamports(db, c, prices);
-  const budget = rows.rebates.available > owed ? rows.rebates.available - owed : 0n;
-  const cap = (fees * BigInt(capBps)) / BigInt(BUDGET_TOTAL_BPS);
-  const pot = fees === 0n ? 0n : budget < cap ? budget : cap;
-  const shares = [...feesOf]
-    .map(([wallet, f]) => ({ wallet, fees: f, amount: evmRawFor((pot * f) / fees, native) ?? 0n }))
-    .filter((s) => s.amount > 0n)
-    .sort((a, b) => a.wallet.localeCompare(b.wallet));
+  const budget = rebateBudget(rows.rebates.available, await owedLamports(db, c, prices));
+  // The same pot and the same parts as on Solana (`weekPot`); each part is then turned into the native asset at the settlement's price.
+  const { fees, pot, ...week } = weekPot(feesOf, capBps, budget);
+  const shares = week.shares.map((s) => ({ ...s, amount: evmRawFor(s.amount, native) ?? 0n })).filter((s) => s.amount > 0n);
   const credited = shares.reduce((sum, s) => sum + s.amount, 0n);
   await db.transaction(async (tx) => {
     await tx.insert(evmRebateWeeks).values({
