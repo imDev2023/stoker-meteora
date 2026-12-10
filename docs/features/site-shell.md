@@ -109,7 +109,7 @@ The design lints:
 | Hue distance | the literal `30` in `apps/web/scripts/contrast.mjs` | accent and up at least 30 degrees apart | the owner (the hue fix) |
 | The direction that fails the lint | the literal `"teal"` in `apps/web/scripts/contrast.mjs` | `teal`; `cobalt` and `violet` only warn | a code change |
 | Type rules | `RULES` in `apps/web/scripts/type.mjs` | see the list below | a code change |
-| Lint chain | `lint` script in the root `package.json` | `eslint .`, then `type.mjs`, `contrast.mjs`, `card.mjs` and `api-reference.mjs` of `apps/web/scripts`, then the repository's own checks under `scripts` | a code change |
+| Lint order | `PREDATING` in `scripts/lint.mjs`, the runner behind `pnpm lint` | `eslint .`, then `type.mjs`, `contrast.mjs`, `card.mjs` and `api-reference.mjs` of `apps/web/scripts`, then every other check (`docs/features/lint.md`) | a code change |
 
 `PAIRS`, each as text role, grounds, WCAG ratio, APCA Lc:
 
@@ -193,9 +193,9 @@ Scheme and themes:
 
 The design lints:
 
-- `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by the `lint` script of the root `package.json`, each resolving its input from its own location.
+- `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by `pnpm lint` (`scripts/lint.mjs`), each resolving its input from its own location.
 - `apps/web/scripts/tokens.mjs` is the one reader of the stylesheet's tokens: `variant(theme, dark)` is the resolved set of one variant, `THEMES` the directions and `rgba(value)` a colour as numbers; `contrast.mjs` and `card.mjs` call it and nothing else parses `globals.css`.
-- `apps/web/scripts/card.mjs`, in the same lint chain, fails when a colour of `CARD` is not the token of Teal's dark block it copies (`ROLES` in the script names the token for each).
+- `apps/web/scripts/card.mjs`, run by `pnpm lint` as they are, fails when a colour of `CARD` is not the token of Teal's dark block it copies (`ROLES` in the script names the token for each).
 
 Share images:
 
@@ -307,21 +307,21 @@ Edit `/llms.txt`: by hand, facts only; every statement in it restates another fe
 
 Hazards: the same figure written in a second place.
 
-- The default theme's name: its home is `DEFAULT_THEME` (`apps/web/src/lib/theme.ts:11`); copies are the literal `"teal"` at `apps/web/scripts/contrast.mjs:100`, `apps/web/scripts/contrast.mjs:117`, `apps/web/scripts/contrast.mjs:130` and `apps/web/scripts/card.mjs:30`, and the bare `:root` selectors at `apps/web/src/app/globals.css:153` and `apps/web/src/app/globals.css:184`.
-- The list of themes: its home is `THEMES` (`apps/web/src/lib/theme.ts:8`); a copy is `THEMES` at `apps/web/scripts/tokens.mjs:14`.
-- Each theme's page ground: its home is `--bg` in `apps/web/src/app/globals.css`; copies are `THEME_GROUNDS` at `apps/web/src/lib/theme.ts:18`.
-- Teal's dark colours: their home is the block at `apps/web/src/app/globals.css:184`; the one copy is `CARD` at `apps/web/src/lib/share.tsx:15`, which `apps/web/scripts/card.mjs` fails the lint over when it differs; the frame's glow is worked out from `CARD.accent`.
-- Teal's dark ink and accent again: `#eaf3f5` at `apps/web/src/components/SwapWidget.module.css:17` and `#2fd3c0` at `apps/web/src/components/SwapWidget.module.css:41`.
-- The heat ramp: its home is `--heat-low` and `--heat-high` in `apps/web/src/app/globals.css`; copies of the dark values are the gradient stops at `apps/web/src/components/Mark.tsx:17` and `apps/web/src/components/Mark.tsx:43`, `AMBER` and `EMBER` at `apps/web/src/lib/stoke.ts:17`, and `heatLow` and `heatHigh` in `CARD`, the only ones of these a check holds (`apps/web/scripts/card.mjs`).
+- The default theme's name: its home is `DEFAULT_THEME` (`apps/web/src/lib/theme.ts`); copies are the literal `"teal"` in the three `theme === "teal"` tests of `apps/web/scripts/contrast.mjs` and in `variant("teal", true)` in `apps/web/scripts/card.mjs`, and the bare `:root` selectors in `apps/web/src/app/globals.css`, `:root` beside `:root[data-theme="teal"]` and `:root[data-scheme="dark"]` beside `:root[data-theme="teal"][data-scheme="dark"]`.
+- The list of themes: its home is `THEMES` (`apps/web/src/lib/theme.ts`); a copy is `THEMES` in `apps/web/scripts/tokens.mjs`.
+- Each theme's page ground: its home is `--bg` in `apps/web/src/app/globals.css`; copies are `THEME_GROUNDS` in `apps/web/src/lib/theme.ts`.
+- Teal's dark colours: their home is the block `:root[data-scheme="dark"], :root[data-theme="teal"][data-scheme="dark"]` in `apps/web/src/app/globals.css`; the one copy is `CARD` in `apps/web/src/lib/share.tsx`, which `apps/web/scripts/card.mjs` fails the lint over when it differs; the frame's glow is worked out from `CARD.accent`.
+- Teal's dark ink and accent again: `#eaf3f5` in `.frame` and `#2fd3c0` in `.status a`, both in `apps/web/src/components/SwapWidget.module.css`.
+- The heat ramp: its home is `--heat-low` and `--heat-high` in `apps/web/src/app/globals.css`; copies of the dark values are the gradient stops of `Mark` and `Ring` in `apps/web/src/components/Mark.tsx`, `AMBER` and `EMBER` in `apps/web/src/lib/stoke.ts`, and `heatLow` and `heatHigh` in `CARD`, the only ones of these a check holds (`apps/web/scripts/card.mjs`).
 - The mark's drawing: `apps/web/public/icon.svg` still carries Graphite's values, a tile of `#141312` where `--tile` is `#05090e` and a low stop of `#ff6a2a` where `Mark.tsx` has `#ff5a1f`; it waits on the marketing folder.
-- The scheme cookie's name: its home is `SCHEME_COOKIE` (`apps/web/src/lib/scheme.ts:8`); a copy is `tests/ui/src/fixtures.ts:33`, which would silently set a cookie nobody reads.
-- The card's size: its home is `SHARE_SIZE` (`apps/web/src/lib/share.tsx:9`); a copy is `SITE_CARD` at `apps/web/src/lib/meta.ts:24`, which is what every page's `og:image:width` and `og:image:height` say.
-- The type families: their home is `apps/web/src/app/layout.tsx:24`; copies are `DISPLAY` and `BODY` at `apps/web/src/lib/share.tsx:27` and `FACES` at `apps/web/scripts/og-fonts.py:24`.
-- The site's name: its home is `SITE_NAME` (`apps/web/src/lib/meta.ts:5`); copies are `SITE_TITLE` and `SITE_CARD`'s alt in the same file, the wordmark at `apps/web/src/lib/share.tsx:89`, the coin card's alt at `apps/web/src/app/(terminal)/coin/[mint]/opengraph-image.tsx:17`, the label in `apps/web/public/icon.svg`, the heading of `apps/web/public/llms.txt`, and `SITE_TITLE` at `tests/ui/src/seo.spec.ts:9`.
-- The site's domain: the origin is read from the request and has no constant, but `stoker.markets` is drawn on every card at `apps/web/src/lib/share.tsx:91` and is in the contact address at `apps/web/src/lib/site.ts:12`, so a deployment on another host still shows that domain on its cards.
-- The contrast floors: their home is `PAIRS` and `LINES` in `apps/web/scripts/contrast.mjs`; restatements are the script's own header comment, `docs/design/principles.md:230`, `docs/design/principles.md:231` and `docs/agents/settled.md:179`, none of which names the Lc 45 of `on-accent`.
-- The slogan and the lede: `SITE_DESCRIPTION` in `apps/web/src/lib/meta.ts`, and written again as the card's lines at `apps/web/src/app/opengraph-image.tsx:22` and `apps/web/src/app/opengraph-image.tsx:27`.
-- The Creator's share, in words: "half of what the platform collects" at `apps/web/src/app/opengraph-image.tsx:27`, `apps/web/public/llms.txt:11` and `apps/web/src/app/(terminal)/coin/[mint]/page.tsx:60`; its home is the Creator Earnings feature, and nothing reads it from `GET /v1/platform` here.
+- The scheme cookie's name: its home is `SCHEME_COOKIE` (`apps/web/src/lib/scheme.ts`); a copy is `SCHEME_COOKIE` in `tests/ui/src/fixtures.ts`, which would silently set a cookie nobody reads.
+- The card's size: its home is `SHARE_SIZE` (`apps/web/src/lib/share.tsx`); a copy is `SITE_CARD` in `apps/web/src/lib/meta.ts`, which is what every page's `og:image:width` and `og:image:height` say.
+- The type families: their home is `bricolage`, `instrumentSans` and `jetbrainsMono` in `apps/web/src/app/layout.tsx`; copies are `DISPLAY` and `BODY` in `apps/web/src/lib/share.tsx` and `FACES` in `apps/web/scripts/og-fonts.py`.
+- The site's name: its home is `SITE_NAME` (`apps/web/src/lib/meta.ts`); copies are `SITE_TITLE` and `SITE_CARD`'s alt in the same file, the wordmark in `ShareFrame` in `apps/web/src/lib/share.tsx`, the coin card's `alt` in `apps/web/src/app/(terminal)/coin/[mint]/opengraph-image.tsx`, the label in `apps/web/public/icon.svg`, the heading of `apps/web/public/llms.txt`, and `SITE_TITLE` in `tests/ui/src/seo.spec.ts`.
+- The site's domain: the origin is read from the request and has no constant, but `stoker.markets` is drawn on every card by `ShareFrame` in `apps/web/src/lib/share.tsx` and is in the contact address, `email` of `SITE_LINKS` in `apps/web/src/lib/site.ts`, so a deployment on another host still shows that domain on its cards.
+- The contrast floors: their home is `PAIRS` and `LINES` in `apps/web/scripts/contrast.mjs`; restatements are the script's own header comment, `docs/design/principles.md`, under "Tokens" (the bullets that start "Contrast is checked by two rulers" and "The hue fix"), and `docs/agents/settled.md`, under "Design and brand" (the bullet that starts "The Teal hue fix and the dark inks"), none of which names the Lc 45 of `on-accent`.
+- The slogan and the lede: `SITE_DESCRIPTION` in `apps/web/src/lib/meta.ts`, and written again as the card's lines in `Image` in `apps/web/src/app/opengraph-image.tsx`, the slogan's three spans and the sentence that starts "Launch a coin on Solana priced in SOL".
+- The Creator's share, in words: "half of what the platform collects" in `Image` in `apps/web/src/app/opengraph-image.tsx`, in `apps/web/public/llms.txt`, under "What can be verified" (with a capital, opening its sentence), and in `generateMetadata` in `apps/web/src/app/(terminal)/coin/[mint]/page.tsx`; its home is the Creator Earnings feature, and nothing reads it from `GET /v1/platform` here.
 
 What else depends on this feature:
 
