@@ -3,13 +3,14 @@ import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
 import { getBurns, getPlatform } from "@/lib/api";
 import { explorerUrl, formatUnits, formatUtc, quoteTicker, SOL_DECIMALS } from "@/lib/format";
+import { siteVenue } from "@/lib/venue";
 import styles from "../rewards/page.module.css";
 import { EmptyState } from "@/components/EmptyState";
 
 export const metadata: Metadata = pageMeta({
   path: "/burns",
   title: "Burn and Flywheel",
-  description: "How platform revenue buys the Platform Token and the top coins and burns them, every buy and burn on the Ledger.",
+  description: "How the platform's share buys the Platform Token and the top coins, to burn them or to lock them in their pools as liquidity, every buy on the Ledger.",
 });
 
 /** How much of a budget has been spent, for its bar: spent over spent plus what is still waiting. */
@@ -33,9 +34,10 @@ export default async function BurnsPage() {
       <section className={`card ${styles.card}`} aria-labelledby="budgets-title">
         <h2 id="budgets-title" className={`t-h3 ${styles.cardTitle}`}>Revenue and what it bought</h2>
         <dl className={styles.rules}>
-          {/* Revenue is the page's one key figure; each budget draws what it spent, in the heat, over what is waiting. */}
+          {/* The Platform Net (ADR 0019), what the platform keeps after the Creators' share, is the page's one key figure: the
+              budgets are shares of it. Each budget draws what it spent, in the heat, over what is waiting. */}
           <div className={`${styles.key} ${styles.budget}`}>
-            <dt>Revenue so far, in SOL</dt>
+            <dt>The platform&apos;s share so far, in SOL</dt>
             <dd><span className="mono">{sol(burns.budgets.revenueLamports)}</span> SOL</dd>
           </div>
           <div>
@@ -122,7 +124,7 @@ export default async function BurnsPage() {
               </li>
             ))}
           </ul>
-          <p className={styles.note}>Each addition is a position locked for good in the coin&apos;s own pool; the platform holds its Fee Key and collects its trading fees as revenue.</p>
+          <p className={styles.note}>{siteVenue(platform).addition}</p>
         </section>
       )}
       <Link href="/revenue" className={`button button-ghost ${styles.back}`}>The full Ledger</Link>

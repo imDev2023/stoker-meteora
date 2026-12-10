@@ -1,17 +1,17 @@
 # Stoker
 
-> An open, trustless launchpad on Solana built on Raydium LaunchLab. A coin launches paired with the Quote Asset its Creator picks (SOL, a stablecoin, a tokenized stock or any asset Raydium quotes), trades on Raydium's bonding curve in that asset and graduates into a Raydium pool.
+> An open, trustless launchpad on Solana built on Meteora. A coin launches paired with the Quote Asset its Creator picks (SOL, a stablecoin, a tokenized stock or any other listed asset), trades on Meteora's Dynamic Bonding Curve in that asset and graduates into a Meteora DAMM v2 pool.
 
 This file states what the project is and what can be checked. It makes no claim about any coin launched here, and nothing here is investment advice: a coin can lose all of its value, and the platform cannot stop a price from falling.
 
 ## What can be verified
 
-- No custom on-chain program. Every launch, trade and graduation runs through Raydium's LaunchLab and CPMM programs; the platform is a LaunchLab PlatformConfig, whose address and fees the API reports at `/v1/platform`.
+- No custom on-chain program. Every launch, trade and graduation runs through Meteora's Dynamic Bonding Curve and DAMM v2 programs, on launch configs the platform's wallet makes and nobody can change afterwards; the programs' addresses and every fee, Meteora's part of each among them, are reported by the API at `/v1/platform`.
 - The site builds each transaction and the user's own wallet signs it. No key leaves the wallet.
 - Fees are read from the chain, never a constant. Half of what the platform collects on a coin's trades is forwarded to that coin's Creator, and every collection, sweep, payment and burn is a public Ledger entry (`/v1/revenue`, the Stats page).
 - A Creator fixes at launch where their share of a coin goes: their wallet, the coin's holders, a buyback that burns the coin, or liquidity locked in its pool. The platform's scheduled job applies it, not an on-chain program; each coin's choice is on `/v1/launches/:mint`, and every round and buyback on `/v1/launches/:mint/earnings` and the Ledger.
 - Volume Rebates: the Budget Table (`/v1/platform`, `budgetTable`) can set a share of what the platform keeps aside for traders. After each UTC week it is split among that week's traders in proportion to the Platform Fees their trades paid and paid in SOL; while the share is 0 no trade earns one. The program's state and every settled week are on `/v1/rebates`, a wallet's rebates on `/v1/wallets/:address/rebates`, and every payment is a Ledger entry.
-- Liquidity is locked at graduation. The platform earns from it through Raydium's Fee Key, not by holding it.
+- Liquidity is locked at graduation, as one position nobody can ever withdraw. The platform earns that position's trading fees, not the liquidity.
 - Copy Protection: for a window after a coin launches, nobody else may launch a coin with its name, ticker or image; afterwards a copy is labeled as one.
 - Quote Risk Labels: what an asset's issuer can do (freeze wallets, tax transfers) is shown on every pair.
 - The source is public: https://github.com/imDev2023/stoker

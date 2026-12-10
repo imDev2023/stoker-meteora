@@ -16,6 +16,12 @@ export const EXCLUDED_REGIONS = "the United States, the United Kingdom, Canada, 
 /** The same list in the one-row footer's short form, after "Not for". */
 export const EXCLUDED_REGIONS_SHORT = "the US, UK, Canada, Switzerland or sanctioned countries";
 
+/**
+ * When the three legal pages (terms, privacy, risk) last changed, as each says under its title: one date for the three,
+ * moved whenever the text of any of them is.
+ */
+export const LEGAL_UPDATED = "10 December 2026";
+
 /** The footer's one bold sentence, and the risk page's first. */
 export const RISK_SENTENCE = "Coins launched here are speculative and can lose all their value.";
 

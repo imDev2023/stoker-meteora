@@ -10,7 +10,7 @@ import { parseAirdropList } from "@/lib/airdrop";
 import { DESTINATION_NAMES, destinationChoiceLine } from "@/lib/earnings";
 import { LIQUIDITY_LAUNCH, liquidityLine } from "@/lib/liquidityLaunch";
 import { burnShareTitle } from "@/lib/rewardBurn";
-import { LOCK_TIME_STEPS, lockSchedule, lockSentence, lockShare, lockSizes, lockTime, lockTimes, type LockUnlock } from "@/lib/creatorLock";
+import { LOCK_TIME_STEPS, lockSchedule, lockSentence, lockShare, lockSizes, lockTime, lockTimes, type LockSteps, type LockUnlock } from "@/lib/creatorLock";
 import { COIN_DECIMALS, COIN_SUPPLY, formatUnits, parseUnits } from "@/lib/format";
 import { OptionRow } from "./OptionRow";
 import styles from "./LaunchOptions.module.css";
@@ -37,8 +37,11 @@ export function supplyShare(raw: bigint) {
  * where the Creator's earnings on the coin go (ADR 0011), a first buy inside the launch transaction, and an airdrop paid
  * from it.
  * Holds their state, the live first-buy quote, and what (if anything) stops the launch from being prepared.
+ * `lockSteps` are the Creator Locks the venue offers where they come in steps (`creatorLockSteps` on `GET /v1/platform`,
+ * a coin on Meteora): the form then offers exactly those, each released all at once, and none on a coin with a tax,
+ * which such a venue cannot lock (ADR 0031). Null where the venue takes any lock within its limits.
  */
-export function useLaunchOptions(quote: OptionsQuote | null, creator: string | null) {
+export function useLaunchOptions(quote: OptionsQuote | null, creator: string | null, lockSteps: LockSteps | null = null) {
   const [rewardTax, setRewardTaxState] = useState<RewardTaxBps | null>(null);
   // A Liquidity Launch's tax (#215), all of it added to the coin's pool: null unless that type is chosen, and then the
   // Reward Tax is null, since a coin's tax pays its holders or deepens its pool, never both.
@@ -71,9 +74,16 @@ export function useLaunchOptions(quote: OptionsQuote | null, creator: string | n
   const airdrop = useMemo(() => parseAirdropList(airdropText, COIN_DECIMALS, creator), [airdropText, creator]);
   // The sizes the chosen pair allows; with none (its rule admits no lock) the lock is left out of the form and the launch.
   const lockCap = quote?.lockCapBps ?? 0;
-  const sizes = lockSizes(lockCap);
+  const sizes = lockSizes(lockCap, lockSteps);
   const lockOffered = sizes.length > 0;
-  const lockActive = lockOffered && lockOn;
+  // Where locks come in steps a coin with a tax has none: the section stays and says so, and the launch carries no lock.
+  const lockRuledOut = lockSteps !== null && (rewardTax !== null || liquidityTax !== null);
+  const lockActive = lockOffered && lockOn && !lockRuledOut;
+  // The times on offer, and the one in force: a time the venue's steps do not hold gives way to the longest that they do.
+  const times = lockTimes(lockUnlock, lockSteps);
+  const lockSecondsChosen = times.includes(lockSeconds) ? lockSeconds : (times.at(-1) ?? lockSeconds);
+  // Steps are released all at once; the choice of how a lock unlocks is a range's alone.
+  const unlockChosen: LockUnlock = lockSteps ? "once" : lockUnlock;
   // A size the pair no longer allows (the Creator chose another pair after it) is refused here, before the wallet is asked.
   const lockBps = lockActive && lockBpsChosen > 0 ? lockBpsChosen : null;
   const lockProblem = lockActive && lockBpsChosen > lockCap
@@ -160,20 +170,20 @@ export function useLaunchOptions(quote: OptionsQuote | null, creator: string | n
       if (earningsDestination === "holders") setEarningsDestination("wallet");
     },
     earningsDestination, setEarningsDestination,
-    lockOffered, lockSizes: sizes, lockOn: lockActive, setLockOn: (on: boolean) => {
+    lockOffered, lockRuledOut, lockSizes: sizes, lockTimes: times, lockStepped: lockSteps !== null, lockOn: lockActive, setLockOn: (on: boolean) => {
       setLockOn(on);
       // Turning the lock on starts at the smallest size the pair allows, unless a size it allows is already chosen.
       if (on && !sizes.includes(lockBpsChosen)) setLockBps(sizes[0] ?? 0);
     },
-    lockBpsChosen, setLockBps, lockSeconds, setLockSeconds, lockProblem,
-    lockUnlock, setLockUnlock: (unlock: LockUnlock) => {
+    lockBpsChosen, setLockBps, lockSeconds: lockSecondsChosen, setLockSeconds, lockProblem,
+    lockUnlock: unlockChosen, setLockUnlock: (unlock: LockUnlock) => {
       setLockUnlockState(unlock);
       // Gradually needs a time past its first 7 days: a time it does not offer moves to the shortest one it does.
-      const times = lockTimes(unlock);
-      if (!times.includes(lockSeconds)) setLockSeconds(times[0]!);
+      const offered = lockTimes(unlock, lockSteps);
+      if (!offered.includes(lockSeconds)) setLockSeconds(offered[0]!);
     },
     /** The lock the launch will carry, or null: a size the pair allows, its time and how it unlocks, from the sell-out. */
-    lock: lockQuoted === null ? null : { bps: lockQuoted, ...lockSchedule(lockSeconds, lockUnlock) },
+    lock: lockQuoted === null ? null : { bps: lockQuoted, ...lockSchedule(lockSecondsChosen, unlockChosen) },
     firstBuyText, setFirstBuyText, firstBuyInvalid, firstBuyQuote, firstBuyProblem,
     airdropAllowed, airdropOn, setAirdropOn, airdropText, setAirdropText, airdrop, airdropProblem, airdropMissing, bought,
     /** What stops the launch from being prepared, if anything. */
@@ -190,7 +200,7 @@ export function useLaunchOptions(quote: OptionsQuote | null, creator: string | n
       if (earningsDestination !== "wallet") out.push(["earningsDestination", earningsDestination]);
       // All at once is a cliff alone; gradually is a 7-day cliff, then a linear unlock until the lock time ends.
       if (lockQuoted !== null) {
-        const { cliffSeconds, unlockSeconds } = lockSchedule(lockSeconds, lockUnlock);
+        const { cliffSeconds, unlockSeconds } = lockSchedule(lockSecondsChosen, unlockChosen);
         out.push(["lockBps", String(lockQuoted)], ["lockCliffSeconds", String(cliffSeconds)]);
         if (unlockSeconds > 0) out.push(["lockUnlockSeconds", String(unlockSeconds)]);
       }
@@ -365,8 +375,10 @@ export function EarningsChoice({ options: o, coin, labelId }: { options: LaunchO
 
 /**
  * The Creator Lock on the launch form (ADR 0023, #211): off by default, as a launch without one is today's launch; on,
- * the share of the supply kept back from the sale for the Creator and how long it stays locked after Graduation, each as
- * steps, with what the lock does to the opening price. The form leaves it out where the pair's rule admits no lock.
+ * the share of the supply kept back from the sale for the Creator and how long it stays locked after the curve sells
+ * out, each as steps, with what the lock does to the opening price. Where the venue's own locks come in steps (ADR
+ * 0031) those are the steps, each released all at once, and a Reward Launch or a Liquidity Launch is told plainly that
+ * it has no lock. The form leaves the section out where the pair's rule admits no lock.
  * `opening` is the curve's opening price with the lock and without it, from launch quotes, null until both answered.
  */
 export function LockChoice({ options: o, coin, labelId, opening }: {
@@ -377,6 +389,15 @@ export function LockChoice({ options: o, coin, labelId, opening }: {
 }) {
   const coinLabel = coin || "your coin";
   const rise = opening && opening.unlocked > 0 ? Math.round((opening.locked / opening.unlocked - 1) * 100) : null;
+  // A coin with a tax has no lock where locks come in steps: said once, in place of a choice that could not be kept.
+  if (o.lockRuledOut)
+    return (
+      <div className={styles.type} data-lock-ruled-out="">
+        <p className={styles.hint}>
+          {`A ${o.liquidityTax !== null ? LIQUIDITY_LAUNCH.name : "Reward Launch"} has no Creator Lock: a coin with a tax can't hold coins back for its Creator. Choose Standard to lock coins for yourself.`}
+        </p>
+      </div>
+    );
   return (
     <div className={styles.type}>
       <div className={styles.types} role="radiogroup" aria-labelledby={labelId}>
@@ -408,7 +429,7 @@ export function LockChoice({ options: o, coin, labelId, opening }: {
         <div className={styles.rates} role="group" aria-label="Locked for">
           <span className={styles.ratesLabel} aria-hidden>Locked for</span>
           <div className={`segmented ${styles.segmented} ${styles.times}`}>
-            {lockTimes(o.lockUnlock).map((seconds) => (
+            {o.lockTimes.map((seconds) => (
               <button key={seconds} type="button" aria-pressed={o.lockSeconds === seconds} onClick={() => o.setLockSeconds(seconds)}>
                 {lockTime(seconds)}
               </button>
@@ -416,7 +437,7 @@ export function LockChoice({ options: o, coin, labelId, opening }: {
           </div>
         </div>
       )}
-      {o.lockOn && (
+      {o.lockOn && !o.lockStepped && (
         <div className={styles.rates} role="group" aria-label="Unlocks">
           <span className={styles.ratesLabel} aria-hidden>Unlocks</span>
           <div className={`segmented ${styles.segmented}`}>
@@ -429,7 +450,7 @@ export function LockChoice({ options: o, coin, labelId, opening }: {
         <p className={styles.hintError} role="alert">{o.lockProblem}</p>
       ) : o.lock ? (
         <p className={styles.hint}>
-          {lockSentence(o.lock)} The clock starts when the curve sells out, so a coin that never sells out never unlocks. The locked
+          {lockSentence(o.lock)} A coin that never sells out never unlocks. The locked
           coins come out of the sale: the same raise buys fewer {coinLabel}
           {rise !== null && rise > 0 ? `, so the curve opens about ${rise}% higher` : ""}. The price at graduation is the same.
         </p>

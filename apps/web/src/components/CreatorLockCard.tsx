@@ -16,14 +16,20 @@ type Step = { kind: "idle" } | { kind: "preparing" } | { kind: "signing" } | { k
 
 const coins = (raw: string | bigint) => formatUnits(raw.toString(), COIN_DECIMALS, 0);
 
-/** Why the Creator can't claim right now, in plain words; null when a claim can go ahead. */
+/**
+ * Why the Creator can't claim right now, in plain words; null when a claim can go ahead. The lock's clock starts at the
+ * buy that sells the curve out, never at the Graduation that follows it (ADR 0031's note of 2026-12-10), so the card
+ * counts from the sell-out; a claim itself also waits for the coin to have graduated.
+ */
 function refusal(lock: CreatorLockStatus, symbol: string) {
   const share = lock.creatorShare!;
-  if (lock.curve !== "graduated") {
+  const stage = lockStage(lock);
+  if (stage === "selling") {
     const wait = lock.terms.cliffSeconds > 0 ? ` Nothing unlocks for ${lockTime(lock.terms.cliffSeconds)} after that.` : "";
-    return <>You can claim once {symbol} has graduated.{wait}</>;
+    return <>The clock starts when {symbol}&apos;s curve sells out.{wait}</>;
   }
-  if (lockStage(lock) === "cliff") return <>Nothing unlocks until <time dateTime={lock.unlockStartsAt!}>{formatUtc(lock.unlockStartsAt!)}</time>.</>;
+  if (stage === "cliff") return <>Nothing unlocks until <time dateTime={lock.unlockStartsAt!}>{formatUtc(lock.unlockStartsAt!)}</time>.</>;
+  if (lock.curve !== "graduated") return <>You can claim once {symbol} has graduated.</>;
   if (BigInt(share.claimable) > 0n) return null;
   if (BigInt(share.claimed) >= BigInt(share.amount)) return <>You have claimed all of it.</>;
   return <>Nothing new has unlocked since your last claim.</>;

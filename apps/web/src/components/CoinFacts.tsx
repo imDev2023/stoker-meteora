@@ -13,6 +13,7 @@ import { LinkIcon, LinkName } from "./LinkIcon";
 import styles from "./CoinFacts.module.css";
 import { LIQUIDITY_LAUNCH, liquidityLine } from "@/lib/liquidityLaunch";
 import { burnShareWords } from "@/lib/rewardBurn";
+import { venueOf } from "@/lib/venue";
 
 /**
  * The About block and the addresses, under the trade panel and the pair card (owner, 2026-10-31): the description, the
@@ -33,6 +34,8 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
   renderedAt: number;
 }) {
   const quote = quoteTicker(launch.quote);
+  // The coin's own venue (ADR 0031): whose pool it graduates into, and what its programs do with a tax.
+  const venue = venueOf(launch);
   // The First Buy as it reached the Creator's wallet, the share the launch summary promised (#221).
   const firstBuy = trust && firstBuyShare(trust, coinTaxBps(launch));
   // A graduated coin's place on the Creator Ladder (ADR 0020); null on the curve, where every coin is on the first tier.
@@ -49,7 +52,7 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
     ["Curve", launch.pool, "address"],
     ["Launch transaction", launch.createdSignature, "tx"],
     ...(launch.graduation
-      ? ([["Raydium pool", launch.graduation.pool, "address"], ["Graduation transaction", launch.graduation.signature, "tx"]] as const)
+      ? ([[venue.pool, launch.graduation.pool, "address"], ["Graduation transaction", launch.graduation.signature, "tx"]] as const)
       : []),
   ];
   // The coin's own links, the seven kinds of the contract in the form's order with each network's mark (owner, 2026-11-02), where a visitor looks for them and where a coin without any says so; the aggregators, which know mainnet alone, after them (#41).
@@ -59,10 +62,10 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
     ["Jupiter", `https://jup.ag/swap/${launch.quote.mint}-${launch.mint}`],
   ];
   const liquidity = launch.curve.status === "graduated"
-    ? "Locked in its Raydium pool since graduation; its price is not."
+    ? `Locked in its ${venue.pool} since graduation; its price is not.`
     : launch.curve.status === "graduating"
-      ? "The curve sold out; Raydium is moving the coin to its pool."
-      : "On its bonding curve until the Graduation Target is raised; then locked in a Raydium pool.";
+      ? venue.moving
+      : `On its bonding curve until the Graduation Target is raised; then locked in a ${venue.pool}.`;
 
   return (
     <>
@@ -85,11 +88,11 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
                   <span>
                     Fixed for good:{" "}
                     <a href={explorerUrl("tx", launch.liquidityTax.locked.signature, platform)} target="_blank" rel="noreferrer">
-                      authority given up
+                      {venue.tax.fixed}
                     </a>
                   </span>
                 ) : (
-                  <span>Fixed: LaunchLab holds the tax authority until graduation</span>
+                  venue.tax.open && <span>{venue.tax.open}</span>
                 )}
               </dd>
             </div>
@@ -105,11 +108,11 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
                   <span>
                     Fixed for good:{" "}
                     <a href={explorerUrl("tx", launch.rewardTax.locked.signature, platform)} target="_blank" rel="noreferrer">
-                      authority given up
+                      {venue.tax.fixed}
                     </a>
                   </span>
                 ) : (
-                  <span>Fixed: LaunchLab holds the tax authority until graduation</span>
+                  venue.tax.open && <span>{venue.tax.open}</span>
                 )}
               </dd>
             </div>
@@ -176,6 +179,13 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
               <dt>Graduated</dt>
               <dd>
                 <time dateTime={launch.graduation.graduatedAt}>{formatUtc(launch.graduation.graduatedAt)}</time>
+                {/* What the venue itself kept of the raise (ADR 0031), as an amount: its rate is the Fees page's. */}
+                {launch.graduation.venueKept !== null && launch.graduation.venueKept !== "0" && (
+                  <span data-venue-kept="">
+                    {`${venue.name} kept ${formatUnits(launch.graduation.venueKept, launch.quote.decimals, launch.quote.decimals)} ${quote} of the raise at Graduation. `}
+                    <Link href="/fees">Every fee, explained</Link>
+                  </span>
+                )}
               </dd>
             </div>
           )}

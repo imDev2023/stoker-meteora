@@ -21,6 +21,7 @@ import { Disclaimer, hasAcceptedDisclaimer } from "./Disclaimer";
 import { burnShareTitle } from "@/lib/rewardBurn";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
 import { lockSentence } from "@/lib/creatorLock";
+import { siteVenue } from "@/lib/venue";
 import { CoinFields, LinkFields, useElapsed, useStickySide, type LaunchDraft } from "./LaunchFields";
 import { EarningsChoice, LaunchOptions, LaunchType, LockChoice, supplyShare, useLaunchOptions, type LaunchOptionsState } from "./LaunchOptions";
 import { Ring } from "./Mark";
@@ -92,11 +93,14 @@ export function LaunchForm({
   const options = useLaunchOptions(
     quote && { mint: quote.mint, symbol: quoteTicker(quote), decimals: quote.decimals, lockCapBps: quote.creatorLockCapBps },
     publicKey?.toBase58() ?? null,
+    platform.creatorLockSteps,
   );
   const copy = useCopyCheck({ name, symbol, image, creator: publicKey?.toBase58() ?? null });
   // The curve's opening price, and with a Creator Lock the price it would open at without one, to say what the lock does.
   const launchPrice = useLaunchPrice(quote, null);
   const lockedPrice = useLaunchPrice(quote, options.lock?.bps ?? null, true);
+  // The venue new coins launch on (ADR 0031): its curve program's own error for a First Buy that would fill worse than quoted.
+  const slippageCode = siteVenue(platform).slippageCodes.curve;
   const failed = step.kind === "failed" ? step : step.kind === "preparing" ? step.retrying : null;
   const busy = step.kind !== "editing" && step.kind !== "failed";
 
@@ -155,11 +159,11 @@ export function LaunchForm({
         { signature, blockhash: signed.message.recentBlockhash, lastValidBlockHeight: ready.prepared.lastValidBlockHeight },
         "confirmed",
       );
-      if (result.value.err) throw new LaunchFailed(onChainError(result.value.err));
+      if (result.value.err) throw new LaunchFailed(onChainError(result.value.err, slippageCode));
       await reportLaunch(signature);
       router.push(`/coin/${ready.prepared.mint}`);
     } catch (e) {
-      const failure = launchFailure(e);
+      const failure = launchFailure(e, slippageCode);
       setError(failure.message);
       setStep({ kind: "failed", mint: ready.prepared.mint, quote: ready.quote, uncertain: failure.uncertain });
     }
@@ -248,7 +252,7 @@ export function LaunchForm({
           <EarningsChoice options={options} coin={symbol} labelId="block-earnings" />
         </section>
 
-        {/* The Creator Lock (ADR 0023): left out where the pair's curve rule admits none. */}
+        {/* The Creator Lock (ADR 0023): left out where the pair's curve rule admits none; where a coin with a tax can have none (ADR 0031) it says so. */}
         {options.lockOffered && (
           <section className={styles.set} aria-labelledby="block-lock">
             <h2 id="block-lock" className={`t-h3 ${styles.legend}`}>Creator Lock</h2>
@@ -580,13 +584,14 @@ function simulationError(err: unknown, logs: string[], payingQuote: string | nul
   return "The launch would fail on-chain, so nothing was sent. Try again in a moment.";
 }
 
-// LaunchLab's ExceededSlippage: the First Buy would get fewer coins than quoted, which only happens if the fees changed.
-const EXCEEDED_SLIPPAGE = 6004;
-
-/** Why a launch that reached the chain failed there. Nothing was created: the launch and its First Buy are one transaction. */
-function onChainError(err: unknown) {
+/**
+ * Why a launch that reached the chain failed there. Nothing was created: the launch and its First Buy are one
+ * transaction. `slippageCode` is the curve program's own "slippage exceeded" (`slippageCodes` in src/lib/venue.ts): the
+ * First Buy would get fewer coins than quoted, which only happens if the fees changed.
+ */
+function onChainError(err: unknown, slippageCode: number) {
   const text = JSON.stringify(err);
-  if (text.includes(`"Custom":${EXCEEDED_SLIPPAGE}`))
+  if (text.includes(`"Custom":${slippageCode}`))
     return "Your first buy would have got fewer coins than quoted, because the fees changed. Nothing was created; try again.";
   if (/"Custom":1\b|InsufficientFunds/.test(text)) return "Your wallet didn't have enough SOL for the launch. Nothing was created; add SOL and try again.";
   return "The launch transaction failed on-chain. Nothing was created; try again.";
@@ -600,10 +605,10 @@ class LaunchFailed extends Error {}
  * chain failing it, or its blockhash expiring all mean nothing was created. Anything else, such as a dropped connection,
  * leaves it uncertain whether the coin launched.
  */
-function launchFailure(e: unknown): { message: string; uncertain: boolean } {
+function launchFailure(e: unknown, slippageCode: number): { message: string; uncertain: boolean } {
   if (e instanceof LaunchFailed) return { message: e.message, uncertain: false };
   const landed = landedError(e);
-  if (landed) return { message: onChainError(JSON.parse(landed)), uncertain: false };
+  if (landed) return { message: onChainError(JSON.parse(landed), slippageCode), uncertain: false };
   if (e instanceof TransactionExpiredBlockheightExceededError)
     return { message: "The launch transaction expired before it landed, so nothing was created. Try again.", uncertain: false };
   if (e instanceof SendTransactionError && e.logs) {

@@ -10,6 +10,8 @@ import { graduationFeeSol } from "@/lib/fees";
 import { explorerUrl, formatUnits, formatUtc, quoteTicker, SOL_DECIMALS } from "@/lib/format";
 import { TIER_NAMES, tierCount } from "@/lib/ladder";
 import { evmChainsOf } from "@/lib/chains";
+import { withinAbout } from "@/lib/schedule";
+import { siteVenue } from "@/lib/venue";
 import { useChains } from "./ChainsProvider";
 import { EvmCreatorEarnings } from "./EvmCreatorEarnings";
 import { QuoteLogo } from "./QuoteLogo";
@@ -21,7 +23,7 @@ import { Skeleton } from "./Skeleton";
 
 const REFRESH_MS = 10_000;
 
-/** Where a coin earns its Creator from: its curve until it sells out, its Raydium pool after graduation. */
+/** Where a coin earns its Creator from: its curve until it sells out, its pool after graduation. */
 const EARNING: Record<CurveStatus, string> = { live: "Earning on its curve", graduating: "Graduating", graduated: "Earning in its pool" };
 
 type Loaded = { creator: string; earnings: CreatorEarnings; forwards: CreatorForward[] };
@@ -98,6 +100,8 @@ export function CreatorDashboard({ platform }: { platform: PlatformInfo }) {
 
 /** What the wallet's coins earned, per Quote Asset and per coin, with how it is paid and every payment so far. */
 function Earnings({ earnings, forwards, platform }: { earnings: CreatorEarnings; forwards: CreatorForward[]; platform: PlatformInfo }) {
+  // The venue new coins launch on (ADR 0031): whose pool a coin graduates into, and what the platform collects there.
+  const venue = siteVenue(platform);
   const graduationFee = graduationFeeSol(platform);
   // A Quote Asset whose coins have never traded has earned nothing: nothing to show for it yet.
   const assets = earnings.assets.filter((a) => a.earned !== "0" || a.forwarded !== "0");
@@ -159,11 +163,11 @@ function Earnings({ earnings, forwards, platform }: { earnings: CreatorEarnings;
           <h2 id="rule-title" className={`t-h3 ${styles.cardTitle}`}>How you are paid</h2>
           <p>
             While a coin trades on its curve, every trade pays the Platform Fee, and half of it is yours. After graduation the coin
-            trades in its Raydium pool, where the platform collects the pool&apos;s creator fee: half of what arrives is yours at first, and
+            trades in its {venue.pool}, where the platform collects {venue.poolEarnings}: half of what arrives is yours at first, and
             your share climbs with the coin&apos;s Active Days, the days its pool keeps trading. A tier, once reached, is never lost.
           </p>
           <p>
-            It arrives in your wallet within about an hour of being collected, once it is worth{" "}
+            It arrives in your wallet {withinAbout(platform.schedule.feeCollectorSeconds)} of being collected, once it is worth{" "}
             {formatUnits(platform.creatorForward.minLamports, SOL_DECIMALS)} SOL, with nothing to claim. Every payment is on
             the <Link href="/revenue">public ledger</Link>, and every rate on the <Link href="/fees">Fees page</Link>.
           </p>

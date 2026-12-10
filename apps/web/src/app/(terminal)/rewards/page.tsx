@@ -6,6 +6,8 @@ import { getPlatform, getRebates, getRewardRules } from "@/lib/api";
 import { COIN_DECIMALS, formatUnits, formatUtc } from "@/lib/format";
 import { diamondHands, stepsLine } from "@/lib/holding";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
+import { aboutOnce } from "@/lib/schedule";
+import { siteVenue } from "@/lib/venue";
 import { WalletLookup } from "@/components/WalletLookup";
 import styles from "./page.module.css";
 import { EmptyState } from "@/components/EmptyState";
@@ -84,12 +86,11 @@ export default async function RewardsPage() {
             : "Each wallet's share is its holding over every eligible holding at the round's snapshot. The curve's and pool's own accounts and the platform's operations wallet never count as holders."}
         </p>
         <p className={styles.note}>
-          The platform&apos;s treasury does count. A pool pays part of its fees in the coin, those coins end up in the treasury, and
-          it takes its share of a round like any other holder. Its address and everything it receives are on the{" "}
+          {`The platform's treasury does count. ${siteVenue(platform).treasuryHolds} Its address and everything it receives are on the `}
           <Link href="/revenue">revenue page</Link>.
         </p>
         <p className={styles.note}>
-          Where a coin pays in its Quote Asset, the tax is sold into the coin&apos;s own market one slice per run, about every ten minutes:
+          {`Where a coin pays in its Quote Asset, the tax is sold into the coin's own market one slice per run, ${aboutOnce(platform.schedule.rewardRoundsSeconds)}: `}
           at most {REWARD_SALE_MAX_RESERVE_BPS / 100}% of the coins the market holds, with a {REWARD_SALE_SLIPPAGE_BPS / 100}% slippage limit, and a
           round opens once the coins sold reach the threshold. Each sale is on the coin&apos;s page with its transaction.
         </p>
@@ -117,7 +118,7 @@ export default async function RewardsPage() {
 
       <DiamondHandsRules rules={rules} />
 
-      <VolumeRebates rebates={rebates} explorer={{ cluster: platform.cluster, rpcUrl: platform.rpcUrl }} />
+      <VolumeRebates rebates={rebates} explorer={{ cluster: platform.cluster, rpcUrl: platform.rpcUrl }} schedule={platform.schedule} />
     </div>
   );
 }

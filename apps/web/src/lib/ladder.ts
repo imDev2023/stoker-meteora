@@ -21,9 +21,13 @@ export function tierCount(t: CoinCreatorTier) {
   return t.next ? `${Math.min(t.activeDays, t.next.activeDays)} of ${t.next.activeDays} Active Days` : `${t.activeDays} Active Days`;
 }
 
-/** What a pool trade pays the Creator on a tier, in basis points of the trade: the tier's share of the pool creator fee that arrives. */
+/**
+ * What a pool trade pays the Creator on a tier, in basis points of the trade: the tier's share of what the platform
+ * collects in the pool for Creators. The API states the first tier's (`creatorForward.poolBps` at `shareBps`), on
+ * whichever venue new coins launch on, so a higher tier's is that figure at its own share.
+ */
 export function poolBpsAt(platform: PlatformInfo, shareBps: number) {
-  return (platform.poolCreatorFeeBps * (10_000 - platform.poolCreatorFeeShareBps) * shareBps) / 100_000_000;
+  return (platform.creatorForward.poolBps * shareBps) / platform.creatorForward.shareBps;
 }
 
 /** A version's rule in one line, for the announcements and a version still to come. */

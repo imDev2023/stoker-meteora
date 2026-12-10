@@ -1,6 +1,7 @@
 import Link from "next/link";
-import type { RebatesPage } from "@launchpad/contract";
+import type { PlatformInfo, RebatesPage } from "@launchpad/contract";
 import { formatUtc } from "@/lib/format";
+import { leadAhead, withinAbout } from "@/lib/schedule";
 import { isUtcWeek, rebateSol, weekName, weekSpan } from "@/lib/rebates";
 import styles from "@/app/(terminal)/rewards/page.module.css";
 import { EmptyState, ErrorState } from "./EmptyState";
@@ -18,7 +19,14 @@ import { YourRebates } from "./YourRebates";
  * paid, and the weeks stay listed. `rebates` is null when the API could not be read, which the section says in place
  * of its panels while the rest of the page stands.
  */
-export function VolumeRebates({ rebates, explorer }: { rebates: RebatesPage | null; explorer: { cluster: string; rpcUrl: string } }) {
+export function VolumeRebates({ rebates, explorer, schedule }: {
+  rebates: RebatesPage | null;
+  explorer: { cluster: string; rpcUrl: string };
+  /** The deployment's clocks (`GET /v1/platform`): how far ahead a share is announced, and how often the job that settles a week runs. */
+  schedule: PlatformInfo["schedule"];
+}) {
+  const lead = leadAhead(schedule.feeChangeLeadSeconds);
+  const settled = withinAbout(schedule.feeCollectorSeconds);
   const program = rebates?.program;
   const weeks = rebates?.weeks ?? [];
   const current = program?.current ?? null;
@@ -52,8 +60,7 @@ export function VolumeRebates({ rebates, explorer }: { rebates: RebatesPage | nu
         <section className={`card ${styles.card}`} aria-labelledby="rebates-state-title" data-rebates={state}>
           <h3 id="rebates-state-title" className="visually-hidden">Where the program stands</h3>
           <EmptyState bare title="Rebates begin once their share is announced">
-            Volume rebates are not running yet: the Budget Table sets no share aside for them. A share is announced at least a day
-            ahead, and trades earn from the moment it applies.
+            {`Volume rebates are not running yet: the Budget Table sets no share aside for them. A share is announced ${lead}, and trades earn from the moment it applies.`}
           </EmptyState>
         </section>
       ) : (
@@ -81,9 +88,7 @@ export function VolumeRebates({ rebates, explorer }: { rebates: RebatesPage | nu
                   </div>
                 </dl>
                 <p className={styles.note}>
-                  The pot is an estimate until the week is settled, within about an hour of its end: the week&apos;s later trades, the
-                  fees still to be collected and the prices at the settlement all move it. Fees paid in another asset count at their
-                  worth in SOL.
+                  {`The pot is an estimate until the week is settled, ${settled} of its end: the week's later trades, the fees still to be collected and the prices at the settlement all move it. Fees paid in another asset count at their worth in SOL.`}
                 </p>
                 {/* An announced change to the row's share, which ends the program when the share goes to nothing. */}
                 {upcoming && (
@@ -123,9 +128,8 @@ export function VolumeRebates({ rebates, explorer }: { rebates: RebatesPage | nu
               <>
                 <h3 id="rebates-state-title" className={`t-h3 ${styles.cardTitle}`}>Not running now</h3>
                 <p className={styles.note}>
-                  The Budget Table sets no share aside for Volume Rebates at the moment, so trades are not earning one. Every rebate
-                  already given is still paid once a wallet&apos;s rebates reach the minimum. A new share would be announced at least a
-                  day ahead under <Link href="/announcements">Announcements</Link>.
+                  {`The Budget Table sets no share aside for Volume Rebates at the moment, so trades are not earning one. Every rebate already given is still paid once a wallet's rebates reach the minimum. A new share would be announced ${lead} under `}
+                  <Link href="/announcements">Announcements</Link>.
                 </p>
               </>
             )}
@@ -137,7 +141,7 @@ export function VolumeRebates({ rebates, explorer }: { rebates: RebatesPage | nu
             <h3 id="rebates-weeks-title" className={`t-h3 ${styles.cardTitle}`}>Settled weeks</h3>
             {weeks.length === 0 ? (
               <EmptyState bare title="The first week is settled after it ends">
-                No Rebate Week has been settled yet. A week is settled within about an hour of its end and listed here with its pot.
+                {`No Rebate Week has been settled yet. A week is settled ${settled} of its end and listed here with its pot.`}
               </EmptyState>
             ) : (
               <>

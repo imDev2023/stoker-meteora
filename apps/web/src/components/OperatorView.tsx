@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   API_KEY_RATE_LIMIT_DEFAULT, API_KEY_RATE_LIMIT_MAX, type ApiKeyInfo, type FeeAnnouncement, type IssuedApiKey, type OperatorAlert,
-  type OperatorOverview, type PlatformInfo, type PreparedFeeChange,
+  type OperatorLaunchConfig, type OperatorOverview, type PlatformInfo, type PreparedFeeChange,
 } from "@launchpad/contract";
 import {
-  ApiRequestError, announceFeeChange, createApiKey, getOperatorOverview, listAnnouncements, listApiKeys, listOperatorAlerts, prepareFeeChange,
-  revokeApiKey, runOperatorJob,
+  ApiRequestError, announceFeeChange, createApiKey, getOperatorOverview, listAnnouncements, listApiKeys, listOperatorAlerts, listOperatorConfigs,
+  prepareFeeChange, revokeApiKey, runOperatorJob,
 } from "@/lib/api";
-import { formatUtc } from "@/lib/format";
+import { formatDuration, formatUnits, formatUtc, SOL_DECIMALS } from "@/lib/format";
+import { siteVenue } from "@/lib/venue";
+import { Address } from "./Address";
 import { CopyButton } from "./CopyButton";
 import { RegionGatesEditor } from "./RegionGatesEditor";
 import styles from "./OperatorView.module.css";
@@ -29,12 +31,14 @@ const REFRESH_MS = 10_000;
 // so are the Volume Rebates (ADR 0021), which settle a Rebate Week that has ended and pay what has reached the minimum.
 const JOBS = ["quote-registry", "fee-collector", "creator-forward", "rebates", "reward-rounds", "burn", "metadata-upload"] as const;
 
-type Loaded = { overview: OperatorOverview; alerts: OperatorAlert[]; announcements: FeeAnnouncement[]; keys: ApiKeyInfo[] };
+type Loaded = { overview: OperatorOverview; alerts: OperatorAlert[]; announcements: FeeAnnouncement[]; keys: ApiKeyInfo[]; configs: OperatorLaunchConfig[] };
 
 /**
  * Everything the operator needs at a glance (#22): Launches by status, rounds, burns, the latest run of each job, open
- * alerts, the fee-change announcements with the admin's transaction for one whose time has come, and the API keys (#21),
- * each shown once when issued. The operator token stays in this browser session only.
+ * alerts, the launch configs the platform has made on a venue whose configs are its own (stoker-meteora #11), the
+ * fee-change announcements with the admin's transaction for one whose time has come (where the venue's fees are the
+ * admin's to change at all), and the API keys (#21), each shown once when issued. The operator token stays in this
+ * browser session only.
  */
 export function OperatorView({ platform }: { platform: PlatformInfo }) {
   const [token, setToken] = useState<string | null>(null);
@@ -58,10 +62,10 @@ export function OperatorView({ platform }: { platform: PlatformInfo }) {
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const [overview, alerts, announcements, keys] = await Promise.all([
-        getOperatorOverview(token), listOperatorAlerts(token), listAnnouncements(), listApiKeys(token),
+      const [overview, alerts, announcements, keys, configs] = await Promise.all([
+        getOperatorOverview(token), listOperatorAlerts(token), listAnnouncements(), listApiKeys(token), listOperatorConfigs(token),
       ]);
-      setData({ overview, alerts: alerts.alerts, announcements: announcements.announcements, keys: keys.keys });
+      setData({ overview, alerts: alerts.alerts, announcements: announcements.announcements, keys: keys.keys, configs: configs.configs });
       setError(null);
     } catch (e) {
       if (e instanceof ApiRequestError && e.status === 401) {
@@ -122,6 +126,8 @@ export function OperatorView({ platform }: { platform: PlatformInfo }) {
   const o = data?.overview;
   const open = data?.alerts.filter((a) => a.resolvedAt === null) ?? [];
   const now = Date.now();
+  // The venue new coins launch on (ADR 0031): whether a fee is the admin's to change, or each launch config's for good.
+  const venue = siteVenue(platform);
   return (
     <div className={`shell ${styles.page}`}>
       <div className={styles.head}>
@@ -185,6 +191,38 @@ export function OperatorView({ platform }: { platform: PlatformInfo }) {
         </section>
       )}
 
+      {data && data.configs.length > 0 && (
+        <section className={`card ${styles.card}`} aria-labelledby="configs-title">
+          <h2 id="configs-title" className={`t-h3 ${styles.cardTitle}`}>Launch configs</h2>
+          <p className={styles.note}>
+            Every config the operations wallet has made, newest first: one for each Quote Asset, set of launch options and Graduation Target, made
+            the first time a launch asks for it and never changed or closed. A config no longer offered still holds the coins launched on it.
+          </p>
+          <ul className={styles.list}>
+            {data.configs.map((c) => (
+              <li key={c.config} data-config={c.options}>
+                <span>
+                  <strong>{c.quote.symbol ?? "Unlisted asset"}</strong> · {c.options} · graduates at{" "}
+                  {c.quote.decimals === null ? `${c.graduationTarget} raw units` : formatUnits(c.graduationTarget, c.quote.decimals, c.quote.decimals)} ·{" "}
+                  {c.launches} {c.launches === 1 ? "coin" : "coins"} · {c.offered ? "offered" : "no longer offered"}
+                  {c.costLamports !== null && <> · cost {formatUnits(c.costLamports, SOL_DECIMALS, 6)} SOL</>} · made {formatDuration(c.ageSeconds * 1000)} ago ·{" "}
+                  <Address value={c.config} platform={platform} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {!venue.adminSetsFees ? (
+        <section className={`card ${styles.card}`} aria-labelledby="fees-title">
+          <h2 id="fees-title" className={`t-h3 ${styles.cardTitle}`}>Fee changes</h2>
+          <p className={styles.note}>
+            On {venue.name} a fee is each launch config&apos;s, fixed when the config is made: no transaction changes the fees of the coins already
+            launched. New fees are new configs for the coins launched after, which is a release of the API, announced ahead like any change.
+          </p>
+        </section>
+      ) : (
       <section className={`card ${styles.card}`} aria-labelledby="fees-title">
         <h2 id="fees-title" className={`t-h3 ${styles.cardTitle}`}>Fee changes</h2>
         <p className={styles.note}>
@@ -246,6 +284,7 @@ export function OperatorView({ platform }: { platform: PlatformInfo }) {
           </div>
         )}
       </section>
+      )}
 
       <section className={`card ${styles.card}`} aria-labelledby="keys-title">
         <h2 id="keys-title" className={`t-h3 ${styles.cardTitle}`}>API keys</h2>

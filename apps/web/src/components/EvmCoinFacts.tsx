@@ -80,7 +80,7 @@ export function EvmCoinFacts({ launch, chainName, explorer, renderedAt }: {
           {launch.creatorLock && (
             <div>
               <dt>Creator Lock</dt>
-              <dd>{lockSentence(launch.creatorLock)}</dd>
+              <dd>{lockSentence(launch.creatorLock, "graduation")}</dd>
             </div>
           )}
           <div>

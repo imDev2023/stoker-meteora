@@ -21,6 +21,8 @@ export type CoinCardData = {
   /** How far the curve is toward its Graduation Target, 0 to 100. */
   progress: number;
   curve: "live" | "graduating" | "graduated";
+  /** The pool a graduated coin trades in, in its venue's words ("Meteora pool"); left out, the card says "its pool". */
+  pool?: string;
   /** The day's volume, formatted. */
   volume: string;
   rewardTaxBps: number | null;
@@ -41,7 +43,7 @@ export type CoinCardData = {
 function curveWords(card: CoinCardData) {
   if (card.ownPool) return card.curve === "graduated" ? "Graduated" : "Not graduated yet";
   if (card.curve === "graduating") return "Sold out, graduating";
-  if (card.curve === "graduated") return "Graduated, in its Raydium pool";
+  if (card.curve === "graduated") return `Graduated, in its ${card.pool ?? "pool"}`;
   const pct = card.progress;
   return `${pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}% of the way to graduation`;
 }
