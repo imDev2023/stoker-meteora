@@ -142,8 +142,9 @@ Hazards:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0020-the-creator-ladder.md:35` and `CONTEXT.md` ("Active Day") say the count of Active Days only grows; `recordCreatorTiers` in `apps/api/src/fees/ladder.ts` recounts every day since Graduation under the floor in force and stores the result, so a version with a higher floor can lower a stored count.
+- `docs/adr/0020-the-creator-ladder.md:38` says the count of Active Days only grows, and `CONTEXT.md` ("Active Day") said so; `recordCreatorTiers` in `apps/api/src/fees/ladder.ts` recounts every day since Graduation under the floor in force and stores the result, so a version with a higher floor can lower a stored count.
   The tier does not fall, which is the promise that matters; no test covers the falling count.
+  Corrected on 2026-12-10 (issue #53 of this repository): `CONTEXT.md` in place, the ADR by a dated note under its status.
 
 ## History
 

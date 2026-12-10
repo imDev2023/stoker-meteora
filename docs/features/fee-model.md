@@ -135,12 +135,12 @@ Figures the same endpoint and page carry, each with its home in another record: 
 
 ### Repeated figures (hazards)
 
-- The 1.00% / 0% split as a literal, three homes: `tools/localnet/src/index.ts:732` `feeRate: new BN(10_000)` and `:733` `creatorFeeRate: new BN(0)`; `tools/mainnet/platform-config.ts:34` `DEFAULT_PLATFORM_FEE_BPS = 100` and `:35` `DEFAULT_CREATOR_FEE_BPS = 0`; `docs/runbooks/mainnet.md:61` `feeRate: 10000, creatorFeeRate: 0`.
+- The 1.00% / 0% split as a literal, three homes: `tools/localnet/src/index.ts:732` `feeRate: new BN(10_000)` and `:733` `creatorFeeRate: new BN(0)`; `tools/mainnet/platform-config.ts:39` `DEFAULT_PLATFORM_FEE_BPS = 100` and `:40` `DEFAULT_CREATOR_FEE_BPS = 0`; `docs/runbooks/mainnet.md:61` `feeRate: 10000, creatorFeeRate: 0`.
 - The same split asserted as literals in a test: `tests/backend/src/mainnet-tools.test.ts:41` `platformFeeBps: 100, creatorFeeBps: 0, feeRate: 10_000, creatorFeeRate: 0` and `:56` `platformFeeBps: 100, creatorFeeBps: 0`.
 - Raydium's 0.25% curve fee as a literal: `tests/backend/src/trade.test.ts:52` `raydium: 25`, `:53` `raydium: "250000"`, `:55` `toBe(125)`; `tests/backend/src/pay-with-sol.test.ts:98` `feeBps: 25`.
 - The pool's rates as literals: `tests/backend/src/graduation.test.ts:152` `{ raydium: 25, platform: 100, creator: 0 }` and `:153` `{ raydium: "250000", platform: "1000000", creator: "0" }` (again at `:262`); `:178` `2500n`.
 - The Fee Key split as a literal: `packages/chain/src/instructions.ts:30` `platform_scale: new BN(1_000_000), creator_scale: new BN(0), burn_scale: new BN(0)`; asserted again at `tests/backend/src/mainnet-tools.test.ts:45`.
-- The rate-to-bps conversion, written five times until #21 gathered the API's four: `apps/api/src/venues/launchlab/rates.ts:7` (`bps`) and `:10` (`toBps`), and `tools/mainnet/platform-config.ts:128`; the reverse at `apps/api/src/venues/launchlab/rates.ts:13` (`rateOf`) and `tools/mainnet/platform-config.ts:37`.
+- The rate-to-bps conversion, written five times until #21 gathered the API's four: `apps/api/src/venues/launchlab/rates.ts:7` (`bps`) and `:10` (`toBps`), and `tools/mainnet/platform-config.ts:133`; the reverse at `apps/api/src/venues/launchlab/rates.ts:13` (`rateOf`) and `tools/mainnet/platform-config.ts:42`.
 - The Creator's pool share formula written three times: `apps/api/src/index.ts:133`, `apps/web/src/lib/ladder.ts:26` (`poolBpsAt`), `tests/ui/src/pages.spec.ts:168`.
 - The `pct` format written three times: `apps/web/src/lib/fees.ts:11`, `tests/ui/src/pages.spec.ts:167`, `tests/ui/src/evmSite.spec.ts:201`.
 - "Half" as copy on `/fees`, where the figure beside it is read from the API but the word is not: `apps/web/src/app/(terminal)/fees/page.tsx:111` "Half of it", `:118`, `:158` "half of what arrives", `:165`, `:270`, `:314`; `tests/ui/src/pages.spec.ts:125` expects "Half of it".
@@ -156,13 +156,13 @@ This record changed none of them, and each is named on issue #23 of this reposit
 
 - ADR 0031 says "A trader pays 1.00% on the curve and 1.25% after Graduation, as on stoker"; in this code a curve trade pays 1.25% in all (Raydium's 0.25% beside the 1.00% Platform Fee), so 1.00% is what the platform collects on the curve, not what the trader pays.
 - `docs/adr/0027-evm-fees.md` says "On Solana a trader pays 1.00% before Graduation and 1.25% after"; the code and `tests/backend/src/trade.test.ts:55` make it 1.25% on the curve too (1.00% is the Platform Fee alone), as ADR 0009 says.
-- `docs/adr/0009-creator-earnings-off-chain.md` (Consequences) says the pool figure is "0.125% on the local chain, 0.5% on mainnet"; the local chain has carried the 1% config since 2026-10-25, and the exact figure with it is 0.475%.
-- `docs/agents/traps/api-jobs.md:59` says `creatorForward.poolBps` "is half the creator fee of the CPMM config"; the code takes half of the fee less Raydium's share (`apps/api/src/index.ts:133`).
+- `docs/adr/0009-creator-earnings-off-chain.md` (Consequences) says the pool figure is "0.125% on the local chain, 0.5% on mainnet", and a dated note under its status (2026-12-10, issue #53 of this repository) corrects it: the local chain has carried the 1% config since 2026-10-25, and the exact figure with it is 0.475%.
+- `docs/agents/traps/api-jobs.md:59` said `creatorForward.poolBps` "is half the creator fee of the CPMM config"; corrected on 2026-12-10 (issue #53 of this repository), it says what the code does, which takes half of the fee less Raydium's share (`apps/api/src/index.ts:133`).
   Line 60 of the same file cites a rehearsal wording in `apps/web/src/lib/fees.ts` that is no longer there.
 - The "Pool creator fee" row of `/fees` says it is paid in "the asset going into the pool: the Quote Asset on a buy, the coin on a sell" (`apps/web/src/app/(terminal)/fees/page.tsx:164`); the launch shape pins the CPMM creator fee to the quote side and the graduation sell test's title says "the creator fee in SOL".
 - `tests/backend/src/graduation.test.ts:177` comments "0.25% of the SOL out goes to the pool's creator"; with the 1% config it is 1%.
 - "`/fees` is the only page with a percentage": `/announcements`, the fee-change banner (every page while a change is pending) and `/operator` print the announced rates from the API, and `/api` prints two constants (see [Referrals](referrals.md)).
-- `tools/mainnet/platform-config.ts:24` says the CPMM config "fixes the post-Graduation Platform Fee for good"; the IDL has a `CpSwapConfig` update variant (unbuilt and untested here), so "for good" holds per graduated pool, not provably for the platform.
+- The comment at `tools/mainnet/platform-config.ts:24` said the CPMM config "fixes the post-Graduation Platform Fee for good"; the IDL has a `CpSwapConfig` update variant (unbuilt and untested here), so "for good" holds per graduated pool, not provably for the platform, and the comment says so since 2026-12-10 (issue #53 of this repository).
 - `creatorShareOf` in `apps/web/src/lib/fees.ts` has no caller in `apps/web` (searched the repository).
 
 ## History

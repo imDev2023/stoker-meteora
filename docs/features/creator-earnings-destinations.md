@@ -237,7 +237,8 @@ Hazards from the traps:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0011-creator-earnings-destination.md:14` and the comment at `packages/contract/src/launchModes.ts:75` say holders are paid "pro rata"; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
+- `docs/adr/0011-creator-earnings-destination.md:17` says holders are paid "pro rata", and the comment at `packages/contract/src/launchModes.ts:75` did; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
+  Corrected on 2026-12-10 (issue #53 of this repository): the comment in place, the ADR by a dated note under its status that names ADR 0022's amendment.
 
 ## History
 

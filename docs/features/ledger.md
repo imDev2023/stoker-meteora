@@ -144,7 +144,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 
 ### Repeated figures (hazards)
 
-- The kind list: `packages/contract/src/revenue.ts:78` (the enum, 30 kinds), `packages/db/src/schema.ts:491` (a comment listing 19 kinds "so far", without the EVM kinds), `apps/web/src/components/LedgerList.tsx:11` (`KIND`, typed against the enum), and prose in `apps/web/src/app/(terminal)/api/reference.tsx:165`.
+- The kind list: `packages/contract/src/revenue.ts:78` (the enum, 30 kinds), `apps/web/src/components/LedgerList.tsx:11` (`KIND`, typed against the enum), and prose in `apps/web/src/app/(terminal)/api/reference.tsx:165`.
 - The revenue kinds: `apps/api/src/fees/budget.ts:17`, `apps/api/src/routes/revenue.ts:53` (`in ('platform_fee', 'pool_fee', 'fee_key')`), `apps/api/src/routes/revenue.ts:23`, `tests/backend/src/fee-collector.test.ts:581`, and prose in `docs/adr/0019-the-platform-net-and-the-budget-table.md:14`.
 - The Creator-paid kinds: `apps/api/src/fees/creatorShares.ts:23` and `tests/backend/src/fee-collector.test.ts:599` (`["creator_forward", "holder_dividend", "creator_burn", "creator_liquidity"]`).
 - Which kinds are money out, on the page only: `apps/web/src/components/LedgerList.tsx:49` (`OUT`), `apps/web/src/components/LedgerList.tsx:52` (`NEITHER`), `apps/web/src/components/LedgerList.tsx:58` (`BUYBACK`); the API has no such flag, so the page's sign is the web's own rule.
@@ -160,7 +160,7 @@ Ordering: newest first by slot, then by the microsecond the Ledger recorded the 
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- The comment on `kind` in `packages/db/src/schema.ts:491` lists 19 kinds "so far"; the contract's enum has 30, the EVM kinds among them.
+- The comment on `kind` in `packages/db/src/schema.ts:491` listed 19 kinds "so far" while the contract's enum has 30, the EVM kinds among them; since 2026-12-10 it names the enum as the one list and repeats none (issue #53 of this repository).
 - `GET /v1/launches/:mint/ledger` is served and tested (on the EVM fork alone) but has no caller in `apps/web` and no entry in the API reference.
 
 ## History

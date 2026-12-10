@@ -170,7 +170,8 @@ _Avoid_: Level, rank, badge, a Creator's tier
 
 **Active Day**:
 A UTC day on which a graduated coin's pool traded at least 1% of the coin's own Graduation Target, in its Quote Asset, by the indexed trades.
-Active Days need not follow one another and their count only grows; it is what a coin climbs the Creator Ladder by.
+Active Days need not follow one another, and a quiet stretch takes none away; it is what a coin climbs the Creator Ladder by.
+The count is every such day since Graduation under the floor in force, so it can fall only when a later version of the ladder raises the floor, and the Creator Tier a coin has reached never falls with it.
 _Avoid_: Trading day, streak (a gap does not reset the count), staying power (the idea it measures)
 
 **Graduation Fee**:
@@ -517,7 +518,8 @@ Using the Burn's row of the Budget Table to buy the Platform Token on the market
 _Avoid_: Buyback (on its own), revenue share, dividend
 
 **Flywheel**:
-Using the Flywheel's row of the Budget Table to buy the top Launches by an announced rule and burn them, or add them to their pools as Protocol-Owned Liquidity when the operator points it there.
+Using the Flywheel's row of the Budget Table to buy the top Launches by a published rule and burn them, or add them to their pools as Protocol-Owned Liquidity when the operator points it there.
+The rule is the graduated coins with the most trading volume over the last 24 hours, shown on the Burns page; how many is an operator setting, and neither figure is versioned or announced ahead as a fee change or the Budget Table is.
 _Avoid_: Top-10 buyback, support buys
 
 **Protocol-Owned Liquidity**:

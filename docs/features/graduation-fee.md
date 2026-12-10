@@ -105,7 +105,7 @@ On an EVM chain there is no Graduation Fee (ADR 0027), and the EVM section of th
 
 ### Repeated figures (hazards)
 
-- The default figure: `apps/api/src/env.ts:324` (`15_000_000n`), `apps/api/wrangler.jsonc:32` and `apps/api/wrangler.jsonc:131` (`"15000000"`), and in words "0.015 SOL" at `apps/api/src/env.ts:148`, `apps/api/wrangler.jsonc:30`, `CONTEXT.md` line 171, `docs/adr/0015-graduation-fee.md:11`, `docs/agents/settled.md:57`, `docs/runbooks/mainnet.md:133`, the comment at `apps/web/src/lib/fees.ts:18` and the comment at `tools/stack/src/index.ts:485`.
+- The default figure: `apps/api/src/env.ts:324` (`15_000_000n`), `apps/api/wrangler.jsonc:32` and `apps/api/wrangler.jsonc:131` (`"15000000"`), and in words "0.015 SOL" at `apps/api/src/env.ts:148`, `apps/api/wrangler.jsonc:30`, `CONTEXT.md` line 178, `docs/adr/0015-graduation-fee.md:11`, `docs/agents/settled.md:57`, `docs/runbooks/mainnet.md:133`, the comment at `apps/web/src/lib/fees.ts:18` and the comment at `tools/stack/src/index.ts:485`.
 - The test stack's figure: `tools/stack/src/index.ts:486` (`"1000000"`), and in words "0.001" at `docs/adr/0015-graduation-fee.md:33` and `docs/agents/settled.md:57`.
 - Index 1000: `apps/api/src/fees/graduationFee.ts:11`, `tests/backend/src/creator-forward.test.ts:407`, `tests/backend/src/creator-forward.test.ts:477`, `docs/adr/0015-graduation-fee.md:19`, `docs/agents/settled.md:57`.
 - The pricing rule is written a second time for the tests: `graduationFeeIn` at `tests/backend/src/client.ts:296` repeats `rawWorth` (round up) from `apps/api/src/fees/value.ts:69`.

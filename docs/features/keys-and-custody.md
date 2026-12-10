@@ -182,7 +182,7 @@ The page reads them from the API, so no web change is needed; `tests/backend/src
 Copies of the figures that would then be stale:
 
 - The comment above `TREASURY_WALLET` in `apps/api/wrangler.jsonc` (lines 18 to 20: "more than 5 SOL, down to 1 SOL") and the devnet block's comment (line 120: "above 2.1 SOL down to 1.9").
-- `docs/runbooks/mainnet.md` line 48 ("1 SOL by default"), line 130 (`5000000000`, `1000000000`) and line 193 ("The float the Fee Collector leaves (1 SOL)").
+- `docs/runbooks/mainnet.md` line 48 ("1 SOL as `apps/api/wrangler.jsonc` sets it"), line 130 (`5000000000`, `1000000000`) and line 193 ("The float the Fee Collector leaves (1 SOL)").
 - `tools/stack/src/index.ts` lines 481 and 482 set the test stack's own 5 SOL and 2 SOL, apart from the config file on purpose.
 
 Changing a fee with the cold key: the fee-change flow (`POST /v1/operator/fees/announce`, then `/fees/prepare` once due, signed by the admin key), which the fees' own record covers.

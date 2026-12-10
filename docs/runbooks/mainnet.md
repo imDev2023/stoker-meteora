@@ -45,7 +45,7 @@ Funding the operations wallet, in SOL, before the first refresh:
 | --- | --- |
 | Curve rule accounts, one per GlobalConfig (ADR 0005) | 0.003 each, 2 for all 571 |
 | Platform Lookup Table (section 3) | 0.02 |
-| Fee vault and token account rents as Quote Assets get their first trade, Reward Round payouts (network fees and holders' new coin accounts), Burn and Flywheel network fees | keep the `SWEEP_FLOAT_LAMPORTS` float, 1 SOL by default |
+| Fee vault and token account rents as Quote Assets get their first trade, Reward Round payouts (network fees and holders' new coin accounts), Burn and Flywheel network fees | keep the `SWEEP_FLOAT_LAMPORTS` float: 1 SOL as `apps/api/wrangler.jsonc` sets it, and the variable has no default in code (`apps/api/src/env.ts` refuses a missing one) |
 | A margin | 5 in total is comfortable |
 
 The admin key needs about 0.01 SOL: the PlatformConfig's rent (0.0075) and four transaction fees.
