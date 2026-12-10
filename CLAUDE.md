@@ -64,6 +64,7 @@ The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 - `packages/contract` - the zod API contract shared by the API and every client.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
 - `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five jobs (graduation watch, Quote Registry, Fee Collector with the Creator Forward and the rebates, Reward Engine, Burn).
+- `apps/api/src/venues` - the venue seam (`docs/features/venue-seam.md`): the API reaches the chain for a coin through `Venue` alone, and only `venues/launchlab` may import LaunchLab or CPMM (lint).
 - `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
 - `tools/localnet` - the local chain with Raydium's devnet programs; `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
 - `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.

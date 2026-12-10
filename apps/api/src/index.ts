@@ -171,7 +171,10 @@ app.post("/v1/launches/prepare", async (c) => {
   const copy = firstCopy(await checkCopies(c.get("db"), cfg, { name: f.name, symbol: f.symbol, imageHash: hash, creator: f.creator }));
   if (copy) return c.json({ error: copy.reason, copy }, 409);
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const quote = await launchQuoteAsset(c.get("db"), cfg, quoteMarket(c.env), f.quoteMint);
+  // The venue new launches use (`LAUNCH_VENUE`), asked once: the draft keeps it, with the venue's config the launch
+  // will be made on, and everything below is prepared on it.
+  const venue = newLaunchVenue(cfg);
+  const quote = await launchQuoteAsset(c.get("db"), cfg, venue, quoteMarket(c.env), f.quoteMint);
   const firstBuy = f.firstBuy ? new BN(f.firstBuy) : null;
   const airdrop = f.airdrop ?? [];
   if (airdrop.length > 0 && !(await mayAirdrop(c.get("db"), creator.toBase58())))
@@ -183,8 +186,6 @@ app.post("/v1/launches/prepare", async (c) => {
     ...tax, rewardPayout: f.rewardPayout ?? null, rewardBurnBps: f.rewardBurn ?? null, rewardLiquidityBps: f.rewardLiquidity ?? null,
     earningsDestination: f.earningsDestination ?? "wallet", lock,
   } as const;
-  // The venue new launches use (`LAUNCH_VENUE`): the draft keeps it, with the venue's config the launch will be made on.
-  const venue = newLaunchVenue(cfg);
   const ctx = { db: c.get("db"), cfg, connection };
   const modes = await resolveLaunchModes(venue, ctx, quote, creator, firstBuy, airdrop, choices).catch(refuseWith(400));
 

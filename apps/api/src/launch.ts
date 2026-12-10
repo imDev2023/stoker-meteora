@@ -17,7 +17,7 @@ import { arweaveUrl, signedItems } from "./metadata";
 import { draftMintKeypair } from "./mintKeys";
 import { launchQuoteAsBuilt, priceLaunch } from "./quotes/assets";
 import type { QuoteMarket } from "./quotes/pricing";
-import { newLaunchVenue, venueOf, type CreatorLockChoice, type FirstBuy, type LaunchQuote, type Venue, type VenueContext } from "./venues";
+import { venueOf, type CreatorLockChoice, type FirstBuy, type LaunchQuote, type Venue, type VenueContext } from "./venues";
 
 export type { CreatorLockChoice };
 
@@ -29,10 +29,11 @@ export type QuoteAsset = LaunchQuote;
 
 /**
  * The Quote Asset a new launch pairs with, as the Creator chose it, with its Graduation Target fixed from the live price,
- * on the venue new launches use. The one place the launch modes learn the Quote Asset; Asset Pairing decides it.
+ * on the venue the launch is being prepared on. The one place the launch modes learn the Quote Asset; Asset Pairing
+ * decides it.
  */
-export async function launchQuoteAsset(db: Db, cfg: Config, market: QuoteMarket, quoteMint: string): Promise<QuoteAsset> {
-  return priceLaunch(db, cfg, newLaunchVenue(cfg), market, quoteMint);
+export async function launchQuoteAsset(db: Db, cfg: Config, venue: Venue, market: QuoteMarket, quoteMint: string): Promise<QuoteAsset> {
+  return priceLaunch(db, cfg, venue, market, quoteMint);
 }
 
 /**

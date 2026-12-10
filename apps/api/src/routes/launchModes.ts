@@ -37,7 +37,7 @@ launchModeRoutes.get("/launch-quote", async (c) => {
     .catch(refuseWith(400));
   // A quote is for a launch that would be prepared now, so it is priced on the venue new launches use.
   const venue = newLaunchVenue(cfg);
-  const quote = await launchQuoteAsset(c.get("db"), cfg, quoteMarket(c.env), query.data.quoteMint);
+  const quote = await launchQuoteAsset(c.get("db"), cfg, venue, quoteMarket(c.env), query.data.quoteMint);
   const lock = query.data.lockBps ? venue.shortestLock(query.data.lockBps) : null;
   // Only the lock's size moves the price; the schedule is checked at prepare. Its size is held to the asset's cap here too.
   if (lock) await Promise.resolve(quote).then((q) => checkCreatorLock(venue, q, lock)).catch(refuseWith(400));

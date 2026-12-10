@@ -53,3 +53,4 @@ Date, pull request, what changed.
 
 | Feature | Record | Venue |
 |---|---|---|
+| The venue seam: a Launch's venue and config, and the one interface the API reaches a venue through | [venue-seam.md](venue-seam.md) | Every venue; LaunchLab is the one behind it today |

@@ -1,0 +1,121 @@
+# The venue seam
+
+## What it does
+
+A venue is where a Solana coin's curve lives and the pool it graduates into.
+Every coin so far launched on `launchlab`: Raydium LaunchLab for the curve, a Raydium CPMM pool after Graduation.
+ADR 0031 makes Meteora (the Dynamic Bonding Curve, graduating into DAMM v2) the venue of new launches, while LaunchLab's coins keep working until the slice that removes it.
+
+The seam is what lets the two live side by side.
+A Launch records the venue it launched on and the on-chain config it was made on, for good.
+`apps/api` reaches the chain for a coin through one interface, `Venue`, and every endpoint and job asks for the venue of the Launch it is working on instead of calling a DEX's modules of `packages/chain` itself.
+A setting says which venue new launches use.
+
+Nobody outside sees a difference: this was a refactor with no change in behaviour.
+What a visitor, a Creator and a trader can rely on is that a coin keeps trading, graduating, paying its Creator and its holders by the rules of the venue it launched on, whatever venue new coins use.
+The one visible addition is `venue` on every coin of `GET /v1/launches` and `GET /v1/launches/{mint}`: `launchlab` on Solana, null on an EVM chain.
+
+## The rule it follows
+
+- ADR 0031 (owner, 2026-12-09), "Consequences": the rebuild goes slice by slice, with LaunchLab's path kept working until the slice that removes it.
+- The PRD (issue #7), "The seam": a Launch records its venue, and every job and endpoint dispatches on it until LaunchLab is removed.
+- Issue #21 (2026-12-10): the seam is built before the tracer bullet (#10), as a pure refactor, so the Meteora venue has one place to plug in.
+- ADR 0003 stands: `apps/web` never imports `packages/chain`; the seam is the API's alone.
+
+The owner's decisions are the two venues and that LaunchLab keeps working meanwhile.
+The agent's calls, made on #21 with the owner away, each of them the owner's to overrule:
+
+- A Launch's `config` on LaunchLab is its Quote Asset's GlobalConfig, which `launches.global_config` already held, so migration 0040 renames the column instead of adding a second copy of the address.
+- An EVM coin has no venue (`venue` and `config` are null): its chain's Uniswap v4 pool is reached through `packages/evm`, never through this seam.
+- A draft keeps the venue it was prepared on, so a retry after the setting changed still rebuilds the launch the Creator reviewed.
+- The Quote Registry lists the Quote Assets of the venue new launches use; how two venues' assets share `quote_assets` is the config registry's slice (#11).
+- `GET /v1/platform` and the stored fee figures keep their LaunchLab names (`raydiumFee`, `poolCreatorFeeBps`); the fees slice (#12) reshapes them.
+
+## Settings
+
+| Setting | Where it is set | Value today | Who may change it |
+|---|---|---|---|
+| The venue of new launches | The API's `LAUNCH_VENUE` variable, read once in `apps/api/src/env.ts` (`cfg.launchVenue`); unset means `launchlab` | `launchlab` | The owner, per deployment |
+| The venues there are | `LAUNCH_VENUES` in `packages/contract/src/venues.ts`, and the map in `apps/api/src/venues/index.ts` | `launchlab` | A slice that adds a venue (#10) or removes one (#19) |
+| A Launch's venue and config | `launches.venue` and `launches.config`, written once by the Indexer from the launch transaction | `launchlab` and the GlobalConfig, for every Solana coin | Nobody: fixed at launch |
+| A draft's venue and config | `launch_drafts.venue` and `launch_drafts.config`, written when the launch is first prepared | `launchlab` and the GlobalConfig | Nobody: a retry rebuilds on them |
+| The names of `@launchpad/chain` that belong to no venue | `VENUE_NEUTRAL_CHAIN_NAMES` in `eslint.config.js` | Solana and SPL plumbing, the launch shape, accounts of ours | A change that adds venue-neutral code to `packages/chain` |
+
+An unknown `LAUNCH_VENUE` fails the configuration, so `GET /health` answers 500 and a misconfigured deploy never looks ready.
+
+## Where the code lives
+
+The one module is `apps/api/src/venues`.
+
+- `apps/api/src/venues/venue.ts`: the `Venue` interface and every type that crosses it. Its words are the product's (`CONTEXT.md`) and the contract's, never a DEX's.
+- `apps/api/src/venues/index.ts`: which venue a coin is reached through. `venueOf(launch.venue)` for a coin, `newLaunchVenue(cfg)` for a launch being prepared, `allVenues()` for a job that reads the whole chain, `venueOfCoin(db, mint)` for a job that has only a mint.
+- `apps/api/src/venues/launchlab/index.ts`: the LaunchLab venue, assembled from the files beside it. The only folder of `apps/api` that imports the LaunchLab and CPMM modules of `packages/chain`.
+
+The interface, by what it is for:
+
+| Capability | Methods | LaunchLab today | What a second venue must do |
+|---|---|---|---|
+| The deployment | `checkConfig`, `solRouteSource`, `solRoutes`, `platformFees`, `prepareFeeChange` | The PlatformConfig derives from its admin; CPMM pools are the local SOL route; fees read from the PlatformConfig, SOL's GlobalConfig and the CPMM config | Check its own settings; serve a SOL route from its own pools or none; read its fees from its configs |
+| Prepare a launch | `launchTerms`, `launchBlocker`, `creatorLockProblem`, `shortestLock`, `quoteFirstBuy`, `launchConfig`, `launchAddress`, `prepareLaunch` | Our curve rule on-chain admits a band of Graduation Targets and a Creator Lock cap; the config is the Quote Asset's GlobalConfig | Say whether a pairing can launch and with what lock; make or find the config for a pairing and its options in `launchConfig`, on first use; build the launch |
+| Quote and prepare a trade, read a pool | `tradeMarket`, `planExactBuy`, `planSolBuy`, `planSale`, `holderKinds` | The curve while it is live, the CPMM pool after | Read where the coin trades now and price and build a trader's trade, a Destination's exact buy, the Burn's buy with SOL and a Reward Sale |
+| Decode for the Indexer | `decode` | LaunchLab's and CPMM's events on our PlatformConfig | Turn a confirmed transaction into `IndexEvent`s: launches, curve trades and Graduations of ours, and every swap in a pool of the venue |
+| Graduate | `sendsGraduation`, `graduate` | Raydium's crank sends it; the watch only reads the curve and alerts | Send Graduation itself (`sendsGraduation` true makes the watch call `graduate` for every sold-out curve on every run) |
+| Collect fees | `feeClaims`, `decodeRevenue`, `recordPosition` | Platform Fee vaults, pool creator fees, Fee Keys in turns | Yield each claim with what it is worth; decode what a claim moved; keep its positions on record |
+| Harvest a tax | `lockTax` | Gives up the fee-config authority the migration hands us | Answer that the tax is already final when it is fixed at launch; harvesting itself is Token-2022's and venue-neutral (`apps/api/src/rewards/engine.ts`) |
+| Add liquidity | `graduatedPool`, `planLiquidityAdd`, `decodeLiquidityAdd`, `planRewardLiquidity`, `readRewardLiquidity` | A new locked position per addition, with a Fee Key | Add to its locked position and lock the addition in one transaction |
+| The Quote Registry | `quoteAssets`, `syncLaunchRules`, `referralShare` | Every GlobalConfig is a Quote Asset; curve rules are written to follow the price | List what it can launch against and what it admits for each |
+| The Creator Lock | `creatorLock`, `prepareCreatorLockClaim` | LaunchLab's vesting on the curve | Read the lock and build its claim |
+
+Who calls it:
+
+- Endpoints: `apps/api/src/index.ts` (prepare a launch), `apps/api/src/routes/launchModes.ts` (first-buy quote, retry), `apps/api/src/routes/trades.ts` (quote and prepare a trade), `apps/api/src/routes/launches.ts` (a coin's `venue`, holder labels), `apps/api/src/routes/creatorLock.ts`, `apps/api/src/routes/operator.ts` (fees and the fee change), `apps/api/src/quotes/assets.ts` (what `GET /v1/quotes` says is launchable).
+- The Indexer: `apps/api/src/indexer.ts` runs every venue's `decode` over each transaction and writes `venue` and `config` on the Launch.
+- Jobs: `apps/api/src/graduation.ts`, `apps/api/src/quotes/registry.ts`, `apps/api/src/fees/collector.ts` and `apps/api/src/fees/ledger.ts`, `apps/api/src/fees/rules/burn.ts` and `apps/api/src/fees/rules/liquidity.ts`, `apps/api/src/burn/engine.ts` and `apps/api/src/burn/liquidity.ts`, `apps/api/src/rewards/sales.ts`, `apps/api/src/rewards/liquidity.ts`, `apps/api/src/rewardTax.ts`.
+- The configuration: `apps/api/src/env.ts` reads `LAUNCH_VENUE`, runs each venue's `checkConfig` and picks the SOL route source.
+
+Tables: `launches.venue`, `launches.config`, `launch_drafts.venue`, `launch_drafts.config` in `packages/db/src/schema.ts`, by `packages/db/migrations/0040_launch_venue.sql`.
+The check `launches_venue` holds every Solana row to a venue.
+The contract: `LaunchVenue` in `packages/contract/src/venues.ts`, and `venue` on `LaunchSummary` in `packages/contract/src/index.ts`.
+No page of `apps/web` reads the venue yet.
+
+## What guards it
+
+- `eslint.config.js`: outside `apps/api/src/venues/launchlab`, a file of `apps/api` may import only the venue-neutral names of `@launchpad/chain`, so `pnpm lint` fails on a direct import of a LaunchLab or CPMM module. CI's `check` job runs it on every push.
+- The whole backend suite, unchanged, is the proof that the refactor changed nothing: every launch, trade, Graduation, fee claim, reward, burn and liquidity addition it makes now goes through `Venue`. The files that cross it most: `tests/backend/src/launch.test.ts`, `tests/backend/src/launchModes.test.ts`, `tests/backend/src/trade.test.ts`, `tests/backend/src/graduation.test.ts`, `tests/backend/src/fee-collector.test.ts`, `tests/backend/src/quotes.test.ts`, `tests/backend/src/creator-lock.test.ts`, `tests/backend/src/reward-liquidity.test.ts`, `tests/backend/src/earnings-liquidity.test.ts`, `tests/backend/src/burn.test.ts` and `tests/backend/src/pay-with-sol.test.ts`.
+- `tests/backend/src/row-security.test.ts` and `scripts/row-security.mjs`: the migrated schema still has Row-Level Security on every table.
+- `tests/backend/src/config.test.ts`: a PlatformConfig that does not derive from its admin is still refused, now by LaunchLab's `checkConfig`.
+- The type checker: `launchlab` is declared as a `Venue`, so a method missing from an implementation, or one added to the interface, fails `pnpm typecheck` in every venue.
+- Not tested: that `venue` is `launchlab` on a coin the API answers (the contract's schema requires the field, and every backend test parses its answers with it, but none asserts the value); an unknown `LAUNCH_VENUE` being refused; migration 0040's backfill in the suite (it was run by hand against a database migrated to 0039 with rows, see the history).
+
+## How to change it
+
+Add a venue (the tracer bullet, #10):
+
+1. Add its name to `LAUNCH_VENUES` in `packages/contract/src/venues.ts`. `launches.venue` is text, so no migration is needed for the name.
+2. Write its implementation of `Venue` in a folder of its own beside `apps/api/src/venues/launchlab`, importing its DEX's modules of `packages/chain` there and nowhere else, and add that folder to the `ignores` of the seam's rule in `eslint.config.js`.
+3. Add it to the map in `apps/api/src/venues/index.ts`. The type checker then asks for every method.
+4. Set `LAUNCH_VENUE` on the deployment that should launch on it. Every coin already launched, and every draft already prepared, keeps its own venue.
+
+Change which venue new launches use: set `LAUNCH_VENUE`. Nothing else names it.
+
+Give a venue a new capability: add the method to `Venue` in `apps/api/src/venues/venue.ts`, in the product's words, implement it in every venue, and call it through `venueOf`. Never import the DEX's module at the call site; the lint refuses it.
+
+Move a name of `@launchpad/chain` to the venue-neutral list: only when it truly belongs to no DEX (a Token-2022 helper, an account of ours), in `VENUE_NEUTRAL_CHAIN_NAMES`.
+
+Remove a venue (LaunchLab, #19): only once no Launch names it. Delete its folder, its name in `LAUNCH_VENUES` and its entry in the map; the type checker and the lint name what still depends on it.
+
+What depends on the seam: every Meteora slice after #10 extends this interface and never forks it (the relay's runbook).
+
+What cannot change: the venue and the config of a coin already launched. A coin never moves venue, and `launches_venue` refuses a Solana Launch without one.
+
+Known limits a second venue meets, each for the slice named:
+
+- `quote_assets.global_config` is required and unique, and the contract's `QuoteAsset.globalConfig` is a required address: a venue whose config depends on the launch's options has no single config per Quote Asset (#10, #11).
+- `LAUNCH_VENUE` is one value per deployment, and the backend suite shares one stack: a test that launches on a second venue beside LaunchLab's tests needs the choice per request or a second API (#10). `newLaunchVenue` is called in five places: the prepare endpoint, the first-buy quote, `GET /v1/quotes`, the Quote Registry refresh and the operator's fees.
+- The Fee Collector records a transaction's revenue from the first venue that decodes any movement in it, since a collection is one venue's claim or the sweep (`apps/api/src/fees/ledger.ts`); a second venue's `decodeRevenue` must find nothing in another venue's claim (#12).
+- A claim's `purpose` is one of the Ledger's kinds `platform_fee`, `pool_fee`, `fee_key`; a venue with other streams maps onto them or adds a kind with the Ledger's readers (#12).
+- The graduation watch alerts with the venue's own words (`GraduationState.stuck`) and passes the operations key to `graduate`, which LaunchLab ignores (#10).
+
+## History
+
+- 2026-12-10, issue #21: the seam is built. Migration 0040 (`global_config` becomes `config`, `venue` added and backfilled to `launchlab` on `launches` and `launch_drafts`), `LaunchVenue` and `venue` on `LaunchSummary`, the `Venue` interface with LaunchLab behind it, the `LAUNCH_VENUE` setting, and the ESLint rule. No behaviour changed.

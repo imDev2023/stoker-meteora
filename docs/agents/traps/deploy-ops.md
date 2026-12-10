@@ -47,6 +47,11 @@ The text is the original's, one sentence a line.
   A superuser passes Row-Level Security whatever the tables say, so the test stack's database belongs to a plain role (`launchpad_stack` in `tools/stack`), or a suite run would prove nothing about it.
   Supabase's `service_role` key passes it too, by design: it is a secret we never use, and it only matters if the Data API is ever on again.
 
+- drizzle-kit asks whether a column was renamed when one generate both drops a column and adds one to the same table, and the question needs a terminal, so a session's `generate` hangs or fails (stoker-meteora #21, 2026-12-10).
+  Generate in two steps (add the new column, then drop the old one), then fold the two into one migration by hand: the second snapshot under the first's number with `prevId` set to the snapshot before both, one journal entry, and SQL that says `RENAME COLUMN` so the data moves.
+  `drizzle-kit generate` must then answer "No schema changes", and the migration is run against a database that holds rows before it lands (a throwaway Postgres migrated to the snapshot before, a row of each kind written, then the real folder applied).
+  A backfill written into generated SQL goes before the constraint that needs it.
+
 ## Email
 
 - `info@stoker.markets` receives through Cloudflare Email Routing (forwarded to the owner's Gmail) and sends from that Gmail through Brevo's SMTP relay, which signs with the domain's DKIM key (`brevo1` and `brevo2._domainkey`); sending through `smtp.gmail.com` instead brings back Outlook's "can't verify the sender" banner.
