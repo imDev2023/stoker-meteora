@@ -38,6 +38,18 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
 - The programs run the same on both runtimes: the spike's whole flow (46 transactions: configs, launches, trades, the tax, `create_locker`, `migration_damm_v2`, additions to a locked position) passed on `solana-test-validator` and on Surfpool on 2026-12-10 (#8).
   Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), so it needs no file at all; the cache is kept because it is what starts a chain offline.
 
+## Launching on Meteora (#10)
+
+- New launches go to the venue `LAUNCH_VENUE` names, `launchlab` when unset: start the API with `--var LAUNCH_VENUE:meteora` and a standard coin paired with SOL launches on a DBC config, made by the operations wallet the first time (`docs/features/meteora-api-venue.md`).
+  Everything else of the dev stack is the same, and the web needs nothing: it does not know the venue.
+- Give such an API a database of its own.
+  Its Quote Registry refresh writes Meteora's one Quote Asset over the registry's rows, and the jobs that run over every coin do not tell venues apart yet (`docs/features/venue-seam.md`, "Known limits").
+  One `curl 'localhost:<port>/__scheduled?cron=*/5+*+*+*+*'` fills its registry before anything can launch.
+- A sold-out curve is graduated by the graduation watch, the every-minute Cron Trigger: `curl 'localhost:<port>/__scheduled?cron=*+*+*+*+*'` runs it now.
+  The operations wallet pays, so it needs SOL; the local chain's has it from bootstrap.
+- In the backend suite, a file that launches on Meteora starts that API for itself with `startMeteoraApi()` (`tests/backend/src/meteora.ts`) and runs its steps inside `api.on(...)`, which points the helpers of `tests/backend/src/client.ts` at it.
+  It adds about twenty seconds and one more `wrangler dev` to the file; the chain and the stand-ins are the suite's, the database and the operations wallet its own.
+
 ## The suites
 
 - Unit tests: `pnpm test:chain` (#9) runs `packages/chain`'s own tests, the Meteora venue against the spike's saved devnet transactions: about two seconds, no chain, no database, no network, and CI's `check` job runs it after the lint and the typecheck.

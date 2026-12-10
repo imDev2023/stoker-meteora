@@ -37,6 +37,8 @@ const FOLDER = "scripts/checks";
 const PREDATING = [
   ["apps/web/scripts/type.mjs", "The web's CSS modules take type, radii, shadows and motion from the shared tokens alone (docs/design/principles.md)."],
   ["apps/web/scripts/contrast.mjs", "Every text colour of the web meets WCAG AA and APCA on every ground it can sit on, and Teal's accent stays clear of its up colour."],
+  ["apps/web/scripts/card.mjs", "Every colour of the share card is the token of Teal's dark block that it copies (#33)."],
+  ["apps/web/scripts/api-reference.mjs", "The /api page names every operator endpoint, job and alert kind the API has, and none it has not (#33)."],
   ["scripts/row-security.mjs", "Every table of the latest migration snapshot has Row-Level Security (stoker#201)."],
   ["scripts/evm-deployments.mjs", "Every published EVM deployment record is whole and held to the API's type (stoker#251)."],
   ["scripts/deploy-targets.mjs", "No wrangler file names a Worker, a domain, a database or a bucket of stoker's."],

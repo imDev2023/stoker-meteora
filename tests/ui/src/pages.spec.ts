@@ -47,7 +47,15 @@ test("the landing ends with the full footer, every terminal page with one row, a
   await expect(foot.getByRole("heading", { level: 2 })).toHaveText(["Trade", "Create", "Platform", "Legal"]);
   await expect(foot.getByText("Localnet · API online")).toBeVisible();
   await expect(foot.getByRole("link", { name: "Read the risk disclosure" })).toHaveAttribute("href", "/risk");
+  // One risk sentence on the whole site (`RISK_SENTENCE`): the landing's footer opens with it in bold, every terminal
+  // page's one-row footer says the same words, and the risk disclosure begins with them.
+  const sentence = (await foot.locator("strong").textContent())!;
+  expect(sentence).toBe("Coins launched here are speculative and can lose all their value.");
+  await page.goto("/risk");
+  await expect(page.getByRole("main").locator("strong").first()).toHaveText(sentence);
+  await expect(page.getByRole("contentinfo").locator("strong")).toHaveText(sentence);
   await page.goto("/coins");
+  await expect(page.getByRole("contentinfo").locator("strong")).toHaveText(sentence);
   await expect(page.getByRole("contentinfo").getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
   await expect(page.getByRole("contentinfo").getByText("Localnet · API online")).toBeVisible();

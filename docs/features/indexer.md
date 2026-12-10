@@ -1,7 +1,7 @@
 # The Indexer
 
 - In one line: Turns confirmed Solana transactions into the rows every page and every job reads: a Launch, each trade on its curve, its Graduation and each trade in its pool.
-- Venue: LaunchLab and CPMM
+- Venue: LaunchLab and CPMM; DBC and DAMM v2 through the Meteora venue's decoder
 
 ## What it does
 
@@ -257,6 +257,8 @@ What the Meteora rebuild moves (ADR 0031, accepted 2026-12-09):
 - The slice that moves any part of this feature updates this record in the same pull request.
 
 ## History
+
+- 2026-12-10, issue #10: a second decoder, Meteora's (`apps/api/src/venues/meteora/decode.ts`), for DBC's and DAMM v2's events; it takes a launch, a trade or a Graduation for the platform's only on a config of the registry (`docs/features/config-registry.md`), so a venue's decoder is now handed the database. What the Indexer stores is the same for both venues.
 
 - 2026-09-27, stoker commit 813f007f: the launch backend, with the Helius webhook, the fast path and the Launch's row.
 - 2026-09-27, stoker commit 8a2f9549: trades on the curve indexed, with the trade list and the candles.

@@ -110,7 +110,7 @@ The EVM chain family's seven (0024 to 0030, owner 2026-11-23, #235; built since 
 - The region gate (owner, 2026-10-29; ADR 0014): nothing is withheld upfront anywhere; every feature works in every country and the disclosure does its job; a feature is removed from one country only when someone (a regulator, say) asks for it there, by a row in the operator's region-gates table (`PUT /v1/operator/region-gates`, the operator view's "Region gates"), never by a deploy and never ahead of a request.
   Engagement patterns are never refused on research grounds (owner, 2026-10-28).
   Where it is applied is in the last section of this file (owner, 2026-12-10): the web alone.
-- The disclaimer's excluded list (US, UK, Canada, sanctioned countries) is confirmed by the owner; the words are `EXCLUDED_REGIONS` in `apps/web/src/lib/legal.ts`, one source for every page.
+- The disclaimer's excluded list (US, UK, Canada, sanctioned countries) is confirmed by the owner, and Switzerland is on it for every visitor since 2026-12-10 (ADR 0028's "for the whole site"; owner, on #30); the words are `EXCLUDED_REGIONS` in `apps/web/src/lib/legal.ts`, one source for every page.
   Since #156 (owner, 2026-10-30, after pump.fun's welcome as a shape only) the first visit shows the welcome: our words, one Continue, the terms under it, accepted once per browser; it blocks nothing, so Escape and a press outside accept too.
   The launch form's "Holder rewards, Coming soon" card of 2026-10-30 is gone since #113 was built (2026-11-10): it is the "Your holders" choice of the form's Creator earnings section.
 - Chart marks (#160, ADR 0018, owner 2026-11-09): the trade marks alone are live; the mentions (posts on X found through twitterapi.io, a paid search) stay built but off, since `TWITTERAPI_API_KEY` is left unset on every Worker, and are switched on only if the community asks for them.
@@ -151,7 +151,7 @@ The glossary's "On EVM chains" section has the terms.
   All 205 Stock Tokens can be listed; later chains' issuers are judged at their chain's turn.
   The Quote Registry is a contract written only by the Admin's hardware wallet: a price is rewritten only past a 20% band, the contract refuses more than one routine write per Listing per day and any over 25%, a deliberate change of the figures takes effect no sooner than 48 hours after it is posted, and no write touches a launched coin.
   Robinhood Chain's terms: the owner asks `robinhoodchain@robinhood.com` first, and until an answer the site names the chain in plain text only, in full, with no badge or logo, calls the assets Stock Tokens, and the launch form refuses the chain's marks, HOOD and a listed Stock Token's symbol as a ticker.
-  Switzerland joins the disclaimer's list when the EVM version goes live; nothing is withheld (ADR 0014 stands).
+  Switzerland is on the disclaimer's list for the whole site, and since 2026-12-10 the code names it to every visitor (owner, on #30); nothing is withheld (ADR 0014 stands).
   USDG and ETH are researched before either is listed.
 - Holder Rewards by Round Root (ADR 0029): the Reward Engine computes each round off-chain with Holding Weight as on Solana and the round key posts its Round Root to the Distributor, which never pays more than that coin's tax.
   A root pays nothing for the Round Delay, 24 hours on every live chain; the API recomputes it and raises an alarm, and the Guard, a cold power of the Admin's, can cancel it and can never post one.

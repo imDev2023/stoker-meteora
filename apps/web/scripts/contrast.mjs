@@ -3,58 +3,9 @@
 // smaller text people must read, Lc 15 for a hairline), the two rulers the research asks for (principles, section 7;
 // the dark theme needs the perceptual one). Also that the accent and the up colour sit at least 30 degrees of hue
 // apart. Run: node apps/web/scripts/contrast.mjs
-/* global console, process, URL */
-import { readFileSync } from "node:fs";
+/* global console, process */
+import { rgba, THEMES, variant } from "./tokens.mjs";
 
-// Resolved from this file, never from the cwd, so it runs from any directory.
-const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-
-/**
- * Every rule that sets custom properties, with where it applies: a direction (or every one) and a mode. Light blocks
- * sit at the top level; dark ones under the media query (and again pinned by data-scheme).
- */
-function rules() {
-  const out = [];
-  const re = /(@media \(prefers-color-scheme: dark\) \{\s*)?((?::root[^{]*))\{([^}]*)\}/g;
-  for (const m of css.matchAll(re)) {
-    const selector = m[2].replace(/\s+/g, " ").trim();
-    const vars = {};
-    for (const v of m[3].matchAll(/--([\w-]+):\s*([^;]+);/g)) vars[v[1]] = v[2].trim();
-    if (!Object.keys(vars).length) continue;
-    const dark = Boolean(m[1]) || /data-scheme="dark"/.test(selector);
-    const theme = selector.match(/data-theme="(\w+)"/)?.[1] ?? null;
-    out.push({ theme, dark, vars });
-  }
-  return out;
-}
-
-const THEMES = ["teal", "cobalt", "violet"];
-
-/** The resolved token set of one variant: the shared block and the direction's block over it. */
-function variant(theme, dark) {
-  const vars = {};
-  for (const r of rules()) {
-    if (r.dark !== dark) continue;
-    if (r.theme === null || r.theme === theme) Object.assign(vars, r.vars);
-  }
-  // The on-pairs point at other roles; follow them.
-  for (let pass = 0; pass < 4; pass++) {
-    for (const [k, v] of Object.entries(vars)) {
-      const ref = v.match(/^var\(--([\w-]+)\)$/);
-      if (ref && vars[ref[1]]) vars[k] = vars[ref[1]];
-    }
-  }
-  return vars;
-}
-
-const hex = (s) => s.match(/^#([0-9a-f]{6})$/i)?.[1];
-/** A colour as [r, g, b, alpha], from a hex or an `rgb(r g b / a%)`. */
-const rgba = (s) => {
-  const h = hex(s);
-  if (h) return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1);
-  const m = s.match(/^rgb\((\d+) (\d+) (\d+)(?: \/ (\d+)%)?\)$/);
-  return m ? [+m[1], +m[2], +m[3], m[4] ? +m[4] / 100 : 1] : null;
-};
 /** A translucent colour laid over an opaque ground. */
 const over = (fg, bg) => fg.slice(0, 3).map((c, i) => Math.round(c * fg[3] + bg[i] * (1 - fg[3])));
 
@@ -110,7 +61,7 @@ const PAIRS = [
   ["on-up-bg", ["up-bg"], 4.5, 60],
   ["on-down-bg", ["down-bg"], 4.5, 60],
   ["on-caution-bg", ["caution-bg"], 4.5, 60],
-    ["on-tile", ["tile"], 4.5, 60],
+  ["on-tile", ["tile"], 4.5, 60],
   ["brand", ["bg", "surface", "raised"], 4.5, 60],
   ["up", ["surface", "bg"], 4.5, 60],
   ["down", ["surface", "bg"], 4.5, 60],
@@ -137,7 +88,12 @@ for (const [theme, dark] of variants) {
     for (const g of grounds) {
       const bg = colour(g);
       const fg = bg && colour(text, bg);
-      if (!fg || !bg) continue;
+      if (!fg || !bg) {
+        // A pair with no colour is a pair nobody checked: it fails in every direction, the alternates included.
+        failed += 1;
+        lines.push(`  NO  ${text.padEnd(14)} on ${g.padEnd(10)} has no colour in this variant: ${!bg ? `--${g}` : `--${text}`} did not resolve`);
+        continue;
+      }
       const r = ratio(fg, bg);
       const l = apca(fg, bg);
       const ok = r >= floor && l >= lc;
@@ -150,7 +106,11 @@ for (const [theme, dark] of variants) {
     for (const g of grounds) {
       const bg = colour(g);
       const fg = bg && colour(line, bg);
-      if (!fg || !bg) continue;
+      if (!fg || !bg) {
+        failed += 1;
+        lines.push(`  NO  ${line.padEnd(14)} on ${g.padEnd(10)} has no colour in this variant: ${!bg ? `--${g}` : `--${line}`} did not resolve`);
+        continue;
+      }
       const l = apca(fg, bg);
       // APCA reads a hairline on a near-black canvas as nothing (its floor clamps to zero), so a dark hairline is a warning, not a failure.
       const ok = l >= lc;
@@ -161,15 +121,18 @@ for (const [theme, dark] of variants) {
   }
   const accent = colour("accent");
   const up = colour("up");
-  if (accent && up) {
+  if (!accent || !up) {
+    failed += 1;
+    lines.push("  NO  accent and up: one of them did not resolve in this variant");
+  } else {
     const apart = Math.abs(((hueOf(accent) - hueOf(up) + 540) % 360) - 180);
     const ok = apart >= 30;
     if (theme === "teal") failed += ok ? 0 : 1;
-      else warned += ok ? 0 : 1;
+    else warned += ok ? 0 : 1;
     lines.push(`  ${ok ? "ok " : "NO "} accent and up ${apart.toFixed(0)} degrees of hue apart (30)`);
   }
   console.log(`${key}\n${lines.join("\n")}`);
 }
 console.log(`\n${warned} warning(s) on the alternates and the dark hairlines`);
-console.log(failed ? `${failed} check(s) below the floor in Teal` : "every Teal pair meets AA and APCA, and the accent sits clear of up");
+console.log(failed ? `${failed} check(s) below the floor in Teal, or with no colour in a variant` : "every Teal pair meets AA and APCA, and the accent sits clear of up");
 process.exit(failed ? 1 : 0);

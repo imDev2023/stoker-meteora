@@ -45,7 +45,7 @@ export {
 } from "./cpmm";
 export { prepareMigration, sharedMigrationAccounts, type MigrationRequest, type PreparedMigration } from "./migrate";
 export {
-  TransactionTooLargeError, temporaryTokenAccount, unsignedTransaction,
+  steppedTransaction, TransactionTooLargeError, temporaryTokenAccount, tradeAccounts, unsignedTransaction,
   type PreparedTrade, type TradeStep, type UnsignedTransaction,
 } from "./wallet";
 export {

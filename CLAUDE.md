@@ -122,7 +122,7 @@ Platform, keys and policy:
 
 - The keys (owner, 2026-10-06): four file keypairs whose addresses start with `Stoke`; launches are open to anyone; the Platform Token uses the chosen-mint-key path (#75).
 - The region gate (ADR 0014): nothing is withheld upfront; a feature leaves one country only by an operator's row, on request.
-- The disclaimer: US, UK, Canada and sanctioned countries (`EXCLUDED_REGIONS`); the first visit's welcome blocks nothing.
+- The disclaimer: US, UK, Canada, Switzerland, sanctioned countries (`EXCLUDED_REGIONS`); the welcome blocks nothing.
 - Chart marks (ADR 0018, #160): the trade marks are live; the mentions stay built but off.
 - Row-Level Security (#201): on every table with no policy, never forced; the API is the tables' owner; a new table takes `.enableRLS()`.
 

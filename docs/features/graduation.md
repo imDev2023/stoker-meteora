@@ -1,12 +1,14 @@
 # Graduation
 
 - In one line: The moment a Launch's curve sells out and its liquidity moves to a pool, where the coin trades from then on.
-- Venue: LaunchLab and CPMM
+- Venue: LaunchLab and CPMM; on Meteora the watch is the keeper
 
 ## What it does
 
 Graduation is the moment a Launch's curve sells out and its liquidity moves to a Raydium CPMM pool, after which the coin trades there like any other coin.
-This record describes it as the product stands today, on Raydium LaunchLab and CPMM.
+This record describes it on Raydium LaunchLab and CPMM, where every coin launched until the Meteora venue.
+On Meteora (issue #10) Graduation is ours to send: the same watch is the keeper, and on its next run moves a sold-out curve into its DAMM v2 pool with the operations wallet, which pays the pool's rent; the whole liquidity is one permanently locked position the platform's wallet holds.
+`docs/features/meteora-api-venue.md` is that venue's record; the watch, the alert and what the Indexer stores are the same for both.
 
 What a trader and a Creator can rely on:
 
@@ -268,6 +270,8 @@ What the Meteora rebuild moves:
 - The slice that moves a part of this feature updates this record in the same pull request.
 
 ## History
+
+- 2026-12-10, issue #10: on Meteora the watch graduates a sold-out curve itself (`apps/api/src/venues/meteora/graduate.ts`): `migration_damm_v2`, then `withdraw_leftover`, paid by the operations wallet. LaunchLab's coins are graduated by Raydium as before.
 
 - 2026-09-27: the spike proves on real devnet that Raydium's crank migrates a new platform's curve by itself, 9 seconds after it sold out, and that no other wallet may (`spike/launchlab-devnet/README.md`).
 - 2026-09-27, stoker commits 4c0ade89, 41bb35fa, 6f6f1e4d and 26e2b817: CPMM trading and the migration's decoding in the chain package; the Indexer records Graduation, the API trades in the pool and the graduation watch alerts on a stuck one; the coin page and the board show it; the local chain plays Raydium's crank.
