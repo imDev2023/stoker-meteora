@@ -426,9 +426,10 @@ const INDEXER_POLL_DEFAULT_SECONDS = 900;
 
 /**
  * The operations wallet's least SOL unless `KEEPER_MIN_LAMPORTS` says otherwise: 0.25 SOL. Sized on the local chain
- * (stoker-meteora #16, `tests/backend/src/meteora-indexer.test.ts` measures it on every run): a Graduation costs the
- * keeper about 0.03 SOL in rent and fees (the pool, its vaults, the position and its NFT) and a config about 0.008, so
- * the floor is some eight Graduations of warning, and a quarter of the float a mainnet sweep leaves (1 SOL).
+ * (stoker-meteora #16): one Graduation cost the keeper 24,665,360 lamports in rent and fees (the pool, its vaults, the
+ * position and its NFT, two transactions), which `tests/backend/src/meteora-tracer.test.ts` holds under a fifth of
+ * this on every run, and a config costs less. So the alert leaves room for about ten Graduations, and the floor is a
+ * quarter of the float a mainnet sweep leaves (1 SOL).
  */
 const KEEPER_MIN_DEFAULT_LAMPORTS = 250_000_000n;
 

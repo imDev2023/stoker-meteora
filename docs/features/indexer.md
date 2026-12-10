@@ -244,6 +244,10 @@ With more accounts than `FOLLOWED_PER_RUN` times the interval in minutes (375 at
 To have the poll follow something else (a venue's new kind of account): answer it from that venue's `Venue.followedAccounts`, or insert its row into `followed_accounts`; nothing else reads the table.
 To stop following an account, delete its row; a config's comes back on the next run unless the registry's row is gone too, which it never is.
 
+An account followed for the first time long after it began (a null `cursor` on a config or a pool with a long history, as after pointing the API at a database that never polled) is read from its first transaction, `POLL_TRANSACTIONS_PER_RUN` a run, and every run lists its signatures back to the cursor.
+For such an account, set its `cursor` in `followed_accounts` to a recent signature first, so the poll starts there; what lies before it is what the webhook delivered at the time.
+A config made by the API is followed from the run after it was made, so its history is read from the start at no cost.
+
 A webhook made anew, or one an address was dropped from, needs nothing by hand: the first trade the poll finds on an account that the webhook did not deliver puts that account back on the webhook's list.
 
 A new event to index:

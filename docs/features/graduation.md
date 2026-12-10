@@ -248,7 +248,7 @@ Off is for a wallet that must not send (a key being changed, a fault in the migr
 LaunchLab's coins are never ours to graduate, whatever the switch says.
 
 The keeper's floor: set `KEEPER_MIN_LAMPORTS` for the environment and deploy; the alert follows at the next run of the watch.
-The default was sized on the local chain: `tests/backend/src/meteora-tracer.test.ts` holds one Graduation's cost to the keeper under a fifth of it, and a config costs less than a Graduation.
+The default was sized on the local chain: one Graduation cost the keeper 24,665,360 lamports (2026-12-10), so 0.25 SOL is about ten Graduations of warning; `tests/backend/src/meteora-tracer.test.ts` holds that cost under a fifth of the floor on every run, and a config costs less than a Graduation.
 It must stay under `SWEEP_FLOAT_LAMPORTS`, which is what a sweep leaves the wallet, or the alert would open after every sweep; the API refuses to start otherwise.
 The alert's subject is the chain, `solana`, as an EVM chain's Keeper alert names its own.
 
