@@ -99,6 +99,13 @@ export type MeteoraGraduation = Landed & {
   /** What the pool's vaults received: coins after the coin's tax, and the Quote Asset. */
   baseAmount: BN;
   quoteAmount: BN;
+  /**
+   * What left the curve's two vaults for the pool, from the transaction's own token balances: the coins before the
+   * coin's tax is withheld from them, and the Quote Asset. The Graduation Target less the Quote Asset sent is what
+   * Meteora kept of the raise, as the curve's own account books it (`protocol_migration_quote_fee_amount`); the coins
+   * left behind tell its cut of them to a raw unit only, since the pool takes whole units.
+   */
+  curveSent: { base: BN; quote: BN };
   /** How the pool collects its fee, in DAMM v2's own numbering: 1 in the Quote Asset, 2 Compounding. */
   collectFeeMode: number;
 };
@@ -214,6 +221,9 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
     return owner ? new PublicKey(owner) : null;
   };
 
+  // What a vault held less over the whole transaction: what a Graduation, which moves a curve's vaults and nothing else, sent to the pool.
+  const leftVault = (vault: PublicKey) => (balanceOf(meta.preTokenBalances, vault) ?? new BN(0)).sub(balanceOf(meta.postTokenBalances, vault) ?? new BN(0));
+
   const events: MeteoraEvent[] = [];
   // Each curve trade's coin vault and what the trade moved it by, in order, to give every trade the vault's balance
   // around it once the whole transaction has been read.
@@ -226,7 +236,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
     let trade: Pick<MeteoraTrade, "trader" | "pool" | "config" | "baseMint" | "quoteMint"> & { referralTokenAccount: PublicKey; baseVault: PublicKey } | null = null;
     let target: { pool: PublicKey; graduationTargetRaw: BN } | null = null;
     let poolSwap: Pick<MeteoraPoolSwap, "trader" | "pool" | "baseMint" | "quoteMint"> | null = null;
-    let graduation: (Partial<MeteoraGraduation> & Pick<MeteoraGraduation, "curve" | "pool" | "config" | "baseMint" | "quoteMint">) | null = null;
+    let graduation: (Partial<MeteoraGraduation> & Pick<MeteoraGraduation, "curve" | "pool" | "config" | "baseMint" | "quoteMint" | "curveSent">) | null = null;
 
     for (const ix of group) {
       const index = ordinal++;
@@ -285,6 +295,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
             positionNftMint: account("firstPositionNftMint"),
             positionOwner: ownerOf(account("firstPositionNftAccount")),
             lockedLiquidity: undefined,
+            curveSent: { base: leftVault(account("baseVault")), quote: leftVault(account("quoteVault")) },
           };
         }
         continue;

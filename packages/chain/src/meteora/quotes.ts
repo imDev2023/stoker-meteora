@@ -128,6 +128,12 @@ export type PoolQuote = {
   fee: BN;
   /** The same in its parts: what the pool's positions can claim, what it adds to its own liquidity, Meteora's, and a referrer's. */
   fees: { claiming: BN; compounding: BN; protocol: BN; referral: BN };
+  /**
+   * What the coin's own tax withholds, already inside the two amounts above: on what leaves the wallet (a sell's coins,
+   * withheld on the pool's vault) and on what is sent to it (a buy's coins, withheld on the wallet's account). Zero for
+   * a standard coin.
+   */
+  transferFees: { in: BN; out: BN };
   nextSqrtPrice: BN;
 };
 
@@ -153,9 +159,11 @@ export function quotePoolSwap(pool: PoolState, t: PoolTrade): PoolQuote {
   const selling = t.side === "sell";
   const direction = selling ? TradeDirection.AtoB : TradeDirection.BtoA;
   // A sell's coins pay the tax on their way into the pool; a buy's on their way out of it.
-  const reachesPool = selling ? t.amountIn.sub(withheldFee(t.amountIn, tax)) : t.amountIn;
-  const r = getSwapResultFromExactInput(pool, reachesPool, getFeeMode(pool.collectFeeMode, direction, t.hasReferral ?? false), direction, t.currentPoint);
-  const amountOut = selling ? r.outputAmount : r.outputAmount.sub(withheldFee(r.outputAmount, tax));
+  const none = new BN(0);
+  const withheldIn = selling ? withheldFee(t.amountIn, tax) : none;
+  const r = getSwapResultFromExactInput(pool, t.amountIn.sub(withheldIn), getFeeMode(pool.collectFeeMode, direction, t.hasReferral ?? false), direction, t.currentPoint);
+  const withheldOut = selling ? none : withheldFee(r.outputAmount, tax);
+  const amountOut = r.outputAmount.sub(withheldOut);
   return {
     side: t.side,
     amountIn: t.amountIn,
@@ -163,6 +171,7 @@ export function quotePoolSwap(pool: PoolState, t: PoolTrade): PoolQuote {
     minimumAmountOut: minAmountOut(amountOut, t.slippageBps),
     fee: r.claimingFee.add(r.compoundingFee).add(r.protocolFee).add(r.referralFee),
     fees: { claiming: r.claimingFee, compounding: r.compoundingFee, protocol: r.protocolFee, referral: r.referralFee },
+    transferFees: { in: withheldIn, out: withheldOut },
     nextSqrtPrice: r.nextSqrtPrice,
   };
 }

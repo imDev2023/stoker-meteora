@@ -134,6 +134,8 @@ describe("a Graduation", () => {
     // 400,000 lamports of the 200,000,000 target and 413,803,098.898036 coins stay with Meteora.
     expect(n(e.quoteAmount)).toBe(TARGET - 400_000n);
     expect(n(e.baseAmount)).toBe(206_901_549_449_018_021n - 413_803_098_898_036n);
+    // A standard coin pays no tax on the way, so what left the curve's vaults is what the pool received.
+    expect([n(e.curveSent.base), n(e.curveSent.quote)]).toEqual([n(e.baseAmount), n(e.quoteAmount)]);
     // The README's locked position, before anything was added to it.
     expect(n(e.lockedLiquidity)).toBe(118_426_463_205_884_833_401_887_694_190_222n);
     expect(n(e.liquidity)).toBe(n(e.lockedLiquidity));
@@ -149,6 +151,13 @@ describe("a Graduation", () => {
     // 200,291,614,000 coins, to the thousand coins the README gives.
     expect(n(e.baseAmount) / 10n ** 9n).toBe(200_291_614n);
     expect(e.collectFeeMode).toBe(2);
+    // What left the curve's vaults, and so what Meteora kept of what the config meant for the pool, as the curve's own
+    // account booked it (the README, question 5): 6,388,001 lamports, 0.2% and the 3% tax's share of the rest, and 0.2%
+    // of the coins. The coins sent are more than the pool received: 3% of them are withheld on its vault.
+    expect(TARGET - n(e.curveSent.quote)).toBe(6_388_001n);
+    expect(206_900_000_000_000_471n - n(e.curveSent.base)).toBe(413_800_000_000_000n);
+    expect(n(e.curveSent.quote)).toBe(n(e.quoteAmount));
+    expect(n(e.curveSent.base) - n(e.baseAmount)).toBe((n(e.curveSent.base) * 300n + 9_999n) / 10_000n);
     expect(n(e.lockedLiquidity)).toBe(114_872_808_742_664_566_182_809_864_508_416n);
     // A Compounding pool keeps a little dead liquidity out of the first position.
     expect(n(e.liquidity) - n(e.lockedLiquidity)).toBe(1_844_674_407_370_955_161_600n);
@@ -160,6 +169,11 @@ describe("a Graduation", () => {
     expect(b58(e.pool)).toBe("5o2qw28hTsj897Noe9emT9FskBZgfgj7eVF3NmL3URDn");
     expect(b58(e.positionOwner)).toBe(PLATFORM);
     expect(n(e.liquidity)).toBe(n(e.lockedLiquidity));
+    // Meteora's 0.2% of the raise again. Of the 106,900,575,442.849461 coins the spike's locked config pooled, the curve's
+    // account booked 213,801,150.885698 as kept, and one raw unit more than that stayed behind: the pool takes whole
+    // units, so the coins left behind tell Meteora's cut to a raw unit, and the Quote Asset tells it exactly.
+    expect(TARGET - n(e.curveSent.quote)).toBe(400_000n);
+    expect(106_900_575_442_849_461n - n(e.curveSent.base) - 213_801_150_885_698n).toBe(1n);
   });
 });
 
