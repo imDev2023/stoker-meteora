@@ -51,7 +51,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - Force pushes are blocked for agents: merge `main` in, never rebase a pushed branch.
   Deleting a branch goes to the owner as one `!` line; `gh issue` and `gh pr` writes and `git worktree remove` are allowed.
 - Devnet SOL is never asked of the owner: `devnet-airdrop <address> --target <SOL>` in the background.
-- Every feature has a record under `docs/features/` (owner, 2026-12-10): a change that adds or changes one updates its record in the same PR, keeps its settings in one place and its code behind one module; the lint checks the records.
+- Every feature has a record under `docs/features/`, listed by `pnpm features` (owner, 2026-12-10): adding or changing one updates its record in the same PR, keeps its settings in one place and its code behind one module; lint-held.
 - The owner is asked before every paid call, each time.
 - Say "coin", never "token", and use `CONTEXT.md`'s terms in code, issues and copy.
 

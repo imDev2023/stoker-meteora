@@ -1,6 +1,8 @@
 # The site's shell
 
-What every page of `apps/web` shares before any page draws its own content: the light-or-dark scheme and the colour themes, the two design lints, the share images, and what search engines and link previews read.
+- In one line: What every page of `apps/web` shares before it draws its own content: the light-or-dark scheme and colour themes, the design lints, the share images, and what search engines and link previews read.
+- Venue: Any: no venue in its code; the site's description names Raydium
+
 The header's links, the landing, the board, the coin page, the charts, the welcome and the disclaimers have records of their own.
 
 ## What it does

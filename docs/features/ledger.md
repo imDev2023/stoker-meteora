@@ -1,5 +1,8 @@
 # The Ledger
 
+- In one line: The append-only public record of every movement of platform revenue, each tied to its transaction.
+- Venue: Any: every venue's jobs write to it
+
 ## What it does
 
 The Ledger is the append-only public record of every movement of platform revenue, each tied to its transaction, with Creator Forwards, Holder Dividends, Creator Buybacks, Burns, Flywheel buys, Volume Rebates, Reward Sales, Reward Burns, liquidity additions and the cost of Permanent Metadata on it too.

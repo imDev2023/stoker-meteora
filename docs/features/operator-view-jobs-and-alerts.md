@@ -1,5 +1,8 @@
 # The operator view, its jobs and alerts
 
+- In one line: What the holder of the operator token relies on: one view of the deployment, a record of every scheduled job, an alert for what needs them, and fee changes announced ahead.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 The operator is whoever holds the operator token: every route under `/v1/operator/` refuses a request without it, and the web page `/operator` is a form for that token and nothing else until it is given.

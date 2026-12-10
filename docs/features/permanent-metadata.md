@@ -1,5 +1,8 @@
 # Permanent Metadata
 
+- In one line: Every coin's image and metadata JSON are on Arweave, posted through ArDrive Turbo, and the coin's on-chain metadata URI points there, where nobody can change either.
+- Venue: Any: the launch transaction carries the address
+
 ## What it does
 
 Every coin launched through the API has its image and its metadata JSON on Arweave, posted through ArDrive Turbo, and the coin's on-chain metadata URI points there, where nobody can change either.
