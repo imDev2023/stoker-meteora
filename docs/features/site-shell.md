@@ -109,7 +109,7 @@ The design lints:
 | Hue distance | the literal `30` in `apps/web/scripts/contrast.mjs` | accent and up at least 30 degrees apart | the owner (the hue fix) |
 | The direction that fails the lint | the literal `"teal"` in `apps/web/scripts/contrast.mjs` | `teal`; `cobalt` and `violet` only warn | a code change |
 | Type rules | `RULES` in `apps/web/scripts/type.mjs` | see the list below | a code change |
-| Lint chain | `lint` script in the root `package.json` | `eslint .`, then `type.mjs`, `contrast.mjs`, `card.mjs` and `api-reference.mjs` of `apps/web/scripts`, then the repository's own checks under `scripts` | a code change |
+| Lint order | `PREDATING` in `scripts/lint.mjs`, the runner behind `pnpm lint` | `eslint .`, then `type.mjs`, `contrast.mjs`, `card.mjs` and `api-reference.mjs` of `apps/web/scripts`, then every other check (`docs/features/lint.md`) | a code change |
 
 `PAIRS`, each as text role, grounds, WCAG ratio, APCA Lc:
 
@@ -193,9 +193,9 @@ Scheme and themes:
 
 The design lints:
 
-- `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by the `lint` script of the root `package.json`, each resolving its input from its own location.
+- `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by `pnpm lint` (`scripts/lint.mjs`), each resolving its input from its own location.
 - `apps/web/scripts/tokens.mjs` is the one reader of the stylesheet's tokens: `variant(theme, dark)` is the resolved set of one variant, `THEMES` the directions and `rgba(value)` a colour as numbers; `contrast.mjs` and `card.mjs` call it and nothing else parses `globals.css`.
-- `apps/web/scripts/card.mjs`, in the same lint chain, fails when a colour of `CARD` is not the token of Teal's dark block it copies (`ROLES` in the script names the token for each).
+- `apps/web/scripts/card.mjs`, run by `pnpm lint` as they are, fails when a colour of `CARD` is not the token of Teal's dark block it copies (`ROLES` in the script names the token for each).
 
 Share images:
 

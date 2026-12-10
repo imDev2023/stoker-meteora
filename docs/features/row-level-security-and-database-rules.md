@@ -72,7 +72,7 @@ The standing rules beside it, and where each is written:
 | Migrations so far | `packages/db/migrations/meta/_journal.json` | 40 entries, `0000` to `0039`, each with a snapshot | grows by one per generated migration |
 | Checked relation kinds at migrate time | the query in `tablesWithoutRowSecurity`, `packages/db/src/migrate.ts` | ordinary and partitioned tables (`relkind in ('r', 'p')`) of the `public` schema | a PR |
 | Snapshot the lint reads | `latestSnapshot` in `scripts/row-security.mjs` | the journal's highest `idx`, today `packages/db/migrations/meta/0039_snapshot.json`; a path given as the first argument replaces it | a PR |
-| Lint wiring | `lint` script in the root `package.json` | `node scripts/row-security.mjs` runs as the fourth of the checks chained after `eslint .` | a PR |
+| Lint wiring | `PREDATING` in `scripts/lint.mjs`, the runner behind `pnpm lint` | `scripts/row-security.mjs` is one of the checks it names and runs after `eslint .` (`docs/features/lint.md`) | a PR |
 | Hyperdrive binding name | `hyperdrive[0].binding` in `apps/api/wrangler.jsonc`, top level and `env.devnet` | `HYPERDRIVE` | a PR; see the copies under "How to change it" |
 | Hyperdrive id | `hyperdrive[0].id` in `apps/api/wrangler.jsonc`, top level and `env.devnet` | all zeros in both: this project has no database of its own yet | the owner, once the database exists |
 | Local database for `wrangler dev` | `localConnectionString` in `apps/api/wrangler.jsonc`, top level | the dev database of `docker-compose.yml`: user `launchpad`, database `launchpad`, host port 5442 | a PR |
@@ -125,7 +125,7 @@ The lint check:
 - It fails with exit 1 when the snapshot names no table, and when any table's `isRLSEnabled` is not exactly `true`, listing each such table.
 - Otherwise it prints one line with the table count.
 - It reads files only; it needs no database.
-- It is wired into `pnpm lint` in the root `package.json`, which CI's `check` job runs on every push (`.github/workflows/ci.yml`).
+- It is one of the checks `pnpm lint` runs (`scripts/lint.mjs`), which CI's `check` job runs on every push (`.github/workflows/ci.yml`).
 
 How the API reaches Postgres:
 
