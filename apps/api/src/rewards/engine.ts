@@ -352,6 +352,7 @@ async function harvestFor(
   const riding = accounts.slice(accounts.length - withIt);
   const before = accounts.slice(0, accounts.length - withIt);
   const alone = largestThatFits(Math.min(before.length, HARVEST_MOST), (n) => fitsOneTransaction(ops, harvestOf(before.slice(0, n))));
+  if (before.length && alone === 0) throw new Error(`no account of ${mint.toBase58()} fits a harvest transaction`);
   const transactions: string[] = [];
   for (let i = 0; i < before.length; i += alone) transactions.push(await sendAndWait(connection, operations, harvestOf(before.slice(i, i + alone))));
   // Read together, after the harvests before it have landed: tax someone else harvested from a riding account meanwhile

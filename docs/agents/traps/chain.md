@@ -75,6 +75,16 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   Adding it changed 22 lines of `pnpm-lock.yaml`.
   A figure that only a test stack changes (the length of a lock's day) is part of what a config is made with, so it is part of the registry's key and of `readLaunchConfig`'s reading: a config made under a six-second day does not read back as a step under a real one.
 
+- Met in #14, Reward Launches on Meteora (`docs/features/reward-launch-meteora.md`):
+  DBC creates a taxed coin with no key as the authority over its transfer fee from the launch on, not only after Graduation (the mint reads the all-zero key), and with the config's fee claimer as its withdraw-withheld authority: there is nothing to give up after Graduation, and nothing to wait for.
+  What Meteora keeps of the raise at Graduation is the Graduation Target less the Quote Asset that left the curve's vault in `migration_damm_v2`, to the raw unit: it equals the curve's `protocol_migration_quote_fee_amount` on the spike's three devnet Graduations and on the local chain at a 5% tax and for a standard coin.
+  The coins are not told so exactly: on the spike's locked standard coin one raw unit more stayed behind than `protocol_migration_base_fee_amount` books, since the pool takes whole units.
+  A token account's `amount` in a transaction's token balances leaves out what is withheld in it, so a vault's balance change is what moved, the tax apart.
+  Tax is withheld wherever a transfer arrives: a buy's on the wallet, a sell's on the curve's or the pool's vault, the coins Graduation moves in on the pool's vault, and a payout's or a Reward Sale's again on whoever receives it, so a run that harvests an account can leave new tax in it by its own later steps (three assertions of the first test run forgot that).
+  One Token-2022 harvest instruction takes any number of accounts and only the transaction's 1,232 bytes bound it: 33 bytes an account, about 30 accounts alone and 27 beside a withdrawal with its burn; the engine measures the size instead of holding a figure (`harvestFor` in `apps/api/src/rewards/engine.ts`).
+  A DBC curve of the launch shape is one liquidity, so its coin reserve at a square-root price is `liquidity / sqrtPrice` in raw units and what it has sold is the difference of that between the start price and now (`curveCoinReserve`, `curveCoinsSold`); a DAMM v2 Compounding pool keeps its own reserves in `token_a_amount` and `token_b_amount`, which leave out withheld tax.
+  The DAMM v2 pool quote of #10 answered `transferFees` of zero for a taxed coin while the amounts were right; a quote's tax is now named on both markets.
+
 ## Transactions and web3.js
 
 - A SOL transfer of less than an account's rent-exempt minimum (890,880 lamports) to a wallet with no SOL fails; the Creator Forward lets such a share wait, and a Reward Round returns such a payout to the pot.

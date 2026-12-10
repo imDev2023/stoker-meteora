@@ -8,6 +8,7 @@
 //
 // The API reads the chain through a stand-in (`./solana-rpc`), which is how a withdrawal gets lost on its way and a
 // mint gets read as someone else's to change; everything else passes through it untouched.
+import { writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, sendAndConfirmTransaction, type VersionedTransaction } from "@solana/web3.js";
 import {
@@ -289,7 +290,8 @@ describe("a Reward Launch on Meteora", () => {
     const tx = await harvestedBy(collected.transactions[0]!);
     expect(tx.failed).toBeNull();
     for (const place of places) expect(tx.named.has(place.toBase58())).toBe(true);
-    expect(await Promise.all(places.map(withheldIn))).toEqual([0n, 0n, 0n]);
+    // Nothing of that tax is left in the curve's vault (what the holders' accounts hold withheld by now is checked below).
+    expect(await withheldIn(coin.curveVault)).toBe(0n);
 
     // The Reward Burn: a quarter of the harvest, destroyed in that same transaction and on the Ledger under it.
     const burned = share(withheld, 2500);
@@ -308,10 +310,12 @@ describe("a Reward Launch on Meteora", () => {
     const total = holdings.bigger + holdings.smaller;
     const owed = (wallet: Keypair, holding: bigint) => ({ wallet: wallet.publicKey.toBase58(), holding: holding.toString(), amount: ((pot * holding) / total).toString(), status: "paid" });
     expect(paid.payouts.map((p) => ({ wallet: p.wallet, holding: p.holding, amount: p.amount, status: p.status }))).toEqual([owed(bigger, holdings.bigger), owed(smaller, holdings.smaller)]);
-    // Each wallet holds its share less the tax the payout itself withholds.
+    // Each wallet holds its share less the tax the payout itself withholds, and that tax is all that is withheld on its
+    // account now: everything withheld before the run left with the harvest.
     for (const [wallet, holding] of [[bigger, holdings.bigger], [smaller, holdings.smaller]] as const) {
       const amount = (pot * holding) / total;
       expect((await held(coin.mint, wallet.publicKey)) - holding).toBe(amount - taxOn(amount, 300));
+      expect(await withheldIn(account(coin.mint, wallet.publicKey))).toBe(taxOn(amount, 300));
     }
     expect(await ledgerOf("reward_sale", coin.mint)).toEqual([]);
   });
@@ -339,10 +343,20 @@ describe("a Reward Launch on Meteora", () => {
     // Every account is harvested by exactly one of the two, and the withdrawal's transaction is as full as it gets.
     for (const place of places) expect([first!.named.has(place.toBase58()), last!.named.has(place.toBase58())].filter(Boolean)).toHaveLength(1);
     expect(last!.named.size).toBeGreaterThan(first!.named.size);
-    expect(await Promise.all(places.map(withheldIn))).toEqual(places.map(() => 0n));
+    // Nothing is left withheld in any of the forty wallets' accounts; the one holder's holds the tax of the round's
+    // own payout to it, the whole pot, and nothing of what was withheld before.
+    const burned = share(withheld, 1000);
+    expect(await Promise.all(places.map(withheldIn))).toEqual([taxOn(withheld - burned, 200), ...wallets.map(() => 0n)]);
+    // A harvest alone runs on the 200,000 compute units a transaction of one instruction gets, and holds some thirty
+    // accounts at most: what each account costs here leaves that room several times over.
+    const alone = await connection().getTransaction(collected.transactions[0]!, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    const each = alone!.meta!.computeUnitsConsumed! / (first!.named.size - 1);
+    // `HARVEST_REPORT=<file>` writes what this one took.
+    if (process.env.HARVEST_REPORT) writeFileSync(process.env.HARVEST_REPORT, JSON.stringify({ accounts: first!.named.size - 1, computeUnits: alone!.meta!.computeUnitsConsumed }));
+    expect(each).toBeLessThan(3_000);
     // The burn rode with the withdrawal: a tenth of all forty-one accounts' tax, in the last transaction.
     expect(run.burned.filter((b) => b.mint === coin.mint)).toEqual([
-      { mint: coin.mint, signature: collected.transactions[1], burned: share(withheld, 1000).toString(), kept: "0", outcome: "landed" },
+      { mint: coin.mint, signature: collected.transactions[1], burned: burned.toString(), kept: "0", outcome: "landed" },
     ]);
   }, 300_000);
 
@@ -453,11 +467,13 @@ describe("a Reward Launch on Meteora", () => {
       expect(collected.transactions).toHaveLength(1);
       const tx = await harvestedBy(collected.transactions[0]!);
       for (const place of places) expect(tx.named.has(place.toBase58())).toBe(true);
-      expect(await Promise.all(places.map(withheldIn))).toEqual([0n, 0n]);
 
       // The slice is bounded by the pool's own coin reserve now, sold in the pool, and booked like the first.
       const [sale] = run.sold.filter((s) => s.mint === coin.mint);
       expect(sale).toMatchObject({ venue: "pool", outcome: "landed", coins: cap.toString() });
+      // The curve's vault holds nothing withheld any more, and the pool's only the tax of the sale that followed the
+      // harvest in the same run: the coins it sold paid the coin's tax on their way in, for the next harvest.
+      expect(await Promise.all(places.map(withheldIn))).toEqual([taxOn(cap, 500), 0n]);
       expect((await trades(coin.mint)).find((t) => t.signature === sale!.signature)).toMatchObject({ side: "sell", venue: "pool", trader: operations().toBase58() });
       expect((await ledgerOf("reward_sale", coin.mint)).filter((e) => e.signature === sale!.signature).map((e) => [e.asset.mint === coin.mint ? "coin" : e.asset.symbol, e.amount])).toEqual([
         ["coin", cap.toString()], ["SOL", sale!.proceeds],
