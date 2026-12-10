@@ -15,6 +15,9 @@ export function checkConfig(cfg: Config) {
     throw new Error("PLATFORM_ADMIN is not the admin PLATFORM_CONFIG was created by: the PlatformConfig address derives from its admin");
 }
 
+/** LaunchLab for the curve and Raydium's CPMM for the pool, as the deployment names them for its cluster. */
+export const programs = (cfg: Config) => ({ curve: cfg.launchlab, pool: cfg.cpmm });
+
 type PlatformConfigData = {
   platform_fee_wallet: PublicKey; platform_nft_wallet: PublicKey; platform_scale: BN; creator_scale: BN; burn_scale: BN; fee_rate: BN;
   name: number[]; web: number[]; img: number[]; cpswap_config: PublicKey; transfer_fee_extension_auth: PublicKey; creator_fee_rate: BN;

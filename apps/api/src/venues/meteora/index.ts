@@ -18,7 +18,7 @@ import {
 } from "./later";
 import { launchAddress, launchConfig, prepareLaunch, quoteFirstBuy } from "./launch";
 import { graduatedPool, holderKinds, planExactBuy, planSale, tradeMarket } from "./market";
-import { checkConfig, platformFees, prepareFeeChange, referralShare } from "./platform";
+import { checkConfig, platformFees, prepareFeeChange, programs, referralShare } from "./platform";
 import { launchBlocker, launchTerms, quoteAssets, syncLaunchRules } from "./quotes";
 import { solRoutes } from "./solRoute";
 import { lockTax } from "./tax";
@@ -26,6 +26,7 @@ import { lockTax } from "./tax";
 export const meteora: Venue = {
   name: "meteora",
   checkConfig,
+  programs,
   // DAMM v2 pools of SOL against Quote Assets, where a deployment names them (the local chain, devnet).
   solRouteSource: "meteora-damm-v2",
   solRoutes,

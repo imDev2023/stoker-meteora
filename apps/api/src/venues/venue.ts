@@ -451,6 +451,9 @@ export interface Venue {
   /** That source: pools of SOL against Quote Assets, by quote mint, as the deployment names them. */
   solRoutes(connection: Connection, cfg: Config, pools: Map<string, PublicKey>): SolRoutes;
 
+  /** The venue's own programs on this deployment's cluster: where a coin's curve lives, and where it trades after Graduation. */
+  programs(cfg: Config): { curve: PublicKey; pool: PublicKey };
+
   /** The fees as the chain has them now. */
   platformFees(ctx: VenueContext): Promise<PlatformFees>;
   /** The transaction that sets the fees traders pay on the venue's curves, for the platform's admin to sign. */
