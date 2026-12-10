@@ -78,6 +78,7 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 | The keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
 | A Launch | [launch.md](launch.md) | LaunchLab |
 | The Ledger | [ledger.md](ledger.md) | Any: every venue's jobs write to it |
+| Meteora's programs on the local chain | [local-chain-meteora-programs.md](local-chain-meteora-programs.md) | Meteora: the local chain and CI |
 | The operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab and CPMM |
 | Payout Asset | [payout-asset.md](payout-asset.md) | LaunchLab's curve, then the Raydium CPMM pool (Reward Sales) |
 | Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |

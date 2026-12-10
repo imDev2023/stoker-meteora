@@ -21,3 +21,10 @@ The lookup tables list the cases and the snapshot's forty deepest markets, as ma
 Retake the snapshot with the same command when Raydium adds Quote Assets worth seeing locally; prices are the day's and only ever serve the local chain.
 
 Refresh them with `pnpm --filter @launchpad/localnet refresh-fixtures` only when Raydium upgrades the devnet programs.
+
+## Not here: Meteora's programs
+
+DBC, DAMM v2 and the Locker are never fixtures (ADR 0031): Meteora's binaries may not be redistributed and this repository is public.
+The local chain fetches them from devnet when it starts, into the ignored `.cache/meteora` beside this folder, with DAMM v2's customizable migration config; `../meteora.json` lists what is fetched and `../src/meteora.ts` does it.
+`pnpm lint` fails when git holds one of them, or any program file that is not one of the four in `programs/` (`scripts/meteora-binaries.mjs`); nothing is to be added to `programs/`.
+`docs/features/local-chain-meteora-programs.md` is the record, and `docs/agents/run-and-test.md` says what happens when devnet redeploys.

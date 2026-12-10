@@ -1,4 +1,5 @@
-// The whole system as a black box for tests: a throwaway Postgres, a fresh local chain with the real Raydium programs,
+// The whole system as a black box for tests: a throwaway Postgres, a fresh local chain with the real Raydium programs
+// from the fixtures and Meteora's fetched from devnet (tools/localnet/src/meteora.ts: a cold cache needs devnet once),
 // the API Worker under `wrangler dev`, and optionally the web app under `next dev`.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
