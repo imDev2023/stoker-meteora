@@ -9,7 +9,7 @@ import {
   LAUNCH_IMAGE_MAX_BYTES, LAUNCH_IMAGE_TYPES, PrepareLaunchFields, type JobName, type OperatorAlertList, type PlatformInfo,
 } from "@launchpad/contract";
 import { ReplayIndexer, type Chain, type IndexerFailureList } from "@launchpad/contract";
-import { createDb, jobRuns, launchMetadata, operatorAlerts } from "@launchpad/db";
+import { createDb, launchMetadata, operatorAlerts } from "@launchpad/db";
 import { apiKeyMiddleware, keyRoutes, operatorKeyRoutes, pruneUsage } from "./apiKeys";
 import { config, operationsKey, quoteMarket, solRoutes, type AppEnv, type Bindings } from "./env";
 import { collectFees } from "./fees/collector";
@@ -23,7 +23,7 @@ import { sniffImageType } from "./images";
 import {
   buildLaunch, creatorLockChoice, launchQuoteAsset, loadDraft, newMintKeyNonce, refuseWith, resolveLaunchModes, saveDraft, taxChoice,
 } from "./launch";
-import { runJob, toJobRun, withLease } from "./jobs";
+import { runJob, settleJob, withLease } from "./jobs";
 import { runIndexers } from "./chains/indexers";
 import { runKeeper } from "./chains/evm/keeper";
 import { runEvmLadder } from "./chains/evm/ladder";
@@ -78,7 +78,9 @@ const app = new Hono<AppEnv>();
 
 // WEB_ORIGIN may list several origins, comma-separated: the devnet rehearsal answers on its own hostname and, until the
 // production web deploy takes the apex at go-live, on stoker.markets too (owner, 2026-10-14).
-app.use("*", async (c, next) => cors({ origin: c.env.WEB_ORIGIN.split(",").map((o) => o.trim()), allowMethods: ["GET", "POST", "DELETE"] })(c, next));
+// Every method the web sends from a browser is named here: one left out is refused by the browser's preflight, which
+// no plain HTTP client makes (the operator page's PUT of the region gates was, until stoker-meteora #34).
+app.use("*", async (c, next) => cors({ origin: c.env.WEB_ORIGIN.split(",").map((o) => o.trim()), allowMethods: ["GET", "POST", "PUT", "DELETE"] })(c, next));
 
 app.use("/v1/*", async (c, next) => {
   c.set("cfg", config(c.env));
@@ -345,19 +347,14 @@ app.route("/v1/operator", operatorEvmRoutes);
 /**
  * Runs one scheduled job now, as its Cron Trigger would, and answers with the run: 500 with the failed run when it
  * fails, skipped if a run is already under way. `?fail=simulated` makes the run fail on purpose, so the operator can see
- * the alert path work end to end.
+ * the alert path work end to end. The answer is the run this request made (`settleJob`), never the job's newest run
+ * read back, which by then may be one a Cron Trigger or another request started.
  */
 async function manualJob(c: Context<AppEnv>, job: JobName, work: () => Promise<unknown>) {
   const simulated = c.req.query("fail") === "simulated";
-  const run = await runJob(c.get("db"), job, simulated ? () => Promise.reject(new Error("failure simulated by the operator")) : work, { exclusive: true }).catch(
-    (e: Error) => e,
-  );
+  const settled = await settleJob(c.get("db"), job, simulated ? () => Promise.reject(new Error("failure simulated by the operator")) : work, { exclusive: true });
   await notifyPending(c.get("db"), c.get("cfg"));
-  if (run instanceof Error) {
-    const [failed] = await c.get("db").select().from(jobRuns).where(eq(jobRuns.job, job)).orderBy(desc(jobRuns.startedAt)).limit(1);
-    return c.json(failed ? toJobRun(failed) : { error: run.message }, 500);
-  }
-  return c.json(run);
+  return c.json(settled.run, "failure" in settled ? 500 : 200);
 }
 
 /** The Quote Registry refresh (ADR 0005): a deploy runs it until every GlobalConfig has a curve rule. */
