@@ -222,6 +222,7 @@ Backend, `pnpm test:backend`:
 - `tests/backend/src/evm-logs-rpc.test.ts` - `indexer_behind` when a logs endpoint stalls, and its wording when a rate limit is the cause.
 - `tests/backend/src/evm-rewards.test.ts` - `round_root_mismatch` raised for a false root, naming the root, the coin and the cancel, resolved by the Guard's cancel; and its wording past the Round Delay.
 - `tests/backend/src/arweave.test.ts` - a `metadata-upload` run read through `GET /v1/operator/jobs?job=metadata-upload`.
+- `tests/backend/src/reward-engine-faults.test.ts` - `reward_round_stalled` raised once for a round still paying an hour after it opened, by a run that itself failed, posted to the webhook once, and resolved by the run that finishes the round.
 - `tests/backend/src/rate-limits.test.ts` - the operator's routes answer on their own authentication past an IP's limit, and past the limit of a key the request carries.
 - `tests/backend/src/reward-launch.test.ts` - `reward_tax_unlocked` is raised once, naming the holder, while a graduated coin's tax authority is someone else's, posted once, kept open by the next run, and resolved by the run that finds the authority given up and records the tax as locked.
 - `tests/backend/src/region.test.ts` - a browser's preflight of the region gates' cross-origin `PUT` is allowed.
@@ -242,7 +243,7 @@ Not tested:
 - That the cron expressions in `apps/api/wrangler.jsonc` are the ones `CRONS` knows: not tested (tests pass their own copies to `/__scheduled?cron=`).
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
-- `reward_round_stalled`, and an EVM chain's `keeper_low`, raised or resolved: not tested.
+- An EVM chain's `keeper_low`, raised or resolved: not tested.
   Solana's `keeper_low` is, raised once and resolved, by `tests/backend/src/meteora-indexer.test.ts`, which also holds the `graduation_stuck` alert of a keeper switched off and Solana's replay (401 without the token, 400 for no signature, 404 for an unknown one).
 - That a failed post to the webhook is tried again on the next run, and that an alert reopened after it was resolved is posted a second time: not tested.
 - The page's alerts card, its fee-change form and prepare button, the region gates card and the 10 second refresh: not tested in the UI suite.
