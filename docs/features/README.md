@@ -51,16 +51,27 @@ Date, pull request, what changed.
 
 ## Index
 
+Rows are in alphabetical order of the record's file name.
+The venue is what the record's code runs on today; a Meteora slice changes it as it moves the feature.
+
 | Feature | Record | Venue |
 |---|---|---|
-| Budget Table and the Platform Net | [budget-table.md](budget-table.md) | LaunchLab |
-| Burn, Flywheel and the budget destinations | [burn-and-flywheel.md](burn-and-flywheel.md) | LaunchLab |
-| Creator Earnings and the Creator Forward | [creator-earnings.md](creator-earnings.md) | LaunchLab |
-| Creator Earnings Destinations | [creator-earnings-destinations.md](creator-earnings-destinations.md) | LaunchLab |
-| Creator Ladder | [creator-ladder.md](creator-ladder.md) | LaunchLab |
-| Fee Collector and the Sweep to the Treasury | [fee-collector.md](fee-collector.md) | LaunchLab |
-| Fee model: the Platform Fee, the Creator Fee on-chain, the Fees page | [fee-model.md](fee-model.md) | LaunchLab |
-| Graduation Fee | [graduation-fee.md](graduation-fee.md) | LaunchLab |
-| Ledger | [ledger.md](ledger.md) | LaunchLab |
+| The Platform Net and the Budget Table | [budget-table.md](budget-table.md) | Any: divides what the Ledger shows was collected |
+| The Burn, the Flywheel and the budget destinations | [burn-and-flywheel.md](burn-and-flywheel.md) | CPMM |
+| Chart Marks and Mentions | [chart-marks.md](chart-marks.md) | Any: reads indexed trades |
+| Copy Protection | [copy-protection.md](copy-protection.md) | Any: reads the index alone |
+| Creator Earnings Destinations | [creator-earnings-destinations.md](creator-earnings-destinations.md) | LaunchLab and CPMM |
+| Creator Earnings and the Creator Forward | [creator-earnings.md](creator-earnings.md) | LaunchLab and CPMM |
+| The Creator Ladder | [creator-ladder.md](creator-ladder.md) | LaunchLab and CPMM |
+| Trading on the curve | [curve-trading.md](curve-trading.md) | LaunchLab |
+| The Fee Collector and the Sweep to the Treasury | [fee-collector.md](fee-collector.md) | LaunchLab and CPMM |
+| The fee model: the Platform Fee, the Creator Fee on-chain, the Fees page | [fee-model.md](fee-model.md) | LaunchLab and CPMM |
+| The Graduation Fee | [graduation-fee.md](graduation-fee.md) | Any: withheld on the Ledger, nothing moves on chain |
+| Graduation | [graduation.md](graduation.md) | LaunchLab and CPMM |
+| The Indexer | [indexer.md](indexer.md) | LaunchLab and CPMM |
+| A Launch | [launch.md](launch.md) | LaunchLab |
+| The Ledger | [ledger.md](ledger.md) | Any: every venue's jobs write to it |
+| Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |
+| Quote Assets | [quote-assets.md](quote-assets.md) | LaunchLab |
 | Referrals and the referral share fee | [referrals.md](referrals.md) | LaunchLab |
-| Volume Rebates | [volume-rebates.md](volume-rebates.md) | LaunchLab |
+| Volume Rebates | [volume-rebates.md](volume-rebates.md) | Any: reads indexed trades |
