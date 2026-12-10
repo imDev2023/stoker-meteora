@@ -299,8 +299,15 @@
     {
       "idx": 42,
       "version": "7",
-      "when": 1796906504921,
-      "tag": "0042_graduation_venue_kept",
+      "when": 1796900915839,
+      "tag": "0042_indexer_follows",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796911325722,
+      "tag": "0043_graduation_venue_kept",
       "breakpoints": true
     }
   ]

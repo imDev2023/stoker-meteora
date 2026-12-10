@@ -13,21 +13,23 @@ export {
 } from "./creatorLock";
 export { curveStatus, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodePosition, graduationStep, type GraduationStep } from "./state";
 export {
-  poolTakesSwaps, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
-  type CurveQuote, type CurveTrade, type DepositQuote, type PoolQuote, type PoolTrade,
+  poolTakesSwaps, quoteCurveBuyExactOut, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolBuyExactOut, quotePoolSwap,
+  type CurveQuote, type CurveTrade, type DepositQuote, type ExactBuyQuote, type PoolQuote, type PoolTrade,
 } from "./quotes";
 export {
-  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchInstructions,
+  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveBuyExactOutIx, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchInstructions,
   launchIx,
   withdrawLeftoverIx, withdrawSurplusIx,
   type CurveKeys, type CurveSwap, type LaunchKeys,
 } from "./instructions";
 export {
-  addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolSwapIx,
+  addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolBuyExactOutIx, poolSwapIx,
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
 export { curveCoinReserve, curveCoinsSold, curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
-export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, type FeeSplit } from "./fees";
+export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, METEORA_SHARES, type FeeSplit } from "./fees";
+export { CLAIM_COMPUTE_UNITS, curveClaimInstructions, curveClaimsWaiting, positionClaimInstructions, positionFeesWaiting, type FeesWaiting } from "./claims";
+export { decodeMeteoraClaims, type MeteoraClaim } from "./revenue";
 export {
   decodeMeteoraTransaction, meteoraInstructionName,
   type MeteoraEvent, type MeteoraGraduation, type MeteoraLaunch, type MeteoraPoolSwap, type MeteoraTrade,

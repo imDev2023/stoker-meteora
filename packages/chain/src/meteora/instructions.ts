@@ -146,6 +146,34 @@ export function curveSwapIx(c: CurveKeys, s: CurveSwap): TransactionInstruction 
 }
 
 /**
+ * A buy of an exact number of coins on a curve: `swap2` in exact-out mode, which takes no more than `maximumAmountIn`
+ * of the Quote Asset and fails rather than deliver any other number of coins. Quote it with `quoteCurveBuyExactOut`.
+ */
+export function curveBuyExactOutIx(
+  c: CurveKeys, s: Pick<CurveSwap, "trader" | "inputTokenAccount" | "outputTokenAccount"> & { amountOut: BN; maximumAmountIn: BN },
+): TransactionInstruction {
+  return programInstruction(
+    dbcProgram(),
+    "swap2",
+    { params: { amount0: s.amountOut, amount1: s.maximumAmountIn, swapMode: SwapMode.ExactOut } },
+    {
+      config: c.config,
+      pool: c.pool,
+      inputTokenAccount: s.inputTokenAccount,
+      outputTokenAccount: s.outputTokenAccount,
+      baseVault: meteoraPdas.dbc.vault(c.pool, c.baseMint),
+      quoteVault: meteoraPdas.dbc.vault(c.pool, c.quoteMint),
+      baseMint: c.baseMint,
+      quoteMint: c.quoteMint,
+      payer: s.trader,
+      tokenBaseProgram: c.baseTokenProgram,
+      tokenQuoteProgram: c.quoteTokenProgram,
+      referralTokenAccount: null,
+    },
+  );
+}
+
+/**
  * Graduation's first step on a config with a Creator Lock: `create_locker` moves the locked coins from the curve into a
  * Locker (Jupiter Lock) escrow in the Creator's name, after opening the escrow's coin account. Any wallet may pay. On a
  * config with no lock the program refuses it (`NotPermitToDoThisAction`, 6022).

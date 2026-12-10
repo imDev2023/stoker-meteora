@@ -112,7 +112,7 @@ export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: 
       // the pool. That is its 0.2% of the graduated liquidity and, on a coin with a tax, the tax rate's share of the
       // rest, since the pool's coins pay the coin's own tax on the way in and take that much less beside them. DBC
       // books the same figure on the curve (`protocol_migration_quote_fee_amount`).
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, venueKept: bn(config.target).sub(e.curveSent.quote) });
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: e.sender, venueKept: bn(config.target).sub(e.curveSent.quote) });
     }
   }
   return events;

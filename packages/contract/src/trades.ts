@@ -259,9 +259,14 @@ export type GraduationFee = z.infer<typeof GraduationFee>;
 export const Graduation = z.object({
   /** Its Raydium CPMM pool on Solana; on an EVM chain the coin's own v4 pool id, where it has traded from launch (#244). */
   pool: PoolRef,
-  /** Raydium's migration of the curve into the pool. */
+  /** The transaction that moved the curve into the pool. */
   signature: z.string(),
   graduatedAt: z.iso.datetime(),
+  /**
+   * The wallet that sent that transaction (stoker-meteora #16): on Meteora any wallet may, the platform's keeper or
+   * anyone else's; on LaunchLab, Raydium's migrate wallet. Null for a Graduation indexed before it was kept, and on an EVM chain.
+   */
+  sender: z.string().nullable(),
   /** Price of one whole coin in whole Quote Asset units after the latest pool trade; null before the first. */
   price: z.number().nullable(),
   /** The Graduation Fee charged for it (ADR 0015); null for a coin graduated before the fee existed. */

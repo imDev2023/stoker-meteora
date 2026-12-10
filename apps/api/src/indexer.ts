@@ -7,12 +7,19 @@ import { checkCopies, firstCopy, launchKeys } from "./copies/check";
 import { indexAirdropPayments } from "./airdrop";
 import type { Config } from "./env";
 import { watchAddresses } from "./helius";
-import { insertTrade, openMarket } from "./market";
+import { differs, insertTrade, openMarket, rewriteTrade, type TradeWritten } from "./market";
 import { relabelQuoteMints } from "./quotes/labels";
 import { recordPlatformFees } from "./routes/operator";
+import { fetchRawTransaction } from "./transactions";
 import { allVenues, type CurveTradeIndexed, type GraduationIndexed, type LaunchIndexed, type PlatformFeesChanged, type PoolTradeIndexed } from "./venues";
 
 export type IndexResult = { launched: number; traded: number; graduated: number; airdropped: number };
+
+/** What a replay did: what it wrote for the first time, as any delivery counts it, and the rows it found written and corrected. */
+export type ReplayResult = IndexResult & { corrected: number };
+
+/** How the Indexer writes: a delivery leaves a row already written alone, a replay sets it to what the decoder gives now. */
+type Mode = { replay: boolean };
 
 /** A batch in which some transactions could not be indexed; the rest were, so a retry only needs to bring these back. */
 export class IndexBatchError extends Error {
@@ -34,12 +41,32 @@ export class IndexBatchError extends Error {
  * reason; the Quote Registry refresh re-reads every mint every five minutes.
  */
 export async function indexTransactions(db: Db, cfg: Config, txs: RawTransaction[]): Promise<IndexResult> {
-  const result: IndexResult = { launched: 0, traded: 0, graduated: 0, airdropped: 0 };
+  const { corrected: _none, ...result } = await write(db, cfg, txs, { replay: false });
+  void _none;
+  return result;
+}
+
+/**
+ * The operator's replay (stoker-meteora #16): indexes transactions again and, where a delivery would leave a row it
+ * finds already written, sets the row to what the decoder gives now, so a decoder fix reaches the rows from before it.
+ * It rewrites what a transaction says and nothing decided elsewhere: a trade's amounts, fees, trader and prices; a
+ * Launch's addresses, name, shape, tax rate and Creator Lock; a Graduation's pool, time and sender. It leaves what the
+ * draft chose (what a tax is for, the Payout Asset, the Destination), the copy label, the Graduation Fee as it stood
+ * and the backfill's cursors, and it never writes to the Ledger. A coin's latest state (`curves`, `launch_markets`,
+ * `graduations.price`) follows a corrected trade when that trade is the coin's newest; an older one left the state to
+ * the trades after it.
+ */
+export function replayTransactions(db: Db, cfg: Config, txs: RawTransaction[]): Promise<ReplayResult> {
+  return write(db, cfg, txs, { replay: true });
+}
+
+async function write(db: Db, cfg: Config, txs: RawTransaction[], mode: Mode): Promise<ReplayResult> {
+  const result: ReplayResult = { launched: 0, traded: 0, graduated: 0, airdropped: 0, corrected: 0 };
   const failed: { signature: string; error: string }[] = [];
   const written = new Set<string>();
   for (const tx of txs) {
     try {
-      await indexTransaction(db, cfg, tx, result);
+      await indexTransaction(db, cfg, tx, result, mode);
       if (!tx.meta?.err) for (const key of writableAccounts(tx)) written.add(key);
     } catch (e) {
       const signature = tx?.transaction?.signatures?.[0] ?? "unknown";
@@ -52,23 +79,27 @@ export async function indexTransactions(db: Db, cfg: Config, txs: RawTransaction
   return result;
 }
 
-async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result: IndexResult) {
+async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result: ReplayResult, mode: Mode) {
+  const count = (kind: "launched" | "traded" | "graduated", written: TradeWritten) => {
+    if (written === "new") result[kind]++;
+    else if (written === "corrected") result.corrected++;
+    return written === "new";
+  };
   // A transaction is one venue's or nobody's: each venue decodes only its own programs' events, in the order they ran.
   for (const venue of allVenues()) {
     for (const e of await venue.decode({ db, cfg }, tx)) {
-      if (e.kind === "pool_trade") result.traded += await indexPoolTrade(db, e);
+      if (e.kind === "pool_trade") count("traded", await indexPoolTrade(db, e, mode));
       else if (e.kind === "platform_fees") await indexPlatformFees(db, e);
-      else if (e.kind === "launch") result.launched += await indexLaunch(db, cfg, venue.name, e);
-      else if (e.kind === "curve_trade") result.traded += await indexTrade(db, e);
+      else if (e.kind === "launch") count("launched", await indexLaunch(db, cfg, venue.name, e, mode));
+      else if (e.kind === "curve_trade") count("traded", await indexTrade(db, e, mode));
       else {
-        const graduated = await indexGraduation(db, cfg, e);
-        result.graduated += graduated;
+        const graduated = count("graduated", await indexGraduation(db, cfg, e, mode));
         // Swaps in the new pool may have been delivered before the migration (webhooks promise no order) and were
         // dropped, since the pool was not ours yet. Now that it is, its history so far is indexed and counted here. The
         // graduation watch carries on from there, for the minutes a webhook takes to start delivering a new address.
         if (graduated) {
           const backfilled = await indexAccountHistory(db, cfg, new Connection(cfg.rpcUrl, "confirmed"), e.pool, null);
-          for (const k of Object.keys(result) as (keyof IndexResult)[]) result[k] += backfilled.indexed[k];
+          for (const k of Object.keys(backfilled.indexed) as (keyof IndexResult)[]) result[k] += backfilled.indexed[k];
           await db.update(graduations).set({ backfilledUntil: backfilled.newest }).where(eq(graduations.mint, e.mint.toBase58()));
         }
       }
@@ -76,6 +107,7 @@ async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result:
   }
   result.airdropped += await indexAirdropPayments(db, tx);
 }
+
 
 const SIGNATURE_PAGE = 1000;
 // How many transactions a backfill fetches from the node at once.
@@ -129,7 +161,7 @@ export async function indexAccountHistory(
 
 const time = (blockTime: number | null) => new Date((blockTime ?? Math.floor(Date.now() / 1000)) * 1000);
 
-async function indexLaunch(db: Db, cfg: Config, venue: LaunchVenue, e: LaunchIndexed) {
+async function indexLaunch(db: Db, cfg: Config, venue: LaunchVenue, e: LaunchIndexed, mode: Mode): Promise<TradeWritten> {
   // A Reward Launch's Payout Asset (ADR 0006, #43), Reward Burn (#183) and Reward Liquidity (#214), and where the
   // Creator's earnings go (ADR 0011, #113) are the Creator's choices at prepare time, kept with the draft; a coin launched
   // on our PlatformConfig without our API has no draft, pays its Holder Rewards in the coin, as every Reward Launch did
@@ -149,52 +181,61 @@ async function indexLaunch(db: Db, cfg: Config, venue: LaunchVenue, e: LaunchInd
   const imageHash = metadata?.imageHash ?? null;
   const copy = firstCopy(await checkCopies(db, cfg, { name: e.name, symbol: e.symbol, imageHash, creator: e.creator.toBase58() }, time(e.blockTime), { window: false }));
   const taxKind = e.rewardTaxBps === null ? null : (draft?.taxKind ?? "reward");
+  // What the launch transaction itself says, which a replay sets again on a Launch already written.
+  const decoded = {
+    ...launchKeys(e.name, e.symbol),
+    pool: e.pool.toBase58(),
+    creator: e.creator.toBase58(),
+    quoteMint: e.quoteMint.toBase58(),
+    // The venue the launch transaction was decoded by, and the venue's config it was made on, for good (#21).
+    venue,
+    config: e.config.toBase58(),
+    name: e.name,
+    symbol: e.symbol,
+    metadataUri: e.uri,
+    decimals: e.decimals,
+    supply: e.supply.toString(),
+    totalBaseSell: e.totalBaseSell.toString(),
+    graduationTarget: e.graduationTarget.toString(),
+    rewardTaxBps: e.rewardTaxBps,
+    // The Creator Lock (ADR 0023) as the launch transaction set it, whoever built it: the venue's decoder has already
+    // held it to our limits and to the shape, its coins taken out of the sale.
+    lockedAmount: e.lock?.lockedAmount.toString() ?? null,
+    lockCliffSeconds: e.lock?.cliffSeconds ?? null,
+    lockUnlockSeconds: e.lock?.unlockSeconds ?? null,
+    createdSignature: e.signature,
+    createdSlot: e.slot,
+    createdAt: time(e.blockTime),
+  };
   const inserted = await db
     .insert(launches)
     .values({
-      ...launchKeys(e.name, e.symbol),
+      ...decoded,
       imageHash,
       copyOf: copy?.of?.mint ?? null,
       copyKind: copy?.kind ?? null,
       mint: e.mint.toBase58(),
-      pool: e.pool.toBase58(),
-      creator: e.creator.toBase58(),
-      quoteMint: e.quoteMint.toBase58(),
-      // The venue the launch transaction was decoded by, and the venue's config it was made on, for good (#21).
-      venue,
-      config: e.config.toBase58(),
-      name: e.name,
-      symbol: e.symbol,
-      metadataUri: e.uri,
-      decimals: e.decimals,
-      supply: e.supply.toString(),
-      totalBaseSell: e.totalBaseSell.toString(),
-      graduationTarget: e.graduationTarget.toString(),
-      rewardTaxBps: e.rewardTaxBps,
       taxKind,
       rewardPayout: taxKind === "reward" ? (draft?.rewardPayout ?? "coin") : null,
       rewardBurnBps: taxKind === "reward" ? (draft?.rewardBurnBps ?? 0) : null,
       rewardLiquidityBps: taxKind === "reward" ? (draft?.rewardLiquidityBps ?? 0) : null,
       earningsDestination: draft?.earningsDestination ?? "wallet",
-      // The Creator Lock (ADR 0023) as the launch transaction set it, whoever built it: the venue's decoder has already
-      // held it to our limits and to the shape, its coins taken out of the sale.
-      lockedAmount: e.lock?.lockedAmount.toString() ?? null,
-      lockCliffSeconds: e.lock?.cliffSeconds ?? null,
-      lockUnlockSeconds: e.lock?.unlockSeconds ?? null,
-      createdSignature: e.signature,
-      createdSlot: e.slot,
-      createdAt: time(e.blockTime),
     })
     .onConflictDoNothing()
     .returning({ mint: launches.mint });
   await openMarket(db, e.mint.toBase58(), e.openingPrice, e.slot);
-  return inserted.length;
+  if (inserted.length) return "new";
+  if (!mode.replay) return "same";
+  const [stored] = await db.select().from(launches).where(eq(launches.mint, e.mint.toBase58())).limit(1);
+  if (!stored || !differs(stored, decoded)) return "same";
+  await db.update(launches).set(decoded).where(eq(launches.mint, e.mint.toBase58()));
+  return "corrected";
 }
 
-async function indexTrade(db: Db, e: CurveTradeIndexed) {
+async function indexTrade(db: Db, e: CurveTradeIndexed, mode: Mode): Promise<TradeWritten> {
   const mint = e.mint.toBase58();
   const price = e.priceAfter;
-  const inserted = await insertTrade(db, {
+  const written = await writeTrade(db, mode, {
     signature: e.signature,
     eventIndex: e.index,
     mint,
@@ -215,8 +256,13 @@ async function indexTrade(db: Db, e: CurveTradeIndexed) {
   });
 
   // The curve moves to a trade from a later slot, or to the next trade in the same slot, which starts where the stored
-  // state ends. Replays and late deliveries of earlier trades never move it backwards.
+  // state ends. A second delivery and a late delivery of an earlier trade never move it backwards.
   // The buy that sells the curve out stamps when it did, which the graduation watch measures from.
+  // The operator's replay also sets the state again from the trade it came from, which is the stored slot's when no
+  // other transaction traded the curve in that slot (where one did, the order of the two is not ours to see).
+  const replayed = mode.replay
+    ? sql` or (excluded.slot = ${curves.slot} and not exists (select 1 from ${trades} t where t.mint = ${mint} and t.venue = 'curve' and t.slot = ${e.slot} and t.signature <> ${e.signature}))`
+    : sql``;
   await db
     .insert(curves)
     .values({
@@ -239,10 +285,14 @@ async function indexTrade(db: Db, e: CurveTradeIndexed) {
         completedAt: sql`coalesce(${curves.completedAt}, excluded.completed_at)`,
         updatedAt: sql`now()`,
       },
-      setWhere: sql`excluded.slot > ${curves.slot} or (excluded.slot = ${curves.slot} and ${curves.realBase} = ${e.curve.before.realBase.toString()} and ${curves.realQuote} = ${e.curve.before.realQuote.toString()})`,
+      setWhere: sql`excluded.slot > ${curves.slot} or (excluded.slot = ${curves.slot} and ${curves.realBase} = ${e.curve.before.realBase.toString()} and ${curves.realQuote} = ${e.curve.before.realQuote.toString()})${replayed}`,
     });
-  return Number(inserted);
+  return written;
 }
+
+/** A trade's row, through the one writer of `trades`: left alone when it is already there, or corrected by a replay. */
+const writeTrade = async (db: Db, mode: Mode, row: Parameters<typeof insertTrade>[1]): Promise<TradeWritten> =>
+  mode.replay ? rewriteTrade(db, row) : (await insertTrade(db, row)) ? "new" : "same";
 
 /**
  * The admin changed the fees traders pay on a venue's curves (on LaunchLab, our PlatformConfig's): the earliest announcement that named these rates and is not yet applied
@@ -279,27 +329,34 @@ async function indexPlatformFees(db: Db, e: PlatformFeesChanged) {
  * here, as the setting stands, for the Fee Collector and the Creator Forward to withhold from the Creator's share, and
  * so is what the venue kept of the raise (`venueKept`, ADR 0031), which the coin's summary shows.
  */
-async function indexGraduation(db: Db, cfg: Config, e: GraduationIndexed) {
+async function indexGraduation(db: Db, cfg: Config, e: GraduationIndexed, mode: Mode): Promise<TradeWritten> {
   const mint = e.mint.toBase58();
   await watchAddresses(cfg, [e.pool.toBase58()]);
+  // What the Graduation's transaction says: where the coin trades now, when it moved there, who sent it, and what the
+  // venue kept of the raise as its own decoder read it (null where it reads none).
+  const decoded = {
+    pool: e.pool.toBase58(), signature: e.signature, slot: e.slot, graduatedAt: time(e.blockTime), sender: e.sender.toBase58(),
+    venueKept: e.venueKept?.toString() ?? null,
+  };
   const inserted = await db
     .insert(graduations)
-    .values({
-      mint, pool: e.pool.toBase58(), signature: e.signature, slot: e.slot, graduatedAt: time(e.blockTime), feeLamports: cfg.graduationFeeLamports.toString(),
-      // What the venue kept of the raise, as its own decoder read it from the migration; null where it reads none.
-      venueKept: e.venueKept?.toString() ?? null,
-    })
+    .values({ mint, ...decoded, feeLamports: cfg.graduationFeeLamports.toString() })
     .onConflictDoNothing()
     .returning({ mint: graduations.mint });
   await db
     .update(operatorAlerts)
     .set({ resolvedAt: sql`now()` })
     .where(and(eq(operatorAlerts.kind, "graduation_stuck"), eq(operatorAlerts.subject, mint), isNull(operatorAlerts.resolvedAt)));
-  return inserted.length;
+  if (inserted.length) return "new";
+  if (!mode.replay) return "same";
+  const [stored] = await db.select().from(graduations).where(eq(graduations.mint, mint)).limit(1);
+  if (!stored || !differs(stored, decoded)) return "same";
+  await db.update(graduations).set(decoded).where(eq(graduations.mint, mint));
+  return "corrected";
 }
 
 /** A trade in a pool one of our Launches graduated into; swaps in any other pool are ignored. */
-async function indexPoolTrade(db: Db, e: PoolTradeIndexed) {
+async function indexPoolTrade(db: Db, e: PoolTradeIndexed, mode: Mode): Promise<TradeWritten> {
   const [g] = await db
     .select({ mint: graduations.mint, quoteMint: launches.quoteMint })
     .from(graduations)
@@ -307,12 +364,12 @@ async function indexPoolTrade(db: Db, e: PoolTradeIndexed) {
     // A pool on Solana: an EVM coin's v4 pool is read by its chain's Indexer (#252).
     .where(and(eq(launches.chain, "solana"), eq(graduations.pool, e.pool.toBase58())))
     .limit(1);
-  if (!g) return 0;
+  if (!g) return "same";
   // Which of the pool's two mints was paid in says whether the swap bought the coin or sold it.
   const t = e.priced(g.quoteMint);
   const priceAfter = t.priceAfter;
-  // Through insertTrade like a curve trade, so the board's price, market cap and volume follow the coin into its pool.
-  const inserted = await insertTrade(db, {
+  // Through the one writer of trades like a curve trade, so the board's price, market cap and volume follow the coin into its pool.
+  const written = await writeTrade(db, mode, {
     signature: e.signature,
     eventIndex: e.index,
     mint: g.mint,
@@ -329,29 +386,14 @@ async function indexPoolTrade(db: Db, e: PoolTradeIndexed) {
     slot: e.slot,
     blockTime: time(e.blockTime),
   });
-  // The pool's price follows its latest trade by slot; within one slot, the last one indexed wins. Replays never move it.
-  if (inserted)
+  // The pool's price follows its latest trade by slot; within one slot, the last one indexed wins. A second delivery
+  // never moves it; a replay that corrected the trade does, by the same rule.
+  if (written !== "same")
     await db
       .update(graduations)
       .set({ price: priceAfter, priceSlot: e.slot })
       .where(and(eq(graduations.mint, g.mint), sql`coalesce(${graduations.priceSlot}, 0) <= ${e.slot}`));
-  return Number(inserted);
+  return written;
 }
 
-/** Fetches one transaction in the same JSON shape Helius raw webhooks deliver. */
-export async function fetchRawTransaction(rpcUrl: string, signature: string): Promise<RawTransaction | null> {
-  const res = await fetch(rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "getTransaction",
-      params: [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }],
-    }),
-  });
-  if (!res.ok) throw new Error(`RPC getTransaction failed: ${res.status}`);
-  const body = (await res.json()) as { result: RawTransaction | null; error?: { message: string } };
-  if (body.error) throw new Error(`RPC getTransaction failed: ${body.error.message}`);
-  return body.result;
-}
+export { fetchRawTransaction };

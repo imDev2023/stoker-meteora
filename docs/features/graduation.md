@@ -1,7 +1,7 @@
 # Graduation
 
 - In one line: The moment a Launch's curve sells out and its liquidity moves to a pool, where the coin trades from then on.
-- Venue: LaunchLab and CPMM; on Meteora the watch is the keeper
+- Venue: LaunchLab and CPMM; on Meteora the watch is the keeper, with a switch and a balance alert
 
 ## What it does
 
@@ -9,6 +9,15 @@ Graduation is the moment a Launch's curve sells out and its liquidity moves to a
 This record describes it on Raydium LaunchLab and CPMM, where every coin launched until the Meteora venue.
 On Meteora (issue #10) Graduation is ours to send: the same watch is the keeper, and on its next run moves a sold-out curve into its DAMM v2 pool with the operations wallet, which pays the pool's rent; the whole liquidity is one permanently locked position the platform's wallet holds.
 `docs/features/meteora-api-venue.md` is that venue's record; the watch, the alert and what the Indexer stores are the same for both.
+
+What the operator can rely on, on Meteora (issue #16):
+
+- Any wallet may send a Graduation, and the Indexer stores whichever landed, with its time and the wallet that sent it (`graduation.sender` on a coin): our keeper, Meteora's own, or a stranger.
+  The graduated liquidity is the platform's one locked position whoever sent it, since the config says whose it is.
+- The keeper has a switch, `GRADUATION_KEEPER`.
+  Off, the watch sends nothing, still indexes a Graduation it finds on chain, and alerts the operator (`graduation_stuck`) once a sold-out curve has waited the configured time, in words that name the switch; the alert closes when the coin graduates.
+- One Graduation that fails (a node that refuses it, a blockhash that expires) never stops the others: the run graduates every other coin, alerts on that one once it has waited, and then fails as a whole so the operator hears of it.
+- The keeper's wallet is watched: while the operations wallet holds less than `KEEPER_MIN_LAMPORTS` one alert is open (`keeper_low`, subject `solana`), posted once, and it closes on the run that finds the wallet funded again.
 
 What a trader and a Creator can rely on:
 
@@ -99,7 +108,9 @@ This project has deployed nothing: the values under "Today" are what the reposit
 | The watch's schedule | `triggers.crons` in `apps/api/wrangler.jsonc` | `* * * * *`, every minute | The owner, by a deploy; `CRONS` in `apps/api/src/index.ts` must match |
 | How long a sold-out curve may wait before the alert | `GRADUATION_ALERT_AFTER_SECONDS` in `apps/api/wrangler.jsonc`; required, a whole number above zero | 300 (5 on a test stack, set in `tools/stack/src/index.ts`) | The owner, by a deploy |
 | How long after a Graduation the pool's history is read | `POOL_BACKFILL_SECONDS` in `apps/api/wrangler.jsonc`; required, a whole number above zero | 900 (8 on a test stack, set in `tools/stack/src/index.ts`) | The owner, by a deploy |
-| Pool transactions one run backfills, over every pool | `POOL_BACKFILL_PER_RUN` in `apps/api/src/graduation.ts` | 150 | A code change |
+| Transactions one run of the poll reads, the pool backfill's included | `POLL_TRANSACTIONS_PER_RUN` in `apps/api/src/poll.ts`; the Indexer's record | 150 | A code change |
+| Whether the watch sends Graduations itself on Meteora | `GRADUATION_KEEPER`, optional, `on` or `off` (`apps/api/src/env.ts`) | Unset, so on; off on the API `tests/backend/src/meteora-indexer.test.ts` starts | The operator, by a deploy |
+| The keeper's least SOL before the `keeper_low` alert | `KEEPER_MIN_LAMPORTS`, optional; default `KEEPER_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`; refused at or above `SWEEP_FLOAT_LAMPORTS` | Unset, so 250,000,000 lamports (0.25 SOL) | The operator, by a deploy |
 | Curve signatures searched for a missed migration | `BACKFILL_SIGNATURES` in `apps/api/src/graduation.ts` | 50 | A code change |
 | Where alerts are posted | The secret `ALERT_WEBHOOK_URL`, declared in `apps/api/src/env.ts` | Unset: alerts are recorded and logged only | The owner |
 | Keeping the Helius webhook's addresses current | The secrets `HELIUS_API_KEY` and `HELIUS_WEBHOOK_ID`, set together or not at all (`heliusConfig` in `apps/api/src/env.ts`) | Unset: nothing is called, and the webhook's addresses are kept by hand | The owner |
@@ -138,7 +149,7 @@ In the database, `packages/db/src/schema.ts`:
 
 - `curves`: `status` and `completed_at`.
 - `graduations`: one row per graduated coin, keyed by `mint`, with `chain`, `pool` (unique), `signature`, `slot`, `graduated_at`, `price` and `price_slot` (the pool's latest trade), `indexed_at`, `backfilled_until` and `backfill_closed_at` (the pool backfill's cursor and its end); the Graduation Fee's four columns and `active_days` belong to other records.
-  Since issue #14 it also holds `venue_kept`, what the venue kept of the raise at the Graduation, read from the migration by the venue's decoder: a figure on Meteora, null on LaunchLab (`docs/features/reward-launch-meteora.md`); `packages/db/migrations/0042_graduation_venue_kept.sql`.
+  Since issue #14 it also holds `venue_kept`, what the venue kept of the raise at the Graduation, read from the migration by the venue's decoder: a figure on Meteora, null on LaunchLab (`docs/features/reward-launch-meteora.md`); `packages/db/migrations/0043_graduation_venue_kept.sql`.
 - `operator_alerts`: kind `graduation_stuck`, one row per coin.
 - `trades`: pool trades with venue `pool`.
 
@@ -160,6 +171,12 @@ The test bed:
 - `tools/stack/src/index.ts`: the alert sink, the stand-in for Helius's webhook API and the stack's own two durations.
 
 ## What guards it
+
+On Meteora:
+
+- `tests/backend/src/meteora-tracer.test.ts`: one run of the watch graduates a sold-out curve as the keeper, the Graduation's sender is the operations wallet, and what it cost that wallet is under a fifth of the keeper's floor.
+- `tests/backend/src/meteora-indexer.test.ts`, on an API whose keeper is switched off: a sold-out curve raises no alert inside the configured time and one `graduation_stuck` alert after it, posted once, in words that name the switch; a stranger's Graduation, never delivered, is indexed by the next run with its time and its sender, the position's NFT in the operations wallet's account all the same, and the alert closes.
+  The operations wallet drained under its floor raises `keeper_low` for `solana` once, with the wallet and its balance in the message, still one alert a run later, and closed by the run after it is funded.
 
 `tests/backend/src/graduation.test.ts`:
 
@@ -201,7 +218,10 @@ Not tested:
 - The alert's second wording, for a curve that migrated on-chain but whose migration is not among the last 50 signatures.
 - A failed call to Helius's webhook API stopping the Graduation from being recorded, so that Helius delivers it again.
 - An alert whose post fails being tried again on the next run.
-- The backfill's 150 transactions a run and its carrying on from the cursor on the next run.
+- The poll's 150 transactions a run and its carrying on from the cursor on the next run.
+- A Graduation that throws being that coin's alone, with the run failed after the others were graduated.
+- The keeper switched off finding a coin already graduated that the poll did not index (the watch's `recovered` on Meteora).
+- `KEEPER_MIN_LAMPORTS` refused at or above the sweep's float.
 - The refusal of a referral fee in the pool, by a test of its own (a pool quote's `referral` is never asserted with a referrer).
 - The local crank `startCrank` (tests migrate explicitly).
 - The crank's speed on mainnet, and Graduation for a Token-2022 Quote Asset on a real cluster (`docs/runbooks/mainnet.md` lists it as unproven).
@@ -222,7 +242,16 @@ The watch's schedule:
 3. `GRADUATION_WATCH_CRON` in `tools/stack/src/index.ts` is a third, and `tests/backend/src/graduation.test.ts` and `tests/backend/src/reward-launch.test.ts` write the string out a fourth and fifth time.
 4. The `reward-tax-lock` and `metadata-upload` jobs and the EVM Indexer run on the same trigger, so they move with it.
 
-The backfill's budgets: edit `POOL_BACKFILL_PER_RUN` or `BACKFILL_SIGNATURES` in `apps/api/src/graduation.ts`; nothing else names them, and nothing tests them.
+The backfill's budgets: edit `POLL_TRANSACTIONS_PER_RUN` in `apps/api/src/poll.ts` or `BACKFILL_SIGNATURES` in `apps/api/src/graduation.ts`; nothing else names them, and nothing tests them.
+
+Stopping or starting the keeper: set `GRADUATION_KEEPER` to `off` or `on` in `apps/api/wrangler.jsonc` for the environment and deploy.
+Off is for a wallet that must not send (a key being changed, a fault in the migration) or for leaving Graduations to Meteora's own keeper; a sold-out curve then waits, and the alert says so after `GRADUATION_ALERT_AFTER_SECONDS`.
+LaunchLab's coins are never ours to graduate, whatever the switch says.
+
+The keeper's floor: set `KEEPER_MIN_LAMPORTS` for the environment and deploy; the alert follows at the next run of the watch.
+The default was sized on the local chain: one Graduation cost the keeper 24,665,360 lamports (2026-12-10), so 0.25 SOL is about ten Graduations of warning; `tests/backend/src/meteora-tracer.test.ts` holds that cost under a fifth of the floor on every run, and a config costs less than a Graduation.
+It must stay under `SWEEP_FLOAT_LAMPORTS`, which is what a sweep leaves the wallet, or the alert would open after every sweep; the API refuses to start otherwise.
+The alert's subject is the chain, `solana`, as an EVM chain's Keeper alert names its own.
 
 Switching the alert's delivery off: unset `ALERT_WEBHOOK_URL`; alerts are still recorded and listed.
 The watch itself has no switch, and removing it would leave pool trades unindexed for the first minutes after every Graduation.
@@ -272,6 +301,7 @@ What the Meteora rebuild moves:
 
 ## History
 
+- 2026-12-10, issue #16: a Graduation's sender is stored and answered; the keeper has a switch (`GRADUATION_KEEPER`) and the stuck alert names it; one failing Graduation no longer stops the run's others; the keeper's wallet has its own alert (`keeper_low` for `solana`, `KEEPER_MIN_LAMPORTS`). The pool backfill moved to the Indexer's poll (`apps/api/src/poll.ts`), which hands a pool to its rotation when the backfill closes.
 - 2026-12-10, issue #10: on Meteora the watch graduates a sold-out curve itself (`apps/api/src/venues/meteora/graduate.ts`): `migration_damm_v2`, then `withdraw_leftover`, paid by the operations wallet. LaunchLab's coins are graduated by Raydium as before.
 
 - 2026-09-27: the spike proves on real devnet that Raydium's crank migrates a new platform's curve by itself, 9 seconds after it sold out, and that no other wallet may (`spike/launchlab-devnet/README.md`).

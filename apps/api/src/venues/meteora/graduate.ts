@@ -1,6 +1,8 @@
 // Graduation on Meteora is ours to send (ADR 0031): any wallet may move a sold-out curve into its DAMM v2 pool, and the
 // graduation watch is the keeper that does, with the operations wallet, which pays the new pool's rent. Meteora's own
 // keeper racing ours on mainnet is harmless: whoever lands first has graduated the coin, and the other's transaction fails.
+// With the deployment's keeper switched off (`GRADUATION_KEEPER`) nothing is sent: the watch is told where the coin
+// stands, indexes a Graduation another wallet sent, and alerts the operator while nobody has.
 import { ComputeBudgetProgram, Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { eq } from "drizzle-orm";
@@ -35,11 +37,15 @@ async function step(connection: Connection, operations: Keypair, instructions: P
  * locks its whole liquidity as one position the platform's wallet holds), and the few raw units the curve neither sold
  * nor pooled (`withdraw_leftover`), which go to the platform. Safe to run twice at once.
  */
-export async function graduate({ db, connection }: VenueContext, coin: CoinRef, operations: Keypair): Promise<GraduationState> {
+export async function graduate({ db, connection }: VenueContext, coin: CoinRef, operations: Keypair | null): Promise<GraduationState> {
   const curveAddress = new PublicKey(coin.pool);
   const { config, configAddress, ...found } = await read(connection, curveAddress);
   let curve = found.curve;
   if (graduationStep(curve) === "selling") return { graduated: false, stuck: "its curve is not sold out on chain. Check the Indexer." };
+  if (!operations) {
+    if (graduationStep(curve) === "done") return { graduated: true, stuck: "" };
+    return { graduated: false, stuck: "nobody has graduated it. This deployment's keeper is switched off (GRADUATION_KEEPER): switch it on, or have another keeper send the Graduation." };
+  }
   const [asset] = await db.select({ tokenProgram: quoteAssets.tokenProgram }).from(quoteAssets).where(eq(quoteAssets.mint, config.quoteMint.toBase58())).limit(1);
   if (!asset) return { graduated: false, stuck: `its Quote Asset ${config.quoteMint.toBase58()} is not in the Quote Registry, so the keeper cannot graduate it.` };
   const taxed = config.tokenType === 1;

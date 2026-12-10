@@ -4,9 +4,10 @@
 // The arithmetic is the SDKs'; nothing here reads a chain.
 import BN from "bn.js";
 import type { Mint } from "@solana/spl-token";
-import { getQuoteFromInputAmount, TokenType, type PoolConfig, type VirtualPool } from "@meteora-ag/dynamic-bonding-curve-sdk";
+import { getQuoteFromInputAmount, SwapMode, TokenType, type PoolConfig, type VirtualPool } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import {
-  CollectFeeMode, getAmountAFromLiquidityDelta, getFeeMode, getLiquidityDeltaFromAmountB, getSwapResultFromExactInput, isSwapEnabled, Rounding, TradeDirection,
+  CollectFeeMode, getAmountAFromLiquidityDelta, getFeeMode, getLiquidityDeltaFromAmountB, getSwapResultFromExactInput, getSwapResultFromExactOutput, isSwapEnabled,
+  Rounding, TradeDirection,
   type PoolState,
 } from "@meteora-ag/cp-amm-sdk";
 import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
@@ -118,6 +119,20 @@ function curveQuote(side: Side, q: SdkCurveQuote, migrationSqrtPrice: BN): Curve
   };
 }
 
+/** A buy of an exact number of coins: what reaches the buyer's account, and the Quote Asset it takes, fees inside. */
+export type ExactBuyQuote = { amountOut: BN; amountIn: BN };
+
+/**
+ * A buy of an exact number of coins on a curve, as `curveBuyExactOutIx` will send it: what a wallet of ours buys when
+ * it must know beforehand how many coins arrive (a burn names its amount). Throws when the curve has fewer left.
+ */
+export function quoteCurveBuyExactOut(curve: VirtualPool, config: PoolConfig, t: { amountOut: BN; currentPoint: BN }): ExactBuyQuote {
+  const q = dbcClient().pool.swapQuote2({
+    virtualPool: curve, config, swapBaseForQuote: false, swapMode: SwapMode.ExactOut, amountOut: t.amountOut, slippageBps: 0, hasReferral: false, currentPoint: t.currentPoint,
+  });
+  return { amountOut: q.excludedTransferFeeAmountOut, amountIn: q.includedTransferFeeAmountIn };
+}
+
 export type PoolQuote = {
   side: Side;
   amountIn: BN;
@@ -174,6 +189,18 @@ export function quotePoolSwap(pool: PoolState, t: PoolTrade): PoolQuote {
     transferFees: { in: withheldIn, out: withheldOut },
     nextSqrtPrice: r.nextSqrtPrice,
   };
+}
+
+/**
+ * A buy of an exact number of coins on a graduated pool, as `poolBuyExactOutIx` will send it. `amountOut` is what
+ * reaches the buyer's account: a taxed coin's pool sends that much more, for the tax withheld on the way.
+ */
+export function quotePoolBuyExactOut(pool: PoolState, t: { amountOut: BN; currentPoint: BN; baseTransferFee?: TransferFee | null }): ExactBuyQuote {
+  if (t.amountOut.lten(0)) throw new Error("a swap needs an amount");
+  if (!isSwapEnabled(pool, t.currentPoint)) throw new Error("the pool is not open for swaps");
+  const leavesPool = grossForNet(t.amountOut, t.baseTransferFee ?? null);
+  const r = getSwapResultFromExactOutput(pool, leavesPool, getFeeMode(pool.collectFeeMode, TradeDirection.BtoA, false), TradeDirection.BtoA, t.currentPoint);
+  return { amountOut: t.amountOut, amountIn: r.includedFeeInputAmount };
 }
 
 export type DepositQuote = {

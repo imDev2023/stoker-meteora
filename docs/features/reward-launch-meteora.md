@@ -87,7 +87,7 @@ The venue's part is in `apps/api/src/venues/meteora`, behind the venue seam (`do
 - `apps/api/src/rewards/engine.ts`: `harvestFor`, `collectTax` and `collectLiquidityTax`, the harvest and the withdrawal.
 - `apps/api/src/rewards/sales.ts`: `sellSlice` asks the venue's `planSale`.
 - `apps/api/src/indexer.ts`: `indexGraduation` stores `venueKept`.
-- `packages/db/src/schema.ts`: `venueKept` on `graduations`, by `packages/db/migrations/0042_graduation_venue_kept.sql`.
+- `packages/db/src/schema.ts`: `venueKept` on `graduations`, by `packages/db/migrations/0043_graduation_venue_kept.sql`.
 - `packages/contract/src/trades.ts`: `venueKept` on `Graduation`.
 - `apps/api/src/routes/launches.ts`: the coin's summary carries it.
 
@@ -135,4 +135,4 @@ Beside it:
 
 ## History
 
-- 2026-12-10, issue #14: Reward Launches on Meteora. The tax steps open in the config registry, a Reward Sale on DBC and DAMM v2, `taxFinalFrom` and Meteora's own `lockTax`, `venueKept` with migration 0042, a pool quote that names its tax, and the Reward Engine's harvest in the fewest transactions the chain allows.
+- 2026-12-10, issue #14: Reward Launches on Meteora. The tax steps open in the config registry, a Reward Sale on DBC and DAMM v2, `taxFinalFrom` and Meteora's own `lockTax`, `venueKept` with migration 0043, a pool quote that names its tax, and the Reward Engine's harvest in the fewest transactions the chain allows.

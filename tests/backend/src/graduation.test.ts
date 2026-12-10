@@ -11,7 +11,7 @@ import {
   cpmmCoder, createCurveRuleIx, createPlatformConfigIx, graduationPoolAddress, initializeV2Ix, launchlabPdas, loadCurve, loadPool,
   prepareTrade as prepareCurveTrade, preparePoolTrade, programsFor, quoteTrade, sortMints, WSOL_MINT,
 } from "@launchpad/chain";
-import { CPSWAP_CONFIG, LOCAL_QUOTES, SOL_GLOBAL_CONFIG, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
+import { CPSWAP_CONFIG, LOCAL_QUOTES, SOL_GLOBAL_CONFIG, localnetKeys, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { CandleList, CreatorEarnings, OperatorAlertList, TradeQuote } from "@launchpad/contract";
 import {
   SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, launchedCoin, networkFee, prepared, quote, signAndSend,
@@ -108,6 +108,8 @@ describe("Graduation", () => {
       pool: migration.pool.toBase58(),
       signature: migration.signature,
       graduatedAt: expect.any(String),
+      // Who sent it (stoker-meteora #16): on LaunchLab, Raydium's migrate wallet, which the local chain plays.
+      sender: localnetKeys().migrate.publicKey.toBase58(),
       price: null,
       // The Graduation Fee (ADR 0015) is fixed as the migration is indexed, and nothing of it is withheld until the
       // Fee Collector has collected something for the Creator.

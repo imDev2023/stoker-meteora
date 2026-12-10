@@ -1,7 +1,7 @@
 import type { Connection, PublicKey } from "@solana/web3.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { graduations, launches, ledgerEntries, quoteAssets, type Db } from "@launchpad/db";
-import { collectedSharesByLaunch, committedForwards, creatorShares, rulePots, withheldGraduationFees } from "./creatorShares";
+import { collectedSharesByLaunch, owedToCreators, rulePots } from "./creatorShares";
 import { lamportsWorth, quotePrices, rawWorth } from "./value";
 
 /**
@@ -42,10 +42,8 @@ export async function withholdGraduationFees(db: Db, connection: Connection, ope
     .orderBy(graduations.slot, graduations.mint);
   if (open.length === 0) return [];
 
-  const [shares, committed, withheldSoFar, ownShares, pots, prices] = await Promise.all([
-    creatorShares(db, { collectedOnly: true, walletOnly: true }),
-    committedForwards(db),
-    withheldGraduationFees(db, undefined, undefined, true),
+  const [owedNow, ownShares, pots, prices] = await Promise.all([
+    owedToCreators(db),
     collectedSharesByLaunch(db, open.map((g) => g.mint)),
     rulePots(db, open.filter((g) => g.destination !== "wallet").map((g) => g.mint)),
     quotePrices(db),
@@ -53,10 +51,7 @@ export async function withholdGraduationFees(db: Db, connection: Connection, ope
   // What each Creator is owed in each Quote Asset right now on the coins that pay their wallet, which is all such a
   // coin's fee can be taken from; a coin with a rule has its own pot instead.
   const pot = new Map(pots.map((p) => [p.mint, p.available]));
-  const owed = new Map(shares.map((s) => {
-    const key = `${s.creator} ${s.mint}`;
-    return [key, s.curve + s.pool - (committed.get(key) ?? 0n) - (withheldSoFar.get(key) ?? 0n)] as const;
-  }));
+  const owed = new Map(owedNow.map((o): [string, bigint] => [`${o.creator} ${o.mint}`, o.amount]));
 
   const result: Withheld[] = [];
   // The entry's slot is the chain's clock at the withholding; within a slot the Ledger lists entries in the order they

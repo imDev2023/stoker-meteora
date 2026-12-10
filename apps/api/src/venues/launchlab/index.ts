@@ -36,8 +36,11 @@ export const launchlab: Venue = {
   planSale,
   holderKinds,
   decode,
+  // The webhook alone brings LaunchLab's transactions, as it always has: the poll follows no account of this venue.
+  followedAccounts: () => Promise.resolve([]),
   // Only Raydium's migrate wallet graduates a LaunchLab curve, and its crank does so within seconds.
   sendsGraduation: false,
+  curveClaims: "per-quote-asset",
   graduate,
   feeClaims,
   decodeRevenue,
