@@ -255,6 +255,9 @@ test("coin page with trades", async ({ page }) => {
   const { totals } = await coinEarnings(mint);
   await expect(page.getByRole("region", { name: "Trades", exact: true }).getByRole("row")).toHaveCount(5 + totals.buybacks);
   await expect(page.getByText(/^Market cap [\d.,]+ \w+$/)).toBeVisible();
+  // The seed's post names this coin, so its chart offers the "Posts" toggle once the marks have answered; no other
+  // seeded coin has a post, and their charts offer the trades' toggle alone.
+  await expect(page.getByRole("group", { name: "Marks on the chart" }).getByRole("button", { name: "Posts" })).toBeVisible({ timeout: 60_000 });
   await snap(page, "coin-traded.png", tradedDynamic);
 });
 
