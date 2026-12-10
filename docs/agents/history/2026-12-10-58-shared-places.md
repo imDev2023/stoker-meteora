@@ -11,5 +11,5 @@ A fourth turned up on the way: the sentences of `docs/agents/code-map.md` and `d
   No hard rule and no settled line was touched.
 - The cap's check measures `CLAUDE.md` as it would stand on `main`, fetched at that moment: the cap stays 20,000, and a change that grows the file may add 1,000 at most and must leave it at 19,000 or under, so two that land together keep the cap.
 
-Calls made with the owner away, each on the ticket: the checks that were there before the folder stay where records, tests and CI name them, listed once in the runner; one change may add no more than the margin; a line of `docs/agents/history.md` dated 2026-12-10 is still let through, for the pull requests open that day.
+Calls made with the owner away, each on the ticket: the checks that were there before the folder stay where records, tests and CI name them, listed once in the runner, with those of #33 and #35, which landed while this was built and were carried over with nothing asked of either; one change may add no more than the margin; a line of `docs/agents/history.md` dated 2026-12-10 is still let through, for the pull requests open that day.
 The record is `docs/features/lint.md`, and `tests/backend/src/lint.test.ts` holds the three acceptance criteria on scratch repositories.

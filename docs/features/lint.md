@@ -41,7 +41,7 @@ The cap itself is the owner's figure of 2026-11-12, when `CLAUDE.md` was cut fro
 
 Agent's calls on #58, the owner's to overrule:
 
-- The checks that were there before the folder stay where they are, named in the runner: the eight of that morning, and those of the pull requests open that day as each landed (`scripts/backend-shares.mjs` of #35).
+- The checks that were there before the folder stay where they are, named in the runner: the eight of that morning, and those of the pull requests open that day as each landed (`scripts/backend-shares.mjs` of #35, `apps/web/scripts/card.mjs` and `apps/web/scripts/api-reference.mjs` of #33).
   Feature records cite them by path, tests in `tests/backend` start some of them and CI starts one, so moving them would have failed every branch open that day on its next merge of `main`, in a suite and not as a conflict.
 - One change may add at most the margin, as well as leaving the file a margin under the cap.
   The triage asked for the second half; without the first, two changes on a `main` under 18,000 bytes could each pass and reach more than the cap together.
@@ -69,7 +69,7 @@ Agent's calls on #58, the owner's to overrule:
 - `scripts/lint.mjs` owns the lint: it is the whole of the `lint` script in `package.json`.
   Its interface is its command line: no argument, `--list`, or the names of the checks to run; `--root <dir>` runs another repository's folder alone, for tests.
 - `scripts/checks/` holds the checks the runner finds: `scripts/checks/claude-md-size.mjs`, `scripts/checks/history-entries.mjs`, `scripts/checks/lint-line.mjs`, and every check added since.
-- The checks that predate the folder: `apps/web/scripts/type.mjs`, `apps/web/scripts/contrast.mjs`, `scripts/row-security.mjs`, `scripts/evm-deployments.mjs`, `scripts/deploy-targets.mjs`, `scripts/feature-records.mjs`, `scripts/meteora-binaries.mjs`, `scripts/web-imports.mjs` and `scripts/backend-shares.mjs`.
+- The checks that predate the folder: `apps/web/scripts/type.mjs`, `apps/web/scripts/contrast.mjs`, `apps/web/scripts/card.mjs`, `apps/web/scripts/api-reference.mjs`, `scripts/row-security.mjs`, `scripts/evm-deployments.mjs`, `scripts/deploy-targets.mjs`, `scripts/feature-records.mjs`, `scripts/meteora-binaries.mjs`, `scripts/web-imports.mjs` and `scripts/backend-shares.mjs`.
   Each belongs to its own feature's record; this record owns only how they are started.
 - `docs/agents/history/` holds the log's entries, and `docs/agents/history.md` says how to write one.
 - `.github/workflows/ci.yml`: the `check` job runs `pnpm lint` on every push, whatever the push changes (`docs/features/ci.md`).
