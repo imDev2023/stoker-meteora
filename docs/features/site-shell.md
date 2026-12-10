@@ -109,7 +109,7 @@ The design lints:
 | Hue distance | the literal `30` in `apps/web/scripts/contrast.mjs` | accent and up at least 30 degrees apart | the owner (the hue fix) |
 | The direction that fails the lint | the literal `"teal"` in `apps/web/scripts/contrast.mjs` | `teal`; `cobalt` and `violet` only warn | a code change |
 | Type rules | `RULES` in `apps/web/scripts/type.mjs` | see the list below | a code change |
-| Lint chain | `lint` script in the root `package.json` | `eslint .`, then `type.mjs`, then `contrast.mjs`, then four repository checks | a code change |
+| Lint order | `PREDATING` in `scripts/lint.mjs`, the runner behind `pnpm lint` | `eslint .`, then `type.mjs`, then `contrast.mjs`, then every other check (`docs/features/lint.md`) | a code change |
 
 `PAIRS`, each as text role, grounds, WCAG ratio, APCA Lc:
 
@@ -192,7 +192,7 @@ Scheme and themes:
 
 The design lints:
 
-- `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by the `lint` script of the root `package.json`, each resolving its input from its own location.
+- `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by `pnpm lint` (`scripts/lint.mjs`), each resolving its input from its own location.
 
 Share images:
 
