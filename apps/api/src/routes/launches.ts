@@ -420,13 +420,14 @@ const HOLDER_ACCOUNTS = 20;
  * also move by plain transfers, airdrops and Reward Tax, none of which are trades. Program-owned holdings are labelled by
  * their owner as the coin's venue names it (`Venue.holderKinds`): on LaunchLab the curve's vault authority before
  * Graduation and the CPMM pool authority after, so the list stays right as the coins move from the curve to the pool;
- * after Graduation the curve's vault holds only a Creator Lock (`lock`).
+ * after Graduation the curve's vault holds only a Creator Lock (`lock`). On Meteora a Creator Lock leaves the curve at
+ * Graduation for the coin's own escrow in the Locker, which is the `lock` there.
  */
 launchRoutes.get("/launches/:mint/holders", async (c) => {
   const cfg = c.get("cfg");
   const [launch] = await c
     .get("db")
-    .select({ mint: launches.mint, creator: launches.creator, venue: launches.venue, lockedAmount: launches.lockedAmount, graduated: graduations.mint })
+    .select({ mint: launches.mint, pool: launches.pool, creator: launches.creator, venue: launches.venue, lockedAmount: launches.lockedAmount, graduated: graduations.mint })
     .from(launches)
     .leftJoin(graduations, eq(graduations.mint, launches.mint))
     .where(eq(launches.mint, c.req.param("mint")))
@@ -454,7 +455,7 @@ launchRoutes.get("/launches/:mint/holders", async (c) => {
   const total = BigInt(supply.value.amount);
   const share = (amount: bigint) => (total === 0n ? 0 : Number((amount * 1_000_000_000n) / total) / 1_000_000_000);
   const labels = new Map<string, HolderKind>([
-    ...venueOf(launch.venue).holderKinds(cfg, { locked: launch.lockedAmount !== null, graduated: launch.graduated !== null }),
+    ...venueOf(launch.venue).holderKinds(cfg, { pool: launch.pool, locked: launch.lockedAmount !== null, graduated: launch.graduated !== null }),
     [launch.creator, "creator"],
     [operationsKey(c.env).publicKey.toBase58(), "operations"],
     ...(cfg.treasury ? [[cfg.treasury.toBase58(), "treasury"] as const] : []),

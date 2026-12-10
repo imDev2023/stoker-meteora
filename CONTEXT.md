@@ -60,8 +60,10 @@ A coin with a Creator Lock sells that many fewer coins on the curve; its supply 
 _Avoid_: Tokenomics, curve settings
 
 **Creator Lock**:
-Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after Graduation, and the Creator's own wallet claims what has unlocked (ADR 0023, #186).
-At most a fifth of the supply, lasting at least seven days after Graduation, all of it the Creator's and fixed at launch.
+Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked (ADR 0023, #186).
+The clock starts at the buy that sells the curve out, on LaunchLab and on Meteora alike, never at Graduation, which follows it.
+At most a fifth of the supply, lasting at least seven days from the sell-out, all of it the Creator's and fixed at launch.
+On Meteora (ADR 0031) a lock is one of the steps, 5%, 10% or 20% of the supply released all at once 7 or 30 days after the sell-out, on a standard coin alone: the coins wait in the curve's vault and move at Graduation to an escrow of the Locker (Jupiter Lock) in the Creator's name.
 _Avoid_: Vesting (LaunchLab's word for the mechanism), team allocation, dev supply, locked liquidity (that is the pool's, behind a Fee Key)
 
 **Quote Asset**:

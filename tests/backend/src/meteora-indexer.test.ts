@@ -40,7 +40,7 @@ const UNOFFERED_TAX_BPS = 250;
 
 let api: MeteoraApi;
 beforeAll(async () => {
-  api = await startMeteoraApi({ vars: { GRADUATION_KEEPER: "off", INDEXER_POLL_SECONDS: String(POLL_SECONDS), GRADUATION_ALERT_AFTER_SECONDS: String(ALERT_AFTER_SECONDS) } });
+  api = await startMeteoraApi({ GRADUATION_KEEPER: "off", INDEXER_POLL_SECONDS: String(POLL_SECONDS), GRADUATION_ALERT_AFTER_SECONDS: String(ALERT_AFTER_SECONDS) });
 });
 afterAll(async () => {
   await api?.stop();

@@ -8,7 +8,8 @@
 It is everything the API needs to put a coin on Meteora and follow it there, as pure functions with no chain in them: addresses, instructions, quotes and a decoder.
 A coin launches on the Dynamic Bonding Curve (DBC), trades on its curve, graduates into a DAMM v2 pool and trades on there.
 
-- Instructions, one builder each: a config, a launch with an optional First Buy, a curve trade, Graduation's three steps (`create_locker`, `migration_damm_v2`, `withdraw_leftover`), the platform's fee claim and surplus on a curve, a swap on the graduated pool, an addition to the platform's locked position with the lock that follows it, and the position's fee claim.
+- Instructions, one builder each: a config, a launch with an optional First Buy, a curve trade, Graduation's three steps (`create_locker`, `migration_damm_v2`, `withdraw_leftover`), the platform's fee claim and surplus on a curve, a swap on the graduated pool, an addition to the platform's locked position with the lock that follows it, the position's fee claim, and the Creator's claim of a Creator Lock from the Locker's escrow.
+- A Creator Lock's escrow decoded, with what has unlocked of it at any moment as the Locker counts it (`docs/features/creator-lock-meteora.md`).
 - Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted, with the slippage floor the program checks.
 - A buy is always a partial fill, so the buy that completes a curve is charged only for the coins the curve has left.
 - A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap. A trade carries what the curve had raised and what its coin vault held before it, and a swap the pool's reserves before it, which neither program's event says.
@@ -28,7 +29,7 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 
 ## Settings
 
-- The SDK versions, pinned exactly in `packages/chain/package.json`: `@meteora-ag/dynamic-bonding-curve-sdk` 2.0.1 (DBC program 0.2.2) and `@meteora-ag/cp-amm-sdk` 1.5.1 (DAMM v2 program 0.2.5).
+- The SDK versions, pinned exactly in `packages/chain/package.json`: `@meteora-ag/dynamic-bonding-curve-sdk` 2.0.1 (DBC program 0.2.2), `@meteora-ag/cp-amm-sdk` 1.5.1 (DAMM v2 program 0.2.5) and `@meteora-ag/met-lock-sdk` 1.0.1 (the Locker's IDL 0.5.0).
 - The program ids and the DAMM v2 config every Graduation names: `METEORA` in `packages/chain/src/meteora/programs.ts`, taken from the SDK's own constants; the same on devnet and mainnet.
 - `GRADUATION_COMPUTE_UNITS` in `packages/chain/src/meteora/instructions.ts`: 600,000, the SDK's own limit for `migration_damm_v2`.
 - The swap mode of a trade: `curveSwapMode` in `packages/chain/src/meteora/instructions.ts`, a partial fill for a buy and exact-in for a sell.
@@ -42,6 +43,7 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/pda.ts`: `meteoraPdas`, every derived address.
 - `packages/chain/src/meteora/ix.ts`: one instruction from an IDL, by account name.
 - `packages/chain/src/meteora/instructions.ts` and `packages/chain/src/meteora/damm.ts`: the builders, for DBC and for DAMM v2.
+- `packages/chain/src/meteora/creatorLock.ts`: the Locker's escrow of a Creator Lock decoded, a config's lock, and the claim.
 - `packages/chain/src/meteora/state.ts`: the four accounts decoded, and where a curve stands (`curveStatus`, `graduationStep`).
 - `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
@@ -55,6 +57,7 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 
 - `packages/chain/test/meteora/instructions.test.ts`: every builder against the SDK's own transaction for the same call (accounts, flags and bytes, over a recording of devnet) and against the transaction devnet took in the spike.
 - `packages/chain/test/meteora/quotes.test.ts`: every quote against what a devnet trade really paid, on the curve and on the pool, standard and taxed, the completing buy's partial fill included; a liquidity addition against what devnet added.
+- `packages/chain/test/meteora/creatorLock.test.ts`: the escrow devnet made for the spike's locked coin, and the claim against the lock SDK's own transaction.
 - `packages/chain/test/meteora/decode.test.ts`: every record against the spike's devnet transactions and the amounts its README states; all 47 transactions decode.
   And against nine mainnet transactions of 2026-12-10 (`packages/chain/test/fixtures/mainnet`, named in `packages/chain/test/fixtures/transactions.ts`): trades through Jupiter and three other programs on DBC and DAMM v2, four of version 0 and five of version 1, each held to the transaction's own token balances; a router that swaps from an account of its own, for two different wallets; two swaps in one transaction; and the payer left as the trader where no one signer's coins moved.
 - `scripts/web-imports.mjs`, part of `pnpm lint`: an import of either SDK, of Anchor or of the chain package in `apps/web` fails the lint.
@@ -80,4 +83,5 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
 - 2026-12-10, issue #10: its first caller. Added: a trade's reserve and vault before it and a swap's reserves before it in the decoder, the prices, the fee figures, a First Buy quoted from a config not yet on chain, a quote's transfer fees and a pool quote's fee in its parts.
+- 2026-12-10, issue #13: the Creator Lock's escrow and claim, from Meteora's lock SDK; `lockerProgram` beside the other two programs.
 - 2026-12-10, issue #16: the decoder names the wallet behind a routed trade and a Graduation's sender, and is held to nine mainnet transactions through routers, five of them version 1.

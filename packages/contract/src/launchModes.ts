@@ -158,7 +158,9 @@ export const LaunchModeFields = z.object({
   /**
    * A Creator Lock's size in basis points of the supply (1 to the Quote Asset's `creatorLockCapBps`); empty for none.
    * With one, `lockCliffSeconds` and `lockUnlockSeconds` give its schedule (each 0 when left out) and must add up to
-   * seven days at least; without one, both must be left out.
+   * seven days at least; without one, both must be left out. Where `GET /v1/platform` answers `creatorLockSteps` (a
+   * launch on Meteora, ADR 0031) a lock is one of those steps and nothing else: `lockBps` one of the sizes,
+   * `lockCliffSeconds` one of the lock times, `lockUnlockSeconds` left out, and never on a coin with a tax.
    */
   lockBps: wholeField("lockBps"),
   lockCliffSeconds: wholeField("lockCliffSeconds"),
