@@ -63,7 +63,7 @@ The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 - `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
 - `packages/contract` - the zod API contract shared by the API and every client.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
-- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five jobs (graduation watch, Quote Registry, Fee Collector with the Creator Forward and the rebates, Reward Engine, Burn).
+- `apps/api` - the Hono Worker: prepare endpoints, the Indexer, the read API, the operator view, and the Cron Trigger's five crons and sixteen jobs (graduation watch, Quote Registry, Fee Collector, Reward Engine, Burn and what follows each).
 - `apps/web` - Next.js 16 on OpenNext, a pure client of the API; read `apps/web/AGENTS.md` first.
 - `tools/localnet` - the local chain with Raydium's devnet programs; `tools/stack` - the throwaway stack and its stand-ins; `tools/mainnet` - the go-live scripts.
 - `tests/backend` - black-box tests over HTTP and the chain; `tests/ui` - Playwright E2E with a test wallet, plus pixel baselines at 1440 and 390, light and dark.
