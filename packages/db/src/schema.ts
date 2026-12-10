@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { LAUNCH_VENUES, type HoldingWeightStep, type QuoteLabel } from "@launchpad/contract";
 
 /** One row per Launch on our platform, written by the Indexer from the launch transaction. */
@@ -258,6 +258,39 @@ export const curves = pgTable("curves", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
+
+/**
+ * The config registry (stoker-meteora #10, ADR 0031): one row per on-chain config the platform made for new launches
+ * on a venue whose configs are its own. On Meteora that is a Dynamic Bonding Curve config, which pins a Quote Asset, a
+ * Graduation Target and a set of launch options for good, so the registry is keyed by those three: a launch asks for
+ * its key and gets the config's address, made on first use. A config can never be closed or changed, so a row is never
+ * updated or deleted. The Indexer takes a launch, a curve trade or a Graduation for the platform's only when its config
+ * is here (`docs/features/config-registry.md`).
+ */
+export const launchConfigs = pgTable(
+  "launch_configs",
+  {
+    /** The config's address on chain. */
+    config: text("config").primaryKey(),
+    /** The venue the config belongs to. */
+    venue: text("venue", { enum: LAUNCH_VENUES }).notNull(),
+    quoteMint: text("quote_mint").notNull(),
+    /**
+     * The launch options the config carries, by their stable name (`launchOptionsKey` in `packages/chain`): `standard`,
+     * `lock-<basis points>-<days>d` or `tax-<basis points>`.
+     */
+    options: text("options").notNull(),
+    /** The Graduation Target the config pins, in the Quote Asset's raw units. */
+    graduationTarget: numeric("graduation_target", { precision: 40, scale: 0 }).notNull(),
+    /** The transaction that created it; null for a config found on chain already made (the same wallet on another database). */
+    createdSignature: text("created_signature"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One config per venue, Quote Asset, launch options and Graduation Target: a second launch with the same key reuses it.
+    uniqueIndex("launch_configs_key").on(t.venue, t.quoteMint, t.options, t.graduationTarget),
+  ],
+).enableRLS();
 
 /**
  * The Quote Registry: one row per Quote Asset (a quote mint with a LaunchLab GlobalConfig), rewritten by the scheduled refresh.

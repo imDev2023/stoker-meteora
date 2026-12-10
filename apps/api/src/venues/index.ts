@@ -5,11 +5,12 @@ import { eq } from "drizzle-orm";
 import { LAUNCH_VENUES, type LaunchVenue } from "@launchpad/contract";
 import { launches, type Db } from "@launchpad/db";
 import { launchlab } from "./launchlab";
+import { meteora } from "./meteora";
 import type { Venue } from "./venue";
 
 export type * from "./venue";
 
-const VENUES: Record<LaunchVenue, Venue> = { launchlab };
+const VENUES: Record<LaunchVenue, Venue> = { launchlab, meteora };
 
 /** Every venue, in the contract's order: what a job that reads the whole chain goes through (the Indexer, the Fee Collector, the Quote Registry). */
 export const allVenues = (): Venue[] => LAUNCH_VENUES.map((name) => VENUES[name]);

@@ -1,7 +1,7 @@
 # A Launch
 
 - In one line: A Creator fills in one form and signs one transaction, and the coin exists with its bonding curve.
-- Venue: LaunchLab
+- Venue: LaunchLab; a standard coin paired with SOL on DBC
 
 ## What it does
 
@@ -232,6 +232,8 @@ The Meteora rebuild (ADR 0031) replaces the venue under this feature and keeps t
 Issue #9 builds the DBC venue in `packages/chain`, #10 launches the first coin on it through the API, #11 replaces the curve rules with a config registry (a config, not a rule, then pins the shape and the Graduation Target), #13 moves the Creator Lock, #16 the Indexer's shape check, #18 the launch form's steps and words, and #19 removes the LaunchLab path; each slice updates this record as it moves the feature.
 
 ## History
+
+- 2026-12-10, issue #10: on a deployment whose `LAUNCH_VENUE` is `meteora` the same endpoint prepares a launch on a DBC config made on first use (`docs/features/config-registry.md`, `docs/features/meteora-api-venue.md`). The prepare endpoint asks the venue for the config before it stores the picture and the metadata, where it asked after; `config` is on every coin the read API answers.
 
 - 2026-09-27: the launch backend, then the launch modes (the First Buy, the airdrop and same-coin retries through drafts and derived mint keys), in stoker's first commits.
 - 2026-10-02, stoker#46 (PR stoker#52): the form offers an airdrop only to wallets the operator allowed, and gains its disclaimer.

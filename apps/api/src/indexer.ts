@@ -55,7 +55,7 @@ export async function indexTransactions(db: Db, cfg: Config, txs: RawTransaction
 async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result: IndexResult) {
   // A transaction is one venue's or nobody's: each venue decodes only its own programs' events, in the order they ran.
   for (const venue of allVenues()) {
-    for (const e of venue.decode(tx, cfg)) {
+    for (const e of await venue.decode({ db, cfg }, tx)) {
       if (e.kind === "pool_trade") result.traded += await indexPoolTrade(db, e);
       else if (e.kind === "platform_fees") await indexPlatformFees(db, e);
       else if (e.kind === "launch") result.launched += await indexLaunch(db, cfg, venue.name, e);

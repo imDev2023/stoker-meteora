@@ -208,6 +208,7 @@ function toSummary(cfg: Config, r: Row, creatorTier: CoinCreatorTier | null = nu
   return {
     chain: l.chain as Chain,
     venue: l.venue,
+    config: l.config,
     mint: l.mint,
     pool: l.pool,
     creator: l.creator,
