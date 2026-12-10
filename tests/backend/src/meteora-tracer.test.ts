@@ -72,10 +72,11 @@ describe("a standard coin on Meteora, through the API", () => {
   let trader: Keypair;
   let graduated: LaunchSummary;
 
-  it("offers SOL to launch against and nothing else yet, and states the fees a trader pays as the configs carry them", () =>
+  it("offers SOL to launch against, first of all, and states the fees a trader pays as the configs carry them", () =>
     api.on(async () => {
+      // What else it offers, and at which Graduation Target, is `meteora-quotes.test.ts`.
       const quotes = await listQuotes();
-      expect(quotes.filter((q) => q.launchable).map((q) => q.mint)).toEqual([WSOL]);
+      expect(quotes[0]).toMatchObject({ mint: WSOL, launchable: true, graduationTarget: { raw: env().platform.graduationTargetLamports } });
       const p = await platformInfo();
       // A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Meteora's (ADR 0031).
       expect(p.platformFeeBps).toBe(80);
@@ -161,7 +162,8 @@ describe("a standard coin on Meteora, through the API", () => {
     }));
 
   it("refuses what this venue does not launch yet, in words for the Creator, before anything is made", async () => {
-    const otherAsset = (await listQuotes()).find((q) => q.mint !== WSOL)!.mint;
+    // A mint that is on nobody's list.
+    const otherAsset = Keypair.generate().publicKey.toBase58();
     await api.on(async () => {
       const creator = (await fundedWallet(1)).publicKey.toBase58();
       const taxed = await prepare({ creator, rewardTax: "300" });
@@ -170,7 +172,7 @@ describe("a standard coin on Meteora, through the API", () => {
       const locked = await prepare({ creator, lockBps: "1000", lockCliffSeconds: String(7 * 86_400) });
       expect(locked.status).toBe(400);
       expect(((await locked.json()) as { error: string }).error).toMatch(/Creator Lock isn't open/);
-      // No other asset is in this API's Quote Registry, so a launch paired with one of the suite's own is no launch here.
+      // A launch pairs with what the Quote Registry lists, and with nothing else.
       const paired = await prepare({ creator, quoteMint: otherAsset });
       expect(paired.status).toBe(400);
       expect(((await paired.json()) as { error: string }).error).toMatch(/isn't a Quote Asset/);

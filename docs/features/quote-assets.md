@@ -1,12 +1,12 @@
 # Quote Assets
 
 - In one line: The existing asset a Launch is priced and traded against: SOL, a stablecoin, a tokenized stock or any other mint the venue quotes.
-- Venue: LaunchLab
+- Venue: LaunchLab, and DBC where new launches go to Meteora
 
 ## What it does
 
 A Quote Asset is the existing asset a Launch is priced and traded against: SOL, a stablecoin, a tokenized stock or any other mint the venue quotes.
-This record covers Solana as the product stands today, on Raydium LaunchLab.
+This record covers Solana: first as the product stands on Raydium LaunchLab, then what differs on a deployment whose new launches go to Meteora ("On Meteora", issue #11).
 
 What a Creator, a trader and the operator can rely on:
 
@@ -25,6 +25,21 @@ What a Creator, a trader and the operator can rely on:
 10. A Quote Asset with a public market names the Market behind it as TradingView names it, so the asset's page can chart it.
 11. The list is ordered for a Creator: SOL first, then what can be launched against, then the rest, the deepest market first.
 12. The site shows all of it: the launch form's chooser, the assets directory, an asset's own page, the board's "Paired with" filter and a coin page's "Further information".
+
+On Meteora, where `LAUNCH_VENUE` is `meteora` (issue #11, ADR 0031), the promises above hold with these differences:
+
+1. A Quote Asset needs nobody's GlobalConfig. The list is SOL and every mint the price source's own list offers: Jupiter's verified tokens, the deepest thousand markets first, or the static token list on a chain with no market.
+2. An SPL Token mint can always be paired. A Token-2022 mint can be paired when every extension of it is one the Dynamic Bonding Curve takes by itself (its metadata, or a transfer fee that is zero for good), or when Meteora has made its token badge for the mint, as it has for most tokenized stocks on mainnet.
+3. A Token-2022 mint that needs a badge and has none is listed and not offered (`launchable` false, with the reason), and a launch prepared against it is refused with the same words. So is a badged mint that charges a fee on transfers, or whose issuer still can.
+4. Each priced asset has one offered Graduation Target, which every launch paired with it carries, and it moves only when the target at the latest price has left a 5% band around it; `docs/features/config-registry.md` owns that rule and the configs.
+5. `globalConfig` on `GET /v1/quotes` is the launch config a standard coin paired with the asset launches on at that target, made or not, and null for an asset that cannot be paired.
+6. Nothing is written on chain by a refresh: there is no curve rule. Promise 6 becomes the config itself, which pins the launch shape and the target for every coin on it.
+7. No coin has a Creator Lock yet, so every asset's cap is 0, and no referral share is paid.
+
+On either venue, two rules of issue #11 (asked by the launch record's findings, #37):
+
+- A refresh that gets no price for SOL changes no row, no rule and no offered target, and fails, which raises the job's alert until a refresh succeeds. Every other asset's target is worked out through SOL's price, so before this a run without it took every asset for unpriced and closed every curve rule.
+- A stored price has an age limit. An asset whose price was stored longer ago than `QUOTE_PRICE_MAX_AGE_SECONDS` takes no new launches, on the list and at the prepare endpoint alike, until a refresh stores a fresh one. SOL is never stale: its target is the setting itself.
 
 Out of this record, each with its own record:
 
@@ -50,6 +65,14 @@ Out of this record, each with its own record:
 - The owner, 2026-10-10: a Quote Risk Label informs and never blocks, and is shown as further information, never beside an asset's name (`CONTEXT.md`).
 - stoker#124: the Market behind an asset is data checked by hand against TradingView's symbol search, never read from a name.
 - ADR 0005 as the owner accepted it names the 10% band, the five-minute refresh, the 120 rule writes a run and the 85 SOL target.
+- ADR 0031 (owner, 2026-12-09), "Quote Assets" and "Configs": the Quote Registry's rule for which assets are offered carries over, no GlobalConfig of Raydium's is needed, so the wedge becomes "any SPL mint the registry prices"; a Token-2022 Quote Asset with extensions is offered only when Meteora has badged it; a stale Graduation Target is a new config.
+- Meteora's own rule for quote mints, "DBC Token 2022 Support" (program 0.2.2), as the Jupiter and Meteora knowledge base mirrors it: which Token-2022 extensions need no badge, that a badge is the first account after a config's and a launch's own, and that a fee-bearing quote mint needs a Compounding config.
+- Agent's calls of issue #11, the owner's to overrule:
+  - The list on Meteora is the price source's own list, cut to the deepest thousand of Jupiter's verified tokens (3,840 on 2026-12-10). Every listed mint is read, priced and labelled on every refresh, which is why it is cut; no ADR names the figure.
+  - An asset that cannot be paired is still listed, with the reason, as an unpriced asset always was, rather than left off the list.
+  - A Quote Asset that charges a transfer fee is not paired on Meteora in this slice, badge or no badge. DBC takes one only on a config whose graduated pool is Compounding and that has no Creator Lock, which is a taxed coin's config; LaunchLab paired with such assets, and 33 of mainnet's 573 were of that kind on 2026-10-15.
+  - A stored price is stale after 900 seconds, three missed refreshes, where a deployment sets nothing; a stack whose refresh runs only when asked sets a day.
+  - A stale price stops a launch even when the live price could be had: the list and the prepare endpoint then say the same thing, and a registry that has stopped refreshing has also stopped following badges, fees and bands.
 - No ADR or settled verdict names the label threshold of 100,000 USD, the chooser's order or the Jupiter client's retry figures; they are the code's own.
 
 ## Settings
@@ -68,7 +91,10 @@ The Graduation Target and prices:
 | Ids a Jupiter call carries | `JUPITER_PRICE_IDS_MAX`, `JUPITER_TOKEN_IDS_MAX` in `apps/api/src/quotes/pricing.ts` | 50 and 100 | a code change |
 | Retries of a call refused with 429, and the longest wait | `JUPITER_RETRIES`, `JUPITER_WAIT_MAX_MS` in the same file | 3 and 15,000 ms | a code change |
 | The precision of a price in SOL | `RATIO_SCALE` in the same file | 18 decimal places | a code change |
-| How stale a stored price may be | no setting exists | a stored price is as old as the last refresh (`price.at`); a launch never uses it, it prices live | - |
+| How stale a stored price may be | `QUOTE_PRICE_MAX_AGE_SECONDS`, read by `config()` in `apps/api/src/env.ts`; its default is `QUOTE_PRICE_MAX_AGE_DEFAULT_SECONDS` there | 900 seconds where unset (devnet); 86,400 in the local block of `apps/api/wrangler.jsonc` and on a test stack (`tools/stack/src/index.ts`), whose refresh runs only when asked | the owner, by a deploy |
+| Which mints are listed on Meteora | `QuoteMarket.listed` in `apps/api/src/quotes/pricing.ts`: Jupiter's `/tokens/v2/tag?query=verified`, or the keys of `QUOTE_TOKEN_LIST` for the static source | devnet's list verifies SOL and one USDC clone | the owner: the list of a static source by a deploy, Jupiter's by Jupiter |
+| How many of Jupiter's verified tokens are listed | `JUPITER_LISTED_MAX` in the same file | 1,000, the deepest markets first | a code change |
+| Rows in one upsert of the refresh | `UPSERT_ROWS` in `apps/api/src/quotes/registry.ts` | 500 | a code change |
 
 The refresh and the curve rules:
 
@@ -117,7 +143,10 @@ The module is `apps/api/src/quotes`, and other code reaches it through four thin
 - `apps/api/src/quotes/registry.ts` - `refreshQuoteRegistry`: asks the venue of new launches for its Quote Assets (`Venue.quoteAssets`), reads the mints, prices them, computes each target, has the venue bring its launch rules in line and read them back (`Venue.syncLaunchRules`), and upserts `quote_assets`.
 - `apps/api/src/venues/launchlab/quotes.ts` - LaunchLab's half since #21 (`docs/features/venue-seam.md`): every GlobalConfig is a Quote Asset, and both rule groups of each asset are brought in line.
   Rule writes are packed one asset a transaction, sent four at a time with a fresh blockhash a batch, missing rules first, and the run's summary counts what landed (`ruleWrites`, `ruleWriteFailures`, `rulesMissing`).
-- `apps/api/src/quotes/assets.ts` - the read side and the launch side: `toQuoteAsset` (with `launchable` and `reason`), `byPickerOrder`, `priceLaunch` (the live price, then the venue's read of the rule on chain, `Venue.launchTerms`, 400, 422 or 503 in words) and `launchQuoteAsBuilt` (a draft retried at the target it was prepared with).
+- `apps/api/src/quotes/assets.ts` - the read side and the launch side: `toQuoteAsset` (with `launchable` and `reason`), `stalePrice` (the age limit, in words), `byPickerOrder`, `priceLaunch` (the stale check, the live price, then the venue's read of the chain, `Venue.launchTerms`, which answers the target the launch carries; 400, 422 or 503 in words) and `launchQuoteAsBuilt` (a draft retried at the target it was prepared with).
+- `apps/api/src/venues/meteora/quotes.ts` - Meteora's half since #11: the list, each asset's offered target and its band, and why an asset cannot be paired (`docs/features/config-registry.md`).
+- `apps/api/src/venues/meteora/pairing.ts` - `quotePairings`: reads each mint and Meteora's token badge for it and says whether DBC takes it, in the Creator's words.
+- `packages/chain/src/meteora/quoteMint.ts` - the rule itself, with no chain in it: `quoteMintStanding`, `isTokenBadge` and `tokenBadgeData`.
 - `apps/api/src/quotes/pricing.ts` - the `QuoteMarket` interface with its two sources, `jupiterMarket` and `staticMarket`, the exact decimal arithmetic and `graduationTargetRaw`.
 - `apps/api/src/venues/launchlab/rules.ts` - the band arithmetic: `bandAround`, `needsRecentre`, `ruleUpdate`, `bandOf`, `lockCapOf`, `targetFits` and `launchBlocker`, the one place a refusal's words are written.
 - `apps/api/src/quotes/categories.ts` - `quoteCategory` and `quoteIssuer`.
@@ -127,7 +156,7 @@ The module is `apps/api/src/quotes`, and other code reaches it through four thin
 - `packages/chain/src/shape.ts` - what a rule group holds: `standardLaunchConstraints`, `rewardLaunchConstraints`, `closedLaunchConstraints`, `pinsLaunchShape`, `graduationBandOf`, `maxLockBpsOf`, `creatorLockCapBps`.
 - `packages/chain/src/lookup.ts` - `platformLookupAddresses`: the four addresses each listed Quote Asset adds to the Platform Lookup Table.
 - `packages/contract/src/quotes.ts` - the shapes every client reads: `QuoteRef`, `QuoteAsset`, `QuoteLabel`, `QuoteMarket`, `GraduationTarget`.
-- `packages/db/src/schema.ts` - the table `quote_assets`, one row per mint: the GlobalConfig, the price and `priced_at`, `graduation_target`, the band as read back (`rule_min`, `rule_max`), `creator_lock_cap_bps`, `max_share_fee_rate`, `liquidity_usd`, the labels with `labels_slot`, and `refreshed_at`.
+- `packages/db/src/schema.ts` - the table `quote_assets`, one row per mint: the GlobalConfig (on Meteora the standard coin's launch config, or null), the price and `priced_at`, `graduation_target`, the band as read back (`rule_min`, `rule_max`), `creator_lock_cap_bps`, `launch_blocker` (why the venue cannot pair the mint, on Meteora), `max_share_fee_rate`, `liquidity_usd`, the labels with `labels_slot`, and `refreshed_at`.
   A row is upserted and never deleted.
 
 Who calls it:
@@ -164,6 +193,14 @@ The backend suite, `tests/backend/src/quotes.test.ts`:
 - Promise 10: "names the market behind each Quote Asset as TradingView does, from the issuer's ticker or the mint, never a name".
 - "buys and sells in USDC's raw units, with every fee paid in USDC, and indexes the trades" holds trading in a non-SOL Quote Asset.
 
+On Meteora, `tests/backend/src/meteora-quotes.test.ts`, on an API that prices through a source the file moves by hand (`tests/backend/src/priceStandIn.ts`, in Jupiter's own shapes, so `jupiterMarket` is the client under test):
+
+- The list is SOL and every mint of the source's list, SOL first; each priced asset has its target in its own raw units (6, 8 and 9 decimals) and a config address nobody has paid for.
+- A Token-2022 mint with a live transfer fee and no badge, and a listed mint without a price, are listed, not offered, say why, and a launch prepared against either is refused with 422 and makes nothing.
+- A coin pairs with a stablecoin, a low-priced asset, a Token-2022 mint with no extensions, and a tokenized stock by the badge the local chain plants: it launches, trades in the asset's units, and graduates.
+- A refresh with no SOL price fails, leaves every row and every offer as they were, raises the `quote-registry` alert, and the next good refresh resolves it; a coin paired with SOL still launches meanwhile.
+- An asset whose stored price is two days old takes no launch, on the list and at the prepare endpoint, until a refresh; SOL with the same age is still offered.
+
 Other backend files:
 
 - Promise 8: `tests/backend/src/board.test.ts`, "puts every local Quote Asset in its category, by mint address, issuer authority or the token list's tags", with "filters by Quote Asset, category, status and Creator" and "filters by a stock issuer, finer than the category".
@@ -179,8 +216,9 @@ The UI suite (darwin only, never in CI):
 
 Not tested:
 
-- `jupiterMarket`: no suite prices through it, since every test stack uses `PRICE_SOURCE` `static`; its paging, its pacing by the rate-limit headers, its retry of a 429 and the prescaled price of a ScaledUiAmount mint run only on a dev stack against the stand-in and on a live deploy.
-- The price source failing during a launch (503 "Prices are unavailable right now") and during a refresh (the run fails and the rows stay as they were): not tested.
+- `jupiterMarket`: only `meteora-quotes.test.ts` prices through it; its paging, its pacing by the rate-limit headers, its retry of a 429, the cut of its verified list to the deepest thousand and the prescaled price of a ScaledUiAmount mint run only on a dev stack against the stand-in and on a live deploy.
+- The price source failing outright during a launch (503 "Prices are unavailable right now") and during a refresh: not tested; a refresh that gets no SOL price is.
+- On Meteora: a badge closed, or a fee started, between a refresh and a launch (the launch reads the chain again); a badged mint that charges a fee; a target too small or too large for a config; an asset priced by a real Jupiter.
 - The pacing of rule writes: `QUOTE_RULE_WRITES_MAX`, missing rules first, four sends at a time and the counts of what landed and failed are not tested, since every stack writes all its rules in one run.
 - The refusals "priced too high", "priced too low" and "price moved since its launch rules were last set", and a draft retried after its band moved ("prepared at an earlier price"): not tested.
 - Promise 11 beyond SOL first: the deepest market first among launchable assets is not tested by the backend suite.
@@ -197,6 +235,13 @@ Adding a Quote Asset:
 3. If it should launch with a First Buy or be bought with SOL, extend the Platform Lookup Table with `tools/mainnet/lookup-table.ts` (a table holds 256 addresses, so SOL and the busiest assets only).
 4. Give it its kind where no authority or tag does: a pinned mint or an issuer's authority in `apps/api/src/quotes/categories.ts`.
 5. Give it a chart: a line in `STOCKS` or `COINS` of `apps/api/src/quotes/markets.ts`, checked against TradingView's symbol search by hand.
+
+On Meteora (issue #11):
+
+- Adding an asset is adding it to the price source's list: on a static source a line in `QUOTE_TOKEN_LIST` and a price in `QUOTE_PRICES_USD`; with Jupiter, the mint being verified and among the deepest `JUPITER_LISTED_MAX`. A Token-2022 mint with issuer extensions also needs Meteora's token badge, which only Meteora grants (its Token 2022 whitelist request form, then a support ticket).
+- Another list (a file of mints, an on-chain registry) is another implementation of `QuoteMarket.listed`; nothing else names where the list comes from.
+- Pairing with an asset that charges a transfer fee needs a config whose graduated pool is Compounding, as a taxed coin's is: build that config in `packages/chain/src/meteora/config.ts`, then lift the refusal in `apps/api/src/venues/meteora/pairing.ts`, with a test on a badged, fee-bearing mint.
+- The age limit: `QUOTE_PRICE_MAX_AGE_SECONDS`. It must stay above the refresh's own interval, or every asset is stale between two runs.
 
 Switching one asset off:
 
@@ -228,7 +273,7 @@ Changing a category, a label or a market:
 Changing the price source:
 
 - A new source is a third implementation of `QuoteMarket` in `apps/api/src/quotes/pricing.ts`, picked in `quoteMarket` of `apps/api/src/env.ts`; it must leave out what it cannot price reliably, never guess, and give a ScaledUiAmount mint's price per raw unit.
-- If the source prices nothing for SOL, every other asset loses its target and the refresh closes every rule.
+- If the source prices nothing for SOL, the refresh changes nothing and fails with the job's alert (issue #11); a source that never prices SOL fails every run.
 
 Repeated figures, each a hazard when its home changes (none is changed by this record):
 
@@ -253,11 +298,10 @@ What cannot change:
 - Which mints are Quote Assets is Raydium's, as long as the venue is LaunchLab.
 - The `curve_rule_manager` and `restrict_curve_param` are the cold admin key's.
 
-What the Meteora rebuild moves:
+What the Meteora rebuild still moves:
 
-- Under ADR 0031 (accepted 2026-12-09, not built) no GlobalConfig of Raydium's is needed: a Quote Asset is any SPL mint the registry prices, a curve rule becomes a DBC config that pins the asset and its Graduation Target, made lazily on first use, and a stale target is a new config.
-- Issue #11 (the config registry) moves the registry, the targets and the rules; issue #19 removes LaunchLab's path; issue #18 changes the site's words that name Raydium.
-  The slice that moves the feature updates this record.
+- Issue #11 built Meteora's half beside LaunchLab's; issue #19 removes LaunchLab's path, and with it the curve rules, the GlobalConfig listing and the settings that only they read; issue #18 changes the site's words that name Raydium (the asset page still labels `globalConfig` "Raydium GlobalConfig", and hides the line when it is null).
+- The two halves must not refresh one database: a refresh writes the rows of the venue new launches use over the table.
 
 ## History
 
@@ -275,3 +319,4 @@ What the Meteora rebuild moves:
 - 2026-12-08, stoker#329: the assets section opens on an asset's page with a picker; the directory moves to `/assets/all` (stoker#325).
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the curve rules and the GlobalConfig listing moved behind the venue seam (`apps/api/src/venues/launchlab/rules.ts` and `apps/api/src/venues/launchlab/quotes.ts`); the registry's rows and every refusal are unchanged.
+- 2026-12-10, #11: Meteora's half. The list is the price source's own, a mint is paired by DBC's rule for Token-2022 and Meteora's token badge, each asset has one offered target with a 5% band, a refresh with no SOL price changes nothing and alerts, and a stored price goes stale after `QUOTE_PRICE_MAX_AGE_SECONDS`. Migration `0042`.

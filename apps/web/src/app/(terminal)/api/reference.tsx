@@ -346,6 +346,10 @@ export const SECTIONS: readonly Section[] = [
           </>
         ),
       },
+      {
+        endpoint: "GET /operator/configs",
+        text: <>Every launch config the platform has made, newest first: the Quote Asset, the launch options and the Graduation Target it pins, its age, what it cost (<C>costLamports</C>, as the Ledger&apos;s <C>launch_config</C> entry has it), the coins launched on it, and whether new launches are still prepared on it (<C>offered</C>).</>,
+      },
       { endpoint: "GET /operator/jobs?job=", text: <>Job runs and unsettled job transactions.</> },
       {
         endpoint: "POST /operator/jobs/:job",

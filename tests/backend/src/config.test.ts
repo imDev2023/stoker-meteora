@@ -80,6 +80,7 @@ describe("mainnet configuration", () => {
     const bads: Record<string, string>[] = [
       { PRICE_SOURCE: "static" },
       { SOL_ROUTE_SOURCE: "raydium-cpmm" },
+      { SOL_ROUTE_SOURCE: "meteora-damm-v2" },
       { RPC_URL: "http://127.0.0.1:8899" },
       // The gateway is in every coin's on-chain URI for good; a stand-in or a plain-http one must never reach mainnet.
       { ARWEAVE_GATEWAY_URL: "http://127.0.0.1:8797" },
