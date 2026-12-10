@@ -37,6 +37,7 @@ What a visitor, a Creator, a trader and the operator can rely on:
 - A new coin has a price and a market cap before anyone trades: its market opens at the curve's starting price.
 - A coin's price, market cap, 24h volume and day's change follow every trade, on the curve and on into its pool after Graduation, on the board (`GET /v1/launches`) and on its own summary (`GET /v1/launches/:mint`).
 - `GET /v1/launches/:mint/trades` lists a coin's trades newest first, each with its venue (`curve` or `pool`), side, amounts, fees, price after and any referral.
+  It answers a page of `limit` trades and `next`, the cursor of the page after it (null on the last): asked again with `before` set to it, the list goes on from the trade after the page's last, so a client reads a coin's whole history, in one order whatever the page's size (#40).
 - `GET /v1/launches/:mint/candles` answers open, high, low, close and volume candles in six intervals, built from the trades on each request.
   Each candle opens at the price before its first trade, so candles join up, and a chart pages back with `before` and `limit`.
 - `GET /v1/launches/:mint/holders` lists the coin's largest holders and what the Creator holds, read from the chain and not from the trades, since coins also move by transfers, airdrops and Reward Tax.
@@ -99,7 +100,7 @@ Secrets are named, never shown.
 | The candle intervals | `CANDLE_INTERVALS` in `packages/contract/src/trades.ts` | `1m`, `5m`, `15m`, `1h`, `4h`, `1d`; `5m` when none is named | a code change (copies, see the hazards) |
 | Each interval's width in SQL | `BUCKET` in `apps/api/src/routes/trades.ts` | `1 minute` to `1 day`, binned from the Unix epoch in UTC | a code change |
 | Candles per answer | `CANDLES_MAX` in `packages/contract/src/trades.ts` | 500 at most, and 500 when `limit` is not given | a code change |
-| Trades per answer | inline in `GET /launches/:mint/trades` in `apps/api/src/routes/trades.ts` | 50 unless `limit` is given, 100 at most; there is no paging past the newest 100 | a code change |
+| Trades per page | `TradeListQuery` and `TRADES_PAGE_MAX` in `packages/contract/src/trades.ts` | 50 unless `limit` is given, 100 at most; anything else answers 400 | a code change |
 | Holder accounts read | `HOLDER_ACCOUNTS` in `apps/api/src/routes/launches.ts` | 20, which is all `getTokenLargestAccounts` returns | cannot rise without another source |
 | The board's page | `LAUNCH_LIST_MAX`, the `limit` default and the `offset` cap in `packages/contract/src/board.ts` | 100 at most, 50 by default, offset up to 10,000 | a code change |
 | The board's search length | `LAUNCH_SEARCH_MAX` in `packages/contract/src/board.ts` | 64 characters | a code change |
@@ -182,6 +183,7 @@ The site's readers: `apps/web/src/lib/api.ts` (`listTrades`, `getCandles`, `getH
 - The decoder on mainnet's own transactions of 2026-12-10 (`packages/chain/test/meteora/decode.test.ts`, fixtures under `packages/chain/test/fixtures/mainnet`): trades through Jupiter and three other routers on DBC and DAMM v2, in version 0 and version 1 transactions, each held to the transaction's own balances; a router that swaps from an account of its own, where the trader is the signer whose coins moved; two swaps one program made in one transaction.
 - The webhook writes a Launch once however often it is delivered, the fast path indexes a reported signature, a delivery without the secret is refused with 401, and a launch on another platform is ignored: `tests/backend/src/launch.test.ts` ("indexing").
 - Curve progress, the trade list and the candles follow the trades through the webhook and the fast path; a candle opens at the price before its first trade; `before` and `limit` page whole candles; a `limit` of 0 or 501 and a `before` that is no number answer 400: `tests/backend/src/trade.test.ts` ("follow the indexed trades").
+- The trade list pages past its newest hundred: 105 trades of one coin, eight to a slot at times, read 100 and then 5, and again seven at a time in the same order with none twice and none skipped; the default page is the newest 50; a `limit` of 0, 101, 1.5 or no number and a `before` that is no cursor answer 400; a coin nobody launched answers an empty page: `tests/backend/src/trade-list.test.ts` (#40).
 - Trades delivered again and in the wrong order leave the same rows and the same curve; a trade on another platform's curve is ignored: `tests/backend/src/trade.test.ts` ("stay the same however often and in whatever order trades are delivered", "ignore trades on curves of other platforms").
 - A Graduation is written from the migration, pool trades carry on the same history, candles and price, replays are no-ops, and another platform's migration and pool swaps are ignored: `tests/backend/src/graduation.test.ts` ("Graduation", "trading after Graduation").
 - The backfill indexes a migration the webhook missed, indexes pool trades the webhook never delivered until the window closes and not after, and counts a late delivery once: `tests/backend/src/graduation.test.ts` ("the graduation watch").
@@ -202,7 +204,8 @@ Not tested:
 - Pool swaps delivered before their migration being picked up when the Graduation is indexed (the history read inside `indexTransaction`); the tests deliver the migration first.
 - The fast path's 404 for a signature the node has not seen, and its 400 for a malformed signature.
 - A webhook body that is not an array answering 400.
-- An unknown candle `interval` answering 400, and the trade list's `limit` bounds.
+- An unknown candle `interval` answering 400.
+- The trade list's paging on an EVM coin, whose trades order by their place in the block: the cursor's comparison is written for both chain families and run on Solana's alone.
 - The `inLaunchSlot` count above zero (the tests' buys land in later slots).
 - The Sniper list's cut at 50.
 - The operations wallet's buys being left out of the Snipers (its leaving the board's holder count is held by `tests/backend/src/earnings-burn.test.ts`).
@@ -287,7 +290,7 @@ Hazards: figures written in more than one place.
 - The candle intervals are listed in `CANDLE_INTERVALS` and again by hand in `BUCKET` and the 400 sentence (`apps/api/src/routes/trades.ts`), `BUCKET_SECONDS` (`apps/api/src/routes/marks.ts`), `RESOLUTION` (`apps/web/src/lib/datafeed.ts`), `INTERVAL_LABEL` (`apps/web/src/components/CoinChart.tsx`) and the API page (`apps/web/src/app/(terminal)/api/reference.tsx`).
 - The default interval `5m` is in `CandleQuery` (`packages/contract/src/trades.ts`) and again in the route's own parse (`apps/api/src/routes/trades.ts`).
 - `CANDLES_MAX` is repeated as "500 at most" on the API page and as `limit=501` in `tests/backend/src/trade.test.ts`.
-- The trade list's default of 50 is in the route and again as `?limit=50` in `apps/web/src/lib/api.ts`.
+- The trade list's default of 50 is in `TradeListQuery` and again as `?limit=50` in `apps/web/src/lib/api.ts`; the site reads the first page alone and ignores `next`.
 - The day is `interval '24 hours'` four times in `apps/api/src/routes/launches.ts` (the board's volume and day's change, and the two lists of Quote Assets in use) and once in `apps/api/src/routes/stats.ts`, beside `SPARKLINE_POINTS` (24); the Flywheel's pick in `apps/api/src/burn/engine.ts` writes the same literal for its own window; `tests/backend/src/board.test.ts` writes 24 and 23 by hand.
 - The Snipe Window's default of 5 is `SNIPE_WINDOW_DEFAULT_SLOTS`, and is written again in words in `CONTEXT.md`, in ADR 0013 and in the comment on `SNIPE_WINDOW_SLOTS` in `apps/api/src/env.ts`.
 - The backend stack's window of 40 is set in `tools/stack/src/index.ts` and repeated in `tests/backend/src/trust.test.ts` and `tests/backend/src/marks.test.ts`; the UI stack's 100,000 is in `tests/ui/src/global-setup.ts`.
@@ -338,3 +341,4 @@ What the Meteora rebuild moves (ADR 0031, accepted 2026-12-09):
 - 2026-11-29, stoker#307: the trust figures answer for an EVM coin, with the Snipe Window in seconds there (stoker#256).
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the Indexer decodes through every venue (`Venue.decode`) and writes each Launch's `venue` and `config`; what it stores for a LaunchLab coin is unchanged.
+- 2026-12-10, #40: the trade list pages by a cursor (`next`, `before`) and takes its `limit` through the contract (`TradeListQuery`); a `limit` outside 1 to 100, once clamped in silence, answers 400.

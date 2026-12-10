@@ -106,3 +106,21 @@ describe("mainnet configuration", () => {
     await onMainnet("https://api.example.com", { SWEEP_FLOAT_LAMPORTS: "1000000" }, async (url) => expect(await health(url)).toBe(500));
   });
 });
+
+describe("a setting that counts things", () => {
+  it("is refused in its own words when it is no whole number above zero, never as a number of seconds", async () => {
+    const h = env();
+    for (const name of ["QUOTE_RULE_WRITES_MAX", "FLYWHEEL_TOP_N"]) {
+      const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, [name]: "many" } });
+      try {
+        expect((await fetch(`${api.url}/health`)).status, name).toBe(500);
+        // The reason is the operator's to read, in the Worker's log; a caller is told nothing of the configuration.
+        const said = async () => api.log().split("\n").find((line) => line.includes(`${name} must be`)) ?? null;
+        for (let i = 0; i < 50 && !(await said()); i++) await new Promise((r) => setTimeout(r, 100));
+        expect(await said(), name).toContain(`${name} must be a whole number above zero (got many)`);
+      } finally {
+        await api.stop();
+      }
+    }
+  }, 120_000);
+});

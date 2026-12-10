@@ -13,7 +13,7 @@ The API refuses to start on mainnet until the settings below are right (`apps/ap
 ## 0. Before anything is created on mainnet
 
 - **owner** #7: the product name, the domain and the Platform Token ticker. The PlatformConfig's `name`, `web` and `img` and every coin's metadata URL carry them, and none can change afterwards.
-- ADR 0005 is accepted (owner, 2026-10-04): the hot operations wallet writes every curve rule, and pays about 2 SOL of rent for mainnet's 571 GlobalConfigs.
+- ADR 0005 is accepted (owner, 2026-10-04): the hot operations wallet writes every curve rule, and pays the rent of a rule account for each of mainnet's 571 GlobalConfigs (about 2 SOL as counted then; section 1's funding table has today's figure).
 - **owner** A devnet dress rehearsal (section 11) with the mainnet configuration flags on, since the local chain cannot prove Raydium's crank, Jupiter or Helius.
 
 ## 1. Keys and wallets (owner)
@@ -43,7 +43,7 @@ Funding the operations wallet, in SOL, before the first refresh:
 
 | Need | About |
 | --- | --- |
-| Curve rule accounts, one per GlobalConfig (ADR 0005) | 0.003 each, 2 for all 571 |
+| Curve rule accounts, one per GlobalConfig (ADR 0005) | 0.002 each, 1.15 for all 571: an account of two groups is 646 bytes, and the sum is in `docs/agents/traps/chain.md` |
 | Platform Lookup Table (section 3) | 0.02 |
 | Fee vault and token account rents as Quote Assets get their first trade, Reward Round payouts (network fees and holders' new coin accounts), Burn and Flywheel network fees | keep the `SWEEP_FLOAT_LAMPORTS` float: 1 SOL as `apps/api/wrangler.jsonc` sets it, and the variable has no default in code (`apps/api/src/env.ts` refuses a missing one) |
 | A margin | 5 in total is comfortable |
