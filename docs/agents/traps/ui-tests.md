@@ -45,6 +45,9 @@ The text is the original's, one sentence a line.
 
 ## Flows and fixtures
 
+- A chart's "Posts" toggle and its legend's "Post on X" are drawn only once a marks answer has carried a post (#33, since the Mentions are off and a coin without a post has nothing behind that control): they arrive after the chart is ready, so a shot or a check of a coin with a post waits for the toggle (`coin-traded.png` does), and a new post on another seeded coin changes every shot of that coin's page.
+- `getByRole("alert")` also matches Next's route announcer (`#__next-route-announcer__`, an empty alert on every page) and fails on strict mode: read a page's own alert from its form or its region (`operator.spec.ts`).
+
 - A test that types into the trade panel right after connecting must first wait for the panel's "Pay with" choice to settle: the panel never switches under a typed amount.
 - Fill the launch form's airdrop only after the wallet is allowed and connected: the option appears once `launch-permissions` answers.
 - The header and footer link to Stoker's X and Telegram (`apps/web/src/lib/site.ts`, placeholder URLs until the owner replaces them) under the names "X" and "Telegram", which the launch form's fields and a coin page's links share: a test locator for those must be scoped (`getByRole("textbox")`, `getByRole("article")`), or it matches two or three elements.
