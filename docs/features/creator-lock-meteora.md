@@ -25,7 +25,7 @@ A coin launched on LaunchLab keeps the lock of `docs/features/creator-lock.md` u
   The escrow can be cancelled only by its maker, which is DBC's own authority, and DBC has no instruction that cancels one.
   The recipient alone may name another recipient: a Creator can hand the right to claim to another wallet, and the coins stay locked until the same moment.
 - The whole lock is released at one moment, one second after the cliff ends.
-  DBC refuses a lock with no period, so a lock released whole is written as all but one raw unit at the cliff and the last unit a second later; the API names that second as the release and refuses a claim before it, so a claim always pays the whole lock.
+  DBC refuses a lock with no period, so a lock released whole is written as all but one raw unit at the cliff and the last unit a second later; the API names that second as the release and refuses a claim before it, so a claim pays the whole lock.
 - A claim is signed and paid for by the Creator's own wallet; nothing goes through the operations key.
   `POST /v1/launches/:mint/lock/claim` prepares it and refuses, in words, a wallet with no share (403), a claim before Graduation, while the cliff runs, and when nothing is left to claim (409 each).
   The claim opens the wallet's account for the coin when it has none.
@@ -105,6 +105,7 @@ The site's side (the form's steps, the coin page's mark and claim) is issue #18'
 `packages/chain/test/meteora/config.test.ts` and `packages/chain/test/meteora/shape.test.ts`: every lock step's config accepted by devnet's program in simulation, and a lock leaving the pool's coins and the Graduation price untouched.
 
 - Not tested: a recipient handing the lock to another wallet, which is the Locker's own instruction and none of ours; the read then answers the Creator no share and counts every claim in `stillLocked`.
+- Not tested: a claim that lands in the release's own second. The API counts time by the latest block's, which can lead the programs' clock by a second on a local chain, so such a claim could pay one raw unit short and leave that unit claimable; the tests wait a second past the release by the chain's clock.
 - Not tested: a claim by a Creator whose coin account has an address of many tries; the limit's room is arithmetic (`docs/agents/traps/chain.md`).
 - Not tested: the API refusing to start on mainnet with `CREATOR_LOCK_DAY_SECONDS` set, as for the other two day lengths.
 - Not tested: the keeper racing Meteora's own keeper on `create_locker`; a step that another keeper landed first is read again and passed over (`docs/features/meteora-api-venue.md`).
