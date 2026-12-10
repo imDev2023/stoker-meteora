@@ -203,7 +203,8 @@ describe("Liquidity Launch", () => {
 
     const run = await runRounds();
     // Every coin of the harvest is withdrawn, and all of it sits in the account kept for the pool.
-    expect(run.collected.filter((c) => c.mint === coin.mint)).toEqual([{ mint: coin.mint, amount: withheld.toString() }]);
+    // One transaction did it: the harvest of both wallets' accounts rides with the withdrawal (stoker-meteora #14).
+    expect(run.collected.filter((c) => c.mint === coin.mint)).toEqual([{ mint: coin.mint, amount: withheld.toString(), transactions: [expect.any(String)] }]);
     expect(await keptCoins(coin.mint)).toBe(withheld);
     const account = await getAccount(connection(), await keptAccount(coin.mint), "confirmed", TOKEN_2022_PROGRAM_ID);
     expect(account.owner.equals(ops())).toBe(true);

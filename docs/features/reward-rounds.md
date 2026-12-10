@@ -1,7 +1,7 @@
 # Reward Rounds
 
 - In one line: One published cycle of paying a coin's holders, and who counts as a holder in it, the treasury included.
-- Venue: LaunchLab coins; a payout is a plain transfer
+- Venue: Any: a round snapshots a coin's accounts and pays by plain transfers; LaunchLab and Meteora coins alike
 
 How a holder's coins are weighed by their age is the [Holding Weight](holding-weight.md)'s record; what a tax round's pot is made of is the [Payout Asset](payout-asset.md)'s.
 
@@ -60,6 +60,7 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 | The threshold of tax that opens a round | `reward_rules.round_threshold` of the version in force | Version 1: 100,000 coins (100000000000 raw) | The operator, by an announced version |
 | The lead time of a rules change | `REWARD_RULES_LEAD_SECONDS` in `apps/api/wrangler.jsonc`, per environment | 86,400 seconds in both environments; 60 on a test stack | The owner, by a deploy |
 | The shortest lead time any deployment may set | `REWARD_RULES_LEAD_SECONDS_MIN` in `packages/contract/src/rewards.ts` | 60 seconds | A deploy |
+| The shortest lead time mainnet may set | `REWARD_RULES_LEAD_MAINNET_MIN_SECONDS` in `apps/api/src/env.ts` | 86,400 seconds, the day ADR 0006 promises holders: `config()` refuses mainnet with less (#39) | A code change, and the ADR's promise with it |
 | Payouts per transaction | `PAYOUT_BATCH` in `apps/api/src/rewards/engine.ts` | 6 | A deploy |
 | The failures a payout is set aside for | `RECIPIENT_FAULTS` in `apps/api/src/rewards/engine.ts`, the only place they are named | Three, each the instruction that failed, its program's error code and a check of the two accounts: the associated token program's 0 on opening the holder's account, which another key owns; the token program's 17 on the transfer, with our own account not frozen; Token-2022's 36 on the transfer, with the holder's account asking for a memo | A deploy |
 | Payouts per run | The default of `maxPayouts` on `runRewardRounds` in `apps/api/src/rewards/engine.ts`, for the cron's runs | 200 | A deploy; the operator's manual run names its own |
@@ -162,4 +163,5 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - 2026-11-29, PR stoker#301: an EVM chain's rounds in tables of their own, apart from these (stoker#255).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #52: tests for a failed payout, two rounds on one payout transaction and the stalled-round alert; #62 filed for a token payout that cannot land.
+- 2026-12-10, #14: rounds pay Reward Launches on Meteora, in the coin and in the Quote Asset (`tests/backend/src/meteora-reward.test.ts`); nothing of a round changed.
 - 2026-12-10, #62: a payout its holder's own account refuses is set aside and the others of its batch are paid in the same run; a payout transaction is simulated before its payouts are claimed; the round's page says the SOL reason for a SOL payout alone.

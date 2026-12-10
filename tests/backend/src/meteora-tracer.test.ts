@@ -164,9 +164,11 @@ describe("a standard coin on Meteora, through the API", () => {
     const otherAsset = (await listQuotes()).find((q) => q.mint !== WSOL)!.mint;
     await api.on(async () => {
       const creator = (await fundedWallet(1)).publicKey.toBase58();
-      const taxed = await prepare({ creator, rewardTax: "300" });
-      expect(taxed.status).toBe(422);
-      expect(((await taxed.json()) as { error: string }).error).toMatch(/aren't open for new coins yet/);
+      // A Stoke Launch waits for the slice that adds its tax to the coin's locked position (a Reward Launch launches:
+      // `meteora-reward.test.ts`).
+      const stoke = await prepare({ creator, liquidityTax: "300" });
+      expect(stoke.status).toBe(422);
+      expect(((await stoke.json()) as { error: string }).error).toMatch(/aren't open for new coins yet/);
       // No other asset is in this API's Quote Registry, so a launch paired with one of the suite's own is no launch here.
       const paired = await prepare({ creator, quoteMint: otherAsset });
       expect(paired.status).toBe(400);
@@ -256,6 +258,11 @@ describe("a standard coin on Meteora, through the API", () => {
       expect(l.curve.status).toBe("graduated");
       // The keeper is the operations wallet: the Graduation is stored as sent by it.
       expect(l.graduation).toMatchObject({ pool: pool.toBase58(), signature: expect.any(String), price: null, sender: operations.toBase58() });
+      // What Meteora kept of the raise is on the coin's Graduation as the curve's own account books it: 0.2% of the
+      // Graduation Target for a standard coin (ADR 0031).
+      const kept = big((await curveOnChain(coin.pool)).curve.poolState.protocolMigrationQuoteFeeAmount);
+      expect(kept).toBe((BigInt(env().platform.graduationTargetLamports) * 20n) / 10_000n);
+      expect(l.graduation!.venueKept).toBe(kept.toString());
       expect(await onBoard(coin.mint)).toMatchObject({ curve: { status: "graduated" }, graduation: { pool: pool.toBase58() } });
       // And it paid: the new pool's rent, its vaults', the position's and its NFT's, and two transactions' fees. The
       // keeper's floor (`KEEPER_MIN_DEFAULT_LAMPORTS` in the API, a quarter of a SOL) is sized from this figure: the
@@ -352,8 +359,8 @@ describe("a standard coin on Meteora, through the API", () => {
 
 describe("the figure DBC holds a trade's floor to", () => {
   // A taxed coin is the one case where what the curve sends and what reaches the wallet differ, so it is the one that
-  // tells which of the two `minimum_amount_out` is checked against. The API launches no taxed coin on Meteora yet, so
-  // this coin is made on the chain directly, on a config of the test's own.
+  // tells which of the two `minimum_amount_out` is checked against. The proof is the chain's alone, so this coin is made
+  // on it directly, on a config of the test's own; a Reward Launch through the API is `meteora-reward.test.ts`.
   const send = async (payer: Keypair, instructions: TransactionInstruction[], signers: Keypair[] = []) =>
     sendAndConfirmTransaction(connection(), new Transaction().add(...instructions), [payer, ...signers], { commitment: "confirmed" });
 

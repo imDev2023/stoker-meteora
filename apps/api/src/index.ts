@@ -538,7 +538,10 @@ function timingSafeEqual(a: string, b: string) {
   return diff === 0;
 }
 
-/** The Cron Triggers in wrangler.jsonc. A run with no cron (a bare GET /__scheduled in tests) does every job. */
+/**
+ * The Cron Triggers in wrangler.jsonc, which `pnpm lint` holds to this list (scripts/checks/cron-list.mjs). A run with no
+ * cron (a bare GET /__scheduled in tests) does every job.
+ */
 const CRONS = { graduationWatch: "* * * * *", quoteRegistry: "*/5 * * * *", feeCollector: "15 * * * *", rewardRounds: "*/10 * * * *", burn: "45 * * * *" } as const;
 
 export default {
