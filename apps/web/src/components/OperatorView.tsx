@@ -15,6 +15,15 @@ import { RegionGatesEditor } from "./RegionGatesEditor";
 import styles from "./OperatorView.module.css";
 
 const TOKEN_KEY = "launchpad-operator-token";
+
+/** Takes the operator token out of the session's storage: on "Forget the token", and the moment the API refuses it. */
+function forgetToken() {
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // no session storage: nothing was kept
+  }
+}
 const REFRESH_MS = 10_000;
 // The Creator Forward also applies every coin's earnings rule (ADR 0011), so it is run by hand like the collector it follows;
 // so are the Volume Rebates (ADR 0021), which settle a Rebate Week that has ended and pay what has reached the minimum.
@@ -56,6 +65,9 @@ export function OperatorView({ platform }: { platform: PlatformInfo }) {
       setError(null);
     } catch (e) {
       if (e instanceof ApiRequestError && e.status === 401) {
+        // A refused token is dropped at once, from the session's storage too: kept there, the next load of the page
+        // would send it again.
+        forgetToken();
         setToken(null);
         setError("That token was refused.");
       } else setError((e as Error).message);
@@ -114,7 +126,7 @@ export function OperatorView({ platform }: { platform: PlatformInfo }) {
     <div className={`shell ${styles.page}`}>
       <div className={styles.head}>
         <h1 className={`t-h1 ${styles.title}`}>Operator</h1>
-        <button type="button" className="button button-text" onClick={() => { try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* nothing kept */ } setToken(null); }}>
+        <button type="button" className="button button-text" onClick={() => { forgetToken(); setToken(null); }}>
           Forget the token
         </button>
       </div>

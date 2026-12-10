@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/meta";
 import { SITE_LINKS } from "@/lib/site";
 import styles from "../document.module.css";
 
-export const metadata: Metadata = { title: "Privacy", description: "What the Stoker site and API keep about you, and what the chain keeps for everyone." };
+export const metadata: Metadata = pageMeta({ path: "/privacy", title: "Privacy", description: "What the Stoker site and API keep about you, and what the chain keeps for everyone." });
 
 /**
  * The privacy notice the footer links to (#131). DRAFT: written from what the site actually does (one cookie for the

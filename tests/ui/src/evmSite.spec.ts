@@ -9,7 +9,7 @@
 // no spec after it reads the fork. Every flow is skipped on a stack without a fork (no `ROBINHOOD_RPC_URL`).
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { EvmContractsList, EvmOutsideTrading, EvmQuoteAsset, LaunchList, PlatformInfo } from "@launchpad/contract";
-import { expect, expectHydrated, expectNoHorizontalOverflow, SCHEME_COOKIE, stackEnv, test } from "./fixtures";
+import { copyWindowEnded, expect, expectHydrated, expectNoHorizontalOverflow, SCHEME_COOKIE, stackEnv, test } from "./fixtures";
 import {
   afterOpeningFee, buyViaApi, CHAIN_NAME, clients, evmBalance, fundedEvmKey, hasEvm, installEvmWallet, launchEvmViaApi, listStock, runEvmIndexer, showPreviewChains, STOCK,
   UNAUDITED, warpFork, type EvmCoin, type EvmKey,
@@ -385,6 +385,9 @@ test.describe("with the chain shown", () => {
       // The hold running: the coin's page says how much of the hour has been held.
       await warpFork(1_200);
       await page.goto(`/coin/${coin.coin}`);
+      // This coin is seconds old, and its eight shots below take longer than what is left of its Copy Protection
+      // window on a loaded machine: they are taken once the window has ended, which the fork's clock does not move.
+      await copyWindowEnded(page);
       await expectHydrated(page);
       const hold = page.getByRole("region", { name: "Graduation" });
       await expect(page.locator('[data-graduation="holding"]')).toHaveCount(1);
@@ -430,10 +433,17 @@ test.describe("with the chain shown", () => {
   });
 });
 
-test("without the preview cookie the disclaimer does not name Switzerland, and there is no contracts page", async ({ page }) => {
+test("a visitor shown Solana alone reads Switzerland in the disclaimer too, and has no contracts page", async ({ page }) => {
+  // One list of regions for the whole site (ADR 0028; owner, 2026-12-10): the terms, the risk disclosure and both
+  // footers name Switzerland to a visitor without the preview cookie, exactly as to one who is shown an EVM chain.
+  const regions = "the United States, the United Kingdom, Canada, Switzerland or sanctioned countries";
   await page.goto("/terms");
   await expectHydrated(page);
-  await expect(page.getByRole("main")).toContainText("the United States, the United Kingdom, Canada or sanctioned countries");
-  await expect(page.getByRole("main")).not.toContainText("Switzerland");
+  await expect(page.getByRole("main")).toContainText(regions);
+  await expect(page.getByRole("contentinfo")).toContainText("Not for the US, UK, Canada, Switzerland or sanctioned countries.");
+  await page.goto("/risk");
+  await expect(page.getByRole("main")).toContainText(regions);
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo")).toContainText(`The site is not available to people in ${regions}`);
   expect((await page.goto("/contracts"))?.status()).toBe(404);
 });

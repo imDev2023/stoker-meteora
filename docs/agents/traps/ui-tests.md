@@ -13,6 +13,7 @@ The text is the original's, one sentence a line.
   A `notFound()` page's `performance.measure` page error is vercel/next.js#86060, `next dev` only; the UI fixture ignores that message.
 - A baseline that shows the chain's own addresses passes only in the worktree that wrote it: the full footer's PlatformConfig derives from `tools/localnet/.keys/admin.json`, generated per worktree and git-ignored, so the four `home-empty.png` baselines made where the dev chain's keys had been copied in failed everywhere else (2026-10-29); mask every address in a shot (`.mono:not(input)`, as the visual shots do) and never copy keys between worktrees.
   A coin page's "Copy protection until" turns into "ended" 45 seconds after its launch on the test stack, so a shot taken soon after the seed lands either side of it with the run's speed: `coin-longest` reloads until the window has ended.
+  A flow's own coin is younger still: the EVM lock coin's eight shots (`evm-site-coin-holding` and `evm-site-coin-claim`, four looks each) began inside the window and the last of them fell outside it on a loaded Mac (2026-12-10, #33), so any shot of a coin a test has just launched calls `copyWindowEnded` (`tests/ui/src/fixtures.ts`) first; the window runs on the API's clock, and warping a fork does not end it.
 - A baseline no test names stays stale forever and passes every run: three from before the rename (`coin-graduated-buy`, `coin-graduated-sell`, `coin-graduating`) sat in every look until #90.
   When re-baselining, list the PNGs and grep each name in the specs.
 - A Playwright spec no project's `testMatch` names never runs and the suite stays green by its absence: `copies.spec.ts` sat unmatched through two full runs of #122 (2026-10-27).
@@ -44,6 +45,9 @@ The text is the original's, one sentence a line.
 - Playwright won't click an `aria-disabled` option without `force: true`.
 
 ## Flows and fixtures
+
+- A chart's "Posts" toggle and its legend's "Post on X" are drawn only once a marks answer has carried a post (#33, since the Mentions are off and a coin without a post has nothing behind that control): they arrive after the chart is ready, so a shot or a check of a coin with a post waits for the toggle (`coin-traded.png` does), and a new post on another seeded coin changes every shot of that coin's page.
+- `getByRole("alert")` also matches Next's route announcer (`#__next-route-announcer__`, an empty alert on every page) and fails on strict mode: read a page's own alert from its form or its region (`operator.spec.ts`).
 
 - A test that types into the trade panel right after connecting must first wait for the panel's "Pay with" choice to settle: the panel never switches under a typed amount.
 - Fill the launch form's airdrop only after the wallet is allowed and connected: the option appears once `launch-permissions` answers.

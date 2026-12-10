@@ -98,6 +98,12 @@ export function CoinChart({ launch, quote, poll, hasTrades, coinDecimals = COIN_
   // The marks (#160): the key wallets' trades and the posts on X by default, every trade on request.
   const [shown, setShown] = useState<MarksShown>(marks ? { trades: "key", mentions: true } : { trades: "none", mentions: false });
   const [markCount, setMarkCount] = useState<number | null>(null);
+  // Whether the coin has a post to show. The Mentions are built but off (ADR 0018): while they are, no coin ever has
+  // one, and a "Posts" toggle would be a control with nothing behind it. So the toggle and the legend's entry are
+  // offered from the first post an answer carries, and stay once offered, since switching the posts off stops asking
+  // for them. The chart goes on asking for posts by default, so the day the owner switches the Mentions on nothing
+  // here changes.
+  const [hasPosts, setHasPosts] = useState(false);
   const targets = useRef(new Map<string, MarkTarget>());
   // Whose trades are the visitor's own: the wallet of the coin's chain family.
   const solanaWallet = useWallet().publicKey?.toBase58() ?? null;
@@ -135,6 +141,7 @@ export function CoinChart({ launch, quote, poll, hasTrades, coinDecimals = COIN_
         onMarks: (answered) => {
           if (gone) return;
           for (const [id, target] of answered) targets.current.set(id, target);
+          if ([...answered.values()].some((t) => t.kind === "mention")) setHasPosts(true);
           setMarkCount(targets.current.size);
         },
         onBars: () => chart?.activeChart().refreshMarks(),
@@ -292,14 +299,16 @@ export function CoinChart({ launch, quote, poll, hasTrades, coinDecimals = COIN_
               >
                 Trades
               </button>
-              <button
-                type="button"
-                aria-pressed={shown.mentions}
-                title="Posts on X that named the coin, in circles on the candles"
-                onClick={() => setShown((s) => ({ ...s, mentions: !s.mentions }))}
-              >
-                Posts
-              </button>
+              {hasPosts && (
+                <button
+                  type="button"
+                  aria-pressed={shown.mentions}
+                  title="Posts on X that named the coin, in circles on the candles"
+                  onClick={() => setShown((s) => ({ ...s, mentions: !s.mentions }))}
+                >
+                  Posts
+                </button>
+              )}
             </div>
           )}
           <div className={`segmented ${styles.intervals}`} role="group" aria-label="Candle interval">
@@ -325,7 +334,7 @@ export function CoinChart({ launch, quote, poll, hasTrades, coinDecimals = COIN_
           </p>
         ) : null}
       </div>
-      {hasTrades && offersMarks && (shown.trades !== "none" || shown.mentions) && (
+      {hasTrades && offersMarks && (shown.trades !== "none" || (hasPosts && shown.mentions)) && (
         <div className={styles.legend}>
           <ul className={styles.keys} aria-label="What the circles mean">
             {shown.trades !== "none" && (
@@ -334,7 +343,7 @@ export function CoinChart({ launch, quote, poll, hasTrades, coinDecimals = COIN_
                 <li data-ring="sell">Sell</li>
               </>
             )}
-            {shown.mentions && <li data-ring="post">Post on X</li>}
+            {hasPosts && shown.mentions && <li data-ring="post">Post on X</li>}
           </ul>
           {shown.trades !== "none" && (
             <p className={styles.scope}>

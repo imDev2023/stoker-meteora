@@ -28,7 +28,7 @@ test.describe("a first visit", () => {
     // The pitch's open half, one risk sentence and the regions, in our words; the terms under the one button.
     await expect(welcome).toContainText("Anyone can launch a coin here, paired with the asset they choose, and anyone can trade it from the first second.");
     await expect(welcome).toContainText("Coins are their creators', not ours. A price can fall to zero, and nothing on this site is advice.");
-    await expect(welcome).toContainText("Not for people in the United States, the United Kingdom, Canada or sanctioned countries.");
+    await expect(welcome).toContainText("Not for people in the United States, the United Kingdom, Canada, Switzerland or sanctioned countries.");
     await expect(welcome).toContainText("By continuing you accept the Terms, the Privacy notice and the Risk disclosure, and confirm you are over 18.");
     for (const [name, href] of [["Terms", "/terms"], ["Privacy notice", "/privacy"], ["Risk disclosure", "/risk"]] as const) {
       await expect(welcome.getByRole("link", { name })).toHaveAttribute("href", href);

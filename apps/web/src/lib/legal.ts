@@ -5,25 +5,16 @@
  * risk sentence and the regions as a notice; the shape was learned from a competitor's welcome, never its words.
  */
 
-import type { Chain } from "@launchpad/contract";
-import { evmChainsOf } from "./chains";
-
-/** The regions the site is not offered in, as a phrase after "in", on a site that shows Solana alone. */
-export const EXCLUDED_REGIONS = "the United States, the United Kingdom, Canada or sanctioned countries";
-
 /**
- * The regions the site is not offered in for a visitor shown these chains: Switzerland joins the list wherever an EVM
- * chain is shown (ADR 0028; nothing is withheld there, the notice names it). Solana alone gives `EXCLUDED_REGIONS`
- * exactly, so a Solana-only site's words do not change.
+ * The regions the site is not offered in, as a phrase after "in": one list for the whole site and every visitor,
+ * whatever chains they are shown. Switzerland is on it because the issuer restricts Stock Tokens there, and ADR 0028
+ * gives it to the list "for the whole site" (owner, 2026-12-10; until then only a visitor shown an EVM chain read it).
+ * Nothing is withheld in any of them: the notice names them (ADR 0014).
  */
-export function excludedRegions(chains: readonly Chain[]) {
-  return evmChainsOf(chains).length > 0 ? "the United States, the United Kingdom, Canada, Switzerland or sanctioned countries" : EXCLUDED_REGIONS;
-}
+export const EXCLUDED_REGIONS = "the United States, the United Kingdom, Canada, Switzerland or sanctioned countries";
 
-/** The same list in the compact footer's short form, after "Not for". */
-export function excludedRegionsShort(chains: readonly Chain[]) {
-  return evmChainsOf(chains).length > 0 ? "the US, UK, Canada, Switzerland or sanctioned countries" : "the US, UK, Canada or sanctioned countries";
-}
+/** The same list in the one-row footer's short form, after "Not for". */
+export const EXCLUDED_REGIONS_SHORT = "the US, UK, Canada, Switzerland or sanctioned countries";
 
 /** The footer's one bold sentence, and the risk page's first. */
 export const RISK_SENTENCE = "Coins launched here are speculative and can lose all their value.";
@@ -44,8 +35,3 @@ export const WELCOME = {
   ],
   button: "Continue",
 } as const;
-
-/** The welcome's lines for a visitor shown these chains: its last line names the regions they are shown (`excludedRegions`). */
-export function welcomeLines(chains: readonly Chain[]) {
-  return [...WELCOME.lines.slice(0, -1), `Not for people in ${excludedRegions(chains)}.`];
-}
