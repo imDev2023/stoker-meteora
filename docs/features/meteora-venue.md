@@ -12,6 +12,7 @@ A coin launches on the Dynamic Bonding Curve (DBC), trades on its curve, graduat
 - Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted, with the slippage floor the program checks.
 - A buy is always a partial fill, so the buy that completes a curve is charged only for the coins the curve has left.
 - A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap. A trade carries what the curve had raised and what its coin vault held before it, and a swap the pool's reserves before it, which neither program's event says.
+- The decoder reads a call that reaches either program through another one (a router) as it reads a direct call, in a legacy, a version 0 or a version 1 transaction. The trader of a trade is the wallet it was for: the swap's payer when that account signed, otherwise the one signer whose coins the trade moved (`walletBehind`). A Graduation carries the wallet that sent it.
 - Prices, in whole Quote Asset units for one whole coin, from both programs' square-root prices, and the price a curve or a graduated pool stood at before a trade.
 - The fee a trader pays on a curve and on a graduated pool, in basis points, with Meteora's share of it.
 
@@ -55,6 +56,7 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 - `packages/chain/test/meteora/instructions.test.ts`: every builder against the SDK's own transaction for the same call (accounts, flags and bytes, over a recording of devnet) and against the transaction devnet took in the spike.
 - `packages/chain/test/meteora/quotes.test.ts`: every quote against what a devnet trade really paid, on the curve and on the pool, standard and taxed, the completing buy's partial fill included; a liquidity addition against what devnet added.
 - `packages/chain/test/meteora/decode.test.ts`: every record against the spike's devnet transactions and the amounts its README states; all 47 transactions decode.
+  And against nine mainnet transactions of 2026-12-10 (`packages/chain/test/fixtures/mainnet`, named in `packages/chain/test/fixtures/transactions.ts`): trades through Jupiter and three other programs on DBC and DAMM v2, four of version 0 and five of version 1, each held to the transaction's own token balances; a router that swaps from an account of its own, for two different wallets; two swaps in one transaction; and the payer left as the trader where no one signer's coins moved.
 - `scripts/web-imports.mjs`, part of `pnpm lint`: an import of either SDK, of Anchor or of the chain package in `apps/web` fails the lint.
 - `pnpm test:chain` runs them, in CI's `check` job too; none needs a chain or a network (`packages/chain/test/fixtures/` holds what was fetched once).
 - `packages/chain/test/meteora/prices.test.ts`: the reserve, the vault and the price before a trade, each against the spike's consecutive devnet trades, where the state one trade left is the state the next one found; a First Buy quoted from a config that is not on chain, against the spike's first buy.
@@ -64,6 +66,9 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 
 - A new instruction or event: add the builder or the record kind in the file that owns it, export it from `packages/chain/src/meteora/index.ts`, and hold it to an SDK transaction and, when the spike has one, to a devnet transaction.
   The decoder's union `MeteoraEvent` is what the Indexer switches on.
+- A router the decoder names the wrong trader for: save one of its transactions as a fixture (add its signature to `MAINNET_TRANSACTIONS` and run `pnpm --filter @launchpad/chain fixtures`, which reads the public mainnet RPC, free and without a key), write the test, and change `walletBehind` in `packages/chain/src/meteora/decode.ts`.
+  Rows already written with the wrong trader are set right by the operator's replay (`docs/features/indexer.md`).
+- A transaction version after 1: `MAX_TRANSACTION_VERSION` in `apps/api/src/indexer.ts` is what the Indexer asks a node for, and a fixture of the new version says whether the decoder reads it as it stands.
 - An SDK upgrade (a new DBC or DAMM v2 release): change the pinned versions, run `pnpm test:chain`, and read every failure as a real change in the program's accounts or arithmetic.
   The recordings under `packages/chain/test/fixtures/rpc/` are re-made with `RECORD_FIXTURES=1 pnpm test:chain` (public devnet, read-only).
 - Sending buys exact-in again: `curveSwapMode`; a buy of more than the curve has left is then refused by the program, so the completing buy must still be a partial fill.
@@ -75,3 +80,4 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
 - 2026-12-10, issue #10: its first caller. Added: a trade's reserve and vault before it and a swap's reserves before it in the decoder, the prices, the fee figures, a First Buy quoted from a config not yet on chain, a quote's transfer fees and a pool quote's fee in its parts.
+- 2026-12-10, issue #16: the decoder names the wallet behind a routed trade and a Graduation's sender, and is held to nine mainnet transactions through routers, five of them version 1.

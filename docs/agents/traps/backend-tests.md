@@ -52,6 +52,13 @@ The text is the original's, one sentence a line.
   The local chain's LaunchLab curve and a DAMM v2 pool both charge 25 and 100 basis points, so a fee never tells the two venues apart in a test; a coin's `venue` does.
   A quote on a Meteora coin is taken from the chain at the moment it is asked, and `completesCurve` with an `amountIn` under what was offered is the buy that sells the curve out.
 
+- `startMeteoraApi({ vars })` (#16) starts the Meteora API with settings of its own over the suite's, and hands back its operations wallet: `meteora-indexer.test.ts` runs with the keeper off (`GRADUATION_KEEPER=off`), a poll that comes round in a second and a longer alert time.
+  Its `watch()` waits out the poll's interval before each run and reads the run's summary from `GET /v1/operator/jobs?job=graduation-watch`, since `/__scheduled` answers nothing of what a run did.
+  The backend stack's own API sets `INDEXER_POLL_SECONDS` to a day (`tools/stack/src/index.ts`), so the poll never reads a pool behind a LaunchLab test's back; a stack that sets it short indexes every pool trade a test left undelivered on purpose.
+  The local chain sends neither a version 1 transaction nor a routed trade (no router is deployed there, and web3.js v1 cannot build version 1), so those are the decoder's unit tests on mainnet's own transactions, never a backend test.
+  A wallet that must be a sniper buys before the first `watch()`: the Snipe Window is 40 slots, about 16 seconds, and one run of the watch with its wait takes a quarter of that.
+  The alert sink is the suite's, shared by every API a file starts: count the posts for a subject of the test's own (a mint), or for `solana` filter by the wallet in the text.
+
 ## The EVM side (#252)
 
 - A fork carries on from its block's time (2026-11-22 for L2 block 120,800,000), so its trades would fall outside every "last 24 hours" figure; the stack sets the fork's clock to now before it deploys (`deployStoker` in `tools/stack/src/evm.ts`), and a test that moves the fork's clock must leave it no earlier; moving it forward dates every later EVM coin in the future, on top of the shared board, where a Solana test reads its own coin first (`launch.test.ts` failed that way once), so no test moves it; a deadline is still the fork's latest block's time plus a margin (`deadline` in `tests/backend/src/evm.ts`).
