@@ -1,5 +1,8 @@
 # The Fee Collector and the Sweep to the Treasury
 
+- In one line: The scheduled job that claims the platform's revenue on Solana into the Operations Wallet and then sweeps the wallet into the Treasury.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 The Fee Collector is the scheduled job that claims the platform's revenue on Solana into the Operations Wallet and then sweeps the wallet into the Treasury.

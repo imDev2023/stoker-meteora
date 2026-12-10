@@ -13,7 +13,8 @@
     "test:chain": "pnpm --filter @launchpad/chain test",
     "test:backend": "pnpm --filter @launchpad/tests-backend test",
     "test:ui": "pnpm --filter @launchpad/tests-ui test",
-    "stand-ins": "pnpm --filter @launchpad/stack stand-ins"
+    "stand-ins": "pnpm --filter @launchpad/stack stand-ins",
+    "features": "node scripts/feature-records.mjs --index"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

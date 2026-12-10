@@ -1,5 +1,8 @@
 # The Region gate and the disclaimer
 
+- In one line: The site is open in every country, says plainly whom it is not for, and one table can remove one feature from one country when someone asks.
+- Venue: Any: no venue in its code; the legal pages' copy names Raydium
+
 ## What it does
 
 Two halves, one stance: the site is open in every country, it says plainly whom it is not for, and one table can remove one feature from one country when someone asks.

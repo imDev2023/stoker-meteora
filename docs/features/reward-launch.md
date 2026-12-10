@@ -1,6 +1,8 @@
 # Reward Launch
 
-The launch type whose coin charges a Reward Tax on every transfer, collected for its holders.
+- In one line: The launch type whose coin charges a Reward Tax on every transfer, collected for its holders.
+- Venue: LaunchLab (`initialize_with_token_2022`)
+
 This record holds the tax itself: its rates, how it is fixed, and how it is harvested.
 What the harvested tax becomes is in the records of the [Payout Asset](payout-asset.md), the [Reward Burn](reward-burn.md), the [Reward Liquidity](reward-liquidity.md) and [Reward Rounds](reward-rounds.md).
 

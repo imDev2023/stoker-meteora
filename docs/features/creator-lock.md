@@ -1,5 +1,8 @@
 # Creator Lock
 
+- In one line: Coins a Launch sets aside for its Creator out of what the curve sells, held by the chain from launch and claimed by the Creator's own wallet as they unlock after Graduation.
+- Venue: LaunchLab (its vesting)
+
 Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked.
 This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contract of its own (`contracts/src/StokerCreatorLock.sol`), with its limits in `contracts/src/StokerFactory.sol`, a day apart from Solana's on the four years.
 

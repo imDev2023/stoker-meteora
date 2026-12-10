@@ -1,5 +1,8 @@
 # Airdrop Mode (parked)
 
+- In one line: Airdrop Mode, a launch that gives part of its supply to its Quote Asset's top holders, is parked and not built; the Airdrop of a First Buy to a list of wallets is built and switched off.
+- Venue: Not built on any venue; the wallet-list Airdrop is paid from a LaunchLab First Buy
+
 Two things carry the word, and only one of them exists.
 Airdrop Mode, stoker#49, is a launch that sends up to half of its supply to the top holders of its Quote Asset with no purchase needed: it is not built, and it is parked.
 The Airdrop of `CONTEXT.md` is built: part of a Creator's First Buy given to a list of wallets right after launch, and it is switched off for every wallet until the operator allows one.

@@ -1,5 +1,8 @@
 # The test bed
 
+- In one line: The three things every backend and UI test runs on, and local development too: the local chain, the throwaway stack and the stand-ins.
+- Venue: LaunchLab and CPMM; Uniswap v4 on the EVM fork
+
 ## What it does
 
 The test bed is the three things every backend and UI test runs on, and that local development runs on too: the local chain, the throwaway stack and the stand-ins.

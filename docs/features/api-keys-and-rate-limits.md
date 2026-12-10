@@ -1,5 +1,8 @@
 # API keys and rate limits
 
+- In one line: One middleware on every `/v1` route decides who the caller is and whether this minute's request is one too many.
+- Venue: Any: names no venue
+
 `CONTEXT.md` has no entry for this feature; the words used here are the code's own: API key, integrator, operator, caller.
 
 ## What it does
