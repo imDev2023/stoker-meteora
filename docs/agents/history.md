@@ -3,7 +3,17 @@
 The record of what was built, merged, decided and redeployed, with its dates.
 The sections below are `CLAUDE.md`'s read-first paragraph as it stood on 2026-11-12, moved here whole, one sentence a line, grouped by subject in rough date order.
 Where it says "the settled bullet below", read `settled.md`.
-The live frontier (what is next, what is deployed, what the owner owes) is in `CLAUDE.md`; when a line leaves the frontier, it is appended to the log at the end of this file with its date.
+The live frontier (what is next, what is deployed, what the owner owes) is in `CLAUDE.md`; when a line leaves the frontier, it becomes an entry of the log with its date.
+
+## Where a new entry goes
+
+Since 2026-12-10 an entry is a file of its own under `docs/agents/history/`, never a new line of this file (#58).
+Every lane used to append its line after this file's last one, so two pull requests that each recorded something conflicted there, and each conflict cost another run of CI.
+
+- Name the file `<YYYY-MM-DD>-<a few words>.md`, in lower case with hyphens, the ticket's number first among the words when there is one: `2026-12-10-58-shared-places.md`.
+- Open it with `# <that date>` and what happened in a line (`# 2026-12-10: ...`, or `# 2026-12-10, the evening: ...`), then say the rest below, one sentence a line; a title alone is a whole entry when a line says it all.
+- The log is read in the order of the names, after this file: `ls docs/agents/history`, or `cat docs/agents/history/*.md` for all of it.
+- This file keeps every line it has and takes no new one: `pnpm lint` fails on an entry here dated after 2026-12-10, and on a file of the folder that is not named and opened as above (`scripts/checks/history-entries.mjs`).
 
 ## The PRD and the rehearsal
 
@@ -61,7 +71,7 @@ Push every working branch: a cloud session can't see a local-only branch and reb
 
 ## Log
 
-Newest last, one dated line or short paragraph per event.
+Newest last, one dated line or short paragraph per event, through 2026-12-10; every later entry is a file under `docs/agents/history/` ("Where a new entry goes", above).
 
 - 2026-11-12: `CLAUDE.md` cut from 126,567 bytes to an index; its long form moved to `docs/agents/`, a lint check holds it under 20,000 bytes, and a SessionStart hook fast-forwards the main checkout.
 - 2026-11-12: Supabase's security advisor flagged both databases (no Row-Level Security on any table, so the anon key could read them through the Data API); the owner switched the Data API off in both projects the same day, every `/rest/v1/` request answers 503 since, and the durable fix (Row-Level Security on every table, with a lint check) is #201.

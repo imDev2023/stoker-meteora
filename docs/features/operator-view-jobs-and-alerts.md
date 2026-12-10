@@ -222,6 +222,7 @@ Backend, `pnpm test:backend`:
 - `tests/backend/src/evm-logs-rpc.test.ts` - `indexer_behind` when a logs endpoint stalls, and its wording when a rate limit is the cause.
 - `tests/backend/src/evm-rewards.test.ts` - `round_root_mismatch` raised for a false root, naming the root, the coin and the cancel, resolved by the Guard's cancel; and its wording past the Round Delay.
 - `tests/backend/src/arweave.test.ts` - a `metadata-upload` run read through `GET /v1/operator/jobs?job=metadata-upload`.
+- `tests/backend/src/reward-engine-faults.test.ts` - `reward_round_stalled` raised once for a round still paying an hour after it opened, by a run that itself failed, posted to the webhook once, and resolved by the run that finishes the round.
 - `tests/backend/src/rate-limits.test.ts` - the operator's routes answer on their own authentication past an IP's limit, and past the limit of a key the request carries.
 - `tests/backend/src/reward-launch.test.ts` - `reward_tax_unlocked` is raised once, naming the holder, while a graduated coin's tax authority is someone else's, posted once, kept open by the next run, and resolved by the run that finds the authority given up and records the tax as locked.
 - `tests/backend/src/region.test.ts` - a browser's preflight of the region gates' cross-origin `PUT` is allowed.
@@ -242,7 +243,7 @@ Not tested:
 - That the cron expressions in `apps/api/wrangler.jsonc` are the ones `CRONS` knows: not tested (tests pass their own copies to `/__scheduled?cron=`).
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
-- `reward_round_stalled` and `keeper_low`, raised or resolved: not tested.
+- `keeper_low`, raised or resolved: not tested.
 - That a failed post to the webhook is tried again on the next run, and that an alert reopened after it was resolved is posted a second time: not tested.
 - The page's alerts card, its fee-change form and prepare button, the region gates card and the 10 second refresh: not tested in the UI suite.
 - `POST /v1/operator/fees/prepare` answering 409 for an applied announcement and 404 for an unknown one: not tested.
@@ -288,7 +289,7 @@ Set `FEE_CHANGE_LEAD_SECONDS` in `apps/api/wrangler.jsonc`; on mainnet `config()
 The Budget Table's and the Creator Ladder's announcements use the same lead time, so they move with it.
 
 **Change where alerts go.**
-Set `ALERT_WEBHOOK_URL`, the owner's to set; the body's `text` and `content` fields are in `notify` in `apps/api/src/graduation.ts`.
+Set `ALERT_WEBHOOK_URL`, the owner's to set; the body's `text` and `content` fields are in `post` in `apps/api/src/graduation.ts`.
 Alerts still open when the variable is set are posted by the next delivery pass; ones resolved before it are not.
 
 **Rotate the operator token.**
@@ -303,9 +304,9 @@ There is no switch: remove its call from the `scheduled` handler, or leave unset
 
 Copies of one figure (hazards, none fixed here):
 
-- The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 521, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
-- The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 30, the union in `apps/web/src/lib/api.ts` line 494, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
-- The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
+- The five cron expressions: the `crons` of `triggers` in `apps/api/wrangler.jsonc` (top level and `env.devnet`); `CRONS` in `apps/api/src/index.ts`; `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`; the literals in `runScheduledJobs` in `tests/backend/src/graduation.test.ts`, in `tests/backend/src/reward-launch.test.ts`, "has its tax authority given up for good once it graduates, recorded on the coin" and in `tests/backend/src/marks.test.ts`, "calls nothing without TWITTERAPI_API_KEY, on the cron or by hand"; and `docs/agents/run-and-test.md`, under "The dev stack" (the bullet that starts "Scheduled jobs:").
+- The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx`, the union in `runOperatorJob` in `apps/web/src/lib/api.ts`, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
+- The alert kinds: the `kind` enum of `operatorAlerts` in `packages/db/src/schema.ts` and of `OperatorAlert` in `packages/contract/src/index.ts`, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
 - `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, the table in `docs/runbooks/mainnet.md`, and a comment in `tools/stack/src/index.ts` ("production uses 300").
 - The fee change's lead "a day ahead on mainnet": the reference's `POST /operator/fees/announce` row and `docs/adr/0019-the-platform-net-and-the-budget-table.md`, beside `FEE_CHANGE_LEAD_SECONDS` and its default.
