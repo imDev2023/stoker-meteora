@@ -21,6 +21,11 @@ import {
   createPlatformConfigIx, launchlabCoder, launchlabPdas, METADATA_PROGRAM, metadataPda, platformLookupAddresses, prepareMigration, programsFor,
   sharedMigrationAccounts, updatePlatformConfigIx, WSOL_MINT,
 } from "@launchpad/chain";
+import { meteoraPrograms, type MeteoraPrograms, type MeteoraSource } from "./meteora";
+
+export {
+  DAMM_V2_MIGRATION_CONFIG, DBC_POOL_AUTHORITY, METEORA_CLUSTER, METEORA_PROGRAMS, meteoraPrograms, type MeteoraProgram, type MeteoraPrograms, type MeteoraSource,
+} from "./meteora";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURES = join(ROOT, "fixtures");
@@ -511,7 +516,7 @@ export function localnetRuntime(): LocalnetRuntime {
  * this chain into `generated` (the quote mints and GlobalConfigs as patched, and for mainnet's set its hundreds of
  * mints and metadata accounts), which the validator loads as one directory.
  */
-function accountFiles(dir: string, set: QuoteSet, unluckyQuote: boolean) {
+function accountFiles(dir: string, set: QuoteSet, unluckyQuote: boolean, meteora: MeteoraPrograms) {
   const { admin, migrate, operations } = localnetKeys();
   const generated = join(dir, "accounts");
   mkdirSync(generated, { recursive: true });
@@ -528,6 +533,8 @@ function accountFiles(dir: string, set: QuoteSet, unluckyQuote: boolean) {
   }
   for (const [address, path] of quoteMints) files.set(address, path);
   for (const [address, path] of globalConfigFixtures(generated, migrate.publicKey, set, unlucky ? [unlucky] : [])) files.set(address, path);
+  // What Meteora's programs need beside themselves: DAMM v2's migration config and DBC's pool authority with its SOL.
+  for (const [address, path] of meteora.accounts) files.set(address, path);
   return { files, generated };
 }
 
@@ -540,20 +547,33 @@ export type LocalnetOptions = {
    * never migrated. Off unless asked for: the backend suite asks.
    */
   unluckyQuote?: boolean;
+  /** Where Meteora's programs come from and where they are kept (`./meteora`); devnet and the ignored cache unless a test says otherwise. */
+  meteora?: MeteoraSource;
 };
 
 /**
- * Starts a fresh local chain with the Raydium devnet programs and accounts from fixtures: a `solana-test-validator`
- * when one is installed, otherwise Surfpool embedded in this process (see `localnetRuntime`).
+ * Starts a fresh local chain with the Raydium devnet programs and accounts from fixtures and Meteora's devnet programs
+ * from the cache (`./meteora`, fetched from devnet when the cache is cold or devnet's were redeployed): a
+ * `solana-test-validator` when one is installed, otherwise Surfpool embedded in this process (see `localnetRuntime`).
  * Without an `rpcPort` the validator takes a free block of ports; with one, it refuses to start if anything already
  * holds them. Surfpool picks its own ports. The chain quotes the six cases unless `quotes` asks for mainnet's set.
  */
 export async function startLocalnet(opts: LocalnetOptions = {}): Promise<Localnet> {
   const set = opts.quotes ?? "cases";
   const unluckyQuote = opts.unluckyQuote ?? false;
-  if (localnetRuntime() !== "surfpool") return startTestValidator(set, { ...opts, unluckyQuote });
-  if (opts.rpcPort !== undefined) throw new Error("Surfpool picks its own ports; RPC_PORT and TEST_RPC_PORT only apply to solana-test-validator");
-  return startSurfpool(set, unluckyQuote);
+  const runtime = localnetRuntime();
+  if (runtime === "surfpool" && opts.rpcPort !== undefined) throw new Error("Surfpool picks its own ports; RPC_PORT and TEST_RPC_PORT only apply to solana-test-validator");
+  const meteora = await meteoraPrograms(opts.meteora);
+  if (runtime !== "surfpool") return startTestValidator(set, meteora, { ...opts, unluckyQuote });
+  return startSurfpool(set, meteora, unluckyQuote);
+}
+
+/** Every program the chain runs, by address: Raydium's and Metaplex's from the fixtures, Meteora's from the cache. */
+function programFiles(meteora: MeteoraPrograms): Map<string, string> {
+  const files = new Map<string, string>();
+  for (const f of readdirSync(join(FIXTURES, "programs"))) files.set(f.replace(/\.so$/, ""), join(FIXTURES, "programs", f));
+  for (const p of meteora.programs) files.set(p.programId, p.soPath);
+  return files;
 }
 
 /**
@@ -562,7 +582,7 @@ export async function startLocalnet(opts: LocalnetOptions = {}): Promise<Localne
  * Surfpool picks its own ports, and web3.js expects the websocket one port above the RPC, so the chain is reached
  * through two forwarded ports that sit side by side.
  */
-async function startSurfpool(set: QuoteSet, unluckyQuote: boolean): Promise<Localnet> {
+async function startSurfpool(set: QuoteSet, meteora: MeteoraPrograms, unluckyQuote: boolean): Promise<Localnet> {
   const { Surfnet } = await import("@solana/surfpool");
   const surfnet = Surfnet.startWithConfig({ offline: true, blockProductionMode: "clock", slotTimeMs: 400 });
   // Keyed by Surfpool's own port, so two chains started side by side never write over each other's account files.
@@ -576,9 +596,8 @@ async function startSurfpool(set: QuoteSet, unluckyQuote: boolean): Promise<Loca
     rmSync(dir, { recursive: true, force: true });
   };
   try {
-    for (const f of readdirSync(join(FIXTURES, "programs")))
-      surfnet.deploy({ programId: f.replace(/\.so$/, ""), soPath: join(FIXTURES, "programs", f) });
-    for (const [address, path] of accountFiles(dir, set, unluckyQuote).files) {
+    for (const [programId, soPath] of programFiles(meteora)) surfnet.deploy({ programId, soPath });
+    for (const [address, path] of accountFiles(dir, set, unluckyQuote, meteora).files) {
       const fixture = JSON.parse(readFileSync(path, "utf8")) as AccountFixture & { account: { lamports: number } };
       surfnet.setAccount(address, fixture.account.lamports, Uint8Array.from(Buffer.from(fixture.account.data[0], "base64")), fixture.account.owner);
     }
@@ -617,7 +636,7 @@ function forwardPort(port: number, target: number) {
   });
 }
 
-async function startTestValidator(set: QuoteSet, opts: { rpcPort?: number; unluckyQuote: boolean }): Promise<Localnet> {
+async function startTestValidator(set: QuoteSet, meteora: MeteoraPrograms, opts: { rpcPort?: number; unluckyQuote: boolean }): Promise<Localnet> {
   const rpcPort = opts.rpcPort ?? (await freeRpcPort());
   if (opts.rpcPort !== undefined && !(await portsFree(rpcPort)))
     throw new Error(`port ${rpcPort} or one of the validator ports derived from it is in use; is another local chain running there?`);
@@ -631,9 +650,9 @@ async function startTestValidator(set: QuoteSet, opts: { rpcPort?: number; unluc
     "--rpc-port", String(rpcPort), "--faucet-port", String(ports.faucet),
     "--gossip-port", String(ports.gossip), "--dynamic-port-range", ports.dynamicRange,
   ];
-  for (const f of readdirSync(join(FIXTURES, "programs"))) args.push("--bpf-program", f.replace(/\.so$/, ""), join(FIXTURES, "programs", f));
+  for (const [programId, soPath] of programFiles(meteora)) args.push("--bpf-program", programId, soPath);
   // The fixtures one by one, the generated files (hundreds for mainnet's set) as the directory they were written to.
-  const { files, generated } = accountFiles(dir, set, opts.unluckyQuote);
+  const { files, generated } = accountFiles(dir, set, opts.unluckyQuote, meteora);
   for (const [address, path] of files) if (!path.startsWith(generated)) args.push("--account", address, path);
   args.push("--account-dir", generated);
 
