@@ -189,9 +189,9 @@ Change a table: edit `packages/db/src/schema.ts`, keep `.enableRLS()`, and run `
 
 Repeated figures (hazards: nothing keeps these in step):
 
-- 300 and 25, whose home is the Worker variables in `apps/api/wrangler.jsonc` (lines 45 and 46, and lines 139 and 140 for `devnet`): the fallbacks in `apps/api/src/env.ts` lines 462 and 463, the comments in the same file at lines 155 and 157, the prose of `apps/web/src/app/(terminal)/api/reference.tsx` line 286, and the table row of `docs/runbooks/mainnet.md` line 131.
+- 300 and 25, whose home is the Worker variables in `apps/api/wrangler.jsonc` (lines 45 and 46, and lines 139 and 140 for `devnet`): the fallbacks in `apps/api/src/env.ts` lines 462 and 463, the comments in the same file at lines 155 and 157, the prose of `apps/web/src/app/(terminal)/api/reference.tsx` line 286, and the table row of `docs/runbooks/mainnet.md` line 137.
 - 60, the default of a key (`packages/contract/src/apiKeys.ts` line 9): `apps/web/src/app/(terminal)/api/reference.tsx` lines 286 and 289.
-- 6000, the most a key can have (`packages/contract/src/apiKeys.ts` line 10): the request body in `tools/stack/src/index.ts` line 568, and `docs/runbooks/mainnet.md` line 196, which also says "100 requests a second".
+- 6000, the most a key can have (`packages/contract/src/apiKeys.ts` line 10): the request body in `tools/stack/src/index.ts` line 568, and `docs/runbooks/mainnet.md` line 202, which also says "100 requests a second".
 - 80, the longest name (`packages/contract/src/apiKeys.ts` line 14): `maxLength={80}` in `apps/web/src/components/OperatorView.tsx` line 254.
 - 60 minutes of usage (`USAGE_WINDOW_MINUTES` in `apps/api/src/apiKeys.ts`): "its last hour of usage by minute" in `apps/web/src/app/(terminal)/api/reference.tsx` line 286, and the comment above `ApiKeyUsage` in `packages/contract/src/apiKeys.ts`.
 

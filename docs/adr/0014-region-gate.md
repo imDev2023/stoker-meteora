@@ -1,6 +1,10 @@
 # The region gate: every feature works in every country until someone asks for its removal there, and then one table removes it
 
 Status: accepted by the owner on 2026-10-28 (#130, the decisions after the design research) and sharpened on 2026-10-29 (nothing is withheld upfront); the mechanism built in #131, phase 1b, on 2026-10-29.
+Note (2026-12-10, the owner's verdict on issue #30 of `imDev2023/stoker-meteora`): the region gate is not enforced in the API; it is applied in the web alone.
+The API answers `GET /v1/region` and reads the table for nothing else (`apps/api/src/routes/region.ts`), so every other endpoint answers a caller in a country where a feature is withheld.
+No feature composes `Gated`: the one gated feature, the chart's marks, reads the answer itself through `useRegion()` (`apps/web/src/components/CoinChart.tsx`), and the unused `Gated` export goes in issue #33 of that repository.
+Where the text below says a feature names itself to `Gated`, read that it asks `useRegion()` for its own name; the rule itself, nothing withheld until someone asks, is unchanged.
 
 The design research of 2026-10-28 surveyed the engagement patterns of the launchpads and the trading terminals (streaks, leaderboards, notifications, social proof, the rest of #138 to #149) and the regulators that object to some of them in some places.
 The owner's rule: a pattern is never refused on research grounds.

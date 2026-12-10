@@ -1,5 +1,11 @@
 # Mainnet go-live runbook (#23)
 
+This is stoker's mainnet go-live as copied on 2026-12-09, kept as a record and not rewritten: it is not this project's runbook, and nothing in it is run from here.
+It describes LaunchLab, and it points at two things this repository no longer has since PR #4: an `env.production` block in either `wrangler.jsonc`, and the hostname `api-devnet.stoker.markets` in `env.devnet` (both files name only this project's own devnet Workers on workers.dev; read on 2026-12-10).
+Every Worker, domain, database, bucket, webhook, key and on-chain account it names is stoker's, and none is ever used, deployed to or changed from this repository (`CLAUDE.md`, "Hard rules").
+Where stoker keeps its key and secret files, and the ids of its database, its Hyperdrive and its webhook, were taken out of this copy on 2026-12-10 (#32 here): they are stoker's and are never used here.
+This project's own go-live is #20 (`gh issue view 20`); every other `#N` below is `imDev2023/stoker`'s.
+
 What it takes to put the platform on mainnet, in the order it has to happen. Everything an agent can prepare is here; the steps only the owner can do (keys, money, names, third-party accounts) are marked **owner** and gathered again at the end. Terms are `CONTEXT.md`'s; the decisions behind the steps are ADR 0001 (fees), 0002 (Cloudflare), 0003 (server-built transactions), 0004 (key custody) and 0005 (curve rules).
 
 The API refuses to start on mainnet until the settings below are right (`apps/api/src/env.ts`, `config()`), and `GET /health` fails the same way, so a wrong deploy never looks healthy.
@@ -18,7 +24,7 @@ The API refuses to start on mainnet until the settings below are right (`apps/ap
 | Operations wallet | Hot: its secret key is the Worker secret `OPERATIONS_KEY` (JSON byte array). | Every day-to-day role: fee wallet, Fee Key NFT wallet, `platform_cp_creator`, Reward Tax withdraw authority, fee-extension authority, curve rule manager, Reward Round payer, Burn and Flywheel buyer, Platform Lookup Table authority. |
 | Treasury | Cold: a file keypair kept offline (owner, 2026-10-06), or a Squads vault; `TREASURY_WALLET` is only its address. | Receives the Fee Collector's sweeps. |
 
-The owner decided (2026-10-06, prefix shortened 2026-10-09) that all three, and the Platform Token's mint (section 10), are vanity addresses starting with `Stoke` (a prefix, which stays visible when wallets and explorers truncate an address, and the brand's verb), ground on the owner's Mac with `solana-keygen grind --starts-with Stoke:4` in `~/.config/stoker/mainnet/` (started 2026-10-09 22:46 BST, logging to `grind-stoke.log`; about 424,000 keys a second on 20 threads, so about 7.4 hours a key and 30 for four; the keypairs land as `<address>.json`, the secret never printed). `Stoker` was the plan until the grind was measured: 1 in 6.6e11 keys, not 58^6, because an address starting with a letter after `J` must be a 43-character key, so 18 days a key and 72 for four (74 hours of `grind.log` found none, the expected outcome); the arithmetic is a trap in `docs/agents/traps/chain.md` and the measurement is on #23. Each is then renamed `admin.json`, `treasury.json`, `operations.json` and `platform-token.json`; the admin's address is the platform's identity for good. Keep `admin.json` and `treasury.json` on an encrypted offline medium and plug it in only to sign, put `operations.json`'s JSON array into the Worker secret `OPERATIONS_KEY`, and keep an offline copy of all three: losing the operations key strands the Reward Tax withdraw authority on every Reward Launch and the curve rule manager role until the admin re-points them. Vanity prefixes are branding only: nothing verifies them, and anyone can grind the same prefix.
+The owner decided (2026-10-06, prefix shortened 2026-10-09) that all three, and the Platform Token's mint (section 10), are vanity addresses starting with `Stoke` (a prefix, which stays visible when wallets and explorers truncate an address, and the brand's verb), ground on the owner's Mac with `solana-keygen grind --starts-with Stoke:4` in stoker's own key folder (started 2026-10-09 22:46 BST, logging to `grind-stoke.log`; about 424,000 keys a second on 20 threads, so about 7.4 hours a key and 30 for four; the keypairs land as `<address>.json`, the secret never printed). `Stoker` was the plan until the grind was measured: 1 in 6.6e11 keys, not 58^6, because an address starting with a letter after `J` must be a 43-character key, so 18 days a key and 72 for four (74 hours of `grind.log` found none, the expected outcome); the arithmetic is a trap in `docs/agents/traps/chain.md` and the measurement is on #23. Each is then renamed `admin.json`, `treasury.json`, `operations.json` and `platform-token.json`; the admin's address is the platform's identity for good. Keep `admin.json` and `treasury.json` on an encrypted offline medium and plug it in only to sign, put `operations.json`'s JSON array into the Worker secret `OPERATIONS_KEY`, and keep an offline copy of all three: losing the operations key strands the Reward Tax withdraw authority on every Reward Launch and the curve rule manager role until the admin re-points them. Vanity prefixes are branding only: nothing verifies them, and anyone can grind the same prefix.
 
 With a file admin keypair, section 2's `platform-config build --sign admin.json` signs, sends and checks in one go, so no hardware wallet signing path is needed.
 
@@ -31,7 +37,7 @@ The four keys landed on 2026-10-10 (about 8.5 hours a key) and the owner assigne
 | treasury (`TREASURY_WALLET`) | `StokezuREp73svYnkD8eWisfRLo6AQh2WtBFT4Q93B3` |
 | platform-token mint | `StokeDgBjCYcTGe7VExPaJ5biH2MR6TYtQiiN7NAQX1` |
 
-Backups (owner, 2026-10-13): each keypair file printed on a home printer straight from Terminal (`lpr <file>`, never through a document app or the clipboard, which autosave to iCloud and sync to other devices), two sets stored apart, and all four imported into a Phantom wallet made for Stoker alone and never connected to a dapp. An imported key is not covered by Phantom's recovery phrase, so the paper is the backup. The plain files stay in `~/.config/stoker/mainnet/` only until sections 2, 3 and 5 have signed with them; then delete them, exclude `~/.config/stoker` from Time Machine (`tmutil addexclusion`) and delete its earlier backups and local snapshots.
+Backups (owner, 2026-10-13): each keypair file printed on a home printer straight from Terminal (`lpr <file>`, never through a document app or the clipboard, which autosave to iCloud and sync to other devices), two sets stored apart, and all four imported into a Phantom wallet made for Stoker alone and never connected to a dapp. An imported key is not covered by Phantom's recovery phrase, so the paper is the backup. The plain files stay in that key folder only until sections 2, 3 and 5 have signed with them; then delete them, exclude the folder from Time Machine (`tmutil addexclusion`) and delete its earlier backups and local snapshots.
 
 Funding the operations wallet, in SOL, before the first refresh:
 
@@ -98,7 +104,7 @@ It prints the table's address, which is `PLATFORM_LOOKUP_TABLE`, and refuses a l
    So any new database has it from its first migration, and the two closures stand apart: with the Data API ever switched on again its `anon` and `authenticated` roles read and write nothing, while its `service_role` key passes Row-Level Security by design and stays a secret we never use or publish.
    Check it on any database: `select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity` is 0, and Supabase's Security Advisor shows neither `rls_disabled_in_public` nor `sensitive_columns_exposed` (it lists `rls_enabled_no_policy` as information for each table, which is the intent: no role but the owner has any use for them).
 
-Done on 2026-10-07: Supabase project `stoker-mainnet` (ref `fzhdksjedbgompsxryvz`, org Farhan, London, created with the Supabase CLI; password in `~/.config/stoker/mainnet/db-password`), all 18 migrations applied through the session pooler (`postgres.fzhdksjedbgompsxryvz@aws-0-eu-west-2.pooler.supabase.com:5432`), Hyperdrive `stoker-mainnet` `01fb2d350e084d64b496759343705c51` on the direct host (`db.fzhdksjedbgompsxryvz.supabase.co`), in `env.production`.
+Done on 2026-10-07: Supabase project `stoker-mainnet` (org Farhan, London, created with the Supabase CLI; its password a file in stoker's key folder), all 18 migrations applied through the session pooler (`postgres.<ref>@aws-0-eu-west-2.pooler.supabase.com:5432`), Hyperdrive `stoker-mainnet` on the direct host (`db.<ref>.supabase.co`), in `env.production`.
 
 ## 5. The API Worker: production configuration checklist
 
@@ -201,7 +207,7 @@ The web Worker renders pages on the server, and all of those requests reach the 
 
    ```sh
    curl -X POST https://api.stoker.markets/v1/operator/mint-keys -H "authorization: Bearer $OPERATOR_TOKEN" -H "content-type: application/json" \
-     -d "{\"creator\": \"<the launching wallet>\", \"secretKey\": $(cat ~/.config/stoker/mainnet/platform-token.json)}"
+     -d "{\"creator\": \"<the launching wallet>\", \"secretKey\": $(cat <the Platform Token's keypair file>)}"
    ```
 
    That wallet's next launch takes the address (`GET /v1/operator/mint-keys` shows it `drafted` once prepared), so launch from that wallet next, and nothing else from it before. A key no draft has taken can be removed with `DELETE /v1/operator/mint-keys/<address>`. Done 2026-10-24: the owner chose the treasury `StokezuREp73svYnkD8eWisfRLo6AQh2WtBFT4Q93B3`, and `StokeDgBjCYcTGe7VExPaJ5biH2MR6TYtQiiN7NAQX1` is stored for it on `api.stoker.markets` (`drafted: false`), so the treasury's next launch, and only that launch, is STOKER. The address holds the 0.1 SOL the admin sent it on 2026-10-13; a launch on an address that already holds SOL lands (proven on the local chain with LaunchLab's program, `mint-keys.test.ts`), and the SOL becomes the mint account's.
@@ -218,7 +224,7 @@ Run the same deploy against real devnet (`CLUSTER=devnet`, the devnet program id
 - Graduation, pool fees and Fee Keys for a Token-2022 Quote Asset (devnet has no stock GlobalConfig, so this may only be provable on mainnet with a small amount).
 - The Helius webhook end to end: a trade made from another wallet appears on the board without the fast path.
 - The Fee Collector sweeps to the treasury and the Creator Forward then pays the Creator their share (ADR 0009): the Creator's wallet receives it with nothing to sign, and the forward is on the Ledger and the creator page.
-- The rehearsal's PlatformConfig was created under ADR 0007 (`fee_rate` 7500, `creator_fee_rate` 2500); #85 moves it to 10000 and 0 through the fee-change flow (#22) rather than a new config, which is also the rehearsal of that flow: `pnpm --filter @launchpad/mainnet fee-change announce --api https://api-devnet.stoker.markets --token-file ~/.config/stoker/devnet/<operator token> --platform-fee-bps 100 --creator-fee-bps 0 --effective-at <a day ahead, ISO> --note "..."`, and once due `fee-change apply --api ... --token-file ... --rpc <devnet RPC> --id <the announcement's id> --sign ~/.config/stoker/devnet/<admin keypair>` (proven against the local chain in `tests/backend/src/mainnet-tools.test.ts`). The webhook delivers the change and the site's fees follow; `platform-config check` then passes with the new defaults. Done 2026-10-15: applied at 04:08:42Z, `42k4fjqJCaqEi2wF75itKQefpcqs9xES1VopDLqh3LAXzNRDHT8mwQXbcu8TYM4StoffKoQTWNh4Km8HFxA128sn`, the devnet API and site reading 1.00% / 0% and the check passing with the rehearsal's values.
+- The rehearsal's PlatformConfig was created under ADR 0007 (`fee_rate` 7500, `creator_fee_rate` 2500); #85 moves it to 10000 and 0 through the fee-change flow (#22) rather than a new config, which is also the rehearsal of that flow: `pnpm --filter @launchpad/mainnet fee-change announce --api https://api-devnet.stoker.markets --token-file <the devnet operator token's file> --platform-fee-bps 100 --creator-fee-bps 0 --effective-at <a day ahead, ISO> --note "..."`, and once due `fee-change apply --api ... --token-file ... --rpc <devnet RPC> --id <the announcement's id> --sign <the devnet admin keypair's file>` (proven against the local chain in `tests/backend/src/mainnet-tools.test.ts`). The webhook delivers the change and the site's fees follow; `platform-config check` then passes with the new defaults. Done 2026-10-15: applied at 04:08:42Z, `42k4fjqJCaqEi2wF75itKQefpcqs9xES1VopDLqh3LAXzNRDHT8mwQXbcu8TYM4StoffKoQTWNh4Km8HFxA128sn`, the devnet API and site reading 1.00% / 0% and the check passing with the rehearsal's values.
 - The Reward Engine pays a round, the Burn buys and burns (a SOL route is needed for the Burn: on devnet use `raydium-cpmm` pools you seed, as the local chain does).
 - The Jupiter route source and `PRICE_SOURCE=jupiter` can only be exercised on mainnet: exercise them with a tiny Launch before opening the site.
 
@@ -244,7 +250,7 @@ Built against the mainnet API the same pages read 614 Quote Assets, 585 launchab
 5. [x] Postgres migrated; Hyperdrive configured (section 4). 2026-10-07.
 6. [x] API deployed with the checklist's values and secrets; `/health` ok (section 5). 2026-10-14: `stoker-api` on `api.stoker.markets`, the eight secrets set (`RPC_URL`, `OPERATIONS_KEY`, `HELIUS_WEBHOOK_SECRET`, `MINT_KEY_SECRET`, `OPERATOR_TOKEN`, `JUPITER_API_KEY`, `HELIUS_API_KEY`, `HELIUS_WEBHOOK_ID`), `PUBLIC_RPC_URL` publicnode (#99), the database migrated to 0020 (it had 18 of 21, and every query on `quote_assets` answered "internal error" until then: `/health` never touches the database), `/v1/platform` reading 1.00% / 0%, `poolBps` 50, 85 SOL. The five Cron Triggers began firing about four hours after the schedules were re-registered through the API (2026-10-14, about 10:15Z) and have run every minute since; `ALERT_WEBHOOK_URL` set the same day.
 7. [x] Quote Registry refreshed until 571 Quote Assets each have a curve rule (section 6). 2026-10-14: 613 GlobalConfigs, 586 priced, 585 launchable (GPRO is priced too low for its target to fit), the 27 unpriced with closed rules; eleven hand runs after #100 and #101, 2.25 SOL spent from the operations wallet (2.81 left).
-8. [ ] Helius raw webhook on the PlatformConfig, with the secret (section 7); `HELIUS_API_KEY` and `HELIUS_WEBHOOK_ID` set so graduated pools join it on their own (section 5). 2026-10-14: webhook `a3fdd491-688a-4a2c-b404-08c70f47d455` (`raw`, the PlatformConfig and the operations wallet, the auth header set) and both secrets set; proven only when the first Graduation is indexed and the pool joins the webhook.
+8. [ ] Helius raw webhook on the PlatformConfig, with the secret (section 7); `HELIUS_API_KEY` and `HELIUS_WEBHOOK_ID` set so graduated pools join it on their own (section 5). 2026-10-14: the webhook made (`raw`, the PlatformConfig and the operations wallet, the auth header set) and both secrets set; proven only when the first Graduation is indexed and the pool joins the webhook.
 9. [ ] Domain and R2 in place; the Arweave settings left at their mainnet defaults (section 8). R2 bucket `stoker-metadata` created 2026-10-07; the domain move (section 11) was made on 2026-10-14, so `stoker.markets` and `api.stoker.markets` are free for the production Workers. The zone's "Always Use HTTPS" (SSL/TLS > Edge Certificates) was off on 2026-10-08, so `http://` served the site and the API with 200: turn it on (owner; the agents' token only reads it).
 10. [ ] Web deployed on the domain (section 9). Every non-mainnet cluster answers `noindex` (the root layout's `generateMetadata`, pinned by `tests/ui/src/empty.spec.ts`), so the rehearsal's test coins are never indexed under the brand.
 11. [x] Alerts arrive in the chosen channel: `POST /v1/operator/jobs/fee-collector?fail=simulated` raises `job_failed`, the next run resolves it. 2026-10-14: raised at 06:13:40Z, posted to the Telegram approval chat by the Worker (the owner's screenshot of 2026-10-15), resolved by a real run at 06:13:44Z.
@@ -267,7 +273,7 @@ The Swap section (`/swap`) is Jupiter's swap widget (owner, 2026-10-30, #133; fi
 Only the owner can create it, since the account's admin is a wallet that signs.
 
 1. Open https://referral.jup.ag/ in the browser that holds the treasury's Phantom wallet, connect it, and create a referral account named `Stoker`.
-2. Copy the referral account's address (not the wallet's), and keep it in `~/.config/stoker/mainnet/jupiter-referral` for the deploy command.
+2. Copy the referral account's address (not the wallet's), and keep it in a file beside the other mainnet settings for the deploy command.
    Done on 2026-10-30: the Ultra referral account is `8dH3nnGeyrjnkEkBW87E5QnvbCUR8Gmb2KC5ksomXQ7C` (a public address), with token accounts for SOL, USDC and USDT; a fee in any other mint is skipped until its token account is added on the dashboard.
 3. Build the web with it: `NEXT_PUBLIC_JUPITER_REFERRAL=<address> NEXT_PUBLIC_API_URL=https://api.stoker.markets pnpm exec opennextjs-cloudflare build` in `apps/web`, then deploy as usual (section 12); the devnet rehearsal takes the same variable, since the widget swaps on mainnet whatever cluster the API is on.
    The fee is `NEXT_PUBLIC_JUPITER_REFERRAL_FEE_BPS`, 50 basis points (0.5%) unless set; Jupiter accepts 50 to 255.
@@ -286,7 +292,7 @@ A change is announced, never deployed:
 
 ```sh
 curl -sS -X POST https://api.stoker.markets/v1/operator/budget-table \
-  -H "authorization: Bearer $(cat ~/.config/stoker/mainnet/operator-token)" -H "content-type: application/json" \
+  -H "authorization: Bearer $(cat <the operator token's file>)" -H "content-type: application/json" \
   -d '{"shares":{"burn":5000,"flywheel":500,"rebates":1000,"referrals":0,"integrators":0,"treasury":3500},"effectiveAt":"2027-01-15T00:00:00.000Z","note":"volume rebates go live"}'
 ```
 
@@ -307,7 +313,7 @@ A change is announced, never deployed, with the fee change's lead time (a day on
 
 ```sh
 curl -X POST https://api.stoker.markets/v1/operator/creator-ladder \
-  -H "authorization: Bearer $(cat ~/.config/stoker/mainnet/operator-token)" -H "content-type: application/json" \
+  -H "authorization: Bearer $(cat <the operator token's file>)" -H "content-type: application/json" \
   -d '{"secondBps":6000,"secondActiveDays":15,"topBps":7000,"topActiveDays":30,"activeDayFloorBps":100,"effectiveAt":"<at least a day ahead, ISO 8601>","note":"<why>"}'
 ```
 
@@ -341,7 +347,7 @@ Going live is one announced Budget Table version, section 14's command, with the
 
 ```sh
 curl -sS -X POST https://api.stoker.markets/v1/operator/budget-table \
-  -H "authorization: Bearer $(cat ~/.config/stoker/mainnet/operator-token)" -H "content-type: application/json" \
+  -H "authorization: Bearer $(cat <the operator token's file>)" -H "content-type: application/json" \
   -d '{"shares":{"burn":5000,"flywheel":500,"rebates":1000,"referrals":0,"integrators":0,"treasury":3500},"effectiveAt":"<a Monday 00:00 UTC, at least a day ahead>","note":"volume rebates go live"}'
 ```
 
@@ -367,7 +373,7 @@ The version 2 the owner already owes before the first Reward Launch (section 6, 
 
 ```sh
 curl -sS -X POST https://api.stoker.markets/v1/operator/rewards/rules \
-  -H "authorization: Bearer $(cat ~/.config/stoker/mainnet/operator-token)" -H "content-type: application/json" \
+  -H "authorization: Bearer $(cat <the operator token's file>)" -H "content-type: application/json" \
   -d '{"minHolding":"10000000000000","roundThreshold":"100000000000000","holdingWeights":[{"afterDays":7,"weightBps":15000},{"afterDays":30,"weightBps":20000}],"effectiveAt":"<at least a day ahead>","note":"1T shares and the first Holding Weights"}'
 ```
 
