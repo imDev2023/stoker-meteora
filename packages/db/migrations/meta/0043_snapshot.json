@@ -1,5 +1,5 @@
 {
-  "id": "ed0077e4-d1dd-40ef-b548-269dc4cc09d3",
+  "id": "3db99391-e0e1-4043-a5f3-31b638b2d558",
   "prevId": "ecd34b96-61fa-490d-a607-96598006a865",
   "version": "7",
   "dialect": "postgresql",
@@ -2693,6 +2693,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "venue_kept": {
+          "name": "venue_kept",
+          "type": "numeric(40, 0)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "fee_lamports": {
           "name": "fee_lamports",
           "type": "numeric(40, 0)",
@@ -4421,7 +4427,7 @@
           "name": "global_config",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "token_program": {
           "name": "token_program",
@@ -4508,12 +4514,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "launch_blocker": {
-          "name": "launch_blocker",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "max_share_fee_rate": {
           "name": "max_share_fee_rate",

@@ -1,7 +1,8 @@
 // The Reward Burn (#183, ADR 0006 amended): a Reward Launch whose Creator fixed a share at launch has that share of every
 // harvested Reward Tax burned before anything is sold or paid. The burn rides in the transaction that withdraws the
 // tax to the operations wallet, so the wallet never holds the burned share for a moment and a withdrawal never lands
-// without its burn. Like every job transaction it is written down before it is sent (`job_transactions`) and settled by
+// without its burn. Token-2022 allows it on every venue: the harvest, the withdrawal and the burn are its own
+// instructions, and one transaction carries all three. Like every job transaction it is written down before it is sent (`job_transactions`) and settled by
 // its signature: a run that dies leaves it for the next run, which records what landed on the Ledger as a `reward_burn`
 // entry and collects nothing more of that coin while it may still land, so no harvest is ever burned twice.
 //
@@ -10,7 +11,7 @@
 // where it waits for an addition to the coin's pool (`liquidity.ts`). Every Token-2022 transfer withholds the coin's tax
 // in the receiving account, so the same transaction withdraws what the transfer withheld straight back into that
 // account, which only the withdraw authority, the operations wallet, can do: the kept share pays no tax for the move.
-import { Connection, PublicKey, SendTransactionError, type Keypair } from "@solana/web3.js";
+import { Connection, PublicKey, SendTransactionError, type Keypair, type TransactionInstruction } from "@solana/web3.js";
 import {
   createAssociatedTokenAccountIdempotentInstruction, createBurnCheckedInstruction, createTransferCheckedInstruction,
   createWithdrawWithheldTokensFromAccountsInstruction, createWithdrawWithheldTokensFromMintInstruction, getAccountLenForMint,
@@ -48,24 +49,37 @@ export function rewardBurnShare(harvest: bigint, bps: number) {
 }
 
 /**
- * Withdraws the mint's withheld tax to the operations wallet's account of the coin, burns `burn` coins of it and moves
- * `keep` coins of it to the Reward Liquidity's own account, tax-free, in one transaction written down before it is
- * sent. Both are shares of what the run read in the mint; anything harvested to the mint between that read and the
- * withdrawal goes to the holders whole. Waits until the transaction has landed or expired, and throws when it failed; a
- * run that dies while it waits leaves it for the next run's settlement.
+ * The instructions of a coin's withdrawal, in the one transaction they share: `harvest`, which moves the tax withheld in
+ * a batch of the coin's accounts to the mint (none when the mint already holds it all), the withdrawal of everything
+ * the mint then holds to the operations wallet's account of the coin, the burn of `burn` coins of it, and the move of
+ * `keep` coins of it to the Reward Liquidity's own account, tax-free. A burn or a kept share of nothing is left out.
+ * The size of the transaction does not depend on the two amounts, only on whether each is there.
  */
-export async function withdrawAndBurn(
-  db: Db, connection: Connection, operations: Keypair, coin: { mint: string; decimals: number }, burn: bigint, keep = 0n,
-): Promise<BurnReport> {
-  const ops = operations.publicKey;
+export async function withdrawalInstructions(
+  connection: Connection, ops: PublicKey, coin: { mint: string; decimals: number }, harvest: TransactionInstruction[], burn: bigint, keep: bigint,
+): Promise<TransactionInstruction[]> {
   const mint = new PublicKey(coin.mint);
   const account = getAssociatedTokenAddressSync(mint, ops, false, TOKEN_2022_PROGRAM_ID);
-  const tx = await signedTransaction(connection, operations, [
+  return [
     createAssociatedTokenAccountIdempotentInstruction(ops, account, ops, mint, TOKEN_2022_PROGRAM_ID),
+    ...harvest,
     createWithdrawWithheldTokensFromMintInstruction(mint, account, ops, [], TOKEN_2022_PROGRAM_ID),
     ...(burn > 0n ? [createBurnCheckedInstruction(account, mint, ops, burn, coin.decimals, [], TOKEN_2022_PROGRAM_ID)] : []),
     ...(keep > 0n ? await keepInstructions(connection, ops, mint, account, keep, coin.decimals) : []),
-  ]);
+  ];
+}
+
+/**
+ * Sends a withdrawal that burns or keeps a share (`withdrawalInstructions`), written down before it is sent. Both are
+ * shares of what the run read as withheld; anything withheld between that read and the withdrawal goes to the holders
+ * whole. Waits until the transaction has landed or expired, and throws when it failed; a run that dies while it waits
+ * leaves it for the next run's settlement.
+ */
+export async function withdrawAndBurn(
+  db: Db, connection: Connection, operations: Keypair, coin: { mint: string; decimals: number }, burn: bigint, keep = 0n, harvest: TransactionInstruction[] = [],
+): Promise<BurnReport> {
+  const ops = operations.publicKey;
+  const tx = await signedTransaction(connection, operations, await withdrawalInstructions(connection, ops, coin, harvest, burn, keep));
   const report = { mint: coin.mint, signature: tx.signature, burned: burn.toString(), kept: keep.toString() };
   await db
     .insert(jobTransactions)

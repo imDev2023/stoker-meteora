@@ -39,7 +39,7 @@ Agent's calls of issue #10, made with the owner away, each the owner's to overru
 - A config's address is derived from the operations wallet's own key, the Quote Asset and the config's whole content, where DBC would take any new key. That is what makes creation safe to run twice, and it means a change to what a config is made with (a fee, the shape) gives a new address by itself.
 - A coin is the platform's when its config is in the registry, never because a config names our wallet as its fee claimer: anyone can create such a config, with any curve, and its coins are not on the launch shape.
 - A config found on chain at the derived address, made by the same wallet through another database, is adopted after every field is checked (`readLaunchConfig`, the Quote Asset, the fee claimer, the leftover receiver).
-- A Reward Launch and a Stoke Launch are refused by the registry's one gate (`configOptions`) until their slice opens them (#14), though the config builder can already build all twelve option sets; the Creator Lock's steps are open since #13.
+- Every one of the builder's twelve option sets is open at the registry's one gate (`configOptions`): the Creator Lock's steps since #13, the five tax steps since #14. A tax step's config is the same for a Reward Launch and a Stoke Launch, and which of the two a coin is stays the Launch's own record; a Stoke Launch is refused beside the gate, in `launchConfig` in `apps/api/src/venues/meteora/launch.ts`, until #15.
 
 Agent's call of issue #13: the length of a day of a Creator Lock's cliff (`CREATOR_LOCK_DAY_SECONDS`, a day everywhere but on a test stack) is part of what a config is made with, so a config made under another length has another address, and a registry's row is read in the days of the deployment that holds it.
 
@@ -57,7 +57,7 @@ Agent's calls of issue #11, the same way:
 | Setting | Where it is set | Value today | Who may change it |
 |---|---|---|---|
 | What a config is made with (the launch shape, the fees, the lock's and the tax's steps) | `buildConfig` in `packages/chain/src/meteora/config.ts`; see `docs/features/meteora-launch-configs.md` | The launch shape; 1.00% on the curve, 1.25% after Graduation | The owner; it reaches configs made afterwards only |
-| Which launch options a launch may ask for | `configOptions` in `apps/api/src/venues/meteora/configs.ts` | A standard coin, with or without one of the Creator Lock's six steps | The slice that opens the tax steps (#14) |
+| Which launch options a launch may ask for | `configOptions` in `apps/api/src/venues/meteora/configs.ts` | A standard coin, one with a Creator Lock step, or one with a tax step | The owner, by a deploy |
 | The length of a day of a Creator Lock's cliff | `configDay` in `apps/api/src/venues/meteora/configs.ts`, part of every `ConfigKey`; see `docs/features/creator-lock-meteora.md` | 86,400 | Only a test stack, by `CREATOR_LOCK_DAY_SECONDS` |
 | The registry's band: how far the target at the latest price may stand from an asset's offered target | `TARGET_BAND_BPS` in `apps/api/src/venues/meteora/quotes.ts` | 500 basis points, 5% either side | The owner, by a change to the constant; the next refresh and the next launch follow it |
 | The smallest Graduation Target a config is made for | `MIN_TARGET_RAW` in the same file | 10,000 raw units | A code change |
@@ -86,7 +86,7 @@ Who calls them, all inside the Meteora venue:
 
 The prepare endpoint (`apps/api/src/index.ts`) asks the venue for the config before it stores anything of a launch, and hands it the operations key.
 `GET /v1/operator/configs` is in `apps/api/src/routes/operator.ts`, and reads the tables alone.
-The tables are `launch_configs` in `packages/db/src/schema.ts` (`packages/db/migrations/0041_launch_configs.sql`: the address, the venue, the Quote Asset, the launch options by their stable name, the Graduation Target, and the creating transaction), `quote_assets` for the offered target (`packages/db/migrations/0043_quote_asset_offers.sql` lets `global_config` be null and adds `launch_blocker`), and `ledger_entries` for the cost.
+The tables are `launch_configs` in `packages/db/src/schema.ts` (`packages/db/migrations/0041_launch_configs.sql`: the address, the venue, the Quote Asset, the launch options by their stable name, the Graduation Target, and the creating transaction), `quote_assets` for the offered target (`packages/db/migrations/0044_quote_asset_offers.sql` lets `global_config` be null and adds `launch_blocker`), and `ledger_entries` for the cost.
 A config's address also goes on the draft (`launch_drafts.config`) and on the Launch (`launches.config`), which `GET /v1/launches` and `GET /v1/launches/{mint}` answer as `config`.
 The contract: `OperatorLaunchConfig` in `packages/contract/src/operator.ts`, `globalConfig` and `graduationTarget` on `QuoteAsset` in `packages/contract/src/quotes.ts`.
 A new config's address is added to the Helius webhook where one is configured (`apps/api/src/helius.ts`), since every launch and curve trade on it names it.
@@ -101,6 +101,7 @@ For the same reason every config of the registry is one of the Indexer's followe
   - the operator's list holds every config with its asset, options, target, age, launches and `offered`, refuses a caller without the operator token, and each config's cost equals its account's rent plus its creating transaction's fee, as one `launch_config` entry on the public Ledger.
 - `tests/backend/src/meteora-tracer.test.ts`: the registry is empty before the first launch; preparing it makes one config, by the operations wallet, which reads back as the launch shape at the stack's target with the operations wallet as fee claimer and leftover receiver; a second launch reuses it; the config's address is on both Launches; a launch with a tax or paired with a mint the Quote Registry does not list is refused in words and makes nothing.
 - `tests/backend/src/meteora-lock.test.ts`: each Creator Lock step's config is made on the first launch that asks for it, under the step's own name, and reads back as the step; a lock outside the steps, or on a taxed coin, makes no config and no draft; a retry of a draft rebuilds on the config the draft was prepared on.
+- `tests/backend/src/meteora-reward.test.ts`, "launches at %i bps on a config made on first use, and trades at the quote with the step's share withheld": each tax step's config is made on the first launch that asks for it, under the step's own name, and reads back as the step; a Stoke Launch and a rate that is no step make none.
 - The same file: the suite's own API, whose registry does not hold the config, is handed the launch's transaction and indexes nothing.
 - `packages/chain/test/meteora/config.test.ts`: what `buildConfig` makes and `readLaunchConfig` reads back, for every option set.
 - `tests/backend/src/row-security.test.ts` and `scripts/row-security.mjs`: the table has Row-Level Security.
@@ -109,7 +110,7 @@ For the same reason every config of the registry is one of the Indexer's followe
 
 ## How to change it
 
-- Open a launch option (a tax step): return it from `configOptions` in place of the refusal, mapped to the config builder's `LaunchOptions`, as the Creator Lock's steps are. Each option is a config of its own for each Quote Asset and offered target, made on first use, and the Indexer reads its lock and its tax back from the registry's row. The row's `global_config` stays the standard coin's.
+- Open a launch option: return it from `configOptions` in place of a refusal, mapped to the config builder's `LaunchOptions`, as the Creator Lock's steps and the tax steps are. Each option is a config of its own for each Quote Asset and offered target, made on first use, and the Indexer reads its lock and its tax back from the registry's row. The row's `global_config` stays the standard coin's.
 - Change the band: `TARGET_BAND_BPS`. Narrower keeps a coin's target closer to the deployment's in SOL and makes a new config more often; wider the reverse. No config is closed by it, and nothing is paid until a launch asks.
 - Offer another Quote Asset, or stop offering one: `docs/features/quote-assets.md`. The registry takes any mint.
 - Change the Graduation Target in SOL: change `GRADUATION_TARGET_LAMPORTS`. SOL's offered target follows at the next refresh, and every other asset's once the new figure is outside its band, which any real change is.
@@ -125,4 +126,5 @@ For the same reason every config of the registry is one of the Indexer's followe
 - 2026-12-10, issue #10: built in its first form, for a standard coin paired with SOL. Migration `0041`.
 - 2026-12-10, issue #13: the Creator Lock's six steps are open, a config each on first use; a key carries the length of a lock's day.
 - 2026-12-10, issue #16: every config of the registry is followed by the Indexer's poll.
-- 2026-12-10, issue #11: every priced Quote Asset, one offered target per asset with a 5% band, a new config for the next launch once the price has left it, the cost on the Ledger (`launch_config`), and the operator's list (`GET /v1/operator/configs`). Migration `0043`.
+- 2026-12-10, issue #14: the five tax steps are open, a config each on first use, for Reward Launches; a Stoke Launch waits for #15.
+- 2026-12-10, issue #11: every priced Quote Asset, one offered target per asset with a 5% band, a new config for the next launch once the price has left it, the cost on the Ledger (`launch_config`), and the operator's list (`GET /v1/operator/configs`). Migration `0044`.

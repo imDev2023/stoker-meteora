@@ -6,5 +6,5 @@ Each asset has one offered Graduation Target, which moves only when the target a
 A buy paid with SOL works on a Meteora coin's curve and in its pool, through a new SOL route source, `meteora-damm-v2`.
 The operator lists the configs at `GET /v1/operator/configs`, and each config's cost is a `launch_config` entry on the Ledger.
 A Quote Registry refresh that gets no SOL price changes nothing and fails with the job's alert, and a stored price older than `QUOTE_PRICE_MAX_AGE_SECONDS` stops new launches against its asset.
-Migration `0043`.
+Migration `0044`.
 The records are `docs/features/config-registry.md` and `docs/features/quote-assets.md`; the agent's calls are in them and on the ticket.

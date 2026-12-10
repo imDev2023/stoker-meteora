@@ -114,6 +114,8 @@ describe("Graduation", () => {
       // The Graduation Fee (ADR 0015) is fixed as the migration is indexed, and nothing of it is withheld until the
       // Fee Collector has collected something for the Creator.
       fee: { lamports: env().graduationFeeLamports, withheld: "0", paidLamports: "0", settledAt: null },
+      // What the venue kept of the raise is a figure Meteora's Graduations carry (stoker-meteora #14); LaunchLab's none.
+      venueKept: null,
       // On the Creator Ladder's first tier, like every coin from its launch, with no Active Day yet (ADR 0020).
       creatorTier: { tier: 1, activeDays: 0, reachedAt: null, next: { tier: 2, activeDays: expect.any(Number) } },
     });

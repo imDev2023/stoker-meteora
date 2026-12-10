@@ -4,8 +4,9 @@
 // The tracer bullet (stoker-meteora #10) built a standard coin's path: launch on a config made on first use, trade,
 // Graduation by the watch, the Indexer. The Creator Lock's steps (#13) are in ./creatorLock. The fees slice (#12) added
 // what follows a fee: the platform's claims (./fees), the referral DBC pays, and the buy a Creator Earnings
-// Destination's burn makes. The config registry's slice (#11) pairs a coin with any mint the Quote Registry prices
-// (./quotes, ./pairing) and brings buys paid with SOL (./solRoute). What is left to the slices after them is in ./later.
+// Destination's burn makes. A Reward Launch (#14) is a tax step of the config registry, a Reward Sale in ./market, and
+// ./tax. The config registry's slice (#11) pairs a coin with any mint the Quote Registry prices (./quotes, ./pairing)
+// and brings buys paid with SOL (./solRoute). What is left to the slices after them is in ./later.
 import type { Venue } from "../venue";
 import { creatorLock, creatorLockProblem, creatorLockSteps, prepareCreatorLockClaim, shortestLock } from "./creatorLock";
 import { decode } from "./decode";
@@ -13,13 +14,14 @@ import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import { decodeRevenue, feeClaims } from "./fees";
 import {
-  decodeLiquidityAdd, lockTax, planLiquidityAdd, planRewardLiquidity, planSale, planSolBuy, readRewardLiquidity, recordPosition,
+  decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, planSolBuy, readRewardLiquidity, recordPosition,
 } from "./later";
 import { launchAddress, launchConfig, prepareLaunch, quoteFirstBuy } from "./launch";
-import { graduatedPool, holderKinds, planExactBuy, tradeMarket } from "./market";
+import { graduatedPool, holderKinds, planExactBuy, planSale, tradeMarket } from "./market";
 import { checkConfig, platformFees, prepareFeeChange, referralShare } from "./platform";
 import { launchBlocker, launchTerms, quoteAssets, syncLaunchRules } from "./quotes";
 import { solRoutes } from "./solRoute";
+import { lockTax } from "./tax";
 
 export const meteora: Venue = {
   name: "meteora",
@@ -52,6 +54,8 @@ export const meteora: Venue = {
   curveClaims: "per-coin",
   feeClaims,
   decodeRevenue,
+  // A config of ours creates the coin with nobody able to change its tax (ADR 0031).
+  taxFinalFrom: "launch",
   lockTax,
   graduatedPool,
   planLiquidityAdd,

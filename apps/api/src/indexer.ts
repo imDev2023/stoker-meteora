@@ -326,13 +326,18 @@ async function indexPlatformFees(db: Db, e: PlatformFeesChanged) {
  * One of our curves moved into its pool: the Launch has graduated, and any alert about it waiting is resolved. The new
  * pool joins the Helius webhook first, where one is configured, so its swaps keep arriving; if that fails the
  * migration is not recorded, the batch fails, and Helius delivers it again. The Graduation Fee (ADR 0015) is fixed
- * here, as the setting stands, for the Fee Collector and the Creator Forward to withhold from the Creator's share.
+ * here, as the setting stands, for the Fee Collector and the Creator Forward to withhold from the Creator's share, and
+ * so is what the venue kept of the raise (`venueKept`, ADR 0031), which the coin's summary shows.
  */
 async function indexGraduation(db: Db, cfg: Config, e: GraduationIndexed, mode: Mode): Promise<TradeWritten> {
   const mint = e.mint.toBase58();
   await watchAddresses(cfg, [e.pool.toBase58()]);
-  // What the Graduation's transaction says: where the coin trades now, when it moved there, and who sent it.
-  const decoded = { pool: e.pool.toBase58(), signature: e.signature, slot: e.slot, graduatedAt: time(e.blockTime), sender: e.sender.toBase58() };
+  // What the Graduation's transaction says: where the coin trades now, when it moved there, who sent it, and what the
+  // venue kept of the raise as its own decoder read it (null where it reads none).
+  const decoded = {
+    pool: e.pool.toBase58(), signature: e.signature, slot: e.slot, graduatedAt: time(e.blockTime), sender: e.sender.toBase58(),
+    venueKept: e.venueKept?.toString() ?? null,
+  };
   const inserted = await db
     .insert(graduations)
     .values({ mint, ...decoded, feeLamports: cfg.graduationFeeLamports.toString() })

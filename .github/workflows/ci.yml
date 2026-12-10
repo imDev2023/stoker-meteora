@@ -76,8 +76,10 @@ jobs:
     needs: scope
     if: needs.scope.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # A share takes about eight minutes; a runner on a slow day, or the fork's tests with the secret, takes longer.
-    timeout-minutes: 30
+    # About twice the slowest share: of the 136 shares run to 2026-12-10 the slowest took 10m13s and the median 6m50s.
+    # It is what a start of Surfpool that never returns costs (#68), so it is no roomier than that; size it again
+    # when the shares grow or the fork's tests run with the secret (docs/features/ci.md).
+    timeout-minutes: 20
     strategy:
       # Every share reports, so one push shows every failure there is.
       fail-fast: false

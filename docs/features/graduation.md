@@ -149,6 +149,7 @@ In the database, `packages/db/src/schema.ts`:
 
 - `curves`: `status` and `completed_at`.
 - `graduations`: one row per graduated coin, keyed by `mint`, with `chain`, `pool` (unique), `signature`, `slot`, `graduated_at`, `price` and `price_slot` (the pool's latest trade), `indexed_at`, `backfilled_until` and `backfill_closed_at` (the pool backfill's cursor and its end); the Graduation Fee's four columns and `active_days` belong to other records.
+  Since issue #14 it also holds `venue_kept`, what the venue kept of the raise at the Graduation, read from the migration by the venue's decoder: a figure on Meteora, null on LaunchLab (`docs/features/reward-launch-meteora.md`); `packages/db/migrations/0043_graduation_venue_kept.sql`.
 - `operator_alerts`: kind `graduation_stuck`, one row per coin.
 - `trades`: pool trades with venue `pool`.
 
@@ -316,3 +317,4 @@ What the Meteora rebuild moves:
 - 2026-12-09: ADR 0031 accepted by the owner; Graduation on Meteora is not built.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the watch asks the coin's venue (`Venue.graduate`) and is handed the operations key, for a venue that sends Graduation itself; LaunchLab's answer and the alert's words are unchanged.
+- 2026-12-10, #14: `venue_kept` on the `graduations` row and `graduation.venueKept` on the coin's summary, what Meteora kept of the raise; null for every LaunchLab coin.

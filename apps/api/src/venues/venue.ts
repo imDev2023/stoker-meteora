@@ -194,7 +194,17 @@ export type CurveTradeIndexed = Landed & {
 };
 
 /** A sold-out curve of this platform moved into its pool, by the wallet that sent the Graduation. */
-export type GraduationIndexed = Landed & { kind: "graduation"; mint: PublicKey; pool: PublicKey; sender: PublicKey };
+export type GraduationIndexed = Landed & {
+  kind: "graduation";
+  mint: PublicKey;
+  pool: PublicKey;
+  sender: PublicKey;
+  /**
+   * What the venue itself kept of the raise as it moved the curve into the pool, raw units of the Quote Asset: the part
+   * of the Graduation Target that did not reach the pool. Null where the venue's migration reports no such figure.
+   */
+  venueKept: BN | null;
+};
 
 /**
  * One swap in a pool of this venue, whoever's pool it is: the Indexer keeps those in pools our Launches graduated into,
@@ -548,11 +558,18 @@ export interface Venue {
   // -- Harvest a tax --------------------------------------------------------------------------------------------------
 
   /**
-   * Makes a graduated coin's tax final, where the venue leaves that to us: gives up whatever authority could still
-   * change it. Answers the transaction that did, that nobody could (a venue that fixes the tax at launch always answers
-   * so), or the authority that holds it when it is not ours to give up. Harvesting itself is Token-2022's, the same on
-   * every venue: withheld tax moves from any account of the coin, a venue's vaults included, to the mint, and the
-   * operations wallet withdraws it from there (`apps/api/src/rewards/engine.ts`).
+   * From when a coin's tax is final on this venue: its `launch`, where the venue creates the coin with nobody able to
+   * change its tax, or its `graduation`, where an authority over the tax exists until then. The job that records a tax
+   * as final asks `lockTax` for a coin from that moment on, and records the launch or the Graduation as the transaction
+   * that fixed it when nothing more had to be sent.
+   */
+  readonly taxFinalFrom: "launch" | "graduation";
+  /**
+   * Makes a coin's tax final, where the venue leaves that to us: gives up whatever authority could still change it.
+   * Answers the transaction that did, that nobody can change it (read from the coin's mint, never assumed), or the
+   * authority that holds it when it is not ours to give up. Harvesting itself is Token-2022's, the same on every venue:
+   * withheld tax moves from any account of the coin, a venue's vaults included, to the mint, and the operations wallet
+   * withdraws it from there (`apps/api/src/rewards/engine.ts`).
    */
   lockTax(ctx: VenueContext, operations: Keypair, mint: PublicKey): Promise<{ locked: string } | { alreadyLocked: true } | { heldBy: PublicKey }>;
 

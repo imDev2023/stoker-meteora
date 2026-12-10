@@ -10,11 +10,13 @@ A coin launches on the Dynamic Bonding Curve (DBC), trades on its curve, graduat
 
 - Instructions, one builder each: a config, a launch with an optional First Buy, a curve trade, Graduation's three steps (`create_locker`, `migration_damm_v2`, `withdraw_leftover`), the platform's fee claim and surplus on a curve, a swap on the graduated pool, an addition to the platform's locked position with the lock that follows it, the position's fee claim, and the Creator's claim of a Creator Lock from the Locker's escrow.
 - A Creator Lock's escrow decoded, with what has unlocked of it at any moment as the Locker counts it (`docs/features/creator-lock-meteora.md`).
-- Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted, with the slippage floor the program checks.
+- Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted and named, on the curve and in the pool, with the slippage floor the program checks.
 - A buy is always a partial fill, so the buy that completes a curve is charged only for the coins the curve has left.
 - A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap. A trade carries what the curve had raised and what its coin vault held before it, and a swap the pool's reserves before it, which neither program's event says.
 - The decoder reads a call that reaches either program through another one (a router) as it reads a direct call, in a legacy, a version 0 or a version 1 transaction. The trader of a trade is the wallet it was for: the swap's payer when that account signed, otherwise the one signer whose coins the trade moved (`walletBehind`). A Graduation carries the wallet that sent it.
 - Prices, in whole Quote Asset units for one whole coin, from both programs' square-root prices, and the price a curve or a graduated pool stood at before a trade.
+- The coins a curve holds against the Quote Asset at its price, and the coins it has sold: what a sale by the platform's own wallet is bounded by.
+- What left a curve's vaults for its pool at Graduation, from which follows what Meteora kept of the raise.
 - The fee a trader pays on a curve and on a graduated pool, in basis points, with Meteora's share of it.
 
 A trader can rely on a quote being what the trade pays, to the raw unit.
@@ -47,7 +49,7 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/state.ts`: the four accounts decoded, and where a curve stands (`curveStatus`, `graduationStep`).
 - `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
-- `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`.
+- `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`, `curveCoinReserve`, `curveCoinsSold`.
 - `packages/chain/src/meteora/quoteMint.ts`: `quoteMintStanding`, whether DBC takes a mint as a Quote Asset by itself, by Meteora's token badge or never, from the mint's account and the epoch; `isTokenBadge`; `tokenBadgeData`, a badge's bytes for a local chain. A badged Quote Asset's badge is the account after `createConfigIx`'s and `launchIx`'s own (`quoteBadged`), at `meteoraPdas.dbc.tokenBadge`.
 - `packages/chain/src/meteora/routePool.ts`: `openRoutePool`, `routePoolAddress` and `routePoolAccounts`, a DAMM v2 pool of SOL against a Quote Asset as anyone may open one, which is what a chain without Jupiter routes a buy paid with SOL through. It is the one file here that reads a chain, through the SDK's own client, and only the local chain calls it.
 - `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`.
@@ -93,4 +95,5 @@ Since #12: `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder
 - 2026-12-10, issue #13: the Creator Lock's escrow and claim, from Meteora's lock SDK; `lockerProgram` beside the other two programs.
 - 2026-12-10, issue #16: the decoder names the wallet behind a routed trade and a Graduation's sender, and is held to nine mainnet transactions through routers, five of them version 1.
 - 2026-12-10, #12: claims, the claim decoder, exact-out buys and Meteora's shares.
+- 2026-12-10, issue #14: a pool quote names the tax it withholds (`transferFees`), a decoded Graduation what left the curve's vaults (`curveSent`), and `curveCoinReserve` and `curveCoinsSold` bound a sale on a curve.
 - 2026-12-10, issue #11: the Quote Asset rule (`quoteMintStanding`), the token badge's address, check and bytes, the badge account on a config and a launch, and the DAMM v2 route pool. `packages/chain/test/meteora/quoteMint.test.ts` holds the rule, case by case, and the badge account.
