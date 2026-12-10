@@ -56,12 +56,21 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 
 | Feature | Record | Venue |
 |---|---|---|
+| Airdrop Mode (parked) | [airdrop-mode.md](airdrop-mode.md) | Not built on any venue; the wallet-list Airdrop is paid from a LaunchLab First Buy |
 | Chart Marks and Mentions | [chart-marks.md](chart-marks.md) | Any: reads indexed trades |
 | Copy Protection | [copy-protection.md](copy-protection.md) | Any: reads the index alone |
+| Creator Lock | [creator-lock.md](creator-lock.md) | LaunchLab (its vesting) |
 | Trading on the curve | [curve-trading.md](curve-trading.md) | LaunchLab |
 | Graduation | [graduation.md](graduation.md) | LaunchLab and CPMM |
+| Holding Weight (Diamond Hands) | [holding-weight.md](holding-weight.md) | None of its own: it reads balances from the chain, for coins launched on LaunchLab |
 | The Indexer | [indexer.md](indexer.md) | LaunchLab and CPMM |
 | A Launch | [launch.md](launch.md) | LaunchLab |
+| Payout Asset | [payout-asset.md](payout-asset.md) | LaunchLab's curve, then the Raydium CPMM pool (Reward Sales) |
 | Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |
 | Quote Assets | [quote-assets.md](quote-assets.md) | LaunchLab |
+| Reward Burn | [reward-burn.md](reward-burn.md) | LaunchLab coins; the burn itself is Token-2022's |
+| Reward Launch | [reward-launch.md](reward-launch.md) | LaunchLab (`initialize_with_token_2022`) |
+| Reward Liquidity | [reward-liquidity.md](reward-liquidity.md) | The Raydium CPMM pool and Raydium's lock program, after LaunchLab's curve |
+| Reward Rounds | [reward-rounds.md](reward-rounds.md) | LaunchLab coins; a payout is a plain transfer |
+| Stoke Launch | [stoke-launch.md](stoke-launch.md) | LaunchLab, then the Raydium CPMM pool and Raydium's lock program |
 | The venue seam: a Launch's venue and config, and the one interface the API reaches a venue through | [venue-seam.md](venue-seam.md) | Every venue; LaunchLab is the one behind it today |
