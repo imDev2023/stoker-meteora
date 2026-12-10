@@ -106,22 +106,22 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 
 - The owner is `apps/api/src/burn/engine.ts`.
 - Its interface: `runBurns(deps)`, `flywheelPicks(db, n)`, `platformToken(db)`, `budgetsView(b)`, `PLATFORM_TOKEN_SETTING`, and the types `BurnDeps`, `BurnSummary`, `BudgetsView`.
-- `buyAndBurn` and `planSwap` are private to it.
+- `buyAndBurn` is private to it; how the coin is bought with SOL in its own graduated pool is its venue's since #21 (`Venue.planSolBuy`; LaunchLab's `planSolBuy` in `apps/api/src/venues/launchlab/market.ts`, which was `planSwap` here).
 
 - Beside it:
 
 - `apps/api/src/burn/decode.ts`: `decodeBurn(raw, operationsWallet, mint)`, `recordBurn(db, cfg, signature, kind, mint, operationsWallet)`, `BURN_DESTINATION`.
-- `apps/api/src/burn/liquidity.ts`: `budgetDestinations(db)`, `setBudgetDestinations(db, change)`, `addLiquidity(...)`, `landed(connection, tx, what)`, `LIQUIDITY_KIND`, and the types `BuyingBudget`, `Destinations`, `LiquidityAdded`.
+- `apps/api/src/burn/liquidity.ts`: `budgetDestinations(db)`, `setBudgetDestinations(db, change)`, `addLiquidity(...)`, `landed(connection, tx, what)`, `LIQUIDITY_KIND` (whose home is `apps/api/src/burn/kinds.ts`), and the types `BuyingBudget`, `Destinations`, `LiquidityAdded`.
 
 - Used by and using:
 
 - Cron and manual job: `apps/api/src/index.ts` (job `burn` on `CRONS.burn`; `POST /v1/operator/jobs/burn`).
 - Routes: `apps/api/src/routes/burns.ts` (`GET /v1/burns`, `PUT /v1/operator/platform-token`, `PUT /v1/operator/budget-destinations`); the operator's overview in `apps/api/src/routes/operator.ts` counts burn transactions.
 - Budgets: `budgets` in `apps/api/src/fees/budget.ts`.
-- The addition's plan: `planLiquidityAdd` in `apps/api/src/fees/rules/liquidity.ts`, `quoteSpent` in `apps/api/src/fees/rules/buyback.ts`, and `planLiquidityAddition`, `liquidityAddInstructions`, `decodeLiquidityAddition` in `packages/chain/src/liquidity.ts`.
-- Pool math and instructions: `poolSwap`, `poolSwapExactOut`, `cpmmSolSwap`, `swapBaseOutputIx`, `loadPool`, `loadCurve`, `graduationPoolAddress`, `routedQuoteAccount`, `transferFeeBps`, `signedTransaction` from `packages/chain`.
-- Routes into a Quote Asset: `apps/api/src/solRoutes.ts` (`jupiterSolRoutes`, `cpmmSolRoutes`), `packages/chain/src/jupiter.ts` (`jupiterSwapIn`), `packages/chain/src/route.ts`; chosen by `solRoutes` in `apps/api/src/env.ts`.
-- The Fee Collector: `apps/api/src/fees/collector.ts` reads `LIQUIDITY_KIND` to leave these positions out of its search for a migration's Fee Key, and collects their fees.
+- The addition's plan: `planLiquidityAdd` in `apps/api/src/fees/rules/liquidity.ts`, which asks the coin's venue (`Venue.planLiquidityAdd`, `Venue.decodeLiquidityAdd`, `Venue.recordPosition`; LaunchLab's in `apps/api/src/venues/launchlab/liquidity.ts`), `quoteSpent` in `apps/api/src/fees/rules/buyback.ts`, and behind the venue `planLiquidityAddition`, `liquidityAddInstructions`, `decodeLiquidityAddition` in `packages/chain/src/liquidity.ts`.
+- Pool math and instructions, all called from `apps/api/src/venues/launchlab/market.ts` since #21: `poolSwap`, `poolSwapExactOut`, `cpmmSolSwap`, `swapBaseOutputIx`, `loadPool`, `loadCurve`, `graduationPoolAddress`, `routedQuoteAccount`, `transferFeeBps`, `signedTransaction` from `packages/chain`.
+- Routes into a Quote Asset: `apps/api/src/solRoutes.ts` (`jupiterSolRoutes`) and the local chain's pools, a venue's own (`apps/api/src/venues/launchlab/solRoute.ts`), `packages/chain/src/jupiter.ts` (`jupiterSwapIn`), `packages/chain/src/route.ts`; chosen by `solRoutes` in `apps/api/src/env.ts`.
+- The Fee Collector: LaunchLab's claims (`apps/api/src/venues/launchlab/fees.ts`) read `LIQUIDITY_KIND` to leave these positions out of the search for a migration's Fee Key, and `apps/api/src/fees/collector.ts` collects their fees.
 - Contract: `packages/contract/src/burns.ts` (`BurnsPage`, `BurnEvent`, `LiquidityAdditionEvent`, `BudgetDestination`, `BUDGET_DESTINATIONS`, `SetPlatformToken`, `SetBudgetDestinations`); `OperatorOverview.burns` and `RecordBurnCarry` in `packages/contract/src/operator.ts`.
 - Tables: `platform_settings` (`packages/db/migrations/0010_platform_settings.sql`), `ledger_entries`, `fee_keys`, `graduations`, `launches`, `trades`, `quote_assets` in `packages/db/src/schema.ts`.
 - Pages: `apps/web/src/app/(terminal)/burns/page.tsx`; `apps/web/src/components/StatsDashboard.tsx` with `apps/web/src/lib/stats.ts`; the two rows' copy in `apps/web/src/app/(terminal)/fees/page.tsx`; `apps/web/src/lib/landing.ts` (the landing's burned figure); `apps/web/src/components/LedgerList.tsx` (labels); `apps/web/src/components/OperatorView.tsx` (the job button and the burn count); fetcher `getBurns` in `apps/web/src/lib/api.ts`; the reference in `apps/web/src/app/(terminal)/api/reference.tsx`.
@@ -233,24 +233,24 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - The two-step buy leaves surplus Quote Asset in the operations wallet, outside the Ledger; `tests/backend/src/fee-collector.test.ts` subtracts it before asserting the wallet's balance.
 - The addition alone takes up to 1,226 of a transaction's 1,232 bytes (ADR 0006), which is why a route cannot ride with it.
 - `tests/backend/src/burn.test.ts`'s graduated Reward Launch flow takes about 80 seconds alone and has a 180-second timeout.
-- Observed in the code, not tested: `buyAndBurn` and `addLiquidity` send the transaction, wait for it to land, and only then write the Ledger (`apps/api/src/burn/engine.ts:172` to `:174`, `apps/api/src/burn/liquidity.ts:81` to `:83`).
+- Observed in the code, not tested: `buyAndBurn` and `addLiquidity` send the transaction, wait for it to land, and only then write the Ledger (`apps/api/src/burn/engine.ts:170` to `:172`, `apps/api/src/burn/liquidity.ts:81` to `:83`).
   Unlike the rebates and the Reward Engine, nothing is written before the send, so a run that dies in between leaves a landed spend off the Ledger and the row's remainder too high; no settlement step for it was found.
   Filed as issue #31 of this repository.
 
 ### Repeated figures (hazards)
 
 - The shares 6000 and 500: see [the Budget Table](budget-table.md); here also the comment at `apps/api/src/burn/engine.ts:1` and the test header at `tests/backend/src/burn.test.ts:1` ("60% of revenue ... 5%").
-- The slippage allowance, 1%: `apps/api/src/burn/engine.ts:59` `const SLIPPAGE_BPS = 100;`; `packages/chain/src/liquidity.ts:33` `export const LIQUIDITY_BUY_SLIPPAGE_BPS = 100;`; the test bounds `98n` at `tests/backend/src/burn.test.ts:92` and `tests/backend/src/burn.test.ts:156`; prose "1% slippage allowance" in ADR 0006.
-- The Flywheel's count: default `10` as a bare literal at `apps/api/src/env.ts:459`; `apps/api/wrangler.jsonc:39` and `apps/api/wrangler.jsonc:135` "10"; `tools/stack/src/index.ts:542` "3", mirrored by `flywheelTopN: 3` at `tests/backend/src/burn.test.ts:45`; "10" in runbook section 5.
-- The Flywheel's window, 24 hours: `apps/api/src/burn/engine.ts:81` (`interval '24 hours'`); the rule's words at `apps/api/src/routes/burns.ts:29` ("over the last 24 hours"); `apps/web/src/app/(terminal)/burns/page.tsx:88` ("over the last 24 hours"); prose in ADR 0006.
-- The least buy, 0.01 SOL: `apps/api/src/env.ts:311` `BURN_MIN_SPEND_DEFAULT_LAMPORTS = 10_000_000n`; `apps/api/wrangler.jsonc:41` "10000000"; other values at `apps/api/wrangler.jsonc:137` ("1000000") and `tools/stack/src/index.ts:544` ("100000"); the test's funding threshold `SOL(0.012)` at `tests/backend/src/burn.test.ts:132`.
-- The least addition, 0.25 SOL: `apps/api/src/env.ts:313` `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS = 250_000_000n`; `apps/api/wrangler.jsonc:29` "250000000"; other values at `apps/api/wrangler.jsonc:130` ("5000000") and `tools/stack/src/index.ts:527` ("100000").
-- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:163`, `apps/api/src/index.ts:516` and `tools/stack/src/index.ts:302`, each `45 * * * *`.
-- The Ledger kinds `burn` and `flywheel` as bare strings: `apps/api/src/fees/budget.ts:25`, `apps/api/src/routes/burns.ts:46` (`inArray(ledgerEntries.kind, ["burn", "flywheel"])`), `apps/api/src/routes/operator.ts:52` (`in ('burn', 'flywheel')`), the `kind` parameter at `apps/api/src/burn/decode.ts:61`, `packages/contract/src/burns.ts:19`, and the labels at `apps/web/src/components/LedgerList.tsx:17`.
-- The destination names: `packages/contract/src/burns.ts:34` `BUDGET_DESTINATIONS = ["burn", "liquidity"]`; the literal `"liquidity"` compared at `apps/api/src/burn/liquidity.ts:33`, `apps/api/src/burn/engine.ts:100`, `apps/api/src/burn/engine.ts:103` and `apps/api/src/burn/engine.ts:125`.
+- The slippage allowance, 1%: `apps/api/src/burn/engine.ts:56` `const SLIPPAGE_BPS = 100;`; `packages/chain/src/liquidity.ts:33` `export const LIQUIDITY_BUY_SLIPPAGE_BPS = 100;`; the test bounds `98n` at `tests/backend/src/burn.test.ts:92` and `tests/backend/src/burn.test.ts:156`; prose "1% slippage allowance" in ADR 0006.
+- The Flywheel's count: default `10` as a bare literal at `apps/api/src/env.ts:469`; `apps/api/wrangler.jsonc:39` and `apps/api/wrangler.jsonc:135` "10"; `tools/stack/src/index.ts:542` "3", mirrored by `flywheelTopN: 3` at `tests/backend/src/burn.test.ts:45`; "10" in runbook section 5.
+- The Flywheel's window, 24 hours: `apps/api/src/burn/engine.ts:78` (`interval '24 hours'`); the rule's words at `apps/api/src/routes/burns.ts:29` ("over the last 24 hours"); `apps/web/src/app/(terminal)/burns/page.tsx:88` ("over the last 24 hours"); prose in ADR 0006.
+- The least buy, 0.01 SOL: `apps/api/src/env.ts:320` `BURN_MIN_SPEND_DEFAULT_LAMPORTS = 10_000_000n`; `apps/api/wrangler.jsonc:41` "10000000"; other values at `apps/api/wrangler.jsonc:137` ("1000000") and `tools/stack/src/index.ts:544` ("100000"); the test's funding threshold `SOL(0.012)` at `tests/backend/src/burn.test.ts:132`.
+- The least addition, 0.25 SOL: `apps/api/src/env.ts:322` `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS = 250_000_000n`; `apps/api/wrangler.jsonc:29` "250000000"; other values at `apps/api/wrangler.jsonc:130` ("5000000") and `tools/stack/src/index.ts:527` ("100000").
+- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:163`, `apps/api/src/index.ts:522` and `tools/stack/src/index.ts:302`, each `45 * * * *`.
+- The Ledger kinds `burn` and `flywheel` as bare strings: `apps/api/src/fees/budget.ts:25`, `apps/api/src/routes/burns.ts:46` (`inArray(ledgerEntries.kind, ["burn", "flywheel"])`), `apps/api/src/routes/operator.ts:51` (`in ('burn', 'flywheel')`), the `kind` parameter at `apps/api/src/burn/decode.ts:61`, `packages/contract/src/burns.ts:19`, and the labels at `apps/web/src/components/LedgerList.tsx:17`.
+- The destination names: `packages/contract/src/burns.ts:34` `BUDGET_DESTINATIONS = ["burn", "liquidity"]`; the literal `"liquidity"` compared at `apps/api/src/burn/liquidity.ts:33`, `apps/api/src/burn/engine.ts:97`, `apps/api/src/burn/engine.ts:100` and `apps/api/src/burn/engine.ts:122`.
 - Copy that does not follow the destination: the Fees page always says "Buys the Platform Token on the market and burns it" (`apps/web/src/app/(terminal)/fees/page.tsx:65`) and "... and burns them." (`apps/web/src/app/(terminal)/fees/page.tsx:66`), whatever `platform_settings` says; the Burns page's metadata description at `apps/web/src/app/(terminal)/burns/page.tsx:12` says the same.
 - A label that names the wrong thing: `budgets.revenueLamports` on `GET /v1/burns` is the Platform Net (revenue less the Creators' share), while `packages/contract/src/burns.ts:68` documents it as "Every revenue entry on the Ledger" and `apps/web/src/app/(terminal)/burns/page.tsx:38` labels it "Revenue so far, in SOL".
-- The decimals fallback `6` when a transaction does not say: `apps/api/src/burn/decode.ts:75` (`decoded.decimals ?? 6`) and `apps/api/src/burn/liquidity.ts:131` (`?? 6`).
+- The decimals fallback `6` when a transaction does not say: `apps/api/src/burn/decode.ts:75` (`decoded.decimals ?? 6`) and `apps/api/src/burn/liquidity.ts:125` (`?? 6`).
 - "every hour" as fixed copy for the sweep: `apps/web/src/app/(terminal)/fees/page.tsx:70`.
 
 ## History
@@ -268,3 +268,4 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - 2026-11-28: stoker#293 (for stoker#254) adds the EVM chains' `burn_carry`.
 - `docs/agents/history.md` records that the devnet Burn reads nothing available, because its early October burns were made before stoker#85 and already passed 60% of today's net.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #21: the buy with SOL and the liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); what the Burn and the Flywheel buy, burn, add and record is unchanged.

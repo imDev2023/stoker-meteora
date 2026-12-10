@@ -22,6 +22,12 @@ _Avoid_: Dev, deployer, owner
 The moment a Launch's curve sells out and its liquidity moves to a Raydium CPMM pool, after which it trades like any other coin.
 _Avoid_: Migration (that is Raydium's mechanism), bonding, completion
 
+**Venue**:
+Where a Solana Launch's curve lives and the pool it graduates into: `launchlab` (Raydium LaunchLab, then a Raydium CPMM pool) for every coin so far, and Meteora's Dynamic Bonding Curve and DAMM v2 for new coins once ADR 0031 is built.
+A Launch keeps the Venue it launched on for good, with the on-chain config it was made on, and the API reaches the chain for it through that Venue alone (`docs/features/venue-seam.md`).
+A coin on an EVM chain has none: it trades in its chain's Uniswap v4 pool from launch.
+_Avoid_: DEX, AMM, platform, protocol; and "venue" for whether a trade ran on the curve or in the pool, which is the trade's own `venue` in the contract
+
 **Graduation Target**:
 The amount of Quote Asset a Launch's curve must raise to graduate, fixed once at launch as the equivalent of a set amount of SOL.
 _Avoid_: Bonding target, market cap target, fund raising

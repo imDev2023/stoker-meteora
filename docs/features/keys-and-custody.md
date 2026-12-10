@@ -79,7 +79,7 @@ This repository deploys nothing over them and has made no keys of its own yet: b
 
 | Name | Home | Value today | Who may change it |
 | --- | --- | --- | --- |
-| `PLATFORM_ADMIN` | A var in `apps/api/wrangler.jsonc`; `config()` in `apps/api/src/env.ts` refuses a value `PLATFORM_CONFIG` does not derive from. | Empty in both blocks; a dev or test stack fills it from the local chain's state. Stoker's mainnet admin is in the runbook's section 1. | Nobody once a PlatformConfig exists; the owner picks it once per deployment. |
+| `PLATFORM_ADMIN` | A var in `apps/api/wrangler.jsonc`; `config()` in `apps/api/src/env.ts` refuses a value `PLATFORM_CONFIG` does not derive from, through LaunchLab's `checkConfig` in `apps/api/src/venues/launchlab/platform.ts` since #21. | Empty in both blocks; a dev or test stack fills it from the local chain's state. Stoker's mainnet admin is in the runbook's section 1. | Nobody once a PlatformConfig exists; the owner picks it once per deployment. |
 | `PLATFORM_CONFIG` | A var in `apps/api/wrangler.jsonc`; the address is `launchlabPdas(program).platformConfig(admin)` in `packages/chain/src/pda.ts`. | Empty in both blocks. Stoker's mainnet PlatformConfig is in the runbook's section 12, item 3. | Nobody: it follows from the admin. |
 | `OPERATIONS_KEY` | A Worker secret, never in the config file; read by `operationsKey()` in `apps/api/src/env.ts`. | Set by the owner per deployment; a test stack passes the local chain's operations key. Stoker's mainnet Operations Wallet is in the runbook's section 1. | The owner alone. |
 | The Operations Wallet's address | No setting: every route and job derives it from `OPERATIONS_KEY`. | Follows the secret. | Follows the secret. |
@@ -113,7 +113,7 @@ The hot key's users:
 
 The cold keys' addresses:
 
-- The admin: `apps/api/src/routes/operator.ts` builds a due fee change as an unsigned `update_platform_config` transaction with the admin as fee payer (`POST /v1/operator/fees/prepare`, after `POST /v1/operator/fees/announce`); `platformWallets` in `apps/api/src/rebates/engine.ts` leaves it out of the Volume Rebates; `apps/api/src/routes/trades.ts` uses its address as the stand-in taker when a buy paid with SOL is quoted for no wallet.
+- The admin: `apps/api/src/routes/operator.ts` has the venue of new launches build a due fee change (`Venue.prepareFeeChange`; LaunchLab's, in `apps/api/src/venues/launchlab/platform.ts`, is an unsigned `update_platform_config` transaction with the admin as fee payer) for `POST /v1/operator/fees/prepare`, after `POST /v1/operator/fees/announce`; `platformWallets` in `apps/api/src/rebates/engine.ts` leaves it out of the Volume Rebates; `apps/api/src/routes/trades.ts` uses its address as the stand-in taker when a buy paid with SOL is quoted for no wallet.
 - The Treasury: the `sweep` function of `apps/api/src/fees/collector.ts`; `apps/api/src/rewards/snapshot.ts` and `apps/api/src/routes/rewards.ts` count its coins once whatever their age (Holding Weight); `apps/api/src/routes/launches.ts` labels it; `apps/api/src/rebates/engine.ts` leaves it out.
 
 The mint keys:
@@ -234,3 +234,4 @@ What takes their place is the owner's verdicts of #3, written as ADR 0031 (`docs
 - 2026-11-23, stoker#235: ADR 0030, the EVM chains' keys, beside ADR 0004 and not in place of it.
 - 2026-12-09, #4: this repository's setup removed stoker's production block and every stoker address from `apps/api/wrangler.jsonc`; this project has no keys of its own yet.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #21: the admin's derivation check and the fee change's transaction moved behind the venue seam (`docs/features/venue-seam.md`); no key and no setting changed.

@@ -8,6 +8,7 @@ import { GraduationTarget, QuoteRef } from "./quotes";
 import { CurveProgress, Graduation, SolRouteSource } from "./trades";
 import { EvmChainFees } from "./evmSite";
 import { CreatorEarningsDestination, CreatorLockTerms, LaunchModeFields, LaunchModesSummary, LiquidityTax, RewardTax } from "./launchModes";
+import { LaunchVenue } from "./venues";
 
 /** The public API contract, shared by the API (which validates with it) and every client, including our web app. */
 
@@ -32,6 +33,7 @@ export * from "./chains";
 export * from "./evm";
 export * from "./evmSite";
 export * from "./evmRewards";
+export * from "./venues";
 
 /** The runtime's own URL (a Worker's, Node's and a browser's are one standard); this package's `lib` names no runtime. */
 declare const URL: new (url: string) => { hostname: string };
@@ -244,6 +246,11 @@ export type CopyCheck = z.infer<typeof CopyCheck>;
 export const LaunchSummary = z.object({
   /** The chain the coin lives on (#252): `solana`, or an EVM chain such as `robinhood`. */
   chain: Chain,
+  /**
+   * The venue the coin launched on, on Solana: where its curve lives and the pool it graduates into, fixed at launch.
+   * Null on an EVM chain, where a coin trades in its chain's Uniswap v4 pool from launch.
+   */
+  venue: LaunchVenue.nullable(),
   /** The coin's address: its mint on Solana, its ERC-20 contract on an EVM chain. */
   mint: ChainAddress,
   /** Its curve on Solana; its Uniswap v4 pool's id on an EVM chain, where it trades from launch for good. */

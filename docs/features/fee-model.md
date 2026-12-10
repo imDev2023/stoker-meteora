@@ -69,7 +69,7 @@ Figures the same endpoint and page carry, each with its home in another record: 
 
 - The display path (platform-wide figures): `apps/api/src/routes/operator.ts`.
   - `platformFees(db, cfg)` serves the seven figures from `platform_settings`, falling back to the chain once.
-  - `feesOnChain` (not exported) reads the PlatformConfig, the `AmmConfig` it names and SOL's `GlobalConfig`.
+  - `feesOnChain` (not exported) asks the venue of new launches (`Venue.platformFees`, #21); LaunchLab's, in `apps/api/src/venues/launchlab/platform.ts`, reads the PlatformConfig, the `AmmConfig` it names and SOL's `GlobalConfig`.
   - `refreshPlatformFees(db, cfg, connection)` and `recordPlatformFees(db, fees)` write the cache.
   - `FEE_SETTINGS` names the seven keys.
 - The per-trade path (what a trade actually pays): `packages/chain/src/trade.ts` (`loadFeeRates`, `loadCurve`), `packages/chain/src/curve.ts` (`quoteTrade`, `quoteBuyExactOut`, types `FeeRates`, `TradeFees`), `packages/chain/src/cpmm.ts` (`loadPool`, `poolSwap`, `quotePoolTrade`, type `PoolFeeRates`).
@@ -120,7 +120,7 @@ Figures the same endpoint and page carry, each with its home in another record: 
 - Change the announcement lead: `FEE_CHANGE_LEAD_SECONDS` in the wrangler vars; under 3600 is refused on mainnet.
 - Add, remove or reword a row on `/fees`: edit `rows` in `apps/web/src/app/(terminal)/fees/page.tsx`, the row count (13) in `tests/ui/src/pages.spec.ts`, and the `fees.png` baselines (`pnpm test:ui --update-snapshots=changed`, then a plain run).
 - Add a figure to `GET /v1/platform`: `PlatformInfo` in `packages/contract/src/index.ts`, the handler in `apps/api/src/index.ts`, and the `GET /platform` paragraph in `apps/web/src/app/(terminal)/api/reference.tsx`.
-- Add a figure read from the chain: one more key in `FEE_SETTINGS`, in `PlatformFees`, in `feesOnChain`, in `platformFees` (the all-present check and the positional destructuring) and in `recordPlatformFees`; a missing key makes `platformFees` fall back to an RPC read on every request until recorded.
+- Add a figure read from the chain: one more key in `FEE_SETTINGS`, in `PlatformFees` (`apps/api/src/venues/venue.ts`), in each venue's `platformFees`, in the route's `platformFees` (the all-present check and the positional destructuring) and in `recordPlatformFees`; a missing key makes `platformFees` fall back to an RPC read on every request until recorded.
 - Turn the Swap page's fee on: build the web with `NEXT_PUBLIC_JUPITER_REFERRAL` set (runbook section 13).
 - What depends on this feature: Creator Earnings and the Creator Forward (half of `trades.platform_fee`), the Fee Collector, the Volume Rebates (by Platform Fee paid), the Budget Table (the Platform Net), the launch form's First Buy quote, and every client of `feeBps` on a quote.
 - What cannot be changed: a PlatformConfig's admin and address; the config of a pool already graduated; the fee amounts already written on `trades` rows; a `fee_announcements` row once applied; an EVM factory's `platformFeeBps` and the terms of a coin already launched there.
@@ -140,8 +140,8 @@ Figures the same endpoint and page carry, each with its home in another record: 
 - Raydium's 0.25% curve fee as a literal: `tests/backend/src/trade.test.ts:52` `raydium: 25`, `:53` `raydium: "250000"`, `:55` `toBe(125)`; `tests/backend/src/pay-with-sol.test.ts:98` `feeBps: 25`.
 - The pool's rates as literals: `tests/backend/src/graduation.test.ts:152` `{ raydium: 25, platform: 100, creator: 0 }` and `:153` `{ raydium: "250000", platform: "1000000", creator: "0" }` (again at `:262`); `:178` `2500n`.
 - The Fee Key split as a literal: `packages/chain/src/instructions.ts:30` `platform_scale: new BN(1_000_000), creator_scale: new BN(0), burn_scale: new BN(0)`; asserted again at `tests/backend/src/mainnet-tools.test.ts:45`.
-- The rate-to-bps conversion written five times: `apps/api/src/routes/operator.ts:175` (`toBps`), `apps/api/src/indexer.ts:267`, `apps/api/src/routes/trades.ts:141`, `apps/api/src/launch.ts:66`, `tools/mainnet/platform-config.ts:128`; the reverse (`toRate`) at `apps/api/src/routes/operator.ts:131` and `tools/mainnet/platform-config.ts:37`.
-- The Creator's pool share formula written three times: `apps/api/src/index.ts:132`, `apps/web/src/lib/ladder.ts:26` (`poolBpsAt`), `tests/ui/src/pages.spec.ts:168`.
+- The rate-to-bps conversion, written five times until #21 gathered the API's four: `apps/api/src/venues/launchlab/rates.ts:7` (`bps`) and `:10` (`toBps`), and `tools/mainnet/platform-config.ts:128`; the reverse at `apps/api/src/venues/launchlab/rates.ts:13` (`rateOf`) and `tools/mainnet/platform-config.ts:37`.
+- The Creator's pool share formula written three times: `apps/api/src/index.ts:133`, `apps/web/src/lib/ladder.ts:26` (`poolBpsAt`), `tests/ui/src/pages.spec.ts:168`.
 - The `pct` format written three times: `apps/web/src/lib/fees.ts:11`, `tests/ui/src/pages.spec.ts:167`, `tests/ui/src/evmSite.spec.ts:201`.
 - "Half" as copy on `/fees`, where the figure beside it is read from the API but the word is not: `apps/web/src/app/(terminal)/fees/page.tsx:111` "Half of it", `:118`, `:158` "half of what arrives", `:165`, `:270`, `:314`; `tests/ui/src/pages.spec.ts:125` expects "Half of it".
   The same word is on the landing, the launch form, the coin page and `/creator` (listed in [Creator Earnings](creator-earnings.md); settled says the wording stays until the owner picks the ladder's pitch).
@@ -157,7 +157,7 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - ADR 0031 says "A trader pays 1.00% on the curve and 1.25% after Graduation, as on stoker"; in this code a curve trade pays 1.25% in all (Raydium's 0.25% beside the 1.00% Platform Fee), so 1.00% is what the platform collects on the curve, not what the trader pays.
 - `docs/adr/0027-evm-fees.md` says "On Solana a trader pays 1.00% before Graduation and 1.25% after"; the code and `tests/backend/src/trade.test.ts:55` make it 1.25% on the curve too (1.00% is the Platform Fee alone), as ADR 0009 says.
 - `docs/adr/0009-creator-earnings-off-chain.md` (Consequences) says the pool figure is "0.125% on the local chain, 0.5% on mainnet"; the local chain has carried the 1% config since 2026-10-25, and the exact figure with it is 0.475%.
-- `docs/agents/traps/api-jobs.md:59` says `creatorForward.poolBps` "is half the creator fee of the CPMM config"; the code takes half of the fee less Raydium's share (`apps/api/src/index.ts:132`).
+- `docs/agents/traps/api-jobs.md:59` says `creatorForward.poolBps` "is half the creator fee of the CPMM config"; the code takes half of the fee less Raydium's share (`apps/api/src/index.ts:133`).
   Line 60 of the same file cites a rehearsal wording in `apps/web/src/lib/fees.ts` that is no longer there.
 - The "Pool creator fee" row of `/fees` says it is paid in "the asset going into the pool: the Quote Asset on a buy, the coin on a sell" (`apps/web/src/app/(terminal)/fees/page.tsx:164`); the launch shape pins the CPMM creator fee to the quote side and the graduation sell test's title says "the creator fee in SOL".
 - `tests/backend/src/graduation.test.ts:177` comments "0.25% of the SOL out goes to the pool's creator"; with the 1% config it is 1%.
@@ -179,3 +179,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-23: ADR 0027 accepted (stoker#235).
 - 2026-11-29: each EVM chain's figures on `GET /v1/platform` (`evm`) and its card on `/fees` (stoker#256, PR stoker#307).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #21: the fees are read from the chain through the venue (`docs/features/venue-seam.md`) and the API's rate conversions live in one file; every figure is unchanged.

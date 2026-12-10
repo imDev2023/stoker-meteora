@@ -5,16 +5,19 @@
 // opens a position of its own and mints its Fee Key to the operations wallet. The Fee Collector collects the position's
 // fees as `fee_key` revenue from its next run.
 import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { eq, inArray } from "drizzle-orm";
-import { decodeLiquidityAddition, signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
+import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
 import type { BudgetDestination } from "@launchpad/contract";
-import { feeKeys, launches, ledgerEntries, platformSettings, type Db } from "@launchpad/db";
+import { launches, ledgerEntries, platformSettings, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction, indexTransactions } from "../indexer";
 import { quoteSpent } from "../fees/rules/buyback";
 import { planLiquidityAdd } from "../fees/rules/liquidity";
 import { isSkipped } from "../fees/rules/types";
+import { venueOf, type Venue } from "../venues";
+import { LIQUIDITY_KIND } from "./kinds";
+
+export { LIQUIDITY_KIND };
 
 const WSOL = WSOL_MINT.toBase58();
 const POLL_MS = 400;
@@ -23,9 +26,6 @@ const POLL_MS = 400;
 const DESTINATION_SETTING = { burn: "burn_destination", flywheel: "flywheel_destination" } as const;
 export type BuyingBudget = keyof typeof DESTINATION_SETTING;
 export type Destinations = Record<BuyingBudget, BudgetDestination>;
-
-/** The Ledger kind an addition paid by each budget is recorded under; its SOL entry is that budget's spending. */
-export const LIQUIDITY_KIND = { burn: "burn_liquidity", flywheel: "flywheel_liquidity" } as const;
 
 /** Where each budget's buys go right now: `burn` unless the operator has pointed it at `liquidity`. */
 export async function budgetDestinations(db: Db): Promise<Destinations> {
@@ -71,16 +71,16 @@ export type LiquidityAdded = { signature: string; lamports: string; amount: stri
 export async function addLiquidity(
   db: Db, cfg: Config, connection: Connection, operations: Keypair, mint: PublicKey, lamports: bigint, budget: BuyingBudget,
 ): Promise<LiquidityAdded | { skipped: string }> {
-  const [launch] = await db.select({ curve: launches.pool, quoteMint: launches.quoteMint }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
+  const [launch] = await db.select({ curve: launches.pool, venue: launches.venue, quoteMint: launches.quoteMint }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
   if (!launch) return { skipped: "not a coin launched here" };
   if (launch.quoteMint !== WSOL) return { skipped: "liquidity is added only to a pool paired with SOL; a coin paired with another Quote Asset waits" };
-  const plan = await planLiquidityAdd({ cfg, operations, connection }, { mint: mint.toBase58(), curve: launch.curve }, lamports);
+  const plan = await planLiquidityAdd({ db, cfg, operations, connection }, { mint: mint.toBase58(), curve: launch.curve, venue: launch.venue }, lamports);
   if (isSkipped(plan)) return plan;
   const what = `the ${budget === "burn" ? "Burn's" : "Flywheel's"} liquidity addition to ${mint.toBase58()}`;
   const tx = await signedTransaction(connection, operations, plan.instructions, plan.lookupTables ?? [], plan.signers ?? []);
   await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
   await landed(connection, tx, what);
-  return recordAddition(db, cfg, tx.signature, budget, mint, plan.market, plan.liquidity!, operations.publicKey);
+  return recordAddition(db, cfg, venueOf(launch.venue), tx.signature, budget, mint, plan.market, plan.liquidity!, operations.publicKey);
 }
 
 /**
@@ -90,12 +90,12 @@ export async function addLiquidity(
  * fees from its next run; then the buy as the trade of the coin it is.
  */
 async function recordAddition(
-  db: Db, cfg: Config, signature: string, budget: BuyingBudget, mint: PublicKey, pool: PublicKey,
+  db: Db, cfg: Config, venue: Venue, signature: string, budget: BuyingBudget, mint: PublicKey, pool: PublicKey,
   liquidity: { feeKey: PublicKey; lockedLiquidity: PublicKey }, ops: PublicKey,
 ): Promise<LiquidityAdded> {
   const raw = await fetchRawTransaction(cfg.rpcUrl, signature);
   if (!raw) throw new Error(`liquidity addition ${signature} not found after confirmation`);
-  const did = decodeLiquidityAddition(raw, cfg.cpmm, pool, mint);
+  const did = venue.decodeLiquidityAdd(cfg, raw, pool, mint);
   if (!did) throw new Error(`transaction ${signature} is not a liquidity addition to pool ${pool.toBase58()}`);
   const spent = quoteSpent(raw, ops, WSOL);
   const time = new Date((raw.blockTime ?? Math.floor(Date.now() / 1000)) * 1000);
@@ -112,13 +112,7 @@ async function recordAddition(
     .onConflictDoNothing();
   // The lock put the Fee Key's NFT in the wallet's associated account of it. The Fee Collector may have found the key
   // on-chain already, so a second registration changes nothing.
-  await db
-    .insert(feeKeys)
-    .values({
-      nftMint: liquidity.feeKey.toBase58(), nftAccount: getAssociatedTokenAddressSync(liquidity.feeKey, ops, true).toBase58(),
-      lockedLiquidity: liquidity.lockedLiquidity.toBase58(), pool: pool.toBase58(),
-    })
-    .onConflictDoNothing();
+  await venue.recordPosition({ db }, ops, { feeKey: liquidity.feeKey.toBase58(), lockedLiquidity: liquidity.lockedLiquidity.toBase58(), pool: pool.toBase58() });
   // On the chart and in the coin's history without waiting for the webhook.
   await indexTransactions(db, cfg, [raw]).catch((e) => console.error(`indexing liquidity addition ${signature} failed`, e));
   return {

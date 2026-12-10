@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { Connection, PublicKey, type ParsedAccountData } from "@solana/web3.js";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, count, desc, eq, ilike, inArray, like, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
-import { cpmmPdas, launchlabPdas, programsFor, WSOL_MINT } from "@launchpad/chain";
+import { WSOL_MINT } from "@launchpad/chain";
 import {
   Chain as Chains, ChainsParam, LaunchListQuery, LINK_KINDS, SPARKLINE_POINTS, type CoinCreatorTier, type Holder, type HolderKind, type HolderList, type LaunchLinks, type LaunchList, type LaunchQuoteList,
   type Chain, type CreatorLockTerms, type LaunchSummary, type MarketValue,
@@ -18,6 +18,7 @@ import { coinTiers } from "../fees/ladder";
 import { toQuoteRef } from "../quotes/assets";
 import { graduationFeeOf } from "./creatorEarnings";
 import { curveProgress } from "./trades";
+import { venueOf } from "../venues";
 
 /**
  * SOL's USD price, from its own row of the Quote Registry: an EVM asset is priced in SOL alone (#254), and its USD
@@ -206,6 +207,7 @@ function toSummary(cfg: Config, r: Row, creatorTier: CoinCreatorTier | null = nu
   const cap: MarketValue | null = r.capQuote === null ? null : { quote: num(r.capQuote)!, sol: num(r.capSol), usd: num(r.capUsd) };
   return {
     chain: l.chain as Chain,
+    venue: l.venue,
     mint: l.mint,
     pool: l.pool,
     creator: l.creator,
@@ -414,14 +416,15 @@ const HOLDER_ACCOUNTS = 20;
 /**
  * The coin's top holders and the Creator's holding, read from the chain rather than summed from indexed trades: balances
  * also move by plain transfers, airdrops and Reward Tax, none of which are trades. Program-owned holdings are labelled by
- * their owner, the curve's vault authority before Graduation and the CPMM pool authority after, so the list stays right as
- * the coins move from the curve to the pool; after Graduation the curve's vault holds only a Creator Lock (`lock`).
+ * their owner as the coin's venue names it (`Venue.holderKinds`): on LaunchLab the curve's vault authority before
+ * Graduation and the CPMM pool authority after, so the list stays right as the coins move from the curve to the pool;
+ * after Graduation the curve's vault holds only a Creator Lock (`lock`).
  */
 launchRoutes.get("/launches/:mint/holders", async (c) => {
   const cfg = c.get("cfg");
   const [launch] = await c
     .get("db")
-    .select({ mint: launches.mint, creator: launches.creator, lockedAmount: launches.lockedAmount, graduated: graduations.mint })
+    .select({ mint: launches.mint, creator: launches.creator, venue: launches.venue, lockedAmount: launches.lockedAmount, graduated: graduations.mint })
     .from(launches)
     .leftJoin(graduations, eq(graduations.mint, launches.mint))
     .where(eq(launches.mint, c.req.param("mint")))
@@ -448,11 +451,8 @@ launchRoutes.get("/launches/:mint/holders", async (c) => {
 
   const total = BigInt(supply.value.amount);
   const share = (amount: bigint) => (total === 0n ? 0 : Number((amount * 1_000_000_000n) / total) / 1_000_000_000);
-  // LaunchLab's authority owns the curve's vault, which after Graduation holds only a Creator Lock's unclaimed coins.
-  const lockOnly = launch.lockedAmount !== null && launch.graduated !== null;
   const labels = new Map<string, HolderKind>([
-    [launchlabPdas(cfg.launchlab).authority.toBase58(), lockOnly ? "lock" : "curve"],
-    [cpmmPdas(programsFor(cfg.cluster).cpmm).authority.toBase58(), "pool"],
+    ...venueOf(launch.venue).holderKinds(cfg, { locked: launch.lockedAmount !== null, graduated: launch.graduated !== null }),
     [launch.creator, "creator"],
     [operationsKey(c.env).publicKey.toBase58(), "operations"],
     ...(cfg.treasury ? [[cfg.treasury.toBase58(), "treasury"] as const] : []),

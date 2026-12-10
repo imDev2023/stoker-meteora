@@ -63,13 +63,26 @@ The text is the original's, one sentence a line.
 
 - Job summaries are stored and logged as JSON: never put a `bigint` in one (`Do not know how to serialize a BigInt` kills the whole scheduled run); convert to strings, as `budgetsView` does.
 - A job that sends many transactions from a Worker must send a few at a time, each batch with a fresh blockhash and confirmed before the next: the first mainnet Quote Registry runs (2026-10-14) sent ten at once with one blockhash for the whole run, the Helius free plan's throttling (10 requests and 1 `sendTransaction` a second, retried by web3.js) stretched the sends past the blockhash's validity, 281 writes were rejected with "Blockhash not found", 114 fetches were cancelled by the Worker's six-connection cap, and the summary still said `ruleWrites: 120` because it counted intent.
-  `sendInstructionGroups` in `apps/api/src/quotes/registry.ts` now sends four at a time and reports `ruleWrites` (landed) and `ruleWriteFailures`.
+  `sendInstructionGroups` in `apps/api/src/venues/launchlab/quotes.ts` (the refresh reaches it through `Venue.syncLaunchRules` since stoker-meteora #21) now sends four at a time and reports `ruleWrites` (landed) and `ruleWriteFailures`.
   Every band move is its own transaction (one asset's two rule groups are 772 bytes, two don't fit 1,232), so the fee per move is fixed and the only saving is fewer moves: the band re-centres at 5% of drift since 2026-10-24 (ADR 0005 amended; at 2.5% mainnet rewrote 4,000 to 5,900 rules a day, 0.03 SOL, 541 of 586 priced assets in one day).
   The test stack's prices are static (`PRICE_SOURCE=static`), so `quotes.test.ts` proves a move by writing a band off-centre with the operations key and refreshing.
 - Jupiter's free plan is a window of 10 requests (about ten seconds; `x-ratelimit-remaining`, `x-ratelimit-reset`), and a Quote Registry refresh of mainnet's 605 assets makes about thirty calls: the first mainnet refresh died in a second with `Jupiter /price/v3 failed: 429` (2026-10-14).
   `jupiterMarket` in `apps/api/src/quotes/pricing.ts` now paces itself from the headers and retries a 429 after the window, and the stand-in in `tools/stack/src/market.ts` keeps the same window and refuses its very first price request, so every stack start proves the retry; on the free plan a full refresh takes about half a minute.
 - Turbo's free tier (items up to 107,520 bytes, 10 MiB per wallet and per IP for life) makes small images free, so a test that wants to see a top-up and a `metadata_upload` entry must send an image larger than that (the API only sniffs an image's first bytes); `arweave.test.ts` appends random bytes to the 1x1 PNG.
   The WebCrypto and fetch calls in `packages/arweave` want ArrayBuffer-backed views; `plainBytes` is the one cast, never a copy.
+
+## The venue seam (stoker-meteora #21)
+
+- A file of `apps/api` outside `src/venues/launchlab` that imports a LaunchLab or CPMM name of `@launchpad/chain` fails `pnpm lint` (`no-restricted-imports`, with the names any file may import in the message).
+  The fix is never a longer allowlist: add what the caller needs to the `Venue` interface (`src/venues/venue.ts`), implement it in every venue, and call it through `venueOf(launch.venue)`.
+  A name joins `VENUE_NEUTRAL_CHAIN_NAMES` in `eslint.config.js` only when it belongs to no DEX (Token-2022, a plain transfer, an account of ours).
+- `venueOf` throws on a null venue, which is an EVM coin's: every query that feeds it selects `chain = 'solana'` first, as every Solana job already does, and selects `launches.venue` beside `launches.pool`.
+  A job that has only a mint (a transaction an earlier run left in flight) asks `venueOfCoin(db, mint)`.
+- A venue's module must not import `src/env.ts` or a route at run time, only their types: `env.ts` imports the venues to check the configuration, so a value imported back would be an import cycle between the configuration and the venues, which the type checker does not see.
+  What two sides both need lives in a small file neither owns (`src/quotes/ticker.ts`, `src/burn/kinds.ts`, `src/transactions.ts`).
+- The Fee Collector asks a venue for its claims one at a time (`feeClaims` is an async generator) and sends or leaves each before the venue reads the next from the chain; a venue that computes all its claims up front changes when the chain is read.
+  The collector tells a claim how it went through `done`, and the venue writes its own bookkeeping (LaunchLab's `fee_keys.checked_at`) when the collector asks for the claim after the last.
+- A trade's `venue` (`curve` or `pool`, on `trades`, `reward_sales`, `creator_buybacks` and in the contract's `TradeQuote`) is not a Launch's venue (`launchlab`): the first says where on the venue a trade ran.
 
 ## EVM Reward Rounds read the index, never the chain's state (#255)
 

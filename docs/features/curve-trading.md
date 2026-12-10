@@ -100,15 +100,16 @@ The limit of prepare requests a minute for a caller without a key belongs to the
 
 ## Where the code lives
 
-There is no single module with a small interface today.
-The nearest thing is `quoteMarket` in `apps/api/src/routes/trades.ts`: it finds where the coin trades (`venueOf`, which answers a `Venue` able to price a trade and build it), puts the slippage limit on, and hands back the quote with a `prepare` function.
+Where a coin trades, and how a trade there is priced and built, is behind the venue seam since #21 (`docs/features/venue-seam.md`): `Venue.tradeMarket` in `apps/api/src/venues/venue.ts` answers a `TradeMarket` able to price a trade and build it, and LaunchLab's is `tradeMarket` in `apps/api/src/venues/launchlab/market.ts`.
+In front of it sits `quoteMarket` in `apps/api/src/routes/trades.ts`: it asks the coin's venue (`venueOf(launch.venue)`) for that market, puts the slippage limit on, and hands back the quote with a `prepare` function.
 Both endpoints call it and nothing else.
 
 The API:
 
-- `apps/api/src/routes/trades.ts` - `GET /v1/launches/:mint/quote` and `POST /v1/trades/prepare`; `venueOf` for the curve and the pool; `routedMarket` for a buy paid with SOL; the refusals.
+- `apps/api/src/routes/trades.ts` - `GET /v1/launches/:mint/quote` and `POST /v1/trades/prepare`; `quoteMarket`; `routedMarket` for a buy paid with SOL; the refusals that belong to no venue (a sell paid with SOL, no route).
+- `apps/api/src/venues/launchlab/market.ts` - `tradeMarket` for the curve and the pool, with the three 409 refusals while a coin cannot trade, the referral's rate and the routed buy's transaction; the same file prices and builds the operations wallet's own trades (`planExactBuy`, `planSolBuy`, `planSale`).
   The same file holds the trade history and the candles, which are the Indexer's.
-- `apps/api/src/solRoutes.ts` - the route source behind one interface, `SolRoutes.swapIn`: `cpmmSolRoutes` (the local chain's pools) and `jupiterSolRoutes`.
+- `apps/api/src/solRoutes.ts` - the route source behind one interface, `SolRoutes.swapIn`, and `jupiterSolRoutes`; the local chain's pools are a venue's own (`Venue.solRoutes`, LaunchLab's CPMM pools in `apps/api/src/venues/launchlab/solRoute.ts`).
 - `apps/api/src/env.ts` - `solRoutes(env, cfg, connection)` picks the source for a request; `refuseLocalOnlySettingsOnMainnet` refuses the local source and the stand-in's host on mainnet.
 - `apps/api/src/index.ts` - `POST /v1/transactions/:signature`, the fast path into the Indexer; `solRoute` and `solRouteToleranceBps` on `GET /v1/platform`.
 - `apps/api/src/evm/trade.ts` - the same two endpoints for a coin on an EVM chain.
@@ -222,12 +223,12 @@ What depends on this feature:
 - The jobs that trade on a curve price with the same arithmetic: a Creator Earnings Destination's buyback (`apps/api/src/fees/rules/burn.ts`) and a Reward Sale (`apps/api/src/rewards/sales.ts`).
   The Burn and the Flywheel take their SOL routes from the same `solRoutes` of `apps/api/src/env.ts`.
 - The Indexer decodes what these transactions emit (`docs/features/indexer.md`), and the chart's marks read those trades (`docs/features/chart-marks.md`).
-- The referral share fee rides in the same instruction: `venueOf` resolves it and `prepareTrade` opens the referrer's account.
+- The referral share fee rides in the same instruction: the venue's `tradeMarket` resolves it and `prepareTrade` opens the referrer's account.
 
 What cannot be changed from here:
 
 - The curve's formula, its rounding and the order its fees are taken in are LaunchLab's.
-- Which figure the slippage limit is checked against is the program's; `limitFrom` in `venueOf` names it, and today it is the wallet's figure on the curve and in the pool, so `walletSide` in the same file changes nothing.
+- Which figure the slippage limit is checked against is the program's; `limitFrom` in the venue's `tradeMarket` names it, and today it is the wallet's figure on the curve and in the pool, so `walletSide` in the same file changes nothing.
 - Raydium's fee rate is its GlobalConfig's; the Platform Fee and the Creator Fee change only through the PlatformConfig, which the fee model's record covers.
 - A mint's transfer fee is its issuer's.
 - A transaction's 1,232 bytes and 64 account locks are Solana's.
@@ -249,3 +250,4 @@ Each slice that moves a part of this feature updates this record in its own pull
 - 2026-11-27, stoker#282: every compute-unit limit measured against unlucky addresses; a curve trade's 200,000 stood.
 - 2026-11-28, stoker#253 (PR stoker#288): the two endpoints hand a coin on an EVM chain to its own code.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
+- 2026-12-10, #21: where a coin trades moved behind the venue seam (`Venue.tradeMarket`, LaunchLab's in `apps/api/src/venues/launchlab/market.ts`), and the local SOL route became a venue's own; nothing a trader sees changed.

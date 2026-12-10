@@ -104,6 +104,7 @@ The interface is the HTTP contract in `packages/contract` (`PrepareLaunchFields`
 
 Behind it, the module that owns a Launch on the API is `apps/api/src/launch.ts`:
 
+- Since #21 what is LaunchLab's own is behind the venue seam (`docs/features/venue-seam.md`): `launchTerms`, `creatorLockProblem`, `quoteFirstBuy`, `launchConfig`, `launchAddress` and `prepareLaunch` of `Venue`, LaunchLab's in `apps/api/src/venues/launchlab/launch.ts`. A launch is prepared on the venue the `LAUNCH_VENUE` setting names, and its draft keeps that venue and the venue's config.
 - `launchQuoteAsset` and `resolveLaunchModes` check a request and describe it; `saveDraft`, `loadDraft` and `resolveDraftModes` keep and re-check a draft; `buildLaunch` builds the transaction; `LaunchModeError` and `refuseWith` turn a refusal into a 400 or a 409 with its reason.
 
 The endpoints:
@@ -118,13 +119,13 @@ The chain side, in `packages/chain` (server-only):
 - `packages/chain/src/launch.ts`: `prepareLaunch` (the instructions, the lookup table, the mint's signature, the size check in `serialized`), `quoteFirstBuy` and `firstBuyTakesCurve`.
 - `packages/chain/src/shape.ts`: `LAUNCH_SHAPE`, `EARLIER_LAUNCH_SHAPES`, `isOurSupplyAndSale`, the rule constraints and `pinsLaunchShape`.
 - `packages/chain/src/instructions.ts` (`initializeV2Ix`, `initializeWithToken2022Ix`), `packages/chain/src/pda.ts` (the pool's address) and `packages/chain/src/lookup.ts` (the Platform Lookup Table).
-- `packages/chain/src/decode.ts`: `standardShape` on a decoded launch, the Indexer's side of the shape check, which `apps/api/src/indexer.ts` reads to ignore a launch outside the shape.
+- `packages/chain/src/decode.ts`: `standardShape` on a decoded launch, the Indexer's side of the shape check, which LaunchLab's decoder (`apps/api/src/venues/launchlab/decode.ts`) reads to ignore a launch outside the shape.
 
 What it calls and does not own:
 
 - `priceLaunch` and `launchQuoteAsBuilt` in `apps/api/src/quotes/assets.ts` (the target and the curve rule's band), `checkCopies` in `apps/api/src/copies/check.ts`, `signMetadataItems` in `apps/api/src/metadata.ts`, `sniffImageType` in `apps/api/src/images.ts`.
 
-The tables (`packages/db/src/schema.ts`): `launch_drafts` (one row per prepared coin, never deleted), `launch_metadata`, `chosen_mint_keys`, `airdrop_recipients`; the Indexer copies a draft's choices onto `launches` when the coin lands.
+The tables (`packages/db/src/schema.ts`): `launch_drafts` (one row per prepared coin, never deleted, with the `venue` and `config` it was prepared on since #21), `launch_metadata`, `chosen_mint_keys`, `airdrop_recipients`; the Indexer copies a draft's choices onto `launches` when the coin lands.
 
 The site, a pure client:
 
@@ -245,3 +246,4 @@ Issue #9 builds the DBC venue in `packages/chain`, #10 launches the first coin o
 - 2026-11-18, stoker#223 (PR stoker#228): each link kind takes its own site's hosts alone.
 - 2026-11-28, stoker#253 (PR stoker#288): `POST /v1/launches/prepare` hands a request with an EVM `chain` to that chain family's own path.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
+- 2026-12-10, #21: the launch flow reaches LaunchLab through the venue seam, and a draft and a Launch record their venue and config (migration `0040`); no field, refusal or transaction changed.
