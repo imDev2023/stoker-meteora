@@ -105,4 +105,11 @@ describe("mainnet configuration", () => {
   it("refuses a sweep float too small to pay for the token accounts a sweep opens", async () => {
     await onMainnet("https://api.example.com", { SWEEP_FLOAT_LAMPORTS: "1000000" }, async (url) => expect(await health(url)).toBe(500));
   });
+
+  it("refuses a rebate minimum under what an empty wallet can hold: one such rebate could never land, and would fail the rebates of every wallet in its transaction", async () => {
+    // 890,880 lamports is what an account with no data must hold to exist. A rebate is plain SOL to several wallets a
+    // transaction, so this floor is what keeps a wallet that holds nothing from failing the others (stoker-meteora #76).
+    await onMainnet("https://api.example.com", { REBATE_MIN_LAMPORTS: "890879" }, async (url) => expect(await health(url)).toBe(500));
+    await onMainnet("https://api.example.com", { REBATE_MIN_LAMPORTS: "890880" }, async (url) => expect(await health(url)).toBe(200));
+  }, 120_000);
 });

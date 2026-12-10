@@ -14,17 +14,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import postgres from "postgres";
 import { Connection, PublicKey, Transaction, sendAndConfirmTransaction, type Keypair } from "@solana/web3.js";
-import {
-  AuthorityType, ExtensionType, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createEnableRequiredMemoTransfersInstruction, createFreezeAccountInstruction,
-  createReallocateInstruction, createSetAuthorityInstruction, createThawAccountInstruction, getAssociatedTokenAddressSync, getMint,
-} from "@solana/spl-token";
+import { AuthorityType, TOKEN_2022_PROGRAM_ID, createSetAuthorityInstruction, getAssociatedTokenAddressSync, getMint } from "@solana/spl-token";
 import { loadCurve, loadPool } from "@launchpad/chain";
 import {
   CoinEarnings, CoinRewards, JobRun, LedgerPage, OperatorAlertList, PreparedLaunch, REWARD_SALE_MAX_RESERVE_BPS, RewardRoundDetail, WalletRewards,
 } from "@launchpad/contract";
-import { LOCAL_QUOTES, localnetKeys, migrateCurve, mintLocalQuote, send } from "@launchpad/localnet";
+import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { startStack } from "@launchpad/stack";
 import { connection, deliverWebhook, env, fundedWallet, launch, onStack, prepare, quote, signAndSend, tokenBalance, trade, trades, type LaunchForm } from "./client";
+import { askForMemo, freeze, handBack, handOver, mendAccounts, quoteAccount, thaw, unlucky, usdcAccount } from "./refusing-accounts";
 import { startApiBehind, startSolanaRpcStandIn, type SolanaRpcStandIn } from "./solana-rpc";
 
 const USDC = LOCAL_QUOTES.USDC;
@@ -78,15 +76,10 @@ afterAll(async () => {
   await own?.stop();
 }, 120_000);
 
-/** USDC accounts a test has handed to a stranger and not handed back yet (`handOver`). */
-const handedOver: { account: PublicKey; holder: Keypair; stranger: Keypair }[] = [];
-/** Accounts of the unlucky Quote Asset a test has frozen and not thawed yet (`freeze`). */
-const frozen: PublicKey[] = [];
-
 /**
  * A test on this file's own stack: every helper of `./client` acts on it. Afterwards the stand-in is a plain proxy
- * again, an account a failed test left with a stranger is its holder's again and one it left frozen is thawed, so that
- * test alone fails: the operations wallet's own account left frozen would fail every later run of the engine.
+ * again, an account a failed test left with a stranger is its holder's again and one it left frozen is thawed
+ * (`mendAccounts`), so that test alone fails.
  */
 const mine = (name: string, work: () => Promise<void>, timeout = 240_000) =>
   test(name, () =>
@@ -98,8 +91,7 @@ const mine = (name: string, work: () => Promise<void>, timeout = 240_000) =>
         rpc.beforeSend = null;
         rpc.pinBlockhash(false);
         rpc.accounts.clear();
-        for (const h of handedOver.splice(0)) await handBack(h).catch(() => undefined);
-        for (const a of frozen.splice(0)) await thaw(a).catch(() => undefined);
+        await mendAccounts();
       }
     }), timeout);
 
@@ -151,12 +143,7 @@ const roundDetail = async (id: string) => RewardRoundDetail.parse(await (await a
 const payoutsOf = async (wallet: PublicKey, mint: string) =>
   WalletRewards.parse(await (await api(`/v1/wallets/${wallet.toBase58()}/rewards`)).json()).rewards.filter((r) => r.mint === mint);
 const held = (mint: string, wallet: PublicKey) => tokenBalance(getAssociatedTokenAddressSync(new PublicKey(mint), wallet, false, TOKEN_2022_PROGRAM_ID));
-/** The stack's freezable Quote Asset: an SPL Token whose mint and freeze authority is the local admin key. */
-const unlucky = () => new PublicKey(env().unluckyQuote!);
 const operations = () => new PublicKey(env().platform.operationsWallet);
-/** A wallet's account of a Quote Asset that is a classic SPL Token, as USDC and the unlucky one are. */
-const quoteAccount = (quote: PublicKey, owner: PublicKey) => getAssociatedTokenAddressSync(quote, owner, false, TOKEN_PROGRAM_ID);
-const usdcAccount = (owner: PublicKey) => quoteAccount(USDC, owner);
 const earnings = async (mint: string) => CoinEarnings.parse(await (await api(`/v1/launches/${mint}/earnings`)).json());
 const sum = (amounts: (string | bigint)[]) => amounts.reduce<bigint>((total, a) => total + BigInt(a), 0n);
 const ledgerOf = async (kind: string, mint: string) => LedgerPage.parse(await (await api(`/v1/ledger?kind=${kind}&limit=100`)).json()).entries.filter((e) => e.launch?.mint === mint);
@@ -203,49 +190,6 @@ async function holderOf(coin: { mint: string; quote: PublicKey }, amount: bigint
   await mintLocalQuote(connection(), coin.quote, holder.publicKey, 100_000_000n);
   await traded(holder, coin.mint, "buy", amount);
   return holder;
-}
-
-/**
- * The issuer freezes a wallet's account of the unlucky Quote Asset, as a stablecoin's or a stock's issuer can: nothing
- * moves into it or out of it until it is thawed. The token program gives one error for both directions.
- */
-async function freeze(owner: PublicKey) {
-  const { admin } = localnetKeys();
-  const account = quoteAccount(unlucky(), owner);
-  await send(connection(), [createFreezeAccountInstruction(account, unlucky(), admin.publicKey)], [admin]);
-  frozen.push(account);
-  return account;
-}
-
-async function thaw(account: PublicKey) {
-  const { admin } = localnetKeys();
-  await send(connection(), [createThawAccountInstruction(account, unlucky(), admin.publicKey)], [admin]);
-  const i = frozen.indexOf(account);
-  if (i >= 0) frozen.splice(i, 1);
-}
-
-/**
- * Hands a wallet's USDC account to a stranger's key, as its owner may at any time. The account stays at the wallet's
- * address, which is where a payout goes, and no longer belongs to the wallet: no payout to it can land, since the
- * account the payout must find or open there is somebody else's. Handing it back mends it.
- */
-async function handOver(holder: Keypair) {
-  const given = { account: usdcAccount(holder.publicKey), holder, stranger: await fundedWallet(1) };
-  await setOwner(given.account, holder, given.stranger.publicKey);
-  handedOver.push(given);
-  return given;
-}
-
-/** The stranger hands the account back to the wallet whose address it sits at. */
-async function handBack(given: (typeof handedOver)[number]) {
-  await setOwner(given.account, given.stranger, given.holder.publicKey);
-  const i = handedOver.indexOf(given);
-  if (i >= 0) handedOver.splice(i, 1);
-}
-
-async function setOwner(account: PublicKey, from: Keypair, to: PublicKey) {
-  const tx = new Transaction().add(createSetAuthorityInstruction(account, from.publicKey, AuthorityType.AccountOwner, to, [], TOKEN_PROGRAM_ID));
-  await sendAndConfirmTransaction(connection(), tx, [from], { commitment: "confirmed" });
 }
 
 /**
@@ -549,10 +493,7 @@ describe("a payout its holder's own account cannot take (#62)", () => {
 
     // What a holder can do to its own Token-2022 account is ask for a memo with every transfer in, which a payout
     // does not carry: the batch cannot land with that payout in it.
-    await sendAndConfirmTransaction(connection(), new Transaction().add(
-      createReallocateInstruction(account(blocked), blocked.publicKey, [ExtensionType.MemoTransfer], blocked.publicKey, [], TOKEN_2022_PROGRAM_ID),
-      createEnableRequiredMemoTransfersInstruction(account(blocked), blocked.publicKey, [], TOKEN_2022_PROGRAM_ID),
-    ), [blocked], { commitment: "confirmed" });
+    await askForMemo(account(blocked), blocked);
     const before = new Map(await Promise.all(holders.map(async (w) => [w, await tokenBalance(account(w))] as const)));
 
     const run = await engine();
