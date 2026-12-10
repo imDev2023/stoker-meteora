@@ -65,4 +65,4 @@ Nothing calls the venue yet: issue #10 is the first caller.
 
 ## History
 
-- 2026-12-10, issue #9: built, with no caller.
+- 2026-12-10, PR #41 (issue #9): built, with no caller.
