@@ -20,13 +20,24 @@ export function toQuoteRef(r: Pick<Row, "mint" | "symbol" | "name" | "decimals" 
 }
 
 /**
+ * Why a row's stored price is too old to launch on, in words for the Creator; null while it is fresh. A refresh that
+ * fails leaves every row as it was, so a price older than `QUOTE_PRICE_MAX_AGE_SECONDS` says the registry has stopped
+ * following the market, and the asset takes no new launches until a refresh stores a fresh one. SOL needs no price: its
+ * Graduation Target is the setting itself.
+ */
+export function stalePrice(cfg: Pick<Config, "quotePriceMaxAgeSeconds">, r: Pick<Row, "mint" | "symbol" | "pricedAt">, now = Date.now()): string | null {
+  if (r.mint === WSOL || !r.pricedAt || now - r.pricedAt.getTime() <= cfg.quotePriceMaxAgeSeconds * 1000) return null;
+  return `${ticker(r)}'s price hasn't been refreshed for a while, so no new coin can be paired with it right now. Try again in a few minutes.`;
+}
+
+/**
  * A registry row as the API shows it: launchable only if the latest price and what the venue of new launches admits
- * on-chain agree, as the last refresh stored them.
+ * agree, as the last refresh stored them, and the stored price is still fresh.
  */
 export function toQuoteAsset(cfg: Config, r: Row): QuoteAsset {
   const target = r.graduationTarget ? BigInt(r.graduationTarget) : null;
   const venue = newLaunchVenue(cfg);
-  const reason = venue.launchBlocker(r);
+  const reason = venue.launchBlocker(r) ?? stalePrice(cfg, r);
   return {
     ...toQuoteRef(r),
     globalConfig: r.globalConfig,
@@ -66,11 +77,14 @@ const launchQuote = (row: Row, graduationTarget: GraduationTarget, creatorLockCa
 
 /**
  * Fixes a Launch's Graduation Target from the Quote Asset's live price, and checks that the venue accepts it on-chain,
- * so the Creator is never handed a transaction the chain will refuse.
+ * so the Creator is never handed a transaction the chain will refuse. Refused while the registry's own price for the
+ * asset is stale (`stalePrice`), whatever the live price says.
  */
 export async function priceLaunch(db: Db, cfg: Config, venue: Venue, market: QuoteMarket, quoteMint: string): Promise<LaunchQuote> {
   const [row] = await db.select().from(quoteAssets).where(eq(quoteAssets.mint, quoteMint)).limit(1);
   if (!row) throw new HTTPException(400, { message: "That mint isn't a Quote Asset. Choose one from the Quote Asset list." });
+  const stale = stalePrice(cfg, row);
+  if (stale) throw new HTTPException(422, { message: stale });
   const lamports = BigInt(cfg.graduationTargetLamports.toString());
   let target: bigint | null = lamports;
   if (row.mint !== WSOL) {
@@ -83,10 +97,10 @@ export async function priceLaunch(db: Db, cfg: Config, venue: Venue, market: Quo
     target = quoteUsd && solUsd ? graduationTargetRaw(lamports, row.decimals, quoteUsd, solUsd) : null;
   }
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const terms = await venue.launchTerms({ db, cfg, connection }, row, target);
+  const terms = await venue.launchTerms({ db, cfg, connection }, row, target, false);
   if ("blocked" in terms) throw new HTTPException(422, { message: terms.blocked });
-  // A venue refuses a missing target, so there is one here.
-  return launchQuote(row, { raw: target!.toString(), lamports: lamports.toString() }, terms.creatorLockCapBps);
+  // The target the venue answers: the one at the live price, or the one its offered config pins while that is within its band.
+  return launchQuote(row, { raw: terms.target.toString(), lamports: lamports.toString() }, terms.creatorLockCapBps);
 }
 
 /**
@@ -97,7 +111,7 @@ export async function launchQuoteAsBuilt(db: Db, cfg: Config, venue: Venue, quot
   const [row] = await db.select().from(quoteAssets).where(eq(quoteAssets.mint, quoteMint)).limit(1);
   if (!row) throw new Error(`launch pairs with ${quoteMint}, which is no longer in the Quote Registry`);
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const terms = await venue.launchTerms({ db, cfg, connection }, row, BigInt(target.raw));
+  const terms = await venue.launchTerms({ db, cfg, connection }, row, BigInt(target.raw), true);
   if ("blocked" in terms) return terms;
   return launchQuote(row, target, terms.creatorLockCapBps);
 }

@@ -52,7 +52,7 @@ async function currentPlatformInfo(connection: Connection, cfg: Config) {
 export async function platformFees({ db, cfg, connection }: VenueContext): Promise<PlatformFees> {
   const { info, cpswapConfig } = await currentPlatformInfo(connection, cfg);
   const [sol] = await db.select({ globalConfig: quoteAssets.globalConfig }).from(quoteAssets).where(eq(quoteAssets.mint, WSOL_MINT.toBase58())).limit(1);
-  const solConfig = sol ? new PublicKey(sol.globalConfig) : (await listGlobalConfigs(connection, cfg.launchlab)).find((g) => g.quoteMint.equals(WSOL_MINT))?.address;
+  const solConfig = sol?.globalConfig ? new PublicKey(sol.globalConfig) : (await listGlobalConfigs(connection, cfg.launchlab)).find((g) => g.quoteMint.equals(WSOL_MINT))?.address;
   if (!solConfig) throw new Error("no LaunchLab GlobalConfig quotes SOL on this chain");
   const [cpmm, global] = await connection.getMultipleAccountsInfo([cpswapConfig, solConfig], "confirmed");
   if (!cpmm) throw new Error(`the PlatformConfig's CPMM config ${cpswapConfig.toBase58()} was not found`);

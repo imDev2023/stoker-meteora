@@ -1,5 +1,5 @@
-// A stand-in for Jupiter's Price API v3 and Tokens API v2, for local development: answers the two calls the API's
-// Quote Registry makes (`/price/v3?ids=` and `/tokens/v2/search?query=`) from the mainnet snapshot in
+// A stand-in for Jupiter's Price API v3 and Tokens API v2, for local development: answers the three calls the API's
+// Quote Registry makes (`/price/v3?ids=`, `/tokens/v2/search?query=` and `/tokens/v2/tag?query=verified`) from the mainnet snapshot in
 // tools/localnet/fixtures/mainnet/market.json, in Jupiter's own shapes, so the development chain's hundreds of Quote
 // Assets are priced, tagged and given their logos as mainnet's are, through the same code path mainnet uses.
 import { createServer } from "node:http";
@@ -47,6 +47,11 @@ export async function startMarketStandIn(opts: { port: number; snapshot?: Market
       const ids = (u.searchParams.get("ids") ?? "").split(",").filter(Boolean);
       // Jupiter answers every id it can price and leaves the rest out, never a null.
       return json(200, Object.fromEntries(ids.flatMap((id) => (snapshot.prices[id] ? [[id, snapshot.prices[id]]] : []))));
+    }
+    if (u.pathname === "/tokens/v2/tag") {
+      // "All mints with a tag", whole: the verified set is what a venue that can pair any mint lists (stoker-meteora #11).
+      if (u.searchParams.get("query") !== "verified") return json(200, []);
+      return json(200, Object.entries(snapshot.tokens).flatMap(([id, t]) => (t.isVerified ? [{ id, ...t }] : [])));
     }
     if (u.pathname === "/tokens/v2/search") {
       const ids = (u.searchParams.get("query") ?? "").split(",").filter(Boolean);

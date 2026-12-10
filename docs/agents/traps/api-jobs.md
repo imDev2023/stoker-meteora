@@ -130,3 +130,18 @@ The text is the original's, one sentence a line.
 - Two lanes built the Operations Wallet's balance alert on the same day: this ticket's and issue #16's, whose criteria asked for it in one line of many.
   The slice landed first and this ticket's copy was taken out whole, with the hours spent on it.
   Before building a guard, read the criteria of every slice the map's `## Next` names as running (`gh issue view <n>`) and the open pull requests for the same words, and read them again before the long runs.
+
+## Sending a token to a wallet that is not ours (stoker-meteora #62, 2026-12-10)
+
+- A transfer into somebody's token account can be refused by that account, and a transaction that pays several wallets fails whole when one of them refuses: a Reward Round's batch of six stalled its round on one holder for as long as the account stayed that way.
+  Three ways were run on a local chain, each the holder's or the issuer's doing and none ours.
+  A classic SPL Token account at a wallet's associated address can be handed to another key by its owner, for one transaction's fee: opening it then fails in the associated token program with custom error 0x0, "Associated token account owner does not match address derivation".
+  An issuer with a freeze authority (USDC, a Stock Token) can freeze the account: the transfer fails with the token program's 0x11.
+  A Token-2022 account's owner can ask for a memo with every transfer in (`Reallocate`, then enabling required memos), a coin's own account included: the transfer fails with 0x24.
+  A Token-2022 account opened by the associated token program can never change owner (0x22 on the attempt), and a coin launched here has no freeze authority.
+- An error code alone does not say whose account is at fault: 0x11 is raised for the paying account as for the receiving one, so our own frozen account reads like every holder's, and code 0 is also the system program's and the token program's own first error.
+  Read the accounts before calling a failure the recipient's (`recipientFault` in `apps/api/src/rewards/engine.ts`), or a failure of ours is filed as theirs and nobody is paid, in silence.
+- A job that must learn why a transaction would fail simulates it itself (`simulateTransaction` gives the error as data) before it writes the row that claims the work: the node's own preflight answers with words to parse, and by then the row is `sending` until its blockhash runs out.
+  The Reward Engine's payouts do.
+  The Creator Forward sends one Creator's payment a transaction on the node's preflight, so one Creator's account holds up no other, but a forward that cannot land is marked failed and fails the job on every run (`sendAndRecord` in `apps/api/src/fees/forward.ts`): read from the code for #62, not run, and filed as #76.
+  The rebates pay several wallets a transaction, in SOL alone and never under 0.01 SOL, so no token account is in their way.

@@ -3,7 +3,7 @@
 // wrapped), so a caller composes a transaction as it does for any other venue; `test/meteora/instructions.test.ts`
 // holds every one to the SDK's own transaction and to the transaction devnet took.
 import type BN from "bn.js";
-import type { PublicKey, TransactionInstruction } from "@solana/web3.js";
+import type { AccountMeta, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { SwapMode } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import { validateConfig, type BuiltConfig } from "./config";
@@ -23,12 +23,20 @@ export type CurveKeys = {
 };
 
 /**
+ * A Quote Asset's token badge as DBC asks for it, the first account after an instruction's own: named when the Quote
+ * Asset is a Token-2022 mint DBC takes only with Meteora's badge (`quoteMintStanding`), left out for every other.
+ */
+const badgeAccount = (quoteMint: PublicKey, badged: boolean | undefined): AccountMeta[] =>
+  badged ? [{ pubkey: meteoraPdas.dbc.tokenBadge(quoteMint), isSigner: false, isWritable: false }] : [];
+
+/**
  * `create_config2`. The config account is a new keypair that signs with the payer. The SDK's own validation runs first,
- * so a config the program would refuse is refused here, before any rent is spent.
+ * so a config the program would refuse is refused here, before any rent is spent. `quoteBadged` names the Quote
+ * Asset's token badge.
  */
 export function createConfigIx(
   built: BuiltConfig,
-  a: { config: PublicKey; feeClaimer: PublicKey; leftoverReceiver: PublicKey; quoteMint: PublicKey; payer: PublicKey },
+  a: { config: PublicKey; feeClaimer: PublicKey; leftoverReceiver: PublicKey; quoteMint: PublicKey; payer: PublicKey; quoteBadged?: boolean },
 ): TransactionInstruction {
   validateConfig(built, a);
   return programInstruction(
@@ -36,6 +44,7 @@ export function createConfigIx(
     "createConfig2",
     { configParameters: built.params, transferFeeParameters: built.transferFee },
     { config: a.config, feeClaimer: a.feeClaimer, leftoverReceiver: a.leftoverReceiver, quoteMint: a.quoteMint, payer: a.payer },
+    badgeAccount(a.quoteMint, a.quoteBadged),
   );
 }
 
@@ -50,6 +59,8 @@ export type LaunchKeys = {
   quoteTokenProgram: PublicKey;
   /** Whether the config is a taxed coin's: a Token-2022 mint, with its metadata in the mint. */
   token2022: boolean;
+  /** Whether the Quote Asset is paired by Meteora's token badge, which the launch then names as its config did. */
+  quoteBadged?: boolean;
 };
 
 /**
@@ -71,9 +82,10 @@ export function launchIx(k: LaunchKeys, coin: { name: string; symbol: string; ur
     tokenQuoteProgram: k.quoteTokenProgram,
   };
   const params = { name: coin.name, symbol: coin.symbol, uri: coin.uri };
+  const badge = badgeAccount(k.quoteMint, k.quoteBadged);
   return k.token2022
-    ? programInstruction(dbcProgram(), "initializeVirtualPoolWithToken2022", { params }, accounts)
-    : programInstruction(dbcProgram(), "initializeVirtualPoolWithSplToken", { params }, { ...accounts, mintMetadata: meteoraPdas.dbc.coinMetadata(k.baseMint) });
+    ? programInstruction(dbcProgram(), "initializeVirtualPoolWithToken2022", { params }, accounts, badge)
+    : programInstruction(dbcProgram(), "initializeVirtualPoolWithSplToken", { params }, { ...accounts, mintMetadata: meteoraPdas.dbc.coinMetadata(k.baseMint) }, badge);
 }
 
 /**

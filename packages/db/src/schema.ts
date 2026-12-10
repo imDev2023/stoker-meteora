@@ -300,7 +300,12 @@ export const quoteAssets = pgTable("quote_assets", {
   /** The chain the row is on (#252): `solana` for every row from before the EVM chains, and every Solana row since. */
   chain: text("chain").notNull().default("solana"),
   mint: text("mint").primaryKey(),
-  globalConfig: text("global_config").notNull().unique(),
+  /**
+   * The on-chain config a standard coin paired with the asset launches on now: on LaunchLab the asset's GlobalConfig;
+   * on Meteora the launch config for `graduationTarget`, by its address, made or not, and null while no coin can be
+   * paired with the asset (stoker-meteora #11).
+   */
+  globalConfig: text("global_config").unique(),
   tokenProgram: text("token_program").notNull(),
   decimals: integer("decimals").notNull(),
   symbol: text("symbol"),
@@ -314,9 +319,16 @@ export const quoteAssets = pgTable("quote_assets", {
   priceUsd: numeric("price_usd"),
   priceSol: numeric("price_sol"),
   pricedAt: timestamp("priced_at", { withTimezone: true }),
-  /** Raw units of the Quote Asset worth the Graduation Target in SOL at `pricedAt`. */
+  /**
+   * Raw units of the Quote Asset a new launch paired with it raises. On LaunchLab the Graduation Target in SOL at
+   * `pricedAt`; on Meteora the target the offered configs pin, set from the price when it last left the band.
+   */
   graduationTarget: numeric("graduation_target", { precision: 40, scale: 0 }),
-  /** The Graduation Targets our curve rule accepts; null while the rule is closed. */
+  /**
+   * The Graduation Targets the venue of new launches admits for the asset, as the last refresh found them; null while
+   * it admits none. On LaunchLab our curve rule's band; on Meteora the band around `graduationTarget` within which the
+   * target at the live price leaves the offered config as it is (stoker-meteora #11).
+   */
   ruleMin: numeric("rule_min", { precision: 40, scale: 0 }),
   ruleMax: numeric("rule_max", { precision: 40, scale: 0 }),
   /**
@@ -325,6 +337,12 @@ export const quoteAssets = pgTable("quote_assets", {
    * rule admits none.
    */
   creatorLockCapBps: integer("creator_lock_cap_bps").notNull().default(0),
+  /**
+   * Why the venue of new launches cannot pair a coin with the asset whatever its price, in words for the Creator, as
+   * the last refresh found it; null when nothing of the kind stands in the way. On Meteora: a Token-2022 mint that needs
+   * Meteora's token badge and has none, or one that charges a fee on transfers (stoker-meteora #11).
+   */
+  launchBlocker: text("launch_blocker"),
   /** The GlobalConfig's `max_share_fee_rate` (1e6 denominator): the most a referred trade may pay its referrer; 0 on most. */
   maxShareFeeRate: bigint("max_share_fee_rate", { mode: "number" }).notNull().default(0),
   /** The token list's USD liquidity for the mint at the last refresh, null when the list doesn't know it: how prominent an asset is, for the chooser's order. */

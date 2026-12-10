@@ -170,7 +170,7 @@ Promises with no test:
 - A trade indexed after its week was settled earns nothing: not tested.
 
 On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`: a curve buy, a curve sell and a pool trade each earn by the Platform Fee they paid; trades by the admin wallet, the treasury and the operations wallet earn nothing; and a payment an earlier run left `sending` that had landed is recorded once and never paid again.
-Not tested on Meteora yet: a fee paid in a Quote Asset other than SOL, which needs a coin paired with one (#11).
+`tests/backend/src/meteora-fees-quotes.test.ts` holds a fee paid in another Quote Asset: a USDC trade counts in the week by its worth in SOL at the registry's price, and a trade in an asset without a price counts for nothing.
 
 ## How to change it
 

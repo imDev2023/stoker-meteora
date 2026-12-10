@@ -55,12 +55,20 @@ export type Bindings = {
    */
   QUOTE_RULE_WRITES_MAX?: string;
   /**
-   * Where buys paid with SOL get their Quote Asset: "jupiter" on mainnet, "raydium-cpmm" through the pools in
-   * SOL_ROUTE_POOLS (the local chain, devnet), or "none" to offer no SOL payment on non-SOL Launches.
+   * How old a Quote Asset's stored price may be, in seconds, before the asset takes no new launches (default 900, three
+   * missed refreshes): a refresh that fails leaves every row as it was, and a launch must never be priced by a registry
+   * that has stopped following the market. SOL needs no price and is never stale. A stack whose refresh runs only when
+   * asked (a dev stack, a suite) sets it long.
    */
-  SOL_ROUTE_SOURCE?: "jupiter" | "raydium-cpmm" | "none";
+  QUOTE_PRICE_MAX_AGE_SECONDS?: string;
   /**
-   * JSON object of the Raydium CPMM pool of SOL against each Quote Asset, by quote mint, for the "raydium-cpmm" source.
+   * Where buys paid with SOL get their Quote Asset: "jupiter" on mainnet; "raydium-cpmm" or "meteora-damm-v2" through
+   * the pools in SOL_ROUTE_POOLS (the local chain, devnet); or "none" to offer no SOL payment on non-SOL Launches.
+   */
+  SOL_ROUTE_SOURCE?: "jupiter" | "raydium-cpmm" | "meteora-damm-v2" | "none";
+  /**
+   * JSON object of the pool of SOL against each Quote Asset, by quote mint, for a source that names its pools: Raydium
+   * CPMM pools for "raydium-cpmm", Meteora DAMM v2 pools for "meteora-damm-v2".
    * The pools' accounts belong in the Platform Lookup Table too, or a buy routed through them won't fit a transaction.
    */
   SOL_ROUTE_POOLS?: string;
@@ -296,6 +304,8 @@ export type Config = {
   /** The secret the anonymous limiter keys its hash of an IP address with. */
   anonRateLimitSalt: string;
   quoteRuleWritesMax: number;
+  /** How old a Quote Asset's stored price may be before the asset takes no new launches (`QUOTE_PRICE_MAX_AGE_SECONDS`). */
+  quotePriceMaxAgeSeconds: number;
   solRoute: SolRouteConfig | null;
   arweave: ArweaveConfig;
   /** Where the mentions job searches X (#160); null without a key, when the job calls nothing. */
@@ -387,7 +397,12 @@ const FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS = 60 * 60;
 /** On mainnet a change to the Reward Round rules is announced at least a day ahead, whatever the setting says: ADR 0006 promises holders that day. */
 const REWARD_RULES_LEAD_MAINNET_MIN_SECONDS = 24 * 60 * 60;
 
-export type SolRouteConfig = { source: "jupiter" } | { source: "raydium-cpmm"; pools: Map<string, PublicKey> };
+/** The route sources that are pools of SOL against Quote Assets, named by the deployment and read by a venue. */
+const POOL_ROUTE_SOURCES = ["raydium-cpmm", "meteora-damm-v2"] as const;
+type PoolRouteSource = (typeof POOL_ROUTE_SOURCES)[number];
+export type SolRouteConfig = { source: "jupiter" } | { source: PoolRouteSource; pools: Map<string, PublicKey> };
+/** Three refreshes of the Quote Registry, which runs every five minutes. */
+const QUOTE_PRICE_MAX_AGE_DEFAULT_SECONDS = 900;
 
 const MINT_KEY_SECRET_MIN_LENGTH = 32;
 const ANON_RATE_LIMIT_SALT_MIN_LENGTH = 32;
@@ -429,7 +444,8 @@ function publicRpcUrl(env: Bindings) {
 function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
   if (env.CLUSTER !== "mainnet") return;
   if (env.PRICE_SOURCE !== "jupiter") throw new Error(`PRICE_SOURCE must be "jupiter" on mainnet, not "${env.PRICE_SOURCE}": static prices would set every Graduation Target wrong`);
-  if (env.SOL_ROUTE_SOURCE === "raydium-cpmm") throw new Error('SOL_ROUTE_SOURCE "raydium-cpmm" names the local chain\'s pools, which do not exist on mainnet; use "jupiter" or "none"');
+  if ((POOL_ROUTE_SOURCES as readonly string[]).includes(env.SOL_ROUTE_SOURCE ?? ""))
+    throw new Error(`SOL_ROUTE_SOURCE "${env.SOL_ROUTE_SOURCE}" names the local chain's pools, which do not exist on mainnet; use "jupiter" or "none"`);
   if (!env.RPC_URL.startsWith("https://")) throw new Error(`RPC_URL must be https on mainnet (got ${env.RPC_URL})`);
   if (env.JUPITER_API_URL) throw new Error("JUPITER_API_URL names the local stand-in; on mainnet Jupiter's own host is chosen by the key, so leave it unset");
   if (env.COUNTRY_HEADER) throw new Error("COUNTRY_HEADER lets a request name its own country, which is for tests; on mainnet the region gate reads Cloudflare's reading alone");
@@ -554,6 +570,9 @@ export function config(env: Bindings): Config {
     anonRateLimitSalt: anonRateLimitSalt(env.ANON_RATE_LIMIT_SALT),
     feeChangeLeadSeconds: env.FEE_CHANGE_LEAD_SECONDS ? seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") : FEE_CHANGE_LEAD_DEFAULT_SECONDS,
     quoteRuleWritesMax: env.QUOTE_RULE_WRITES_MAX ? count(env.QUOTE_RULE_WRITES_MAX, "QUOTE_RULE_WRITES_MAX") : QUOTE_RULE_WRITES_DEFAULT,
+    quotePriceMaxAgeSeconds: env.QUOTE_PRICE_MAX_AGE_SECONDS
+      ? seconds(env.QUOTE_PRICE_MAX_AGE_SECONDS, "QUOTE_PRICE_MAX_AGE_SECONDS")
+      : QUOTE_PRICE_MAX_AGE_DEFAULT_SECONDS,
     solRoute: solRouteConfig(env),
     arweave: arweaveConfig(env),
     mentions: mentionsConfig(env),
@@ -591,9 +610,9 @@ function solRouteConfig(env: Bindings): SolRouteConfig | null {
   const source = env.SOL_ROUTE_SOURCE || "none";
   if (source === "none") return null;
   if (source === "jupiter") return { source };
-  if (source === "raydium-cpmm") {
+  if (source === "raydium-cpmm" || source === "meteora-damm-v2") {
     const pools = Object.entries(JSON.parse(env.SOL_ROUTE_POOLS || "{}") as Record<string, string>);
-    if (!pools.length) throw new Error("SOL_ROUTE_SOURCE raydium-cpmm needs SOL_ROUTE_POOLS");
+    if (!pools.length) throw new Error(`SOL_ROUTE_SOURCE ${source} needs SOL_ROUTE_POOLS`);
     return { source, pools: new Map(pools.map(([mint, pool]) => [new PublicKey(mint).toBase58(), new PublicKey(pool)])) };
   }
   throw new Error(`unknown SOL_ROUTE_SOURCE: ${String(source)}`);

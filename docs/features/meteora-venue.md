@@ -50,10 +50,13 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
 - `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`, `curveCoinReserve`, `curveCoinsSold`.
+- `packages/chain/src/meteora/quoteMint.ts`: `quoteMintStanding`, whether DBC takes a mint as a Quote Asset by itself, by Meteora's token badge or never, from the mint's account and the epoch; `isTokenBadge`; `tokenBadgeData`, a badge's bytes for a local chain. A badged Quote Asset's badge is the account after `createConfigIx`'s and `launchIx`'s own (`quoteBadged`), at `meteoraPdas.dbc.tokenBadge`.
+- `packages/chain/src/meteora/routePool.ts`: `openRoutePool`, `routePoolAddress` and `routePoolAccounts`, a DAMM v2 pool of SOL against a Quote Asset as anyone may open one, which is what a chain without Jupiter routes a buy paid with SOL through. It is the one file here that reads a chain, through the SDK's own client, and only the local chain calls it.
 - `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`.
 - `eslint.config.js` and `scripts/web-imports.mjs`: the rule that keeps all of it out of `apps/web`, and the check that holds the rule.
 
-Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
+Its caller in the product is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
+The local chain (`tools/localnet/src/meteora.ts`, `tools/localnet/src/routes.ts`) calls it for the token badges it plants and the route pools it seeds.
 
 Since #12: `packages/chain/src/meteora/claims.ts` (what a curve and a position hold for the platform, and each claim as a transaction), `packages/chain/src/meteora/revenue.ts` (a landed claim read back from its event), the exact-out buys (`quoteCurveBuyExactOut`, `quotePoolBuyExactOut` in `packages/chain/src/meteora/quotes.ts`; `curveBuyExactOutIx` in `packages/chain/src/meteora/instructions.ts`, `poolBuyExactOutIx` in `packages/chain/src/meteora/damm.ts`), and `METEORA_SHARES` with a referrer's part of a fee in `packages/chain/src/meteora/fees.ts`.
 
@@ -93,3 +96,4 @@ Since #12: `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder
 - 2026-12-10, issue #16: the decoder names the wallet behind a routed trade and a Graduation's sender, and is held to nine mainnet transactions through routers, five of them version 1.
 - 2026-12-10, #12: claims, the claim decoder, exact-out buys and Meteora's shares.
 - 2026-12-10, issue #14: a pool quote names the tax it withholds (`transferFees`), a decoded Graduation what left the curve's vaults (`curveSent`), and `curveCoinReserve` and `curveCoinsSold` bound a sale on a curve.
+- 2026-12-10, issue #11: the Quote Asset rule (`quoteMintStanding`), the token badge's address, check and bytes, the badge account on a config and a launch, and the DAMM v2 route pool. `packages/chain/test/meteora/quoteMint.test.ts` holds the rule, case by case, and the badge account.

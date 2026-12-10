@@ -84,8 +84,11 @@ export type TradeFees = z.infer<typeof TradeFees>;
 export const TradeFeeRates = z.object({ raydium: z.number(), platform: z.number(), creator: z.number() });
 export type TradeFeeRates = z.infer<typeof TradeFeeRates>;
 
-/** Where a buy paid with SOL gets its Quote Asset: Raydium pools we name (local chain, devnet) or Jupiter (mainnet). */
-export const SolRouteSource = z.enum(["raydium-cpmm", "jupiter"]);
+/**
+ * Where a buy paid with SOL gets its Quote Asset: Jupiter (mainnet), or pools of SOL against Quote Assets that we name
+ * (the local chain, devnet): Raydium CPMM pools, or Meteora DAMM v2 pools (stoker-meteora #11).
+ */
+export const SolRouteSource = z.enum(["raydium-cpmm", "meteora-damm-v2", "jupiter"]);
 export type SolRouteSource = z.infer<typeof SolRouteSource>;
 
 /**

@@ -87,7 +87,7 @@ Not part of this record:
 | Accounts Jupiter's route may use | `JUPITER_MAX_ACCOUNTS`, `packages/chain/src/jupiter.ts` | 36 | a code change |
 | Jupiter's host | `JUPITER_API`, `packages/chain/src/jupiter.ts`; `JUPITER_API_URL` overrides it for the local stand-in and is refused on mainnet | `https://api.jup.ag` | a code change; the variable only locally |
 | Jupiter's key | the secret `JUPITER_API_KEY`, declared in `apps/api/src/env.ts`; optional | not set in this project | the owner |
-| The SOL route source | `SOL_ROUTE_SOURCE`, declared in `apps/api/src/env.ts`, set in `apps/api/wrangler.jsonc`: `jupiter`, `raydium-cpmm` or `none` | `raydium-cpmm` for the local chain, `none` for devnet; unset means `none` | the operator, by a deploy |
+| The SOL route source | `SOL_ROUTE_SOURCE`, declared in `apps/api/src/env.ts`, set in `apps/api/wrangler.jsonc`: `jupiter`, `raydium-cpmm`, `meteora-damm-v2` (DAMM v2 pools, since #11; `docs/features/meteora-api-venue.md`) or `none` | `raydium-cpmm` for the local chain, `none` for devnet; unset means `none` | the operator, by a deploy |
 | The local route's pools | `SOL_ROUTE_POOLS`, a JSON object of pool by Quote Asset, in `apps/api/wrangler.jsonc`; a stack writes its own in `tools/stack/src/index.ts` | SOL against USDC and against JTO on the local chain | the operator; refused on mainnet |
 | Room when a routed buy is rescaled to the rest of the curve | `RESCALE_ROOM_BPS`, `apps/api/src/routes/trades.ts` | 10 bps | a code change |
 | The Platform Lookup Table | `PLATFORM_LOOKUP_TABLE`, declared in `apps/api/src/env.ts`; the table is owned by the operations wallet | empty in `apps/api/wrangler.jsonc`; a stack creates one and passes its address | the operator |
@@ -167,7 +167,7 @@ Backend, black box over HTTP and the local chain:
   an overshooting SOL amount is rescaled and starts Graduation;
   the same buy works in a graduated coin's pool;
   422 with its sentence for a Quote Asset without a route, 400 for a sell, and the ordinary buy on a coin paired with SOL.
-- `tests/backend/src/config.test.ts`: a mainnet configuration with `SOL_ROUTE_SOURCE` `jupiter` starts, and one with `raydium-cpmm` or `JUPITER_API_URL` is refused.
+- `tests/backend/src/config.test.ts`: a mainnet configuration with `SOL_ROUTE_SOURCE` `jupiter` starts, and one with `raydium-cpmm`, `meteora-damm-v2` or `JUPITER_API_URL` is refused.
 - `tests/backend/src/rate-limits.test.ts`: a caller without a key is refused sooner on prepare requests.
 - `tests/backend/src/units.ts` measures what every kind of transaction used of its compute-unit limit when a run sets `UNITS_REPORT`; it asserts nothing.
 

@@ -137,6 +137,7 @@ Not tested (searched `tests/backend/src` for `belowMinimum`, `rent`, `expired` a
 - The order forwards are sent in (asset, then largest first): not tested.
 
 On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts`: a Creator is owed nothing before the coin's own curve is claimed, then exactly half of what the platform collected on the curve; after Graduation half of the position's first collection and six tenths of the next, once the coin has reached the second tier on a quick ladder; the Graduation Fee is withheld once, out of the first forward after Graduation; and the forwards sum to what was earned less the fee.
+`tests/backend/src/meteora-fees-quotes.test.ts` holds a forward in another Quote Asset: a USDC coin's Creator is paid in USDC, and a JTO coin's Creator is paid a share far under the minimum once the registry has no price for JTO, since nothing says what it is worth.
 
 ## How to change it
 

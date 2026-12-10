@@ -3,7 +3,7 @@ import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLaunch, getPlatform, getRewardRound } from "@/lib/api";
-import { COIN_DECIMALS, explorerUrl, formatUnits, formatUtc, shortAddress } from "@/lib/format";
+import { COIN_DECIMALS, explorerUrl, formatUnits, formatUtc, shortAddress, WSOL_MINT } from "@/lib/format";
 import { countedMore, DIAMOND_HANDS_HREF, payoutWeightBps, weightMultiple } from "@/lib/holding";
 import styles from "../../page.module.css";
 import { Address } from "@/components/Address";
@@ -47,7 +47,10 @@ export default async function RewardRoundPage({ params }: Props) {
         </p>
       )}
       <section className={`card ${styles.card}`} aria-labelledby="round-title">
-        <h2 id="round-title" className={`t-h3 ${styles.cardTitle}`}>{round.status === "paid" ? "Paid in full" : "Paying out"}</h2>
+        {/* A finished round paid everyone unless a payout was returned to the pot: then it is finished, and not paid in full. */}
+        <h2 id="round-title" className={`t-h3 ${styles.cardTitle}`}>
+          {round.status !== "paid" ? "Paying out" : round.payouts.some((p) => p.status === "returned") ? "Finished" : "Paid in full"}
+        </h2>
         <dl className={styles.rules}>
           {/* The pot is the round's one key figure. */}
           {round.source === "earnings" ? (
@@ -112,7 +115,9 @@ export default async function RewardRoundPage({ params }: Props) {
                     <a href={explorerUrl("tx", p.signature, platform)} target="_blank" rel="noreferrer">paid</a>
                   </>
                 ) : p.status === "returned" ? (
-                  " · returned to the pot: too little SOL for an empty wallet to hold"
+                  // A SOL payout is returned for one reason. A token payout is set aside when the holder's own account
+                  // refuses it (stoker-meteora #62); what the page says of that beyond this is the owner's to decide.
+                  round.payout.mint === WSOL_MINT ? " · returned to the pot: too little SOL for an empty wallet to hold" : " · returned to the pot"
                 ) : (
                   " · paying"
                 )}

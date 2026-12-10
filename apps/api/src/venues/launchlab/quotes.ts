@@ -18,19 +18,25 @@ export async function quoteAssets({ cfg, connection }: VenueContext): Promise<Ve
   }));
 }
 
+/** A LaunchLab Quote Asset's GlobalConfig, which every asset this venue lists has. */
+function globalConfigOf(asset: VenueQuoteAsset): PublicKey {
+  if (!asset.config) throw new Error(`the Quote Asset ${asset.mint.toBase58()} was listed without a GlobalConfig`);
+  return asset.config;
+}
+
 /**
  * Brings our curve rule for each Quote Asset in line with its Graduation Target. Rule writes are signed by the
  * operations wallet as the curve rule manager. Safe to run twice at once: both write the same rules.
  */
 export async function syncLaunchRules(
-  { cfg, connection }: VenueContext, operations: Keypair, assets: { asset: VenueQuoteAsset; target: bigint | null; exact: boolean }[], maxWrites: number,
+  { cfg, connection }: VenueContext, operations: Keypair, assets: { asset: VenueQuoteAsset; ticker: string; target: bigint | null; exact: boolean }[], maxWrites: number,
 ): Promise<{ rules: Map<string, LaunchRule>; missing: number; landed: number; failed: number }> {
-  const globalConfigs = assets.map((q) => q.asset.config);
+  const globalConfigs = assets.map((q) => globalConfigOf(q.asset));
   const before = await readCurveRuleGroups(connection, cfg.launchlab, cfg.platformConfig, globalConfigs);
   // Each rule has two groups, one per kind of Launch, kept in step: a standard coin's, and a Reward Launch's taxed coin's.
   // Both admit a Creator Lock up to what the asset's GlobalConfig leaves room for (ADR 0023), or none where it leaves none.
   const writes = assets.flatMap((q) => {
-    const rule = before.get(q.asset.config.toBase58()) ?? null;
+    const rule = before.get(globalConfigOf(q.asset).toBase58()) ?? null;
     const maxLockBps = q.asset.creatorLockCapBps;
     const groups: { id: number; next: RuleConstraint[] }[] = [];
     for (const [id, kind] of [[RULE_GROUP.standard, "standard"], [RULE_GROUP.reward, "reward"]] as const) {
@@ -41,8 +47,8 @@ export async function syncLaunchRules(
     return [{
       missing: rule === null,
       ixs: [
-        ...(rule === null ? [createCurveRuleIx(cfg.launchlab, operations.publicKey, cfg.platformConfig, q.asset.config)] : []),
-        ...groups.map((g) => updateCurveRuleIx(cfg.launchlab, operations.publicKey, cfg.platformConfig, q.asset.config, g.id, g.next)),
+        ...(rule === null ? [createCurveRuleIx(cfg.launchlab, operations.publicKey, cfg.platformConfig, globalConfigOf(q.asset))] : []),
+        ...groups.map((g) => updateCurveRuleIx(cfg.launchlab, operations.publicKey, cfg.platformConfig, globalConfigOf(q.asset), g.id, g.next)),
       ],
     }];
   });
@@ -53,9 +59,9 @@ export async function syncLaunchRules(
   const afterGroups = writes.length ? await readCurveRuleGroups(connection, cfg.launchlab, cfg.platformConfig, globalConfigs) : before;
   // What the rule on-chain admits now, read back: a write that failed leaves the band and the cap where they were.
   const rules = new Map(assets.map((q): [string, LaunchRule] => {
-    const rule = afterGroups.get(q.asset.config.toBase58());
+    const rule = afterGroups.get(globalConfigOf(q.asset).toBase58());
     const standard = rule ? (rule.get(RULE_GROUP.standard) ?? []) : null;
-    return [q.asset.config.toBase58(), { band: bandOf(standard), creatorLockCapBps: lockCapOf(standard) }];
+    return [q.asset.mint.toBase58(), { band: bandOf(standard), creatorLockCapBps: lockCapOf(standard) }];
   }));
   // GlobalConfigs that had no rule account when the run began (unrestricted until this run's write landed).
   return { rules, missing: writes.filter((w) => w.missing).length, landed: sent.landed, failed: sent.failed };
