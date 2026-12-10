@@ -95,6 +95,32 @@ How an alert lives:
 - Delivery runs at the end of every `scheduled` invocation, after the `indexer` job on the every-minute cron, after every manual job run, after an Indexer replay, and inside the graduation watch when a Launch was waiting.
 - A resolved alert stays in the table as the record; `GET /v1/operator/alerts` answers the newest 200 rows by `raised_at`, open and resolved.
 
+### The Operations Wallet's floor
+
+The Operations Wallet pays the network fee of every transaction a job sends and, on Meteora, the rent of every Launch Config it makes and of every pool it graduates (ADR 0031).
+Until #39 a wallet that ran short showed only as a job that failed.
+
+- Every run of `graduation-watch`, every minute, starts by reading the wallet's SOL: under the floor (`OPERATIONS_FLOOR_LAMPORTS`) the `operations_low` alert is open, and at or above it the alert is resolved.
+- The run's summary carries what it read either way, as `operationsWallet`: `wallet`, `lamports`, `floorLamports` (both as text) and `low`.
+- The alert stops nothing: every job goes on until the wallet cannot pay, and then fails as before, with `job_failed`.
+- The floor is a warning line under the sweep's float, never over it: `config()` refuses a floor that is not under `SWEEP_FLOAT_LAMPORTS`, since a sweep leaves the wallet its float and would open the alert each time.
+
+How the default of 0.25 SOL was sized, on the local chain on 2026-12-10 (`solana-test-validator` 2.2.20, on an API whose launches go to Meteora, by the wallet's balance before and after each step):
+
+| What the wallet paid for | On the local chain | At mainnet's rent |
+| --- | --- | --- |
+| One job transaction of one signature (a sweep) | 5,000 lamports | the same |
+| A Launch Config made on first use | 8,194,960 lamports: 8,184,960 of rent for its 1,048 bytes and two signatures | about 3,038,200 (`spike/meteora-dbc-devnet/README.md`) |
+| A second launch on the same config, a trade on the curve, a trade in the pool | nothing | nothing |
+| A Graduation of a standard coin, whole: the graduated pool's rent, whatever else the keeper's transactions open, and their fees | 24,665,360 lamports | about 9,100,000 by the rents' ratio (the spike paid 8,378,600 for the pool alone on devnet, and 10,229,875 with a Creator Lock) |
+| Every job once, idle, and again with a graduated coin (no claim to make yet: the Fee Collector reaches Meteora in #12) | nothing | nothing |
+
+- The local validator still charges the rent of before the cut, 2.70 times devnet's and mainnet's (the spike's README says so, and 8,184,960 against 3,028,200 for the same 1,048 bytes shows it), so the right-hand column is the one a deployment pays.
+- A day's jobs: the five crons make 4,848 runs of the nine Solana jobs a day, so a day in which every run of every job sent a transaction would cost 24,240,000 lamports, 0.024 SOL; a real day sends far fewer.
+- One top-up of Turbo is 0.05 SOL (`ARWEAVE_TOP_UP_LAMPORTS`), sent from the same wallet when an upload is refused for want of credits.
+- 0.25 SOL therefore pays that day's jobs, one top-up and still nineteen Graduations at mainnet's rent (seven on the local chain's), and it is a quarter of the 1 SOL float a sweep leaves, so the alert opens when three quarters of the float are gone and well before a job fails.
+- An agent's call, with the owner away: the figure, and that the floor is one figure for every deployment unless a deployment sets its own.
+
 ### Every operator endpoint
 
 All paths are under `/v1/operator` and behind the operator token.
