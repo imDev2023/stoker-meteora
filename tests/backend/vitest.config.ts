@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
-import { shareFiles } from "./shares";
-import { Times } from "./times";
+// With their extensions: vite loads this file with Node itself, which resolves no bare "./shares".
+import { shareFiles } from "./shares.ts";
+import { Times } from "./times.ts";
 
 // `BACKEND_SHARE=2/5` runs the second of five shares of the suite, as each of CI's `share` jobs does (./shares.ts);
 // unset, every file runs. `BACKEND_REPORT=<file>` also writes what each file took (./times.ts), which is where the
