@@ -137,7 +137,7 @@ export type MeteoraPoolSwap = Landed & {
 export type MeteoraEvent = MeteoraLaunch | MeteoraTrade | MeteoraGraduation | MeteoraPoolSwap;
 
 // Anchor's `emit_cpi!` invokes the program itself with this tag, followed by the event's discriminator and data.
-const EVENT_IX_TAG = Buffer.from("e445a52e51cb9a1d", "hex");
+export const EVENT_IX_TAG = Buffer.from("e445a52e51cb9a1d", "hex");
 
 const LAUNCH_IXS = new Set(["initializeVirtualPoolWithSplToken", "initializeVirtualPoolWithToken2022"]);
 const SWAP_IXS = new Set(["swap", "swap2"]);
@@ -147,7 +147,7 @@ type RawIx = { programIdIndex: number; accounts: number[]; data: string };
 
 /** Where each named account of an instruction sits, from the IDL. */
 const positions = new Map<string, Map<string, number>>();
-function accountPositions(program: Program, ix: string) {
+export function accountPositions(program: Program, ix: string) {
   const key = `${program.idl.metadata.name}.${ix}`;
   let found = positions.get(key);
   if (!found) {
@@ -159,7 +159,7 @@ function accountPositions(program: Program, ix: string) {
   return found;
 }
 
-function decodeIx(program: Program, data: Buffer): Decoded | null {
+export function decodeIx(program: Program, data: Buffer): Decoded | null {
   try {
     return (program.coder.instruction as unknown as { decode(data: Buffer): Decoded | null }).decode(data);
   } catch {
@@ -167,7 +167,7 @@ function decodeIx(program: Program, data: Buffer): Decoded | null {
   }
 }
 
-function decodeEvent(program: Program, data: Buffer): Decoded | null {
+export function decodeEvent(program: Program, data: Buffer): Decoded | null {
   try {
     // A copy, so the bytes are a Buffer whatever a runtime's types make of a slice of one.
     return program.coder.events.decode(Buffer.from(data).toString("base64")) as Decoded | null;
