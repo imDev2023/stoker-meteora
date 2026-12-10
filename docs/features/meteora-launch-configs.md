@@ -1,0 +1,65 @@
+# Launch configs on the Dynamic Bonding Curve
+
+## What it does
+
+Every coin launched on Meteora launches on a DBC config, and the config decides the coin for good: its Quote Asset, its Graduation Target, the launch shape, the fees a trader pays on the curve and on the graduated pool, whether the coin is taxed and at what rate, and whether it carries a Creator Lock.
+This feature turns a Graduation Target and a Creator's launch options into the exact arguments of `create_config2`, and reads a config on chain back into the launch options it holds.
+A Creator can rely on the launch shape every Stoker coin has: 1 trillion coins at 6 decimals, 793.1 billion sold on a constant-product curve, the rest paired with the target at Graduation.
+A trader can rely on a flat fee with no higher fee on a coin's first trades.
+The operator can rely on a config never being built in a combination the program refuses, since the two refused combinations are refused here by name before any rent is spent.
+
+There are twelve sets of launch options: the standard coin, six Creator Lock steps (5%, 10% or 20% of the supply, for 7 or 30 days after Graduation) and five tax steps (1% to 5%).
+A Reward Launch and a Stoke Launch share the tax steps; which of the two a coin is belongs to the Launch's own record, not to the chain.
+
+## The rule it follows
+
+ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`, owner, 2026-12-09) for the venue, the fees, the Creator Lock's steps and the taxed coin's Compounding pool.
+ADR 0005 for the launch shape and ADR 0023 for the Creator Lock coming out of the curve's sale, never out of the pool's share.
+The owner's decisions: traders pay 1.00% on the curve and 1.25% after Graduation; no opening fee, so no fee scheduler; no Creator Lock on a taxed coin.
+Agent calls, the owner's to overrule: the lock's steps (ADR 0031), that a tax step outside 1% to 5% is refused by the builder, and that `readLaunchConfig` takes a config for ours only when every field that decides a coin's launch, trades and Graduation equals what `buildConfig` writes (issue #9).
+
+One finding of issue #9 that the spike's own devnet config does not show: the spike took its Creator Lock out of the pool's coins (the pool kept 10.69% of the supply), which is not what ADR 0023 says.
+The builder takes the lock out of the sale, and devnet's deployed program accepts that too: all 36 configs (the twelve options at three targets) were simulated against it on 2026-12-10 with nothing sent, and it stored exactly what the solver computed (`packages/chain/test/fixtures/devnet-simulated/configs.json`).
+
+## Settings
+
+- The launch shape: `LAUNCH_SHAPE` in `packages/chain/src/shape.ts` (supply 10^18 raw units, sale 793.1 x 10^15, 6 decimals), shared with the LaunchLab code until it leaves.
+- The fees: `METEORA_FEES` in `packages/chain/src/meteora/config.ts`: `curveBps` 100, `graduatedPoolBps` 125, `compoundingBps` 0, `creatorTradingFeePercentage` 0.
+  This constant is read when a config is created and nowhere else; every fee shown to a visitor is read back from a config on chain.
+- The Creator Lock's steps: `CREATOR_LOCK_STEPS` in `packages/chain/src/meteora/config.ts`: shares of 500, 1,000 and 2,000 basis points, cliffs of 7 and 30 days.
+- The tax steps: `REWARD_TAX_BPS` in `packages/chain/src/shape.ts`: 100 to 500 basis points.
+- Fixed in `buildConfig`, not settings: the whole graduated liquidity to the platform and permanently locked, the coin's metadata immutable, the tax withdrawn by the platform and unchangeable after Graduation, activation by timestamp, no pool creation fee, no migration fee.
+- The Graduation Target is an argument, in the Quote Asset's raw units; who chooses it per Quote Asset is the config registry's concern (issue #10 and #11).
+- Meteora's own shares (20% of every trading fee, 0.2% of the graduated liquidity) are the program's and cannot be set.
+
+Who may change them: the owner, by a change to the constant; a change reaches only configs created after it.
+
+## Where the code lives
+
+`packages/chain/src/meteora/config.ts` owns it, behind four names: `buildConfig` (a target and launch options to `create_config2`'s arguments, or a `ConfigRefusedError`), `LAUNCH_OPTIONS` with `launchOptionsKey` (the twelve option sets and a stable name for each, for a registry to key on), `validateConfig` (the SDK's own check), and `readLaunchConfig` (a config on chain back to its target and options, or null).
+`packages/chain/src/meteora/shape.ts` is the solver behind it: `solveCurve` gives the one-point curve and what DBC will compute from it.
+`createConfigIx` in `packages/chain/src/meteora/instructions.ts` is the instruction, and runs `validateConfig` first.
+Nothing calls it yet: the config registry of issue #10 is the first caller.
+
+## What guards it
+
+- `packages/chain/test/meteora/shape.test.ts`: the solver gives what devnet stored for the spike's configs at 0.2 and 85 SOL, standard, locked and taxed; a Creator Lock leaves the pool's coins and the Graduation price untouched; only a few raw units are ever left over.
+- `packages/chain/test/meteora/config.test.ts`: every launch option at three targets passes the SDK's `validateConfigParameters`, was accepted by devnet's program in simulation, stored what the solver computed and reads back as the options it was built from; a tax with a Creator Lock and a tax without Compounding are refused by name; the fee figures; the instruction equals the one devnet took for the spike's two standard configs, byte for byte; a config with an opening fee, or one field off, is not taken for ours.
+- Not tested: a config created and launched on through the API, which is issue #10's.
+
+## How to change it
+
+- A fee: change `METEORA_FEES`, and the test "carries the fees of ADR 0031".
+  New configs carry the new fee; every config already on chain keeps its own for good, and so does every coin launched on it.
+  `readLaunchConfig` compares against today's constant, so a registry must keep knowing the configs it made at the old fee (by address), or the old figure must be accepted there on purpose.
+- A Creator Lock step: add it to `CREATOR_LOCK_STEPS`; `LAUNCH_OPTIONS` and the tests follow, and each new step is a new config per Quote Asset.
+  Rerun `packages/chain/test/fixtures/simulate-configs.ts` (devnet, nothing sent) so the new option has devnet's answer.
+- A tax step: `REWARD_TAX_BPS`; DBC itself refuses above 10%.
+- The graduated pool's fee mode or the liquidity's owner: in `buildConfig`, with ADR 0031 amended first; a taxed coin's pool can only be Compounding.
+- The launch shape: `LAUNCH_SHAPE`, which the LaunchLab code and the Indexer's shape checks also read.
+- Switching a launch option off: stop offering it in the registry; a config on chain can never be closed, and anyone can still launch on it by calling DBC.
+- What cannot change: any config already on chain, and any coin already launched.
+
+## History
+
+- 2026-12-10, PR #41 (issue #9): built, with no caller.
