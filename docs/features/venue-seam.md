@@ -80,7 +80,7 @@ No page of `apps/web` reads the venue yet.
 
 ## What guards it
 
-- `eslint.config.js`: outside `apps/api/src/venues/launchlab`, a file of `apps/api` may import only the venue-neutral names of `@launchpad/chain`, so `pnpm lint` fails on a direct import of a LaunchLab or CPMM module. CI's `check` job runs it on every push.
+- `eslint.config.js`: outside `apps/api/src/venues/launchlab`, a file of `apps/api` may import only the venue-neutral names of `@launchpad/chain`, so `pnpm lint` fails on a direct import of a LaunchLab or CPMM module, and on any other entry of the package, such as `@launchpad/chain/meteora`. CI's `check` job runs it on every push.
 - The whole backend suite, unchanged, is the proof that the refactor changed nothing: every launch, trade, Graduation, fee claim, reward, burn and liquidity addition it makes now goes through `Venue`. The files that cross it most: `tests/backend/src/launch.test.ts`, `tests/backend/src/launchModes.test.ts`, `tests/backend/src/trade.test.ts`, `tests/backend/src/graduation.test.ts`, `tests/backend/src/fee-collector.test.ts`, `tests/backend/src/quotes.test.ts`, `tests/backend/src/creator-lock.test.ts`, `tests/backend/src/reward-liquidity.test.ts`, `tests/backend/src/earnings-liquidity.test.ts`, `tests/backend/src/burn.test.ts` and `tests/backend/src/pay-with-sol.test.ts`.
 - `tests/backend/src/row-security.test.ts` and `scripts/row-security.mjs`: the migrated schema still has Row-Level Security on every table.
 - `tests/backend/src/config.test.ts`: a second API with mainnet's settings still passes its configuration, which now runs each venue's `checkConfig` and reads `LAUNCH_VENUE`.
@@ -94,7 +94,7 @@ No page of `apps/web` reads the venue yet.
 Add a venue (the tracer bullet, #10):
 
 1. Add its name to `LAUNCH_VENUES` in `packages/contract/src/venues.ts`. `launches.venue` is text, so no migration is needed for the name.
-2. Write its implementation of `Venue` in a folder of its own beside `apps/api/src/venues/launchlab`, importing its DEX's modules of `packages/chain` there and nowhere else, and add that folder to the `ignores` of the seam's rule in `eslint.config.js`.
+2. Write its implementation of `Venue` in a folder of its own beside `apps/api/src/venues/launchlab`, importing its DEX's modules of `packages/chain` there and nowhere else (Meteora's are the package's own entry, `@launchpad/chain/meteora`, `packages/chain/src/meteora/index.ts`), and add that folder to the `ignores` of the seam's rule in `eslint.config.js`.
 3. Add it to the map in `apps/api/src/venues/index.ts`. The type checker then asks for every method.
 4. Set `LAUNCH_VENUE` on the deployment that should launch on it. Every coin already launched, and every draft already prepared, keeps its own venue.
 

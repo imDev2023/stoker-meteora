@@ -90,8 +90,9 @@ export default tseslint.config(
                 "A LaunchLab or CPMM module of packages/chain is imported only by apps/api/src/venues/launchlab; reach the chain through the Venue interface (docs/features/venue-seam.md).",
             },
           ],
-          // A file of the package named by its own path would slip past the names above.
-          patterns: [{ group: ["@launchpad/chain/*"], message: "Import packages/chain by its name alone, so the venue seam's list of names holds (docs/features/venue-seam.md)." }],
+          // A venue's own entry of the package (`@launchpad/chain/meteora`) and a file named by its path would slip past
+          // the names above: each is its venue's folder's alone, and that folder is added to `ignores` with the venue.
+          patterns: [{ group: ["@launchpad/chain/*"], message: "A venue's entry of packages/chain is imported only by that venue's folder under apps/api/src/venues (docs/features/venue-seam.md)." }],
         },
       ],
     },
