@@ -35,7 +35,7 @@ A coin that fails does not stop the others; any problem fails the job with its s
 The round snapshots every wallet holding at least the Reward Round rules' minimum holding, under whichever token program the coin lives in, and sets each payout by Weighted Holding, written in one database transaction.
 It is skipped while an earlier earnings round of the coin is still paying, when no wallet holds enough, or when the pot is too small to pay any holder a whole unit.
 The Reward Engine pays the round on its own ten-minute cron; each landed payout transaction is one `holder_dividend` Ledger entry from the operations wallet, with the coin's mint as destination and as the launch.
-A payout that cannot land (SOL under the rent minimum to an empty wallet) is returned to the pot.
+A payout that cannot land (SOL under the rent minimum to an empty wallet, or a token payout the holder's own account refuses, #62) is returned to the pot; `docs/features/reward-rounds.md` says which and how.
 A Reward Launch may have a tax round paying at the same time; the two never share a pot.
 
 `burn`: one transaction per run buys an exact number of coins and burns exactly that number.

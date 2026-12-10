@@ -59,6 +59,8 @@ The rules are the same for both, in coins: a wallet must hold at least the minim
 For a coin payout "collected" is the tax withdrawn to the operations wallet; for a Quote Asset payout it is the coins sold since the last round, since the pot's size in the Quote Asset says nothing about how much tax it came from.
 A round records its Payout Asset and, for a Quote Asset payout, the coins that were sold for its pot; payouts are pro rata of the snapshot holdings as before, in the Payout Asset: SOL as plain SOL, any other Quote Asset into the holder's token account, opened by the operations wallet if need be.
 A SOL payout under an account's rent-exempt minimum to a wallet that holds no SOL cannot land: such a payout is marked `returned`, its amount stays in the pot for the next round, and the round finishes without it rather than stalling every later round on one empty wallet.
+The same rule holds for a token payout since 2026-12-10 (stoker-meteora #62, the owner's triage): a batch that cannot land is sent again one payout a transaction, and a payout that fails on its holder's own account (the account at the holder's address is another key's, its issuer froze it, it takes no transfer without a memo) is `returned` the same way, while a failure that is ours or the network's is tried again.
+What a holder is told about a payout set aside, and whether a later round tries it again, is not decided.
 
 ### What holders are told
 
