@@ -79,7 +79,7 @@ The refresh and the curve rules:
 | The drift at which a band is re-centred | `RECENTRE_BPS` in the same file | 500 bps (5%) | a code change |
 | The smallest raw target a curve can track | `MIN_TARGET_RAW` in the same file | 10,000 raw units | a code change |
 | The largest raw target | `U64_MAX` in the same file, with the band's top | the band's top must fit a u64 | fixed by LaunchLab |
-| Rule writes in one run | `QUOTE_RULE_WRITES_MAX`, a var; its default is `QUOTE_RULE_WRITES_DEFAULT` in `apps/api/src/env.ts` | 120 by default (devnet); 1000 in the local block of `apps/api/wrangler.jsonc` | the owner, by a deploy |
+| Rule writes in one run | `QUOTE_RULE_WRITES_MAX`, a var; its default is `QUOTE_RULE_WRITES_DEFAULT` in `apps/api/src/env.ts`; anything but a whole number above zero stops the API, in those words (`count`) | 120 by default (devnet); 1000 in the local block of `apps/api/wrangler.jsonc` | the owner, by a deploy |
 | Transactions in flight at once, and a transaction's size | `PARALLEL_SENDS` and `TX_MAX_BYTES` in `apps/api/src/venues/launchlab/quotes.ts` | 4 and 1,232 bytes | a code change |
 | The rule groups | `RULE_GROUP` in `packages/chain/src/shape.ts` | 0 standard, 1 Reward Launch | never, for rules already written |
 | The shape every group pins | `LAUNCH_SHAPE` in `packages/chain/src/shape.ts` | owned by `docs/features/launch.md` | see that record |
@@ -92,7 +92,7 @@ Categories, labels and markets:
 | Setting | Home | Today | Who may change it |
 |---|---|---|---|
 | The categories and issuers | `QUOTE_CATEGORIES` and `QUOTE_ISSUERS` in `packages/contract/src/quotes.ts` | ten on Solana plus `native` for an EVM chain; four issuers | a code change |
-| The pinned mints and authorities | `STABLECOINS`, `STOCK_ISSUER_AUTHORITIES`, `WRAPPER_AUTHORITIES`, `WRAPPED`, `LEVERAGED`, `COLLECTIBLES` in `apps/api/src/quotes/categories.ts` | 5 stablecoins, 5 issuer authorities, 1 bridge authority, 2 wrapped, 3 leveraged, 2 collectibles | a code change; every row is re-placed by the next refresh |
+| The pinned mints and authorities | `STABLECOINS`, `STOCK_ISSUER_AUTHORITIES`, `WRAPPER_AUTHORITIES`, `WRAPPED`, `LEVERAGED`, `COLLECTIBLES` in `apps/api/src/quotes/categories.ts` | 6 stablecoins (mainnet's four and devnet's two USDCs), 5 issuer authorities, 1 bridge authority, 2 wrapped, 3 leveraged, 2 collectibles | a code change; every row is re-placed by the next refresh |
 | Jupiter's tags that mean DeFi | `DEFI_TAGS` in the same file | `defi`, `lst`, `original-lst`, `yield`, `yb`, `infra`, `jup-lend-earn` | a code change |
 | The site's words for a kind | `CATEGORY_LABELS`, `CATEGORY_ORDER`, `ISSUER_LABELS` in `apps/web/src/lib/board.ts` and `CATEGORY_NOTES` in `apps/web/src/lib/assets.ts` | - | a code change in the web |
 | The liquidity under which an asset is labelled "Low liquidity" | `LOW_LIQUIDITY_USD` in `apps/api/src/quotes/labels.ts` | 100,000 USD | a code change |
@@ -275,3 +275,4 @@ What the Meteora rebuild moves:
 - 2026-12-08, stoker#329: the assets section opens on an asset's page with a picker; the directory moves to `/assets/all` (stoker#325).
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the curve rules and the GlobalConfig listing moved behind the venue seam (`apps/api/src/venues/launchlab/rules.ts` and `apps/api/src/venues/launchlab/quotes.ts`); the registry's rows and every refusal are unchanged.
+- 2026-12-10, #40: the devnet block's own USDC (`USDCoct...`) is pinned as a stablecoin beside Circle's, since the block lists it with no tag and it was filed as a community token; `QUOTE_RULE_WRITES_MAX` is refused as a count, never as "a whole number of seconds".
