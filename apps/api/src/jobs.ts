@@ -8,13 +8,28 @@ const LEASE_SECONDS = 15 * 60;
 /**
  * Runs one scheduled job and keeps a record of the run for the operator: when it started and ended, what it reports
  * doing, and why it failed. With `exclusive`, the run first takes the job's lease and is skipped if another run holds it,
- * so a Cron Trigger and a manual run never act at the same time. A failure is recorded and then thrown again.
+ * so a Cron Trigger and a manual run never act at the same time. A failure is recorded and then thrown again
+ * (`settleJob` answers it instead).
  */
 export async function runJob<T>(db: Db, job: JobName, work: () => Promise<T>, opts: { exclusive?: boolean } = {}): Promise<JobRun> {
+  const settled = await settleJob(db, job, work, opts);
+  if ("failure" in settled) throw settled.failure;
+  return settled.run;
+}
+
+/** How a run ended: its record, and when it failed what its work threw. */
+export type SettledJob = { run: JobRun } | { run: JobRun; failure: unknown };
+
+/**
+ * `runJob`, with a failed run answered in place of thrown: its record as written, beside what the work threw. For a
+ * caller that answers with the run itself (the operator's manual run): the record is this run's own, by its id, where
+ * reading the job's newest run back could find a run that started after it.
+ */
+export async function settleJob<T>(db: Db, job: JobName, work: () => Promise<T>, opts: { exclusive?: boolean } = {}): Promise<SettledJob> {
   const id = crypto.randomUUID();
   if (opts.exclusive && !(await takeLease(db, job, id))) {
     const [skipped] = await db.insert(jobRuns).values({ id, job, status: "skipped", finishedAt: sql`now()` }).returning();
-    return toJobRun(skipped!);
+    return { run: toJobRun(skipped!) };
   }
   await db.insert(jobRuns).values({ id, job, status: "running" });
   try {
@@ -29,14 +44,15 @@ export async function runJob<T>(db: Db, job: JobName, work: () => Promise<T>, op
       .update(operatorAlerts)
       .set({ resolvedAt: sql`now()` })
       .where(and(eq(operatorAlerts.kind, "job_failed"), eq(operatorAlerts.subject, job), isNull(operatorAlerts.resolvedAt)));
-    return toJobRun(done!);
+    return { run: toJobRun(done!) };
   } catch (e) {
     const failure = e instanceof JobFailure ? e : null;
     const message = (e as Error).message;
-    await db
+    const [failed] = await db
       .update(jobRuns)
       .set({ status: "failed", finishedAt: sql`now()`, error: message, summary: failure?.summary ?? null })
-      .where(eq(jobRuns.id, id));
+      .where(eq(jobRuns.id, id))
+      .returning();
     // One open alert per job, raised on the first failure and kept current with the latest one; resolved by a success.
     await db
       .insert(operatorAlerts)
@@ -50,7 +66,7 @@ export async function runJob<T>(db: Db, job: JobName, work: () => Promise<T>, op
           resolvedAt: sql`null`,
         },
       });
-    throw e;
+    return { run: toJobRun(failed!), failure: e };
   } finally {
     if (opts.exclusive) await releaseLease(db, job, id);
   }
