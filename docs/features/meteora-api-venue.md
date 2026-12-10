@@ -104,6 +104,7 @@ Since #12: `apps/api/src/venues/meteora/fees.ts` and `apps/api/src/venues/meteor
 `tests/backend/src/meteora-quotes.test.ts`, on a second Meteora API whose prices the file moves by hand:
 
 - A coin paired with a stablecoin, with a low-priced asset, with a Token-2022 mint that has no extensions and with a tokenized stock Meteora has badged: launched, bought and sold at the quote in the asset's own units, sold out, graduated by the watch, and traded in its pool.
+- A Reward Launch paired with USDC: launched on the tax step's config, bought and sold with its tax withheld, and graduated.
 - A buy paid with SOL for a coin paired with USDC, on its curve and in its pool: the route is the chain's DAMM v2 pool, the transaction fits 1,232 bytes, the coins are the quote's, and what the swap delivered beyond its least stays with the trader as USDC.
 - What `docs/features/quote-assets.md` and `docs/features/config-registry.md` list for the same file.
 
@@ -113,7 +114,7 @@ Since #12: `apps/api/src/venues/meteora/fees.ts` and `apps/api/src/venues/meteor
 `tests/backend/src/meteora-lock.test.ts`: a coin with each Creator Lock step graduated by the watch, `create_locker` first.
 `tests/backend/src/meteora-reward.test.ts`: a Reward Launch at each tax step, its harvest, its rounds and its Graduation (`docs/features/reward-launch-meteora.md`).
 
-Not tested: the keeper racing another keeper; a Graduation whose leftover fails; a routed buy that completes a curve, and one that names a referrer; a routed buy through Jupiter on a Meteora coin; a Quote Asset that starts charging a transfer fee after a coin on it graduated (a curve quote allows for the fee, a pool quote does not); anything of `apps/api/src/venues/meteora/later.ts` beyond its type.
+Not tested: the keeper racing another keeper; a Graduation whose leftover fails; a routed buy that completes a curve, and one that names a referrer; a Creator Lock on a coin paired with another asset than SOL; the Fee Collector, the Creator's earnings and a Reward Round on a coin paired with another asset than SOL (their own files launch against SOL); a routed buy through Jupiter on a Meteora coin; a Quote Asset that starts charging a transfer fee after a coin on it graduated (a curve quote allows for the fee, a pool quote does not); anything of `apps/api/src/venues/meteora/later.ts` beyond its type.
 Measured on the Mac's local validator, which meters above devnet (`UNITS_REPORT`, 2026-12-10): a curve trade used 50,044 to 72,253 units of its 200,000, a swap on the graduated pool 32,140 to 37,084, the launch 114,336 of 400,000, the launch with a First Buy 185,959 of 600,000, `migration_damm_v2` 167,349 of 600,000 and `withdraw_leftover` 57,795 of 200,000.
 The launch with a First Buy, the longest name and the longest ticker is 1,099 bytes of the 1,232 a transaction may take, through the Platform Lookup Table.
 Not measured: the same on Surfpool, the runtime whose metering is devnet's.
