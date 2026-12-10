@@ -40,8 +40,8 @@ The cap itself is the owner's figure of 2026-11-12, when `CLAUDE.md` was cut fro
 
 Agent's calls on #58, the owner's to overrule:
 
-- The eight checks that were there before the folder stay where they are, named in the runner.
-  Feature records cite them by path, `tests/backend` starts two of them and CI starts one, so moving them would have failed every branch open that day on its next merge of `main`, in a suite and not as a conflict.
+- The checks that were there before the folder stay where they are, named in the runner: the eight of that morning, and those of the pull requests open that day as each landed (`scripts/backend-shares.mjs` of #35).
+  Feature records cite them by path, tests in `tests/backend` start some of them and CI starts one, so moving them would have failed every branch open that day on its next merge of `main`, in a suite and not as a conflict.
 - One change may add at most the margin, as well as leaving the file a margin under the cap.
   The triage asked for the second half; without the first, two changes on a `main` under 18,000 bytes could each pass and reach more than the cap together.
 - The check fetches `origin/main` on every run, so its answer is about the `main` of that moment; offline it reads the `origin/main` the checkout has.
@@ -53,7 +53,7 @@ Agent's calls on #58, the owner's to overrule:
 | Setting | Where | Today | Who may change it |
 |---|---|---|---|
 | The folder the runner reads | `FOLDER` in `scripts/lint.mjs` | `scripts/checks` | A code change; nothing else names it but the docs |
-| The checks that predate the folder | `PREDATING` in `scripts/lint.mjs` | eight, each with what it holds | Nobody adds one; an entry leaves when its file moves into the folder |
+| The checks that predate the folder | `PREDATING` in `scripts/lint.mjs` | the checks of before 2026-12-10 and of the pull requests open that day, each with what it holds | Nobody adds one; an entry leaves when its file moves into the folder |
 | What a check says it holds | the first line of its file, a `// ` comment | one line each | Whoever writes the check |
 | The lint line | `RUNNER` in `scripts/checks/lint-line.mjs`, held equal to `scripts.lint` in `package.json` | `node scripts/lint.mjs` | A code change to both at once |
 | `CLAUDE.md`'s cap | `CAP` in `scripts/checks/claude-md-size.mjs` | 20,000 bytes | The owner |
@@ -67,10 +67,10 @@ Agent's calls on #58, the owner's to overrule:
 - `scripts/lint.mjs` owns the lint: it is the whole of the `lint` script in `package.json`.
   Its interface is its command line: no argument, `--list`, or the names of the checks to run; `--root <dir>` runs another repository's folder alone, for tests.
 - `scripts/checks/` holds the checks the runner finds: `scripts/checks/claude-md-size.mjs`, `scripts/checks/history-entries.mjs`, `scripts/checks/lint-line.mjs`, and every check added since.
-- The checks that predate the folder: `apps/web/scripts/type.mjs`, `apps/web/scripts/contrast.mjs`, `scripts/row-security.mjs`, `scripts/evm-deployments.mjs`, `scripts/deploy-targets.mjs`, `scripts/feature-records.mjs`, `scripts/meteora-binaries.mjs` and `scripts/web-imports.mjs`.
+- The checks that predate the folder: `apps/web/scripts/type.mjs`, `apps/web/scripts/contrast.mjs`, `scripts/row-security.mjs`, `scripts/evm-deployments.mjs`, `scripts/deploy-targets.mjs`, `scripts/feature-records.mjs`, `scripts/meteora-binaries.mjs`, `scripts/web-imports.mjs` and `scripts/backend-shares.mjs`.
   Each belongs to its own feature's record; this record owns only how they are started.
 - `docs/agents/history/` holds the log's entries, and `docs/agents/history.md` says how to write one.
-- `.github/workflows/ci.yml`: the `check` job runs `pnpm lint` on every push.
+- `.github/workflows/ci.yml`: the `check` job runs `pnpm lint` on every push, whatever the push changes (`docs/features/ci.md`).
 
 ## What guards it
 
@@ -90,7 +90,7 @@ Agent's calls on #58, the owner's to overrule:
 Each of `scripts/checks/claude-md-size.mjs` and `scripts/checks/history-entries.mjs` also holds itself on every run: it tries its own cases and fails when one goes the wrong way, and the size check proves for every size of `main` that the two largest changes it allows stay at the cap or under.
 `scripts/checks/lint-line.mjs` is the guard on the line itself.
 
-Not tested: the runner's own steps on this repository (eslint and the eight checks that predate the folder) have no test but `pnpm lint` itself, which CI runs on every push.
+Not tested: the runner's own steps on this repository (eslint and the checks that predate the folder) have no test but `pnpm lint` itself, which CI runs on every push.
 Not tested: the size check in a shallow checkout, which is how CI has the repository; there it measures the file as it is, which in a pull request's run is the merge with `main` already.
 
 ## How to change it
@@ -104,7 +104,7 @@ A helper that two checks share lives outside the folder, since every file in it 
 Remove a check: delete its file, or its entry in `PREDATING` with its file.
 Say in the feature's record what no longer guards it.
 
-Move one of the eight into the folder: only when no pull request is open, since records, `tests/backend/src/meteora-programs.test.ts` and CI name them by path.
+Move a check that predates the folder into it: only when no pull request is open, since records, tests (`tests/backend/src/meteora-programs.test.ts`, `tests/backend/src/ci.test.ts`) and CI (`.github/workflows/ci.yml` starts `scripts/backend-shares.mjs`) name them by path.
 Move the file, change `../` to `../..` where it finds the repository, give it a first line, delete its `PREDATING` entry, and change every name of the old path in the same commit (`pnpm lint feature-records` finds the records' ones).
 
 Change the cap or the margin: `CAP` or `MARGIN` in `scripts/checks/claude-md-size.mjs`, then the sentence of `CLAUDE.md`'s "Keeping this file small" that says both, and the figures in this record and in `tests/backend/src/lint.test.ts`, which names them once at the top of its last block.

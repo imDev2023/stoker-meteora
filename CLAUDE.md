@@ -25,7 +25,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
   The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
-- **CI:** `check`, `backend` and `contracts` run on every push with no secret; the EVM fork tests skip without `ROBINHOOD_RPC_URL` (`docs/agents/run-and-test.md`).
+- **CI:** wait for `check`, `backend` and `contracts`; what runs when is in `docs/features/ci.md`.
 - **The owner owes:** what the map lists under "Open questions for the operator", and #20.
 - Check `gh pr list` and the relay's status before starting work, and push every working branch.
 
@@ -64,7 +64,7 @@ Read `apps/web/AGENTS.md` before `apps/web`; `apps/api` reaches a coin's chain t
 `docs/agents/run-and-test.md` opens with the commands in short, then holds each in full.
 
 - Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm test:chain` (unit, seconds); `pnpm lint` and `pnpm typecheck`.
-  CI runs lint, typecheck and the backend suite on every push; run the suite a change touches locally and say so in the PR.
+  CI runs lint, typecheck and the backend suite in shares; run the suite a change touches locally and say so in the PR.
 - `grep` is aliased to ugrep in this shell: use `/usr/bin/grep` in scripts.
 
 ## Settled (do not re-litigate)

@@ -30,9 +30,10 @@ const rootArg = args.indexOf("--root");
 const root = rootArg === -1 ? here : resolve(args.splice(rootArg, 2)[1]);
 const FOLDER = "scripts/checks";
 
-// The checks that were there before the folder. They stay where they are because feature records, tests and CI name
-// them by path, and a move would have failed every branch open that day; each is named here with what it holds, since
-// its own first line was not written to be listed. Nothing is added to this list: a new check is a file in the folder.
+// The checks that were there before the folder, and those of the pull requests that were open the day it began. They
+// stay where they are because feature records, tests and CI name them by path, and a move would have failed every
+// branch open that day; each is named here with what it holds, since its own first line was not written to be listed.
+// Nothing else is added to this list: a new check is a file in the folder.
 const PREDATING = [
   ["apps/web/scripts/type.mjs", "The web's CSS modules take type, radii, shadows and motion from the shared tokens alone (docs/design/principles.md)."],
   ["apps/web/scripts/contrast.mjs", "Every text colour of the web meets WCAG AA and APCA on every ground it can sit on, and Teal's accent stays clear of its up colour."],
@@ -42,6 +43,7 @@ const PREDATING = [
   ["scripts/feature-records.mjs", "Every feature record has its sections and its index lines, and names files that exist (docs/features/README.md)."],
   ["scripts/meteora-binaries.mjs", "Git holds no program of Meteora's, nor any program file outside the local chain's fixtures (#8)."],
   ["scripts/web-imports.mjs", "ESLint still refuses every server-only import in apps/web (ADR 0003)."],
+  ["scripts/backend-shares.mjs", "CI's shares of the backend suite are the whole suite, each test file in exactly one (#35)."],
 ];
 
 /** The folder's checks in name order, each with its first line; `problems` says what in the folder is not a check. */
