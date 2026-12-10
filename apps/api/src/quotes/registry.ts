@@ -23,7 +23,7 @@ export async function refreshQuoteRegistry({ db, cfg, market, operations }: Refr
   const ctx = { db, cfg, connection };
   // The Platform Fee and Creator Fee as the chain has them, for every page that shows them.
   await refreshPlatformFees(db, cfg, connection);
-  const configs = await venue.quoteAssets(ctx);
+  const configs = await venue.quoteAssets(ctx, operations);
   const { slot: mintsSlot, mints } = await readQuoteMints(connection, configs.map((c) => c.mint));
   const quotes = configs.flatMap((config) => {
     const mint = mints.get(config.mint.toBase58());

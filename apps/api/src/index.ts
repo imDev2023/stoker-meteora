@@ -188,6 +188,9 @@ app.post("/v1/launches/prepare", async (c) => {
   } as const;
   const ctx = { db: c.get("db"), cfg, connection };
   const modes = await resolveLaunchModes(venue, ctx, quote, creator, firstBuy, airdrop, choices).catch(refuseWith(400));
+  // The venue's config for this pairing and these choices, before anything is stored: a venue whose configs are its
+  // own makes one here on first use, and refuses the choices it cannot carry.
+  const config = await venue.launchConfig(ctx, quote, choices, operationsKey(c.env));
 
   // A key the operator chose for this Creator's next launch (the Platform Token's vanity address, #75) takes the place
   // of a derived one; the draft then has no nonce and signs with the stored key.
@@ -220,7 +223,6 @@ app.post("/v1/launches/prepare", async (c) => {
     .returning();
   // Signed now, so the launch transaction names the permanent address; uploaded only once the launch has landed.
   await signMetadataItems(c.get("db"), c.env.METADATA_BUCKET, cfg, operationsKey(c.env), stored!, { bytes, contentType });
-  const config = await venue.launchConfig(ctx, quote, choices);
   await saveDraft(c.get("db"), { mint, creator, nonce, venue, config, quote, firstBuy, airdrop, ...choices });
   const loaded = await loadDraft(c.get("db"), mintAddress);
   return c.json(await buildLaunch(ctx, loaded!, quote, modes.firstBuy, modes.summary));

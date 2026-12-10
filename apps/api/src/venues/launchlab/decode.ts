@@ -38,7 +38,11 @@ function poolTrade(e: PoolSwapExecuted): PoolTradeIndexed {
  * What a confirmed transaction did on LaunchLab and CPMM. Launches, trades and Graduations count only on our
  * PlatformConfig; a pool swap is passed on whatever its pool, for the Indexer to keep when the pool is one of ours.
  */
-export function decode(tx: RawTransaction, cfg: Config): IndexEvent[] {
+export function decode({ cfg }: { cfg: Config }, tx: RawTransaction): Promise<IndexEvent[]> {
+  return Promise.resolve(decodeOurs(tx, cfg));
+}
+
+function decodeOurs(tx: RawTransaction, cfg: Config): IndexEvent[] {
   const events: IndexEvent[] = [];
   for (const e of decodeTransaction(tx, cfg)) {
     if (e.kind === "pool_swap") {

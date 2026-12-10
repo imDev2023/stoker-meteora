@@ -61,6 +61,17 @@ export type MeteoraTrade = Landed & {
   nextSqrtPrice: BN;
   quoteReserve: BN;
   graduationTargetRaw: BN;
+  /**
+   * What the curve had raised before the trade: a buy adds what it paid less the fee, a sell takes out what it received
+   * plus the fee (the fee stays in the vault, outside the reserve, until it is claimed).
+   */
+  quoteReserveBefore: BN;
+  /**
+   * What the curve's coin vault held before and after the trade, from the transaction's own token balances: the supply
+   * less this is what the curve has sold. Exact when the trade's transaction moves the vault by trades alone, or opened
+   * it (a launch with a First Buy); a transaction that also graduates the coin has the vault's last balance to go on.
+   */
+  baseVault: { before: BN; after: BN };
   /** Live, or graduating once the trade has sold the curve out. */
   status: Extract<CurveStatus, "live" | "graduating">;
   baseDecimals: number;
@@ -112,6 +123,13 @@ export type MeteoraPoolSwap = Landed & {
   /** The pool after the swap. */
   nextSqrtPrice: BN;
   reserves: { base: BN; quote: BN };
+  /**
+   * The pool's reserves before the swap: what moved the price is what the swap put in and took out, fee apart. Right for
+   * a pool that takes its fee in the Quote Asset and adds none of it to its liquidity, as every pool of ours does.
+   */
+  reservesBefore: { base: BN; quote: BN };
+  /** How the pool collects its fee, in DAMM v2's own numbering: 1 in the Quote Asset, 2 Compounding. */
+  collectFeeMode: number;
   baseDecimals: number;
   quoteDecimals: number;
 };
@@ -151,10 +169,17 @@ function decodeIx(program: Program, data: Buffer): Decoded | null {
 
 function decodeEvent(program: Program, data: Buffer): Decoded | null {
   try {
-    return program.coder.events.decode(data.toString("base64")) as Decoded | null;
+    // A copy, so the bytes are a Buffer whatever a runtime's types make of a slice of one.
+    return program.coder.events.decode(Buffer.from(data).toString("base64")) as Decoded | null;
   } catch {
     return null;
   }
+}
+
+/** The name of a DBC or DAMM v2 instruction from its bytes, in the IDL's camelCase; null for anything else. For a report, not for the Indexer. */
+export function meteoraInstructionName(program: PublicKey, data: Buffer): string | null {
+  const of = program.equals(METEORA.dbc) ? dbcProgram() : program.equals(METEORA.dammV2) ? dammProgram() : null;
+  return of ? (decodeIx(of, data)?.name ?? null) : null;
 }
 
 /**
@@ -178,6 +203,11 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
     if (!balance) throw new Error(`transaction ${landed.signature} has no token balance for ${mint.toBase58()}`);
     return balance.uiTokenAmount.decimals;
   };
+  // What a token account held before or after the whole transaction; null when it did not exist then.
+  const balanceOf = (entries: typeof balances | null | undefined, account: PublicKey) => {
+    const amount = entries?.find((b) => b.accountIndex !== undefined && keys[b.accountIndex] === account.toBase58())?.uiTokenAmount.amount;
+    return amount === undefined ? null : new BN(amount);
+  };
   // Who owns a token account the transaction touched, from its balance entries.
   const ownerOf = (account: PublicKey) => {
     const owner = balances.find((b) => b.accountIndex !== undefined && keys[b.accountIndex] === account.toBase58())?.owner;
@@ -185,12 +215,15 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
   };
 
   const events: MeteoraEvent[] = [];
+  // Each curve trade's coin vault and what the trade moved it by, in order, to give every trade the vault's balance
+  // around it once the whole transaction has been read.
+  const vaultMoves: { trade: MeteoraTrade; vault: PublicKey; change: BN }[] = [];
   let ordinal = 0;
   raw.transaction.message.instructions.forEach((top, topIndex) => {
     const group: RawIx[] = [top, ...(meta.innerInstructions?.find((g) => g.index === topIndex)?.instructions ?? [])];
     // What the instructions seen so far in this group still wait for an event to complete.
     let launch: Omit<MeteoraLaunch, "activationPoint" | keyof Landed> | null = null;
-    let trade: Pick<MeteoraTrade, "trader" | "pool" | "config" | "baseMint" | "quoteMint"> & { referralTokenAccount: PublicKey } | null = null;
+    let trade: Pick<MeteoraTrade, "trader" | "pool" | "config" | "baseMint" | "quoteMint"> & { referralTokenAccount: PublicKey; baseVault: PublicKey } | null = null;
     let target: { pool: PublicKey; graduationTargetRaw: BN } | null = null;
     let poolSwap: Pick<MeteoraPoolSwap, "trader" | "pool" | "baseMint" | "quoteMint"> | null = null;
     let graduation: (Partial<MeteoraGraduation> & Pick<MeteoraGraduation, "curve" | "pool" | "config" | "baseMint" | "quoteMint">) | null = null;
@@ -239,6 +272,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
             baseMint: account("baseMint"),
             quoteMint: account("quoteMint"),
             referralTokenAccount: account("referralTokenAccount"),
+            baseVault: account("baseVault"),
           };
         } else if (decoded.name === "migrationDammV2") {
           graduation = {
@@ -265,24 +299,41 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
         } else if (decoded.name === "evtSwap3" && trade && target && (e.pool as PublicKey).equals(trade.pool) && target.pool.equals(trade.pool)) {
           const referred = e.hasReferral as boolean;
           const quoteReserve = e.quoteReserve as BN;
-          events.push({
+          const { baseVault, ...traded } = trade;
+          // DBC's trade direction: 0 sells the coin for the Quote Asset, 1 buys it.
+          const buy = (e.tradeDirection as number) === 1;
+          const fees = { trading: e.tradingFee as BN, protocol: e.protocolFee as BN, referral: e.referralFee as BN };
+          // A config that takes its fee in the coin leaves the Quote Asset side whole; ours take it in the Quote Asset.
+          const quoteFee = (e.feeOnBaseToken as boolean) ? new BN(0) : fees.trading.add(fees.protocol).add(fees.referral);
+          const decoded: MeteoraTrade = {
             ...landed,
             kind: "meteora_trade",
             index,
-            ...trade,
-            // DBC's trade direction: 0 sells the coin for the Quote Asset, 1 buys it.
-            side: (e.tradeDirection as number) === 1 ? "buy" : "sell",
+            ...traded,
+            side: buy ? "buy" : "sell",
             amountIn: e.includedTransferFeeAmountIn as BN,
             amountOut: e.excludedTransferFeeAmountOut as BN,
-            fees: { trading: e.tradingFee as BN, protocol: e.protocolFee as BN, referral: e.referralFee as BN },
+            fees,
             referralTokenAccount: referred ? trade.referralTokenAccount : null,
             referrer: referred ? ownerOf(trade.referralTokenAccount) : null,
             nextSqrtPrice: e.nextSqrtPrice as BN,
             quoteReserve,
             graduationTargetRaw: target.graduationTargetRaw,
+            quoteReserveBefore: buy
+              ? quoteReserve.sub((e.excludedTransferFeeAmountIn as BN).sub(quoteFee))
+              : quoteReserve.add((e.includedTransferFeeAmountOut as BN).add(quoteFee)),
+            // Filled in below, once every trade of the transaction is known.
+            baseVault: { before: new BN(0), after: new BN(0) },
             status: quoteReserve.gte(target.graduationTargetRaw) ? "graduating" : "live",
             baseDecimals: decimalsOf(trade.baseMint),
             quoteDecimals: decimalsOf(trade.quoteMint),
+          };
+          events.push(decoded);
+          // A buy's coins leave the vault before the coin's tax is withheld from them; a sell's arrive after it.
+          vaultMoves.push({
+            trade: decoded,
+            vault: baseVault,
+            change: buy ? (e.includedTransferFeeAmountOut as BN).neg() : (e.excludedTransferFeeAmountIn as BN),
           });
           trade = null;
           target = null;
@@ -298,19 +349,30 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
         continue;
       }
       if (decoded.name === "evtSwap2" && poolSwap && (e.pool as PublicKey).equals(poolSwap.pool)) {
-        const r = e.swapResult as { nextSqrtPrice: BN; claimingFee: BN; protocolFee: BN; compoundingFee: BN; referralFee: BN };
+        const r = e.swapResult as {
+          nextSqrtPrice: BN; excludedFeeInputAmount: BN; outputAmount: BN; claimingFee: BN; protocolFee: BN; compoundingFee: BN; referralFee: BN;
+        };
+        // DAMM v2's trade direction: 0 swaps token A, the coin, for token B.
+        const selling = (e.tradeDirection as number) === 0;
+        const reserves = { base: e.reserveAAmount as BN, quote: e.reserveBAmount as BN };
+        const fee = r.claimingFee.add(r.compoundingFee).add(r.protocolFee).add(r.referralFee);
         events.push({
           ...landed,
           kind: "meteora_pool_swap",
           index,
           ...poolSwap,
-          // DAMM v2's trade direction: 0 swaps token A, the coin, for token B.
-          side: (e.tradeDirection as number) === 0 ? "sell" : "buy",
+          side: selling ? "sell" : "buy",
           amountIn: e.includedTransferFeeAmountIn as BN,
           amountOut: e.excludedTransferFeeAmountOut as BN,
           fees: { claiming: r.claimingFee, compounding: r.compoundingFee, protocol: r.protocolFee, referral: r.referralFee },
           nextSqrtPrice: r.nextSqrtPrice,
-          reserves: { base: e.reserveAAmount as BN, quote: e.reserveBAmount as BN },
+          reserves,
+          // A sell's coins come in whole and its Quote Asset goes out with the fee beside it; a buy's Quote Asset comes
+          // in with the fee already taken off, and its coins go out whole.
+          reservesBefore: selling
+            ? { base: reserves.base.sub(r.excludedFeeInputAmount), quote: reserves.quote.add(r.outputAmount).add(fee) }
+            : { base: reserves.base.add(r.outputAmount), quote: reserves.quote.sub(r.excludedFeeInputAmount) },
+          collectFeeMode: e.collectFeeMode as number,
           baseDecimals: decimalsOf(poolSwap.baseMint),
           quoteDecimals: decimalsOf(poolSwap.quoteMint),
         });
@@ -334,5 +396,26 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
       events.push({ ...landed, ...g, kind: "meteora_graduated", lockedLiquidity: g.lockedLiquidity ?? new BN(0) });
     }
   });
+
+  // Each vault's balance around each of its trades: forwards from what it held before the transaction, or, when the
+  // transaction opened it (a launch with a First Buy), backwards from what it held after.
+  const byVault = new Map<string, typeof vaultMoves>();
+  for (const move of vaultMoves) byVault.set(move.vault.toBase58(), [...(byVault.get(move.vault.toBase58()) ?? []), move]);
+  for (const moves of byVault.values()) {
+    const before = balanceOf(meta.preTokenBalances, moves[0]!.vault);
+    if (before) {
+      let held = before;
+      for (const m of moves) {
+        m.trade.baseVault = { before: held, after: held.add(m.change) };
+        held = m.trade.baseVault.after;
+      }
+    } else {
+      let held = balanceOf(meta.postTokenBalances, moves[0]!.vault) ?? new BN(0);
+      for (const m of [...moves].reverse()) {
+        m.trade.baseVault = { before: held.sub(m.change), after: held };
+        held = m.trade.baseVault.before;
+      }
+    }
+  }
   return events;
 }
