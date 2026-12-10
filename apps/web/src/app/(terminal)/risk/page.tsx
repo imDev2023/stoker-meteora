@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { excludedRegions, RISK_SENTENCE } from "@/lib/legal";
-import { visitorChains } from "@/lib/visitorChains";
+import { EXCLUDED_REGIONS, RISK_SENTENCE } from "@/lib/legal";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
+import { pageMeta } from "@/lib/meta";
 import { SITE_LINKS } from "@/lib/site";
 import styles from "../document.module.css";
 
-export const metadata: Metadata = { title: "Risk disclosure", description: "What can go wrong with a coin launched on Stoker, in plain words." };
+export const metadata: Metadata = pageMeta({ path: "/risk", title: "Risk disclosure", description: "What can go wrong with a coin launched on Stoker, in plain words." });
 
 /**
  * The risk disclosure the footer's one bold sentence links to (#131; the facts are the site's own: the fee model of
  * ADR 0009, the curve rules, the Quote Asset labels and the confirmed excluded regions). DRAFT: the owner approves
  * this text before the site opens.
  */
-export default async function RiskPage() {
-  const regions = excludedRegions(await visitorChains());
+export default function RiskPage() {
+  const regions = EXCLUDED_REGIONS;
   return (
     <div className={`shell ${styles.page}`}>
       <h1 className={`t-h1 ${styles.title}`}>Risk disclosure</h1>

@@ -269,6 +269,23 @@ export async function runFeeCollector() {
   }
 }
 
+/**
+ * A coin's page says the Copy Protection runs "Until" a time inside the stack's 45-second window and "Ended" after it, and a shot of a
+ * young seeded coin can land either side of that line depending on the run's speed (the longest coin's light desktop
+ * baseline flipped on 2026-10-29, First Light's on 2026-10-30; an EVM coin's claim shot at the last of its four looks
+ * on 2026-12-10, on a loaded Mac), so a shot of a young coin waits for the window to end; the label is rendered on the
+ * server, so it takes a reload to change. The window runs on the API's own clock, never a fork's.
+ */
+export async function copyWindowEnded(page: Page) {
+  await expect
+    .poll(async () => {
+      if (await page.getByText("Anyone may use this coin's name, ticker and image again.").isVisible()) return true;
+      await page.reload();
+      return false;
+    }, { timeout: 60_000, intervals: [2_000] })
+    .toBe(true);
+}
+
 /** Puts a post on X in the stand-in for twitterapi.io (#160); its author's picture is the stand-in's, one colour per handle. */
 export async function postOnX(post: { id: string; text: string; urls?: string[]; author: { id: string; userName: string; name: string } }) {
   const res = await fetch(`${stackEnv().x.url}/stand-in/posts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ posts: [post] }) });

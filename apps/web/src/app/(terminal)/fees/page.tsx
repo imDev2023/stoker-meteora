@@ -6,6 +6,7 @@ import { getBurns, getPlatform, getRebates } from "@/lib/api";
 import { BUDGET_ROW_LABELS, budgetLine } from "@/lib/budget";
 import { graduationFeeSol, pct } from "@/lib/fees";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
+import { pageMeta } from "@/lib/meta";
 import { formatDuration, formatUnits, formatUtc, SOL_DECIMALS } from "@/lib/format";
 import { ladderLine, poolBpsAt, TIER_NAMES } from "@/lib/ladder";
 import { isUtcWeek } from "@/lib/rebates";
@@ -16,10 +17,11 @@ import { OWN_POOL_SENTENCES } from "@/components/EvmCoinCards";
 import { UnauditedStatement } from "@/components/UnauditedStatement";
 import styles from "./page.module.css";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
+  path: "/fees",
   title: "Fees",
   description: "Every fee a visitor can pay on Stoker, who pays it, when, in what asset and who receives it, each figure read from the chain.",
-};
+});
 
 type Row = { fee: string; amount: ReactNode; note?: ReactNode; pays: ReactNode; when: ReactNode; asset: ReactNode; receives: ReactNode };
 

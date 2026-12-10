@@ -169,6 +169,23 @@ test("the sitemap lists every section, coin and asset, the robots file names it,
   expect(xml).toContain(`<loc>${base}/assets/${NVDAX}</loc>`);
   expect(xml).not.toContain("/operator");
   expect(xml).not.toContain("/creator");
+  // Every address is listed once.
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
+  expect.soft(locs.filter((l, i) => locs.indexOf(l) !== i), "addresses the sitemap lists twice").toEqual([]);
+  // And every page the sitemap names calls itself by that address: the sections and the legal pages here (a coin's
+  // page and an asset's are held by the test above), each with a canonical link and an og:url of its own. The HTML is
+  // read as a crawler reads it, with no script run.
+  const pages = locs.filter((l) => !/\/(coin|assets)\/[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(l));
+  for (const path of ["/swap", "/fees", "/terms", "/privacy", "/risk"]) expect(pages, path).toContain(`${base}${path}`);
+  const attr = (head: string, pattern: RegExp) => head.match(pattern)?.[1] ?? null;
+  // The home page's own address is the origin itself (Next writes "/" so).
+  const itself = (loc: string) => (loc === `${base}/` ? base : loc);
+  for (const loc of pages) {
+    const html = await (await page.request.get(loc)).text();
+    const head = html.slice(0, html.indexOf("</head>"));
+    expect.soft(attr(head, /<link rel="canonical" href="([^"]+)"/), `${loc}: canonical`).toBe(itself(loc));
+    expect.soft(attr(head, /<meta property="og:url" content="([^"]+)"/), `${loc}: og:url`).toBe(itself(loc));
+  }
 
   const robots = await page.request.get("/robots.txt");
   expect(robots.status()).toBe(200);
