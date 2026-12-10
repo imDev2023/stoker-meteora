@@ -117,3 +117,15 @@ The text is the original's, one sentence a line.
   An alert kind that inserts and does nothing on conflict (`graduation_stuck`, `reward_tax_unlocked`, `reward_round_stalled`) needs its resolution written beside its raise: `reward_tax_unlocked` had none, and one coin would have kept the open count above zero for good.
 - A caller that must answer with the run it made asks `settleJob` (`apps/api/src/jobs.ts`), never "the job's newest run": a Cron Trigger or another request can start a run of the same job between the failure and the read.
 - The paths with their own authentication (`UNMETERED` in `apps/api/src/apiKeys.ts`) are passed on before any API key is looked at; a new path that must never be cut off by a limit joins that expression, and a new endpoint that builds a transaction for a wallet ends in `/prepare` or joins `PREPARE`.
+
+## Met on stoker-meteora #39 (2026-12-10)
+
+- A new alert kind needs no migration: `operator_alerts.kind` is a text column and the list of kinds is TypeScript's, so `pnpm --filter @launchpad/db generate` answers "No schema changes".
+  The lint asks for the kind in the site's `/api` reference at once (`apps/web/scripts/api-reference.mjs`), and that sentence is in four pixel baselines (`api.png`), so a new kind, or a new wording of one, costs a UI run.
+- A new job name is not free: `tests/backend/src/evm-robustness.test.ts` asserts the overview's job names whole, and no findings ticket may touch an `evm-*` test, so a guard that must run on a schedule rides in an existing job's run, as the keeper's balance does in `graduation-watch` (issue #16).
+- `config()` needs `ANON_RATE_LIMIT_SALT`: an API started with variables of its own, and not the stack's `apiVars`, answers 500 on every route until it names one (`tests/backend/src/config.test.ts` does).
+- The local Worker runtime keeps a caller's own `cf-connecting-ip` header and sets it only when the request has none, so a backend test can call from an address of its own; Cloudflare's edge always overwrites it, which is why the limiter may trust it there.
+- A job's summary is free to grow: `JobRun.summary` is unknown to the contract, so a job gains a field without a contract change; its figures are strings, since a `bigint` kills the run.
+- Two lanes built the Operations Wallet's balance alert on the same day: this ticket's and issue #16's, whose criteria asked for it in one line of many.
+  The slice landed first and this ticket's copy was taken out whole, with the hours spent on it.
+  Before building a guard, read the criteria of every slice the map's `## Next` names as running (`gh issue view <n>`) and the open pull requests for the same words, and read them again before the long runs.

@@ -1,6 +1,10 @@
 // A caller without an API key is bounded per IP (#45): any requests, and more tightly the prepare requests that make
 // the API build a transaction. Every test in this suite calls from one address, so the shared API's limits are out of
 // reach; this file starts a second API on the same database with limits small enough to meet.
+// The caller's address is kept only as a hash keyed with a secret salt, and there is no limiter without one
+// (stoker-meteora #39).
+import { createHash, createHmac } from "node:crypto";
+import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { freePort, startApi, WEBHOOK_SECRET } from "@launchpad/stack";
 import { API_KEY_HEADER, ApiKeyUsage, IssuedApiKey } from "@launchpad/contract";
@@ -116,4 +120,63 @@ describe("per-IP rate limits", () => {
     const answers = await Promise.all(Array.from({ length: 40 }, () => fetch(`${env().apiUrl}/v1/platform`)));
     expect(answers.map((r) => r.status)).toEqual(answers.map(() => 200));
   });
+});
+
+describe("the anonymous limiter's hash of an address (stoker-meteora #39)", () => {
+  /** The requests counted against a caller in every minute there is. */
+  async function counted(sql: postgres.Sql, caller: string) {
+    const [row] = await sql<{ count: number }[]>`select coalesce(sum(count), 0)::int as count from api_key_usage where key_id = ${caller}`;
+    return row!.count;
+  }
+  const salted = (salt: string, ip: string) => `ip:${createHmac("sha256", salt).update(ip).digest("hex").slice(0, 32)}`;
+  /** What the limiter stored before the salt: the address's own SHA-256, which anyone can compute for every address. */
+  const unsalted = (ip: string) => `ip:${createHash("sha256").update(ip).digest("hex").slice(0, 32)}`;
+
+  it("counts two requests from one address together, under a hash only the salt's holder can compute", async () => {
+    const h = env();
+    const salt = h.apiVars.ANON_RATE_LIMIT_SALT!;
+    expect(salt.length).toBeGreaterThanOrEqual(32);
+    // Addresses nobody else calls from (TEST-NET-3), and of this run alone. The local Worker runtime keeps a caller's
+    // own `cf-connecting-ip`; Cloudflare's edge overwrites it with the address the request came from.
+    const tail = 1 + (process.pid % 250);
+    const [one, other] = [`203.0.113.${tail}`, `198.51.100.${tail}`];
+    const from = (ip: string) => fetch(`${h.apiUrl}/v1/platform`, { headers: { "cf-connecting-ip": ip } });
+    const sql = postgres(h.databaseUrl, { max: 1, onnotice: () => {} });
+    try {
+      expect(await counted(sql, salted(salt, one))).toBe(0);
+      expect((await from(one)).status).toBe(200);
+      expect((await from(other)).status).toBe(200);
+      expect((await from(one)).status).toBe(200);
+      // One caller for the two requests of one address, and another for the other address.
+      expect(await counted(sql, salted(salt, one))).toBe(2);
+      expect(await counted(sql, salted(salt, other))).toBe(1);
+      // Neither address is stored as its plain hash, nor under any other salt.
+      expect(salted(salt, one)).not.toBe(unsalted(one));
+      expect(await counted(sql, unsalted(one))).toBe(0);
+      expect(await counted(sql, unsalted(other))).toBe(0);
+      expect(await counted(sql, salted(`${salt}x`, one))).toBe(0);
+      // Nothing of the address itself is kept either.
+      const [plain] = await sql<{ count: number }[]>`select count(*)::int as count from api_key_usage where key_id like ${`%${one}%`} or key_id like ${`%${other}%`}`;
+      expect(plain!.count).toBe(0);
+    } finally {
+      await sql.end();
+    }
+  });
+
+  it("does not start without the salt, or with a short one, and names the variable", async () => {
+    const h = env();
+    const { ANON_RATE_LIMIT_SALT: _salt, ...withoutSalt } = h.apiVars;
+    void _salt;
+    for (const vars of [withoutSalt, { ...withoutSalt, ANON_RATE_LIMIT_SALT: "a-salt-too-short" }]) {
+      const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars });
+      try {
+        // Unhealthy, and no request is served, counted or not: there is no limiter to fall back to.
+        expect((await fetch(`${api.url}/health`)).status).toBe(500);
+        expect((await fetch(`${api.url}/v1/platform`)).status).toBe(500);
+        await expect.poll(() => api.log(), { timeout: 10_000 }).toContain("ANON_RATE_LIMIT_SALT must be a secret of at least 32 characters");
+      } finally {
+        await api.stop();
+      }
+    }
+  }, 240_000);
 });

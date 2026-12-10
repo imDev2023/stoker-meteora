@@ -555,6 +555,8 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       // starts a second API with `startApi` and its own limits.
       ANON_RATE_LIMIT_PER_MINUTE: "1000000",
       ANON_PREPARE_RATE_LIMIT_PER_MINUTE: "1000000",
+      // The limiter hashes each caller's address with a secret, and the API refuses to start without one (stoker-meteora #39).
+      ANON_RATE_LIMIT_SALT: randomBytes(32).toString("hex"),
       SOL_ROUTE_SOURCE: "raydium-cpmm",
       SOL_ROUTE_POOLS: JSON.stringify(solRoutes.pools),
       // A stack refreshes the Quote Registry when a test asks, never on a clock, so no stored price goes stale under a

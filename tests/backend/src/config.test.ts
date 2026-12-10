@@ -31,6 +31,7 @@ describe("mainnet configuration", () => {
         GRADUATION_TARGET_LAMPORTS: h.platform.graduationTargetLamports,
         HELIUS_WEBHOOK_SECRET: WEBHOOK_SECRET,
         MINT_KEY_SECRET: "a-test-secret-that-is-at-least-32-characters",
+        ANON_RATE_LIMIT_SALT: "a-test-salt-that-is-at-least-32-characters",
         // The real Turbo, gateway and Jupiter: wrangler.jsonc's defaults name the local stand-ins, which mainnet refuses.
         TURBO_UPLOAD_URL: "https://upload.ardrive.io",
         TURBO_PAYMENT_URL: "https://payment.ardrive.io",
@@ -91,6 +92,14 @@ describe("mainnet configuration", () => {
     for (const bad of bads) await onMainnet("https://api.example.com", bad, async (url) => expect(await health(url), JSON.stringify(bad)).toBe(500));
     // Without a SOL route at all is fine: SOL payment is simply not offered.
     await onMainnet("https://api.example.com", { SOL_ROUTE_SOURCE: "none" }, async (url) => expect(await health(url)).toBe(200));
+  }, 300_000);
+
+  it("refuses a change to the Reward Round rules announced less than a day ahead, the notice ADR 0006 promises holders", async () => {
+    // The test stack announces a minute ahead; mainnet takes a day or more, as it takes an hour or more for a fee change.
+    for (const short of ["60", "86399"])
+      await onMainnet("https://api.example.com", { REWARD_RULES_LEAD_SECONDS: short }, async (url) => expect(await health(url), short).toBe(500));
+    for (const enough of ["86400", "172800"])
+      await onMainnet("https://api.example.com", { REWARD_RULES_LEAD_SECONDS: enough }, async (url) => expect(await health(url), enough).toBe(200));
   }, 300_000);
 
   it("refuses a sweep float too small to pay for the token accounts a sweep opens", async () => {
