@@ -269,7 +269,8 @@ A zero is never a headline: the landing's figures leave out a figure with nothin
 
 ### The region gate (phase 1b)
 
-ADR 0014: the API answers `GET /v1/region` with the visitor's country as Cloudflare read it and the features withheld there, from a table the operator keeps (`region_gates`, edited on the operator view); the web asks from the browser and `Gated` renders a feature only once the answer allows it.
+ADR 0014: the API answers `GET /v1/region` with the visitor's country as Cloudflare read it and the features withheld there, from a table the operator keeps (`region_gates`, edited on the operator view); the web asks from the browser, and a feature reads the answer through `useRegion()` and shows itself only once the answer allows it.
+The gate is applied in the web alone and is not enforced in the API (owner, 2026-12-10); the chart's marks are the one feature that reads it, and no feature composes the `Gated` wrapper this section first described.
 The table starts empty and is filled only when someone asks for a feature's removal in their country (owner, 2026-10-29): nothing is withheld upfront, anywhere, and the disclosure does its job.
 
 ## 11. The landing (2026-10-29, #133, phase 2 of the rework)

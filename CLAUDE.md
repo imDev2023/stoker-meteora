@@ -23,7 +23,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 ### The frontier (2026-12-10)
 
 - **Done:** setup (PR #4), the devnet spike (#2, PR #5, `spike/meteora-dbc-devnet/README.md`) and the owner's verdicts (#3, ADR 0031).
-- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, and the feature records of the product as it stands, #22 to #25.
+- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
   The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
 - **CI:** `check`, `backend` and `contracts` run on every push with no secret; the EVM fork tests skip without `ROBINHOOD_RPC_URL` (`docs/agents/run-and-test.md`).
@@ -95,6 +95,7 @@ Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they 
 - Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
 - Configs are lazy, never closed or changed; a stale target is a new config; anyone may launch on ours.
 - The local chain fetches Meteora's programs from devnet at start, in CI too; none is ever committed.
+- This project is `stoker.markets` and will replace the current site (owner, 2026-12-10); TradingView's licence covers workers.dev.
 
 Chain and launches:
 
@@ -134,7 +135,7 @@ Rewards and budgets:
 Platform, keys and policy:
 
 - The keys (owner, 2026-10-06): four file keypairs whose addresses start with `Stoke`; launches are open to anyone; the Platform Token uses the chosen-mint-key path (#75).
-- The region gate (ADR 0014): nothing is withheld upfront; a feature leaves one country only by an operator's row, on request.
+- The region gate (ADR 0014): nothing is withheld upfront; a feature leaves one country only by an operator's row, on request; applied in the web alone.
 - The disclaimer: US, UK, Canada and sanctioned countries (`EXCLUDED_REGIONS`); the first visit's welcome blocks nothing.
 - Chart marks (ADR 0018, #160): the trade marks are live; the mentions stay built but off.
 - Row-Level Security (#201): on every table with no policy, never forced; the API is the tables' owner; a new table takes `.enableRLS()`.

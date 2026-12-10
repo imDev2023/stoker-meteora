@@ -109,6 +109,7 @@ The EVM chain family's seven (0024 to 0030, owner 2026-11-23, #235; built since 
   The Platform Token launches through the chosen-mint-key path (#75, merged: `POST /v1/operator/mint-keys`, runbook section 10); every other coin keeps a derived address until #73.
 - The region gate (owner, 2026-10-29; ADR 0014): nothing is withheld upfront anywhere; every feature works in every country and the disclosure does its job; a feature is removed from one country only when someone (a regulator, say) asks for it there, by a row in the operator's region-gates table (`PUT /v1/operator/region-gates`, the operator view's "Region gates"), never by a deploy and never ahead of a request.
   Engagement patterns are never refused on research grounds (owner, 2026-10-28).
+  Where it is applied is in the last section of this file (owner, 2026-12-10): the web alone.
 - The disclaimer's excluded list (US, UK, Canada, sanctioned countries) is confirmed by the owner; the words are `EXCLUDED_REGIONS` in `apps/web/src/lib/legal.ts`, one source for every page.
   Since #156 (owner, 2026-10-30, after pump.fun's welcome as a shape only) the first visit shows the welcome: our words, one Continue, the terms under it, accepted once per browser; it blocks nothing, so Escape and a press outside accept too.
   The launch form's "Holder rewards, Coming soon" card of 2026-10-30 is gone since #113 was built (2026-11-10): it is the "Your holders" choice of the form's Creator earnings section.
@@ -207,3 +208,19 @@ These are this repository's own verdicts, from the spike in `spike/meteora-dbc-d
 - Configs are made lazily, are never closed or changed, and a stale Graduation Target is a new config; anyone may launch on ours.
 - The local chain (owner): Meteora's programs are fetched from devnet at start, in CI too, and never committed.
 
+
+## This project beside stoker (owner, 2026-12-10, issue #30 of this repository)
+
+The owner's answers to what the feature records' findings left open; each `#N` in this section is this repository's.
+
+- The name: this project is called `stoker.markets`, and it will replace the current website.
+  For now it runs at the side, and it goes live on devnet once the project has been perfected.
+  So the share cards' `stoker.markets`, `SITE_LINKS` and the brand stay as they are, and nothing renames them.
+  The verdict names the project, not a deploy target: `CLAUDE.md`'s hard rules on stoker's Workers, domains, databases and buckets stand until the owner names a target (#20).
+- TradingView's licence (ADR 0017, "on our own site only") covers this project's workers.dev target.
+  The library is still never committed, and it is served from the site's own origin alone.
+- The region gate (ADR 0014) is not enforced in the API: it is applied in the web alone.
+  The API answers `GET /v1/region` and reads the table for nothing else, so an endpoint still answers a caller in a country where its feature is withheld.
+  The one gated feature, the chart's marks, reads the answer through `useRegion()`; no feature composes `Gated`, and #33 removes the unused export.
+  The rule is unchanged: nothing is withheld upfront, and a feature leaves one country only by an operator's row.
+- Still open on #30: its "Gaps worth a decision", on which the owner asked for a recommendation.
