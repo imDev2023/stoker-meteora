@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint . && node apps/web/scripts/type.mjs && node apps/web/scripts/contrast.mjs && node apps/web/scripts/card.mjs && node apps/web/scripts/api-reference.mjs && node scripts/claude-md-size.mjs && node scripts/row-security.mjs && node scripts/evm-deployments.mjs && node scripts/deploy-targets.mjs && node scripts/feature-records.mjs && node scripts/meteora-binaries.mjs && node scripts/web-imports.mjs && node scripts/backend-shares.mjs",
+    "lint": "eslint . && node apps/web/scripts/type.mjs && node apps/web/scripts/contrast.mjs && node apps/web/scripts/card.mjs && node apps/web/scripts/api-reference.mjs && node scripts/claude-md-size.mjs && node scripts/row-security.mjs && node scripts/evm-deployments.mjs && node scripts/deploy-targets.mjs && node scripts/cron-list.mjs && node scripts/feature-records.mjs && node scripts/meteora-binaries.mjs && node scripts/web-imports.mjs && node scripts/backend-shares.mjs",
     "localnet": "pnpm --filter @launchpad/localnet start",
     "test:chain": "pnpm --filter @launchpad/chain test",
     "test:backend": "pnpm --filter @launchpad/tests-backend test",
