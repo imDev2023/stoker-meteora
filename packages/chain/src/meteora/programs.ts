@@ -10,6 +10,7 @@ import {
   LOCKER_PROGRAM_ID, MigrationFeeOption,
 } from "@meteora-ag/dynamic-bonding-curve-sdk";
 import { CpAmmIdl } from "@meteora-ag/cp-amm-sdk";
+import { createLockProgram } from "@meteora-ag/met-lock-sdk";
 
 /**
  * DAMM v2's config for a pool whose fee the DBC config chose itself (`MigrationFeeOption.Customizable`): every
@@ -31,6 +32,7 @@ const offline = () => new Connection("http://127.0.0.1:1", "confirmed");
 
 let dbc: Program | undefined;
 let damm: Program | undefined;
+let locker: Program | undefined;
 let client: DynamicBondingCurveClient | undefined;
 
 /** DBC's instruction, account and event coders and its IDL, in Anchor's camelCase. Built on first use. */
@@ -38,6 +40,12 @@ export const dbcProgram = (): Program => (dbc ??= new Program(DynamicBondingCurv
 
 /** DAMM v2's, the same way. */
 export const dammProgram = (): Program => (damm ??= new Program(CpAmmIdl as Idl, { connection: offline() }));
+
+/**
+ * The Locker's (Jupiter Lock's), for the escrow a Creator Lock sits in after Graduation and the claim of it. Meteora's
+ * lock SDK ships the IDL only inside the program it builds, so it is taken from there.
+ */
+export const lockerProgram = (): Program => (locker ??= new Program(createLockProgram(offline()).rawIdl as Idl, { connection: offline() }));
 
 /** The DBC SDK's client, for the arithmetic it only offers as methods (`pool.swapQuote2`); it never reaches a chain here. */
 export const dbcClient = (): DynamicBondingCurveClient => (client ??= new DynamicBondingCurveClient(offline(), "confirmed"));
