@@ -53,3 +53,4 @@ Date, pull request, what changed.
 
 | Feature | Record | Venue |
 |---|---|---|
+| Meteora's programs on the local chain | [local-chain-meteora-programs.md](local-chain-meteora-programs.md) | Meteora (the local chain and CI) |
