@@ -4,10 +4,11 @@ import { canonicalAddress } from "../chains/address";
 import { HTTPException } from "hono/http-exception";
 import { Connection, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { minAmountOut, ROUTE_TOLERANCE_BPS, TransactionTooLargeError, transferFeeBps, WSOL_MINT, type PreparedTrade as ChainPreparedTrade } from "@launchpad/chain";
 import {
-  CandleInterval, CandleQuery, PrepareTradeRequest, TradeQuoteQuery, type CandleList, type CurveProgress, type PreparedTrade, type TradeList, type TradeQuote,
+  CandleInterval, CandleQuery, PrepareTradeRequest, TradeListQuery, TradeQuoteQuery, type CandleList, type CurveProgress, type PreparedTrade, type TradeList,
+  type TradeQuote,
 } from "@launchpad/contract";
 import { curves, launches, quoteAssets, trades, type Db } from "@launchpad/db";
 import { solRoutes, type AppEnv, type Bindings, type Config } from "../env";
@@ -42,19 +43,34 @@ tradeRoutes.post("/trades/prepare", async (c) => {
   return c.json(res);
 });
 
+/**
+ * A coin's indexed trades, newest first, a page at a time (#40): `next` is the cursor of the page after this one, the
+ * place of this page's last trade in the list's own order, so a page starts right after it whatever was indexed since.
+ */
 tradeRoutes.get("/launches/:mint/trades", async (c) => {
-  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 50) || 50, 1), 100);
+  const query = TradeListQuery.safeParse(c.req.query());
+  if (!query.success) return c.json({ error: "invalid trades request", details: query.error.issues }, 400);
+  const { limit, before } = query.data;
+  const [slot, signature, index] = before?.split(".") ?? [];
+  // The cursor's transaction is compared as the order compares a row's: by its signature on Solana, not at all on an
+  // EVM chain, where the place in the block says it all.
+  const earlier = before === undefined
+    ? undefined
+    : sql`(${trades.slot}, ${sameBlockOrder}, ${trades.eventIndex}) < (${Number(slot)}, (case when ${trades.chain} = 'solana' then ${signature}::text else '' end), ${Number(index)})`;
   const rows = await c
     .get("db")
     .select()
     .from(trades)
-    .where(eq(trades.mint, canonicalAddress(c.req.param("mint"))))
+    .where(and(eq(trades.mint, canonicalAddress(c.req.param("mint"))), earlier))
     // Within a slot Solana's trades order by transaction as before; within an EVM block by the log's place in the block,
     // which is the order they ran in (#252): every trade there is written with its `Swap` log's index.
     .orderBy(desc(trades.slot), desc(sameBlockOrder), desc(trades.eventIndex))
-    .limit(limit);
+    // One more than the page, to know whether a page follows it.
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
   const res: TradeList = {
-    trades: rows.map((t) => ({
+    trades: page.map((t) => ({
       chain: t.chain as Chain,
       signature: t.signature,
       venue: t.venue,
@@ -67,6 +83,7 @@ tradeRoutes.get("/launches/:mint/trades", async (c) => {
       time: t.blockTime.toISOString(),
       referral: t.referrer ? { referrer: t.referrer, fee: t.shareFee } : null,
     })),
+    next: rows.length > limit && last ? `${last.slot}.${last.signature}.${last.eventIndex}` : null,
   };
   return c.json(res);
 });

@@ -36,8 +36,9 @@ export const TradeQuoteQuery = z.object({
   /** What the trader pays, in raw units: Quote Asset (lamports when paying with SOL) for a buy, coins for a sell. */
   amount: z.string().regex(/^[1-9]\d*$/, "must be a whole number of raw units, more than zero"),
   /**
-   * How far the trade may fill worse than quoted, in basis points. Paying with SOL splits it between the swap and the
-   * trade, so the two together never go past it (see `SolRoute.slippageBps`).
+   * How far the trade may fill worse than quoted, in basis points. Paying with SOL leaves all of it to the trade: the
+   * swap in front takes an exact amount of SOL and has a fixed allowance of its own, which only changes how much
+   * Quote Asset stays in the wallet (see `SolRoute.slippageBps`).
    */
   slippageBps: z.coerce.number().int().min(0).max(SLIPPAGE_MAX_BPS).default(100),
   payWith: PayWith.default("quote"),
@@ -189,8 +190,23 @@ export const Trade = z.object({
 });
 export type Trade = z.infer<typeof Trade>;
 
-export const TradeList = z.object({ trades: z.array(Trade) });
+/** The most trades one page of a coin's trade list answers. */
+export const TRADES_PAGE_MAX = 100;
+
+/**
+ * A coin's indexed trades, newest first: by slot (the block, on an EVM chain), then by the transaction's signature on
+ * Solana and by the trade's place in the block on an EVM chain. `next` is the opaque cursor for the page after this one
+ * (pass it as `before`); null on the last page.
+ */
+export const TradeList = z.object({ trades: z.array(Trade), next: z.string().nullable() });
 export type TradeList = z.infer<typeof TradeList>;
+
+export const TradeListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(TRADES_PAGE_MAX).default(50),
+  /** A `next` cursor from a previous page: the slot, the transaction and the trade's position. */
+  before: z.string().regex(/^\d+\.([1-9A-HJ-NP-Za-km-z]{64,88}|0x[0-9a-fA-F]{64})\.\d+$/, "must be a cursor from a previous page").optional(),
+});
+export type TradeListQuery = z.infer<typeof TradeListQuery>;
 
 export const CANDLE_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 export const CandleInterval = z.enum(CANDLE_INTERVALS);
