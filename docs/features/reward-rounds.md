@@ -1,6 +1,8 @@
 # Reward Rounds
 
-One published cycle of paying a coin's holders, and who counts as a holder in it, the treasury included.
+- In one line: One published cycle of paying a coin's holders, and who counts as a holder in it, the treasury included.
+- Venue: LaunchLab coins; a payout is a plain transfer
+
 How a holder's coins are weighed by their age is the [Holding Weight](holding-weight.md)'s record; what a tax round's pot is made of is the [Payout Asset](payout-asset.md)'s.
 
 ## What it does

@@ -1,5 +1,8 @@
 # Quote Assets
 
+- In one line: The existing asset a Launch is priced and traded against: SOL, a stablecoin, a tokenized stock or any other mint the venue quotes.
+- Venue: LaunchLab
+
 ## What it does
 
 A Quote Asset is the existing asset a Launch is priced and traded against: SOL, a stablecoin, a tokenized stock or any other mint the venue quotes.

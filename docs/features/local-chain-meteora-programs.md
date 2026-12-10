@@ -1,5 +1,8 @@
 # Meteora's programs on the local chain
 
+- In one line: Every local chain this repository starts carries Meteora's DBC, DAMM v2 and Locker as devnet runs them, fetched at start and never in git.
+- Venue: Meteora: the local chain and CI
+
 ## What it does
 
 Every local chain this repository starts carries Meteora's three programs as devnet runs them: DBC, DAMM v2 and the Locker.

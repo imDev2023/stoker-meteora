@@ -1,5 +1,8 @@
 # CI
 
+- In one line: What a push runs on GitHub: the lint, the backend suite in five shares on stacks of their own, and the contracts only when the EVM side changed, under the three names a pull request waits for.
+- Venue: None: it runs the lint, the backend suite on the test bed, and the contracts
+
 ## What it does
 
 Every pull request and every push to `main` is checked by one GitHub Actions workflow, `.github/workflows/ci.yml`.

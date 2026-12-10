@@ -7,17 +7,23 @@ The owner asked for this on 2026-12-10: "keep record of every feature so if we n
 
 - A change that adds a feature, or changes what one does, writes or updates its record in the same pull request.
 - A record names real things: every repository path it gives must exist, and `pnpm lint` fails when one does not (`scripts/feature-records.mjs`), so a record cannot quietly rot when code moves.
+- A record is listed by its own first lines, and no file holds a row per feature: see "The index" below.
 - A feature's figures and switches live in one place, named in the record under "Settings"; a second copy of a figure anywhere else is a bug.
 - A feature is reached through one module with a small interface, named under "Where the code lives"; other code calls that interface and nothing behind it.
 - Every behaviour the record promises has a test named under "What guards it"; a promise with no test is written as "not tested", never left out.
 
 ## The template
 
-Copy this into `docs/features/<name>.md`, the name in lower case with hyphens, and list it in the index below.
+Copy this into `docs/features/<name>.md`, the name in lower case with hyphens.
 Each sentence goes on its own line.
+The first five lines are the record's row of the index and stay exactly where the template has them: the title, a blank line, `- In one line:`, `- Venue:`, a blank line.
+Anything else a record opens with goes under them.
 
 ```markdown
 # <The feature's name, in CONTEXT.md's words>
+
+- In one line: <what it does, in one sentence of 200 characters at most>
+- Venue: <what its code runs on today: LaunchLab, CPMM, DBC, DAMM v2, or "Any:" and why it names none>
 
 ## What it does
 
@@ -49,52 +55,17 @@ The steps for the changes most likely to be asked for, what else depends on this
 Date, pull request, what changed.
 ```
 
-## Index
+## The index
 
-Rows are in alphabetical order of the record's file name.
-The venue is what the record's code runs on today; a Meteora slice changes it as it moves the feature.
+No file lists the records.
+A table with a row per feature was the one place every pull request that added or moved a feature had to edit, and those pull requests conflicted on it, each conflict costing another run of CI (#54, 2026-12-10).
+The index is built from the records themselves instead, so two branches that each add a record merge with nothing to resolve.
 
-| Feature | Record | Venue |
-|---|---|---|
-| Advanced Charts on the coin page | [advanced-charts.md](advanced-charts.md) | Any: candles come from indexed trades |
-| Airdrop Mode (parked) | [airdrop-mode.md](airdrop-mode.md) | Not built on any venue; the wallet-list Airdrop is paid from a LaunchLab First Buy |
-| API keys and rate limits | [api-keys-and-rate-limits.md](api-keys-and-rate-limits.md) | Any: names no venue |
-| The Platform Net and the Budget Table | [budget-table.md](budget-table.md) | Any: divides what the Ledger shows was collected |
-| The Burn, the Flywheel and the budget destinations | [burn-and-flywheel.md](burn-and-flywheel.md) | CPMM |
-| Chart Marks and Mentions | [chart-marks.md](chart-marks.md) | Any: reads indexed trades |
-| CI | [ci.md](ci.md) | None: it runs the lint, the backend suite on the test bed, and the contracts |
-| Copy Protection | [copy-protection.md](copy-protection.md) | Any: reads the index alone |
-| Creator Earnings Destinations | [creator-earnings-destinations.md](creator-earnings-destinations.md) | LaunchLab and CPMM |
-| Creator Earnings and the Creator Forward | [creator-earnings.md](creator-earnings.md) | LaunchLab and CPMM |
-| The Creator Ladder | [creator-ladder.md](creator-ladder.md) | LaunchLab and CPMM |
-| Creator Lock | [creator-lock.md](creator-lock.md) | LaunchLab (its vesting) |
-| Trading on the curve | [curve-trading.md](curve-trading.md) | LaunchLab |
-| The EVM chain family | [evm-chain-family.md](evm-chain-family.md) | Uniswap v4 on EVM chains; not touched by the Meteora rebuild |
-| The Fee Collector and the Sweep to the Treasury | [fee-collector.md](fee-collector.md) | LaunchLab and CPMM |
-| The fee model: the Platform Fee, the Creator Fee on-chain, the Fees page | [fee-model.md](fee-model.md) | LaunchLab and CPMM |
-| The Graduation Fee | [graduation-fee.md](graduation-fee.md) | Any: withheld on the Ledger, nothing moves on chain |
-| Graduation | [graduation.md](graduation.md) | LaunchLab and CPMM |
-| Holding Weight (Diamond Hands) | [holding-weight.md](holding-weight.md) | None of its own: it reads balances from the chain, for coins launched on LaunchLab |
-| The Indexer | [indexer.md](indexer.md) | LaunchLab and CPMM |
-| The keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
-| A Launch | [launch.md](launch.md) | LaunchLab |
-| The Ledger | [ledger.md](ledger.md) | Any: every venue's jobs write to it |
-| Meteora's programs on the local chain | [local-chain-meteora-programs.md](local-chain-meteora-programs.md) | Meteora: the local chain and CI |
-| Launch configs on the Dynamic Bonding Curve: the launch shape, the fees, the Creator Lock's and the tax's steps | [meteora-launch-configs.md](meteora-launch-configs.md) | DBC and DAMM v2 |
-| The Meteora venue in `packages/chain`: addresses, instructions, quotes and the decoder | [meteora-venue.md](meteora-venue.md) | DBC and DAMM v2 |
-| The operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab and CPMM |
-| Payout Asset | [payout-asset.md](payout-asset.md) | LaunchLab's curve, then the Raydium CPMM pool (Reward Sales) |
-| Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |
-| Quote Assets | [quote-assets.md](quote-assets.md) | LaunchLab |
-| Referrals and the referral share fee | [referrals.md](referrals.md) | LaunchLab |
-| The Region gate and the disclaimer | [region-gate-and-disclaimer.md](region-gate-and-disclaimer.md) | Any: no venue in its code; the legal pages' copy names Raydium |
-| Reward Burn | [reward-burn.md](reward-burn.md) | LaunchLab coins; the burn itself is Token-2022's |
-| Reward Launch | [reward-launch.md](reward-launch.md) | LaunchLab (`initialize_with_token_2022`) |
-| Reward Liquidity | [reward-liquidity.md](reward-liquidity.md) | The Raydium CPMM pool and Raydium's lock program, after LaunchLab's curve |
-| Reward Rounds | [reward-rounds.md](reward-rounds.md) | LaunchLab coins; a payout is a plain transfer |
-| Row-Level Security and the database's rules | [row-level-security-and-database-rules.md](row-level-security-and-database-rules.md) | Any: names no venue |
-| The site's shell | [site-shell.md](site-shell.md) | Any: no venue in its code; the site's description names Raydium |
-| Stoke Launch | [stoke-launch.md](stoke-launch.md) | LaunchLab, then the Raydium CPMM pool and Raydium's lock program |
-| The test bed | [test-bed.md](test-bed.md) | LaunchLab and CPMM; Uniswap v4 on the EVM fork |
-| The venue seam: a Launch's venue and config, and the one interface the API reaches a venue through | [venue-seam.md](venue-seam.md) | Every venue; LaunchLab is the one behind it today |
-| Volume Rebates | [volume-rebates.md](volume-rebates.md) | Any: reads indexed trades |
+- `pnpm features` prints it: every record's name, its one line, its venue and its path, in alphabetical order of the file name.
+  `pnpm features --markdown` prints the same as a table, for an issue or a pull request.
+- The name is the record's title.
+- The one line says what the feature does, for someone choosing which record to open; what it promises in full is under "What it does".
+- The venue is what the record's code runs on today; a Meteora slice changes it as it moves the feature.
+  A feature whose code names no venue says `Any:` and why.
+- `pnpm lint` fails on a record whose first five lines are not the template's, on one that kept a placeholder, and on a one line longer than 200 characters, as it fails on a missing section or a path that does not exist.
+- What the index holds is decided in `scripts/feature-records.mjs` alone (`indexRow`): a new fact is a new line there, in the template above, which the lint holds to the same shape, and in every record.
