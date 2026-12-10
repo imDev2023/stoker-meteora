@@ -60,6 +60,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 The full map, with every file and endpoint, is `docs/agents/code-map.md`.
 
 - `packages/chain` - LaunchLab and CPMM PDAs, instruction builders, trades, migration, the decoder; server-only; what the rebuild replaces first.
+  The Meteora venue is its subpath `@launchpad/chain/meteora` (#9).
 - `packages/db` - Drizzle schema and migrations (`pnpm --filter @launchpad/db generate`).
 - `packages/contract` - the zod API contract shared by the API and every client.
 - `packages/arweave` - ANS-104 data items and ArDrive Turbo's HTTP endpoints.
@@ -74,7 +75,7 @@ The long form is `docs/agents/run-and-test.md`.
 
 - Dev: `docker compose up -d` (Postgres on 5442), `pnpm localnet` (chain on 8899, writes `tools/localnet/.ledger/state.json`), `pnpm stand-ins` (8797 and 8798), the API with `pnpm exec wrangler dev --port 8791 --test-scheduled` and its `--var`s from `state.json`, the web with `pnpm dev` (3100).
   One `curl localhost:8791/__scheduled` before anything can launch.
-- Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm lint` and `pnpm typecheck`.
+- Tests: `pnpm test:backend` (about eight minutes) and `pnpm test:ui`, each on its own throwaway stack; `pnpm test:chain` (unit, seconds); `pnpm lint` and `pnpm typecheck`.
   CI runs lint, typecheck and the backend suite on every push; run the suite a change touches locally and say so in the PR.
 - The UI suite and any web build need TradingView's library, fetched with `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in `gh` (ADR 0017).
 - Without Docker: `STACK_DATABASE_URL=postgres://user:pass@host:port/postgres`; `STACK_LOG_DIR` keeps each process's log.
