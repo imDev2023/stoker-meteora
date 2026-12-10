@@ -193,8 +193,9 @@ function accountFiles(cacheDir: string): Map<string, string> {
  * deployed; a program is downloaded only when the cache has none or devnet's was deployed since.
  */
 async function refresh(rpcUrl: string, cacheDir: string, have: ReturnType<typeof readCache>, log: (line: string) => void): Promise<MeteoraProgram[]> {
-  // A warm cache gives up on devnet quickly, since the chain starts without it; a cold one has nothing else to start on.
-  const quick = { timeoutMs: 8_000, attempts: have ? 2 : 4 };
+  // A warm cache gives up on devnet quickly, since the chain starts without it; a cold one has nothing else to start on
+  // (CI's every run), so it waits out a rate limit: five tries over fifteen seconds.
+  const quick = { timeoutMs: 8_000, attempts: have ? 2 : 5 };
   const genesis = await rpc<string>(rpcUrl, "getGenesisHash", [], quick);
   if (genesis !== LISTED.genesisHash)
     throw new Error(`${hostOf(rpcUrl)} is not ${LISTED.cluster} (its genesis is ${genesis}): Meteora's programs are fetched from ${LISTED.cluster} alone`);
@@ -220,7 +221,7 @@ async function refresh(rpcUrl: string, cacheDir: string, have: ReturnType<typeof
       continue;
     }
     // The whole program-data account, a megabyte or two: the one large download, and only on a cold or stale cache.
-    const [whole] = await getAccounts(rpcUrl, [programData[i]!], null, { timeoutMs: 120_000, attempts: 4 });
+    const [whole] = await getAccounts(rpcUrl, [programData[i]!], null, { timeoutMs: 120_000, attempts: 5 });
     const elf = whole?.data.subarray(PROGRAM_DATA_HEADER);
     if (!whole || !elf || !elf.subarray(0, 4).equals(ELF_MAGIC)) throw new Error(`${program.name}'s program data on ${LISTED.cluster} is not a program`);
     const soPath = join(cacheDir, `${program.id}.so`);
