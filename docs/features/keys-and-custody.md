@@ -47,7 +47,7 @@ The local admin also holds the mint authority of the cloned Quote Assets, which 
 On a test stack the Treasury is a fresh address whose key is thrown away (`tools/stack/src/index.ts`).
 
 EVM chains: there is no Operations Wallet and no Treasury there.
-One hardware-wallet address of the owner's per chain is the Admin, and three bounded keys sit on the server (the round key, the ladder key and the Keeper, read from the secrets `<CHAIN>_ROUND_KEY`, `<CHAIN>_LADDER_KEY` and `<CHAIN>_KEEPER_KEY`); the EVM record, docs/features/evm-chain-family.md, and `docs/adr/0030-evm-keys-custody-and-no-audit.md` cover them.
+One hardware-wallet address of the owner's per chain is the Admin, and three bounded keys sit on the server (the round key, the ladder key and the Keeper, read from the secrets `<CHAIN>_ROUND_KEY`, `<CHAIN>_LADDER_KEY` and `<CHAIN>_KEEPER_KEY`); the EVM record, `docs/features/evm-chain-family.md`, and `docs/adr/0030-evm-keys-custody-and-no-audit.md` cover them.
 
 ## The rule it follows
 
@@ -215,7 +215,7 @@ Other hazards, copies that can drift:
 - Tracked documents give filesystem locations for key and secret files (`docs/runbooks/mainnet.md`, `docs/agents/settled.md`, `docs/agents/run-and-test.md`, `docs/agents/traps/chain.md`, `docs/agents/traps/deploy-ops.md`); they are stoker's, on the owner's machine, and are not repeated here.
 
 What the Meteora rebuild will move, as far as the code shows: the admin key's whole power is LaunchLab's (`createPlatformConfigIx`, `updatePlatformConfigIx`, the PlatformConfig derivation that `config()` checks, `tools/mainnet/platform-config.ts`, `tools/mainnet/fee-change.ts`), the Operations Wallet's six roles are PlatformConfig fields, and the local migrate key stands in for Raydium's migrate wallet.
-What takes their place is #3's to decide.
+What takes their place is the owner's verdicts of #3, written as ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`), and the slices that build them.
 
 ## History
 

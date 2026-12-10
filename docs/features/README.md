@@ -53,3 +53,12 @@ Date, pull request, what changed.
 
 | Feature | Record | Venue |
 |---|---|---|
+| Advanced Charts | [advanced-charts.md](advanced-charts.md) | LaunchLab as copied (no venue code: candles come from the `trades` table) |
+| API keys and rate limits | [api-keys-and-rate-limits.md](api-keys-and-rate-limits.md) | LaunchLab as copied (no venue code) |
+| EVM chain family | [evm-chain-family.md](evm-chain-family.md) | Uniswap v4 on EVM chains; untouched by the Meteora rebuild |
+| Keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
+| Operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab |
+| Region gate and the disclaimer | [region-gate-and-disclaimer.md](region-gate-and-disclaimer.md) | LaunchLab as copied (no venue code; the legal copy names it) |
+| Row-Level Security and the database's rules | [row-level-security-and-database-rules.md](row-level-security-and-database-rules.md) | LaunchLab as copied (no venue code) |
+| Site's shell | [site-shell.md](site-shell.md) | LaunchLab as copied (no venue code; the site's description names it) |
+| Test bed: the local chain, the throwaway stack and the stand-ins | [test-bed.md](test-bed.md) | LaunchLab |
