@@ -85,7 +85,8 @@ Nothing in the stack delivers Helius's webhook: a backend test posts the chain's
   Projects run in a fixed order on one worker (`tests/ui/playwright.config.ts`): the empty board at four looks, the seed (`tests/ui/src/seed.setup.ts`, a fixed set of coins and trades through the public API, with `tests/ui/src/seedData.ts`), the visual shots, then the flows.
   The test wallets: a Wallet Standard wallet named "Test Wallet" whose key stays in Node and signs through an exposed function, so a test approves, declines or holds each request (`tests/ui/src/wallet.ts`); a test that asks for `wallet` gets one on a fresh key funded with 5 SOL by airdrop; fixed keys (`SEED_CREATOR`, `fixedKeypair`) own what the shots show; an EIP-6963 wallet answered in Node serves the EVM flows (`tests/ui/src/evmWallet.ts`).
   Pixel baselines exist for `darwin` only (`tests/ui/screenshots/darwin`), so the UI suite never runs in CI.
-- CI (`.github/workflows/ci.yml`): the `backend` job runs `pnpm test:backend` on Surfpool (`LOCALNET_RUNTIME: surfpool`, runners have no validator) against a `postgres:17-alpine` service through `STACK_DATABASE_URL`, with anvil installed and `ROBINHOOD_RPC_URL` from the repository's secret; without the secret the EVM tests skip by name.
+- CI (`.github/workflows/ci.yml`, `docs/features/ci.md`): five `share` jobs each run their part of `pnpm test:backend` (`BACKEND_SHARE`) on Surfpool (`LOCALNET_RUNTIME: surfpool`, runners have no validator) against a `postgres:17-alpine` service of their own through `STACK_DATABASE_URL`, with anvil installed and `ROBINHOOD_RPC_URL` from the repository's secret; without the secret the EVM tests skip by name.
+  Each share starts a whole stack of its own, and the `backend` job is the verdict on all five.
   The `check` job runs lint and typecheck; no job runs the UI suite.
 
 ## The rule it follows
@@ -166,7 +167,7 @@ Whether the owner chose black-box testing over HTTP and the chain is not establi
 | The fork's deployment settings | Constants in `tools/stack/src/evm.ts` | The contracts' tests' figures, `BUY_BAND` 100 instead of their 0, `ROUND_DELAY` 86,400 s, `logBlockRange` 2,000 | A session |
 | Readiness waits | `tools/stack/src/index.ts` | Postgres 60 s, EVM fork 120 s, API 90 s then 30 s, web 180 s | A session |
 | Suite timeouts | `tests/backend/vitest.config.ts`, `tests/ui/playwright.config.ts` | vitest 90 s a test and 180 s a hook; Playwright 90 s a test and 15 s an expectation | A session |
-| CI limit | `.github/workflows/ci.yml` | `timeout-minutes: 60` on `backend` | A session |
+| CI limit | `.github/workflows/ci.yml` | `timeout-minutes: 30` on `share`, one share of the suite (`docs/features/ci.md`) | A session |
 | Stand-in constants | `tools/stack/src/turbo.ts`, `tools/stack/src/market.ts` | Turbo: 12,500 winc a byte, 17.9e12 winc a SOL, 107,520 free bytes; market: 10 requests per 10,000 ms | A session |
 | Stack credentials | Constants in `tools/stack/src/index.ts` and `tools/stack/src/x.ts` (`WEBHOOK_SECRET`, `OPERATOR_TOKEN`, `HELIUS_API_KEY`, `HELIUS_WEBHOOK_ID`, `X_API_KEY`) | Fixed test values, valid on a stack alone | A session |
 
@@ -277,7 +278,7 @@ The changes most likely to be asked for:
 - Switch the EVM side off for a run: `STACK_EVM=off`.
 - Change a dev port: every copy below at once, and the owner's ports rule.
 
-What else depends on it: every file under `tests/backend` and `tests/ui`, CI's `backend` job, local development (`docs/agents/run-and-test.md`), the go-live scripts' proof in `tests/backend/src/mainnet-tools.test.ts`, and each ADR's "implemented on the local chain".
+What else depends on it: every file under `tests/backend` and `tests/ui`, CI's `share` jobs (`docs/features/ci.md`), local development (`docs/agents/run-and-test.md`), the go-live scripts' proof in `tests/backend/src/mainnet-tools.test.ts`, and each ADR's "implemented on the local chain".
 
 What cannot be changed or must be respected:
 
@@ -299,14 +300,14 @@ None of these is fixed here.
 - Port 5442: home `docker-compose.yml`; copy `apps/api/wrangler.jsonc:86`.
 - Port 8796: home `tools/stack/src/evm-fork.ts:7`; restated in `docs/agents/run-and-test.md`.
 - Every dev port is restated in `docs/agents/run-and-test.md` and the project's instructions file, and 8793 and 3101 exist in `docs/agents/traps/dev-stacks.md` alone.
-- The fork block 120,800,000: `tools/stack/src/evm.ts:20`, `contracts/test/fork/ForkBase.sol:14`, `contracts/test/fork/ForkDeploymentGate.t.sol:13`, `spike/evm-robinhood-fork/test/Base.t.sol:29`, and three cache keys in `.github/workflows/ci.yml` (lines 64, 65 and 118).
+- The fork block 120,800,000: `tools/stack/src/evm.ts:20`, `contracts/test/fork/ForkBase.sol:14`, `contracts/test/fork/ForkDeploymentGate.t.sol:13`, `spike/evm-robinhood-fork/test/Base.t.sol:29`, and four cache keys in `.github/workflows/ci.yml` (lines 117, 119, 120 and 239).
 - The fork's deployment settings in `tools/stack/src/evm.ts` (tick spacing, fee and tier shares, Opening Fee, Tax Vault pieces, Reference Price, start tick, multiple, Referrer Fee cap, hook flags) repeat `contracts/test/utils/StokerTestBase.sol`.
 - The program ids: home `packages/chain/src/programs.ts:15`; copies in the fixture file names, `tools/localnet/refresh-fixtures.sh:5`, `apps/api/wrangler.jsonc:15` to 17 and 109 to 111, and, failing loudly if they drift, `tests/ui/src/graduation.spec.ts:9` and `tests/ui/src/flows.spec.ts:217`.
 - The local prices: home `LOCAL_QUOTE_PRICES_USD` in `tools/localnet/src/index.ts`; the route pools' reserves follow it since #34 (a pool already opened on a running chain keeps what it was opened with); comments in `tests/ui/src/fixtures.ts:50` and `tests/backend/src/pay-with-sol.test.ts:4` restate them.
 - The route pools' addresses: derived in `tools/localnet/src/routes.ts`, and written out as the dev API's default `SOL_ROUTE_POOLS` in `apps/api/wrangler.jsonc:76`.
 - The 85 SOL Graduation Target of development: `tools/localnet/src/cli.ts:10` and `GRADUATION_TARGET_LAMPORTS` in `apps/api/wrangler.jsonc:60`.
 - The cron strings: the API's triggers in `apps/api/wrangler.jsonc:81`, copied as constants in `tools/stack/src/index.ts:298`.
-- The Postgres image `postgres:17-alpine`: `docker-compose.yml`, `tools/stack/src/index.ts:244` and `.github/workflows/ci.yml` (line 36).
+- The Postgres image `postgres:17-alpine`: `docker-compose.yml`, `tools/stack/src/index.ts:244` and `.github/workflows/ci.yml` (line 88).
 - The taxed quote's 1%: home `TAXED_QUOTE_FEE_BPS`; `tests/backend/src/labels.test.ts` asserts the words "withholds 1%" beside importing the constant.
 - The EVM fork's readiness wait of two minutes: `tools/stack/src/index.ts` (`startEvmFork`, 120,000 ms) and `tools/stack/src/evm-fork.ts` (400 tries of 300 ms).
 - The test-stack figures restated in ADR 0012, 0013 and 0015 and in `docs/agents/traps/backend-tests.md`.
@@ -339,4 +340,5 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-11-28, stoker#304 (stoker#302): `evmDeployment` on `startStack`.
 - 2026-12-08, stoker#326 (stoker#320): the RPC stand-in's `headLagBlocks` and a result of its own.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, issue #35: CI runs the backend suite in five shares, each on a stack of its own; the stack itself is unchanged (`docs/features/ci.md`).
 - 2026-12-10, #34: Surfpool takes a chosen port, so `pnpm localnet` runs on it; the local PlatformConfig names the dev web's port 3100, not another project's 3000; the SOL route pools' reserves are worked out from `LOCAL_QUOTE_PRICES_USD`; `tests/backend/src/local-chain.test.ts`.
