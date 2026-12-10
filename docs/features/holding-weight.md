@@ -122,3 +122,4 @@ Its interface is `reconcileLots`, `lotWeightBps`, `weightedHolding` and `roundPa
 - 2026-11-16, PR stoker#219: a Stoke Launch is never checked (stoker#215).
 - 2026-11-29, PR stoker#301: an EVM chain's checks write the same lots through `writeLotChanges` (stoker#255).
 - 2026-12-10, #24: this record, as the product stands; the rule reads balances from the chain and is not LaunchLab's.
+- 2026-12-10, #52: tests for the bound of 25 Holding Checks a run and their order, and for mainnet refusing another Holding Day.

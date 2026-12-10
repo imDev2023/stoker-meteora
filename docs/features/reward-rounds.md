@@ -99,6 +99,7 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
   - "two rounds of one coin that owe the same wallet the same amount never share a payout transaction": a tax round and an earnings round whose payouts would sign to one signature on one blockhash (the `twin` check in `payRound`); the tax round is paid, the earnings round waits a run and is paid in a transaction of its own, which is the one its `holder_dividend` entry names;
   - "a round still paying an hour after it opened is an operator alert, raised once and resolved when the round is paid": no `reward_round_stalled` alert for a round minutes old, one alert and one post to the operator's webhook however many runs find it stalled, raised by a run that itself fails, and resolved by the run that finishes the round.
 - The cap of 200 payouts a run as a default: not tested; the tests name their own.
+- A token payout that cannot land is never set aside (#62, found by #52's tests and seen in a run): one holder whose account at its associated address cannot take the payout (handed to another key, which costs the holder one transaction) fails the batch of up to six on every run, so the round stalls and the job fails until the account is mended. The tests above use exactly this to hold a round unpaid; no test holds the engine to getting past it, since it does not.
 
 ## How to change it
 
@@ -131,3 +132,4 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - 2026-11-12, PR stoker#202: payouts by Weighted Holding, `weightedTotal` on a round (ADR 0022).
 - 2026-11-29, PR stoker#301: an EVM chain's rounds in tables of their own, apart from these (stoker#255).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
+- 2026-12-10, #52: tests for a failed payout, two rounds on one payout transaction and the stalled-round alert; #62 filed for a token payout that cannot land.

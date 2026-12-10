@@ -115,3 +115,4 @@ Since #21 where a coin trades and how a sale there is priced and built is its ve
 - 2026-11-16, PR stoker#217: and only what the Reward Liquidity left (stoker#214).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: a Reward Sale is planned by the coin's venue (`Venue.planSale`, `docs/features/venue-seam.md`); its limits and its records are unchanged.
+- 2026-12-10, #52: tests for a Reward Sale that fails on its slippage limit, is left in flight and expires, or meets a paused pool.

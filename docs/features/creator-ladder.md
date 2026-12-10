@@ -163,3 +163,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-27: stoker#278 (for stoker#248, commit b6fdfc3): the ladder key and `raiseTier` in `StokerHook`, the Admin refused by name and no raise before Graduation after the review.
 - 2026-11-28: stoker#293 (for stoker#254, commit b855e65a): `apps/api/src/chains/evm/ladder.ts`, the `evm-ladder` job, `creator_tiers` written from `CreatorTierRaised`.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #52: a test of collections across versions whose shares differ, and of mainnet refusing another Active Day.
