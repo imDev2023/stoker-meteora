@@ -18,14 +18,14 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 5. The Jupiter + Meteora knowledge base (the `jupiter-meteora` skill is its map): read it before searching the web, and write back what a session learns.
 6. `docs/agents/` - this file's long form, read on demand: `code-map.md`, `run-and-test.md`, `settled.md`, `history.md` and `traps/`.
    They describe stoker as copied; read the file the Traps index below names before the work it covers.
-7. Issue #6, this project's PRD; stoker's own (`stoker#5`, EVM `stoker#231`) are background.
+7. Issue #7, this project's PRD; stoker's own (`stoker#5`, EVM `stoker#231`) are background.
 
 ### The frontier (2026-12-09)
 
 - **Done:** step 1 of the map, setup (PR #4: labels, the Multica project, CI, the deploy targets below).
 - **Done:** step 2, the spike (#2, PR #5): six questions answered on real devnet in `spike/meteora-dbc-devnet/README.md`.
-- **Done:** step 3's verdicts (#3, owner, 2026-12-09): ADR 0031; the PRD is #6 and its slices are sub-issues of it.
-- **Running:** the slices, by the relay (project `stoker-meteora`); the map's `## Next` section orders them.
+- **Done:** step 3's verdicts (#3, owner, 2026-12-09): ADR 0031; the PRD is #7, its slices #8 to #19, the owner's own #20.
+- **Running:** the slices, by the relay (project `stoker-meteora`, six lanes; its runbook is `relay/projects/stoker-meteora/runbook.md`); the map's `## Next` orders them.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
 - **CI:** `check`, `backend` and `contracts` run on every push with no secret: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request.
   The secret's `!` line is in `docs/agents/run-and-test.md`.
