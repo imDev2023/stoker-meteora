@@ -107,6 +107,8 @@ What it reads from other features: the indexed trades and a Launch's Creator, su
 
 ## What guards it
 
+On a Meteora coin, `tests/backend/src/meteora-indexer.test.ts` holds the marks to the trades the test sent straight to DBC and DAMM v2: every wallet's trades on each side summed, with the `creator` and `sniper` roles, before and after Graduation (issue #16).
+
 `tests/backend/src/marks.test.ts`, black box over the API and the stand-in:
 
 - "marks the key wallets' trades by candle, wallet and side, every trade on request, and a notable wallet by its X account" proves the grouping, the sums, the last signature and the market cap against the trades list; the roles of the Creator, two Snipers, the holders, a Notable Wallet and the visitor's own wallet, and that a wallet with no role is left out by default; the Notable Wallet's handle and copied picture, byte for byte; the generated avatar's two hues; an empty range and `trades=none`; the operator's list; and a removal taking the name, the role and the picture away.
@@ -222,3 +224,4 @@ What cannot change:
 - The X-linked names of stoker#160's third part wait on sign-in (stoker#159); until then the Notable Wallets are the only source of an X name on a trade.
 - 2026-12-10, #22: this record written, as the product stands.
 - 2026-12-10, #33: the "Posts" toggle and the legend's "Post on X" are offered only once the coin has a post, so nothing shows them while the Mentions are off; the unused `Gated` export leaves `RegionGate.tsx` (owner, 2026-12-10).
+- 2026-12-10, issue #16: the marks of a coin on Meteora are held by a test, with trades the API never built.

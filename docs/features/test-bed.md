@@ -181,6 +181,7 @@ What the stack sets on the API beside the addresses, each a figure of another fe
 | `GRADUATION_TARGET_LAMPORTS` | 1 SOL | 85 SOL |
 | `GRADUATION_ALERT_AFTER_SECONDS` | 5 | 300 |
 | `POOL_BACKFILL_SECONDS` | 8 | 900 |
+| `INDEXER_POLL_SECONDS` | 86,400, so the Indexer's poll never reads a pool a LaunchLab test left unindexed on purpose | 900 when unset |
 | `GRADUATION_FEE_LAMPORTS` | 1,000,000 | 15,000,000 |
 | `COPY_PROTECTION_SECONDS` | 45 | 604,800 |
 | `REWARD_RULES_LEAD_SECONDS` | 60 | 86,400 |
@@ -317,6 +318,7 @@ None of these is fixed here.
 
 ## History
 
+- 2026-12-10, issue #16: `startMeteoraApi` hands back the API's operations wallet; the stack sets `INDEXER_POLL_SECONDS` to a day; `rawTransaction` asks the node for transactions up to version 1, as the Indexer does (`tests/backend/src/meteora-indexer.test.ts`).
 - 2026-12-10, issue #10: `tests/backend/src/meteora.ts`, a second API whose new launches go to Meteora, on the suite's chain, with a database and an operations wallet of its own, for a file that launches there (`tests/backend/src/meteora-tracer.test.ts`).
 
 Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the workflow; a commit with no pull request is named by its hash.

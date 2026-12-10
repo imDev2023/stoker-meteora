@@ -64,6 +64,13 @@ The text is the original's, one sentence a line.
 - A share's files are a new mix whenever a file is added or a time is recorded in `tests/backend/shares.json` (#52, 2026-12-10): `burn.test.ts` failed in CI the first time it ran in a share behind `earnings-burn.test.ts`, whose graduated coin the Flywheel picked while the operations wallet still held the Creator's share of it.
   That one was a defect of the Burn and is fixed; a file that only fails in one share is read the same way, as an order the unsplit suite could always have run in, and `BACKEND_SHARE=<n>/5 pnpm test:backend` runs that share on a Mac.
 
+- `startMeteoraApi(settings)` starts the Meteora API with settings of its own beside the suite's, and since #16 hands back its operations wallet: `meteora-indexer.test.ts` runs with the keeper off (`GRADUATION_KEEPER=off`), a poll that comes round in a second and a longer alert time.
+  Its `watch()` waits out the poll's interval before each run and reads the run's summary from `GET /v1/operator/jobs?job=graduation-watch`, since `/__scheduled` answers nothing of what a run did.
+  The backend stack's own API sets `INDEXER_POLL_SECONDS` to a day (`tools/stack/src/index.ts`), so the poll never reads a pool behind a LaunchLab test's back; a stack that sets it short indexes every pool trade a test left undelivered on purpose.
+  The local chain sends neither a version 1 transaction nor a routed trade (no router is deployed there, and web3.js v1 cannot build version 1), so those are the decoder's unit tests on mainnet's own transactions, never a backend test.
+  A wallet that must be a sniper buys before the first `watch()`: the Snipe Window is 40 slots, about 16 seconds, and one run of the watch with its wait takes a quarter of that.
+  The alert sink is the suite's, shared by every API a file starts: count the posts for a subject of the test's own (a mint), or for `solana` filter by the wallet in the text.
+
 ## The EVM side (#252)
 
 - A fork carries on from its block's time (2026-11-22 for L2 block 120,800,000), so its trades would fall outside every "last 24 hours" figure; the stack sets the fork's clock to now before it deploys (`deployStoker` in `tools/stack/src/evm.ts`), and a test that moves the fork's clock must leave it no earlier; moving it forward dates every later EVM coin in the future, on top of the shared board, where a Solana test reads its own coin first (`launch.test.ts` failed that way once), so no test moves it; a deadline is still the fork's latest block's time plus a margin (`deadline` in `tests/backend/src/evm.ts`).

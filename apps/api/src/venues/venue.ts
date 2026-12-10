@@ -193,8 +193,8 @@ export type CurveTradeIndexed = Landed & {
   curve: { realQuote: BN; realBase: BN; status: CurveStatus; before: { realQuote: BN; realBase: BN } };
 };
 
-/** A sold-out curve of this platform moved into its pool. */
-export type GraduationIndexed = Landed & { kind: "graduation"; mint: PublicKey; pool: PublicKey };
+/** A sold-out curve of this platform moved into its pool, by the wallet that sent the Graduation. */
+export type GraduationIndexed = Landed & { kind: "graduation"; mint: PublicKey; pool: PublicKey; sender: PublicKey };
 
 /**
  * One swap in a pool of this venue, whoever's pool it is: the Indexer keeps those in pools our Launches graduated into,
@@ -461,6 +461,12 @@ export interface Venue {
    * is why it is handed the database.
    */
   decode(ctx: Pick<VenueContext, "db" | "cfg">, tx: RawTransaction): Promise<IndexEvent[]>;
+  /**
+   * The accounts whose history holds every launch, curve trade and Graduation of this venue's coins, for the Indexer's
+   * poll to read beside the webhook (`apps/api/src/poll.ts`): on Meteora, the registry's configs, which each of those
+   * transactions names. None on a venue whose transactions the webhook alone brings.
+   */
+  followedAccounts(ctx: Pick<VenueContext, "db">): Promise<string[]>;
 
   // -- Graduate -------------------------------------------------------------------------------------------------------
 
@@ -469,8 +475,12 @@ export interface Venue {
    * every run; where it is not, only once a curve has waited past the alert threshold.
    */
   readonly sendsGraduation: boolean;
-  /** Moves a sold-out curve into its pool, when that is the venue's to send, and says where the coin stands. */
-  graduate(ctx: VenueContext, coin: CoinRef, operations: Keypair): Promise<GraduationState>;
+  /**
+   * Moves a sold-out curve into its pool, when that is the venue's to send, and says where the coin stands. `keeper` is
+   * the wallet that sends and pays; null while the deployment's keeper is switched off (`GRADUATION_KEEPER`), and the
+   * venue then only reads where the coin stands.
+   */
+  graduate(ctx: VenueContext, coin: CoinRef, keeper: Keypair | null): Promise<GraduationState>;
 
   // -- Collect fees ---------------------------------------------------------------------------------------------------
 

@@ -4,7 +4,10 @@
 // Both programs emit their events through a self-invocation (Anchor's `emit_cpi!`), so an event is an inner instruction
 // that follows the instruction that caused it; a record joins the event's figures to that instruction's accounts.
 // Every amount is the wallet's: what left the trader's account and what reached it, a coin's tax already counted.
-// `test/meteora/decode.test.ts` holds each record to the spike's devnet transactions.
+// A call that reaches either program through another one (a router) is an inner instruction like its events, and reads
+// the same; a legacy, a version 0 and a version 1 transaction differ only in where their account keys are listed.
+// `test/meteora/decode.test.ts` holds each record to the spike's devnet transactions, and to mainnet transactions of
+// the routers that carried most of DBC's trades there on 2026-12-10.
 import type { Program } from "@coral-xyz/anchor";
 import { PublicKey } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
@@ -42,6 +45,7 @@ export type MeteoraTrade = Landed & {
   kind: "meteora_trade";
   /** The position of the trade's event among every instruction the transaction ran, inner ones included: one per trade. */
   index: number;
+  /** The wallet the trade is for (`walletBehind`): the swap's payer, or the signer a router traded for. */
   trader: PublicKey;
   pool: PublicKey;
   config: PublicKey;
@@ -88,6 +92,8 @@ export type MeteoraGraduation = Landed & {
   config: PublicKey;
   baseMint: PublicKey;
   quoteMint: PublicKey;
+  /** The wallet that sent the Graduation and paid the new pool's rent: any wallet may. */
+  sender: PublicKey;
   /** The one position Graduation made, the mint of its NFT, and the wallet that holds the NFT (the config's fee claimer). */
   position: PublicKey;
   positionNftMint: PublicKey;
@@ -107,6 +113,7 @@ export type MeteoraGraduation = Landed & {
 export type MeteoraPoolSwap = Landed & {
   kind: "meteora_pool_swap";
   index: number;
+  /** The wallet the swap is for (`walletBehind`): its payer, or the signer a router swapped for. */
   trader: PublicKey;
   pool: PublicKey;
   /** The pool's token A, the coin in a pool a curve graduated into, and its token B, the Quote Asset. */
@@ -213,6 +220,25 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
     const owner = balances.find((b) => b.accountIndex !== undefined && keys[b.accountIndex] === account.toBase58())?.owner;
     return owner ? new PublicKey(owner) : null;
   };
+  // The wallets that signed: the first keys of the message, in every transaction version.
+  const signers = raw.transaction.message.accountKeys.slice(0, raw.transaction.message.header?.numRequiredSignatures ?? 0);
+  // By how much the transaction moved what a wallet holds of a mint, over every account of the mint the wallet owns.
+  const moved = (owner: string, mint: PublicKey) => {
+    const held = (entries: typeof balances | null | undefined) =>
+      (entries ?? []).filter((b) => b.mint === mint.toBase58() && b.owner === owner).reduce((sum, b) => sum.add(new BN(b.uiTokenAmount.amount)), new BN(0));
+    return held(meta.postTokenBalances).sub(held(meta.preTokenBalances));
+  };
+  /**
+   * The wallet a trade is for. The swap's payer, when that account signed the transaction: a call straight to the
+   * program, and most routers, pass the wallet itself. A router that swaps from an account of its own passes that
+   * account instead, the same one for every wallet it serves; the trade is then the one signer's whose holding of the
+   * coin moved the trade's way. Where no single signer's did, the payer stands, as the program saw it.
+   */
+  const walletBehind = (payer: PublicKey, coin: PublicKey, side: Side) => {
+    if (signers.includes(payer.toBase58())) return payer;
+    const wallets = signers.filter((s) => (side === "buy" ? moved(s, coin).gtn(0) : moved(s, coin).ltn(0)));
+    return wallets.length === 1 ? new PublicKey(wallets[0]!) : payer;
+  };
 
   const events: MeteoraEvent[] = [];
   // Each curve trade's coin vault and what the trade moved it by, in order, to give every trade the vault's balance
@@ -226,7 +252,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
     let trade: Pick<MeteoraTrade, "trader" | "pool" | "config" | "baseMint" | "quoteMint"> & { referralTokenAccount: PublicKey; baseVault: PublicKey } | null = null;
     let target: { pool: PublicKey; graduationTargetRaw: BN } | null = null;
     let poolSwap: Pick<MeteoraPoolSwap, "trader" | "pool" | "baseMint" | "quoteMint"> | null = null;
-    let graduation: (Partial<MeteoraGraduation> & Pick<MeteoraGraduation, "curve" | "pool" | "config" | "baseMint" | "quoteMint">) | null = null;
+    let graduation: (Partial<MeteoraGraduation> & Pick<MeteoraGraduation, "sender" | "curve" | "pool" | "config" | "baseMint" | "quoteMint">) | null = null;
 
     for (const ix of group) {
       const index = ordinal++;
@@ -276,6 +302,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
           };
         } else if (decoded.name === "migrationDammV2") {
           graduation = {
+            sender: account("payer"),
             curve: account("virtualPool"),
             pool: account("pool"),
             config: account("config"),
@@ -310,6 +337,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
             kind: "meteora_trade",
             index,
             ...traded,
+            trader: walletBehind(trade.trader, trade.baseMint, buy ? "buy" : "sell"),
             side: buy ? "buy" : "sell",
             amountIn: e.includedTransferFeeAmountIn as BN,
             amountOut: e.excludedTransferFeeAmountOut as BN,
@@ -361,6 +389,7 @@ export function decodeMeteoraTransaction(raw: RawTransaction): MeteoraEvent[] {
           kind: "meteora_pool_swap",
           index,
           ...poolSwap,
+          trader: walletBehind(poolSwap.trader, poolSwap.baseMint, selling ? "sell" : "buy"),
           side: selling ? "sell" : "buy",
           amountIn: e.includedTransferFeeAmountIn as BN,
           amountOut: e.excludedTransferFeeAmountOut as BN,

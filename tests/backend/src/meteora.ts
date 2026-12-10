@@ -27,6 +27,8 @@ export type MeteoraApi = {
   watchGraduations: () => Promise<void>;
   /** This API's database, as its owner. */
   sql: ReturnType<typeof postgres>;
+  /** This API's operations wallet, which is its keeper: a test that must see it run low moves its SOL. */
+  operations: Keypair;
   stop: () => Promise<void>;
 };
 
@@ -82,6 +84,7 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
       on: (work) => onStack(stack, work),
       watchGraduations: () => scheduled(GRADUATION_WATCH_CRON),
       sql,
+      operations,
       stop: async () => {
         await sql.end();
         await api.stop();

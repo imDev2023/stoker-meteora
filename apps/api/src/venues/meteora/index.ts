@@ -7,6 +7,7 @@
 import type { Venue } from "../venue";
 import { creatorLock, creatorLockProblem, creatorLockSteps, prepareCreatorLockClaim, shortestLock } from "./creatorLock";
 import { decode } from "./decode";
+import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import {
   decodeLiquidityAdd, decodeRevenue, feeClaims, lockTax, planExactBuy, planLiquidityAdd, planRewardLiquidity, planSale, planSolBuy, readRewardLiquidity, recordPosition,
@@ -38,6 +39,7 @@ export const meteora: Venue = {
   planSale,
   holderKinds,
   decode,
+  followedAccounts,
   // Any wallet may graduate a sold-out curve, and nobody else does on devnet: the graduation watch is the keeper.
   sendsGraduation: true,
   graduate,

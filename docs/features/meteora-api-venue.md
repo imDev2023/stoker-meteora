@@ -11,8 +11,8 @@ On a deployment whose `LAUNCH_VENUE` is `meteora`, a Creator launches a standard
 - **Launch.** `POST /v1/launches/prepare` answers a launch transaction for a Dynamic Bonding Curve pool on a config of the platform's, made on first use (`docs/features/config-registry.md`). The coin has the launch shape: 1 trillion at 6 decimals, 79.31% sold on the curve to within what pairing the target in a DAMM v2 pool takes. A First Buy runs in the same transaction, quoted exactly before the config or the coin exists.
 - **Trade.** `GET /v1/launches/{mint}/quote` and `POST /v1/trades/prepare` price and build a buy or a sell on the curve, and on the DAMM v2 pool after Graduation. Every amount is the wallet's: what leaves the trader's account and what reaches it.
 - **The completing buy.** A buy is a partial fill: the buy that completes the curve is charged only for the coins the curve has left, and the quote says so (`amountIn` is what it will take, `completesCurve` is true). While the coin waits to be moved to its pool a quote answers 409 in words.
-- **Graduation.** The graduation watch is the keeper: on its next run it sends `create_locker` for a coin with a Creator Lock, then `migration_damm_v2` with the operations wallet, which pays the pool's rent, then `withdraw_leftover`. The whole graduated liquidity is one position, permanently locked, whose NFT the operations wallet holds.
-- **The Indexer.** A launch, a curve trade and a Graduation on a config of the registry, and every swap in a graduated pool, are stored as LaunchLab's are, so the board, the coin endpoint, the trades and the candles answer for the coin like any other.
+- **Graduation.** The graduation watch is the keeper: on its next run it sends `create_locker` for a coin with a Creator Lock, then `migration_damm_v2` with the operations wallet, which pays the pool's rent, then `withdraw_leftover`. The whole graduated liquidity is one position, permanently locked, whose NFT the operations wallet holds. With the keeper switched off (`GRADUATION_KEEPER`, `docs/features/graduation.md`) it only says where the coin stands.
+- **The Indexer.** A launch, a curve trade and a Graduation on a config of the registry, and every swap in a graduated pool, are stored as LaunchLab's are, so the board, the coin endpoint, the trades and the candles answer for the coin like any other. Since issue #16 that holds however the transaction was sent and however it arrives: the Indexer's poll follows every config of the registry and every graduated pool (`docs/features/indexer.md`).
 
 A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Meteora's, and the quote and `GET /v1/platform` say so from the config.
 
@@ -22,7 +22,6 @@ What this first slice, the tracer bullet, does not do yet, each answered so that
 - A buy paid with SOL for a coin paired with another asset, and a referral fee: none yet.
 - The Fee Collector claims nothing on a Meteora coin, so nothing of its fees is on the Ledger and its Creator is owed nothing yet.
 - A Creator Earnings Destination's buy, the Burn's and the Flywheel's buys, a Reward Sale and every liquidity addition skip a Meteora coin with the reason in the job's summary.
-- A curve trade or a swap sent straight to the programs is indexed when its transaction is delivered, and the webhook is told of each new config and each graduated pool; discovery and backfill beyond that are the Indexer's own slice.
 
 ## The rule it follows
 
@@ -65,6 +64,7 @@ It is the only folder of `apps/api` that imports `@launchpad/chain/meteora`; `es
 - `apps/api/src/venues/meteora/graduate.ts`: the keeper's steps.
 - `apps/api/src/venues/meteora/creatorLock.ts`: the Creator Lock's steps, its read from the chain and its claim.
 - `apps/api/src/venues/meteora/decode.ts`: the Indexer's records from DBC's and DAMM v2's events.
+- `apps/api/src/venues/meteora/follow.ts`: the accounts the Indexer's poll follows for this venue, the registry's configs.
 - `apps/api/src/venues/meteora/platform.ts`: the fee figures and the venue's part of the Quote Registry.
 - `apps/api/src/venues/meteora/chain.ts`: the venue's reads of the chain, and the one sender of its own transactions.
 - `apps/api/src/venues/meteora/later.ts`: what is not built yet, each method with the slice that replaces it.
@@ -108,5 +108,6 @@ Not measured: the same on Surfpool, the runtime whose metering is devnet's.
 
 ## History
 
+- 2026-12-10, issue #16: the venue answers the Indexer's poll with the registry's configs (`follow.ts`), carries a Graduation's sender, and reads where a coin stands without sending anything while the keeper is switched off.
 - 2026-12-10, issue #10: built, the tracer bullet. A standard coin paired with SOL is launched, traded, graduated and indexed on Meteora through the API.
 - 2026-12-10, issue #13: the Creator Lock's steps launch, and the keeper's `create_locker` is proven for each.
