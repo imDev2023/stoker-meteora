@@ -237,7 +237,7 @@ The holder list cannot go past 20 accounts without another source than `getToken
 
 The pool backfill's window: `POOL_BACKFILL_SECONDS` in `apps/api/wrangler.jsonc`, once for each environment.
 
-How often the poll reads: `INDEXER_POLL_SECONDS` in `apps/api/wrangler.jsonc`, once for each environment; unset, it is 900.
+How often the poll reads: add `INDEXER_POLL_SECONDS` to the API's vars, once for each environment of its wrangler file, and deploy; unset, as today, it is `INDEXER_POLL_DEFAULT_SECONDS` in `apps/api/src/env.ts`, 900.
 A shorter interval indexes an undelivered transaction sooner and costs the node one call per followed account each time, whether anything is new or not.
 With more accounts than `FOLLOWED_PER_RUN` times the interval in minutes (375 at the defaults), each account simply waits longer than the interval; raise `FOLLOWED_PER_RUN` in `apps/api/src/poll.ts` before lengthening the interval.
 
