@@ -2,7 +2,7 @@
 // (apps/api/src/index.ts), which picks a run's jobs by comparing the expression that fired as text. Until
 // stoker-meteora #39 nothing compared the two: a list that differed would have stopped the Reward Engine, the Fee
 // Collector or the Burn on a deployed Worker with no test failing, since the suites pass their own copies of the
-// expressions to `/__scheduled?cron=`. `scripts/cron-list.mjs` holds them together in the lint; proven here on the
+// expressions to `/__scheduled?cron=`. `scripts/checks/cron-list.mjs` holds them together in the lint; proven here on the
 // repository's own files and on copies that differ.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ function lint(change: { wrangler?: (text: string) => string; handler?: (text: st
       const text = readFileSync(join(REPO, file), "utf8");
       writeFileSync(join(root, file), edit ? edit(text) : text);
     }
-    const run = spawnSync(process.execPath, [join(REPO, "scripts", "cron-list.mjs"), "--root", root], { encoding: "utf8" });
+    const run = spawnSync(process.execPath, [join(REPO, "scripts", "checks", "cron-list.mjs"), "--root", root], { encoding: "utf8" });
     return { status: run.status, said: run.stdout + run.stderr };
   } finally {
     rmSync(root, { recursive: true, force: true });

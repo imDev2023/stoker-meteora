@@ -531,7 +531,7 @@ async function graduationWatch(env: Bindings, db: ReturnType<typeof createDb>["d
 }
 
 /**
- * The Cron Triggers in wrangler.jsonc, which `pnpm lint` holds to this list (scripts/cron-list.mjs). A run with no
+ * The Cron Triggers in wrangler.jsonc, which `pnpm lint` holds to this list (scripts/checks/cron-list.mjs). A run with no
  * cron (a bare GET /__scheduled in tests) does every job.
  */
 const CRONS = { graduationWatch: "* * * * *", quoteRegistry: "*/5 * * * *", feeCollector: "15 * * * *", rewardRounds: "*/10 * * * *", burn: "45 * * * *" } as const;

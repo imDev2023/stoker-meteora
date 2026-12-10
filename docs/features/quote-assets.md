@@ -80,7 +80,7 @@ The refresh and the curve rules:
 | The smallest raw target a curve can track | `MIN_TARGET_RAW` in the same file | 10,000 raw units | a code change |
 | The largest raw target | `U64_MAX` in the same file, with the band's top | the band's top must fit a u64 | fixed by LaunchLab |
 | Rule writes in one run | `QUOTE_RULE_WRITES_MAX`, a var; its default is `QUOTE_RULE_WRITES_DEFAULT` in `apps/api/src/env.ts` | 120 by default (devnet); 1000 in the local block of `apps/api/wrangler.jsonc` | the owner, by a deploy |
-| Transactions in flight at once, and a transaction's size | `PARALLEL_SENDS` and `TX_MAX_BYTES` in `apps/api/src/quotes/registry.ts` | 4 and 1,232 bytes | a code change |
+| Transactions in flight at once, and a transaction's size | `PARALLEL_SENDS` and `TX_MAX_BYTES` in `apps/api/src/venues/launchlab/quotes.ts` | 4 and 1,232 bytes | a code change |
 | The rule groups | `RULE_GROUP` in `packages/chain/src/shape.ts` | 0 standard, 1 Reward Launch | never, for rules already written |
 | The shape every group pins | `LAUNCH_SHAPE` in `packages/chain/src/shape.ts` | owned by `docs/features/launch.md` | see that record |
 | Who signs rule writes | the PlatformConfig's `curve_rule_manager` on chain, set once by the cold admin key (`tools/mainnet/platform-config.ts`) | the operations wallet | the admin key alone |

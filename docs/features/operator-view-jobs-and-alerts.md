@@ -210,7 +210,7 @@ Tools:
 - `tools/stack/src/index.ts` - the throwaway stack: the alert sink (`startAlertSink`, a local HTTP server that keeps every JSON body posted to it and lists them on `GET`; its address is `alertSinkUrl` and the API's `ALERT_WEBHOOK_URL`), the stack's fixed operator token, the five cron constants tests pass to `/__scheduled?cron=`, and `--test-scheduled`.
 - `tools/stack/src/stand-ins.ts` - `pnpm stand-ins` for local development: Turbo and Jupiter only, no alert sink, so a dev API without `ALERT_WEBHOOK_URL` only logs its alerts.
 - `tools/mainnet/fee-change.ts` - announces a fee change as the operator and, where the admin is a file keypair (the local chain, a devnet rehearsal), applies it.
-- `scripts/cron-list.mjs` - the lint check that holds the cron expressions together: `CRONS` in `apps/api/src/index.ts`, every `triggers.crons` of `apps/api/wrangler.jsonc` (an environment without one inherits the top level's) and the stack's `*_CRON` constants; `--root <dir>` checks another folder's three files.
+- `scripts/checks/cron-list.mjs` - the lint check that holds the cron expressions together: `CRONS` in `apps/api/src/index.ts`, every `triggers.crons` of `apps/api/wrangler.jsonc` (an environment without one inherits the top level's) and the stack's `*_CRON` constants; `--root <dir>` checks another folder's three files.
 
 ## What guards it
 
@@ -242,7 +242,7 @@ UI, `pnpm test:ui`:
 - `tests/ui/src/seo.spec.ts` - `/operator` is `noindex`, disallowed in `robots.txt` and absent from the sitemap.
 - `tests/ui/src/pages.spec.ts` - the reference page has the section "The operator's endpoints".
 - `pnpm lint`, through `apps/web/scripts/api-reference.mjs` - the reference's operator section names every operator endpoint, manual job and alert kind the API has, and nothing the API lacks.
-- `pnpm lint`, through `scripts/cron-list.mjs` - the Cron Triggers of every environment, `CRONS` and the stack's constants hold the same expressions (#39).
+- `pnpm lint`, through `scripts/checks/cron-list.mjs` - the Cron Triggers of every environment, `CRONS` and the stack's constants hold the same expressions (#39).
 - The operator page has no pixel baseline under `tests/ui/screenshots`.
 
 Not tested:
@@ -268,7 +268,7 @@ Never edit `apps/api`, `packages` or `tools` while a backend run is in progress,
 3. Change the matching constant in `tools/stack/src/index.ts`.
 4. Change the copies listed under "Copies of one figure" below.
 5. Rerun `pnpm test:backend`.
-An expression in the wrangler file that `CRONS` does not know runs nothing but the alert delivery, and one in `CRONS` that the wrangler file lacks never fires: `pnpm lint` fails on either, and on a stack constant `CRONS` does not know (`scripts/cron-list.mjs`, #39), so steps 1 to 3 land together or not at all.
+An expression in the wrangler file that `CRONS` does not know runs nothing but the alert delivery, and one in `CRONS` that the wrangler file lacks never fires: `pnpm lint` fails on either, and on a stack constant `CRONS` does not know (`scripts/checks/cron-list.mjs`, #39), so steps 1 to 3 land together or not at all.
 The tests' own literals and the docs (step 4) are still kept by hand.
 
 **Add a job.**
@@ -305,7 +305,7 @@ Set `FEE_CHANGE_LEAD_SECONDS` in `apps/api/wrangler.jsonc`; on mainnet `config()
 The Budget Table's and the Creator Ladder's announcements use the same lead time, so they move with it.
 
 **Change where alerts go.**
-Set `ALERT_WEBHOOK_URL`, the owner's to set; the body's `text` and `content` fields are in `notify` in `apps/api/src/graduation.ts`.
+Set `ALERT_WEBHOOK_URL`, the owner's to set; the body's `text` and `content` fields are in `post` in `apps/api/src/graduation.ts`.
 Alerts still open when the variable is set are posted by the next delivery pass; ones resolved before it are not.
 
 **Rotate the operator token.**
@@ -320,9 +320,10 @@ There is no switch: remove its call from the `scheduled` handler, or leave unset
 
 Copies of one figure (hazards, none fixed here):
 
-- The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 521, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
-- The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 30, the union in `apps/web/src/lib/api.ts` line 494, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
-- The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all nine in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
+- The five cron expressions: the `crons` of `triggers` in `apps/api/wrangler.jsonc` (top level and `env.devnet`); `CRONS` in `apps/api/src/index.ts`; `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`; the literals in `runScheduledJobs` in `tests/backend/src/graduation.test.ts`, in `tests/backend/src/reward-launch.test.ts`, "has its tax authority given up for good once it graduates, recorded on the coin" and in `tests/backend/src/marks.test.ts`, "calls nothing without TWITTERAPI_API_KEY, on the cron or by hand"; and `docs/agents/run-and-test.md`, under "The dev stack" (the bullet that starts "Scheduled jobs:").
+  The first three are held together by `pnpm lint` since #39 (`scripts/checks/cron-list.mjs`); the tests' literals and the docs are not.
+- The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx`, the union in `runOperatorJob` in `apps/web/src/lib/api.ts`, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
+- The alert kinds: the `kind` enum of `operatorAlerts` in `packages/db/src/schema.ts` and of `OperatorAlert` in `packages/contract/src/index.ts`, and all nine in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
 - `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, the table in `docs/runbooks/mainnet.md`, and a comment in `tools/stack/src/index.ts` ("production uses 300").
 - The fee change's lead "a day ahead on mainnet": the reference's `POST /operator/fees/announce` row and `docs/adr/0019-the-platform-net-and-the-budget-table.md`, beside `FEE_CHANGE_LEAD_SECONDS` and its default.
@@ -368,5 +369,5 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
-- 2026-12-10, #39: the `operations_low` alert and `OPERATIONS_FLOOR_LAMPORTS`, read at the start of every `graduation-watch` run; `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day.
+- 2026-12-10, #39: the `operations_low` alert and `OPERATIONS_FLOOR_LAMPORTS`, read at the start of every `graduation-watch` run; `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/checks/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.

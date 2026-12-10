@@ -1,4 +1,4 @@
-// The Cron Triggers are written in two places that must agree (stoker-meteora #39).
+// Every Cron Trigger of apps/api/wrangler.jsonc is an expression of `CRONS` in the handler, and every one of `CRONS` fires (#39).
 //
 // Cloudflare fires the Worker once for each expression in `triggers.crons` of apps/api/wrangler.jsonc, and the
 // `scheduled` handler picks the jobs to run by comparing that expression, as text, with `CRONS` in
@@ -18,7 +18,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rootArg = process.argv.indexOf("--root");
-const root = rootArg === -1 ? resolve(dirname(fileURLToPath(import.meta.url)), "..") : resolve(process.argv[rootArg + 1]);
+const root = rootArg === -1 ? resolve(dirname(fileURLToPath(import.meta.url)), "../..") : resolve(process.argv[rootArg + 1]);
 const WRANGLER = "apps/api/wrangler.jsonc";
 const HANDLER = "apps/api/src/index.ts";
 const STACK = "tools/stack/src/index.ts";

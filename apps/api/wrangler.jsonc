@@ -78,7 +78,7 @@
   },
   // Scheduled jobs: five crons for sixteen jobs, every minute, every five, every ten, and at 15 and 45 past the hour
   // (`CRONS` and `scheduled` in src/index.ts say which job runs on which, and `pnpm lint` fails when this list, the
-  // devnet environment's below or `CRONS` differs from the others: scripts/cron-list.mjs). Locally,
+  // devnet environment's below or `CRONS` differs from the others: scripts/checks/cron-list.mjs). Locally,
   // `wrangler dev --test-scheduled` runs one cron's jobs on GET /__scheduled?cron=<the cron>, and on a bare GET the
   // jobs of all five.
   "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
