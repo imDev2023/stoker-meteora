@@ -3,18 +3,18 @@
 // the trader's account and what reaches it.
 import { HTTPException } from "hono/http-exception";
 import { ComputeBudgetProgram, PublicKey } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import BN from "bn.js";
-import { LAUNCH_SHAPE, rewardTaxFee, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
+import { LAUNCH_SHAPE, minAmountOut, rewardTaxFee, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
 import {
-  curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolSwapIx, poolTakesSwaps, quoteCurveTrade, quotePoolSwap,
-  sqrtPriceToPrice,
-  type CurveKeys,
+  curveBuyExactOutIx, curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolBuyExactOutIx, poolSwapIx, poolTakesSwaps,
+  quoteCurveBuyExactOut, quoteCurveTrade, quotePoolBuyExactOut, quotePoolSwap, sqrtPriceToPrice,
+  type CurveKeys, type FeeSplit,
 } from "@launchpad/chain/meteora";
 import type { HolderKind, TradeSide } from "@launchpad/contract";
 import { quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
-import type { CoinRef, MarketQuote, ReferralPlan, TradeMarket, VenueContext } from "../venue";
+import type { CoinRef, ExactBuy, MarketQuote, ReferralPlan, Skipped, TradeMarket, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./chain";
 
 /**
@@ -24,12 +24,35 @@ import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./c
  */
 const TRADE_COMPUTE_UNITS = 200_000;
 
-/** A referral here pays nothing yet: the fees slice brings DBC's own referral account (ADR 0031). */
-const noReferral = (referrer: PublicKey): ReferralPlan => ({
+/**
+ * A referral on a curve (ADR 0031): DBC itself pays a referred trade's referrer, out of Meteora's own part of the fee,
+ * into the referrer's account of the Quote Asset. The trader pays what an unreferred trade pays and the platform
+ * collects the same; the rate is the program's, never a setting of ours (`REFERRAL_SHARE_BPS` is LaunchLab's alone).
+ * `rate` is only a mark here that the trade names the referrer's account.
+ */
+const curveReferral = (fee: FeeSplit) => (referrer: PublicKey): ReferralPlan => ({
+  referrer,
+  rate: new BN(1),
+  referral: { referrer: referrer.toBase58(), applies: true, bps: Math.floor(fee.referral), fee: "0", reason: null },
+});
+
+/** After Graduation no referral is paid, as on every venue: the referral is the curve's (`docs/features/referrals.md`). */
+const noPoolReferral = (referrer: PublicKey): ReferralPlan => ({
   referrer,
   rate: new BN(0),
-  referral: { referrer: referrer.toBase58(), applies: false, bps: 0, fee: "0", reason: "This coin pays no referral fee yet." },
+  referral: { referrer: referrer.toBase58(), applies: false, bps: 0, fee: "0", reason: "This coin trades in its pool now, which pays no referral fee." },
 });
+
+const refers = (referral: ReferralPlan | null) => Boolean(referral && !referral.rate.isZero());
+
+/**
+ * The referrer's account of the Quote Asset, which DBC pays the referral into, and what opens it when the referrer has
+ * none: the trader does, as on LaunchLab (a referrer paid in SOL gets it wrapped there, theirs to unwrap).
+ */
+function referralAccount(keys: Pick<CurveKeys, "quoteMint" | "quoteTokenProgram">, trader: PublicKey, referrer: PublicKey) {
+  const account = getAssociatedTokenAddressSync(keys.quoteMint, referrer, true, keys.quoteTokenProgram);
+  return { account, open: createAssociatedTokenAccountIdempotentInstruction(trader, account, referrer, keys.quoteMint, keys.quoteTokenProgram) };
+}
 
 /** A coin's curve in the keys an instruction names, from the curve's own account. */
 function curveKeys(pool: PublicKey, configAddress: PublicKey, config: ConfigAccount, baseMint: PublicKey, quoteTokenProgram: PublicKey): CurveKeys {
@@ -44,12 +67,12 @@ function curveKeys(pool: PublicKey, configAddress: PublicKey, config: ConfigAcco
 /** A trade as the wallet signs it: the trader's accounts opened, the one swap, and what was opened for it closed. */
 async function prepared(
   { connection }: VenueContext, keys: Pick<CurveKeys, "baseMint" | "baseTokenProgram" | "quoteMint" | "quoteTokenProgram">, trader: PublicKey, side: TradeSide,
-  amountIn: BN, swap: (accounts: { input: PublicKey; output: PublicKey }) => ReturnType<typeof curveSwapIx>,
+  amountIn: BN, swap: (accounts: { input: PublicKey; output: PublicKey }) => ReturnType<typeof curveSwapIx>, opens: ReturnType<typeof curveSwapIx>[] = [],
 ): Promise<PreparedTrade> {
   const accounts = await tradeAccounts(connection, { ...keys, trader, side, amountIn });
   const [input, output] = side === "buy" ? [accounts.quote, accounts.base] : [accounts.base, accounts.quote];
   return steppedTransaction(connection, trader, [
-    { step: "setup", instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: TRADE_COMPUTE_UNITS }), ...accounts.setup] },
+    { step: "setup", instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: TRADE_COMPUTE_UNITS }), ...accounts.setup, ...opens] },
     { step: "trade", instructions: [swap({ input, output })] },
     { step: "cleanup", instructions: accounts.cleanup },
   ]);
@@ -92,8 +115,8 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
     return {
       quoteMint: keys.quoteMint,
       quoteTokenProgram: keys.quoteTokenProgram,
-      referral: noReferral,
-      price: (side, amount): MarketQuote => {
+      referral: noPoolReferral,
+      price: (side, amount, referral): MarketQuote => {
         const q = quote(() => quotePoolSwap(state, { side, amountIn: amount, slippageBps: 0, currentPoint: now, baseTransferFee: rewardTaxFee(taxBps) }), "pool");
         if (q.amountOut.isZero()) throw new HTTPException(400, { message: "amount is too small to trade" });
         return {
@@ -111,7 +134,7 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
             priceBefore: price(state.sqrtPrice),
             priceAfter: price(q.nextSqrtPrice),
             completesCurve: false,
-            referral: null,
+            referral: referral?.referral ?? null,
           },
           // DAMM v2 holds a swap to the least that must reach the trader's account, the quote's own figure.
           limitFrom: q.amountOut,
@@ -128,9 +151,10 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
   return {
     quoteMint: keys.quoteMint,
     quoteTokenProgram: keys.quoteTokenProgram,
-    referral: noReferral,
-    price: (side, amount): MarketQuote => {
-      const q = quote(() => quoteCurveTrade(curve, config, { side, amountIn: amount, slippageBps: 0, currentPoint: now }), "curve");
+    referral: curveReferral(fee),
+    price: (side, amount, referral): MarketQuote => {
+      const referred = refers(referral);
+      const q = quote(() => quoteCurveTrade(curve, config, { side, amountIn: amount, slippageBps: 0, currentPoint: now, hasReferral: referred }), "curve");
       if (q.amountOut.isZero()) throw new HTTPException(400, { message: "amount is too small to trade" });
       const [quoteFee, baseFee] = side === "buy" ? [q.transferFees.in, q.transferFees.out] : [q.transferFees.out, q.transferFees.in];
       return {
@@ -148,7 +172,8 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
           priceBefore: price(curve.poolState.sqrtPrice),
           priceAfter: price(q.nextSqrtPrice),
           completesCurve: q.completes,
-          referral: null,
+          // What the referrer is paid is inside `fees.raydium`, the venue's part: it is Meteora's that gives it up.
+          referral: referral ? { ...referral.referral, fee: q.fees.referral.toString() } : null,
         },
         // DBC holds a trade to the least that must reach the trader's account, a coin's tax already withheld: the
         // quote's own figure (proven on the local chain, `tests/backend/src/meteora-tracer.test.ts`).
@@ -156,9 +181,14 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
         // A buy is sent with what the trader offered, never with the lesser amount a completing buy is charged: it is
         // a partial fill, which takes only what the curve has left, and an amount cut to the quote could fall a raw
         // unit short of completing the curve. The wrapped SOL it does not use comes back when its account closes.
-        prepare: (trader, _charged, min) =>
-          prepared(ctx, keys, trader, side, amount, (a) =>
-            curveSwapIx(keys, { trader, inputTokenAccount: a.input, outputTokenAccount: a.output, side, amountIn: amount, minimumAmountOut: min })),
+        prepare: (trader, _charged, min) => {
+          const paid = referred ? referralAccount(keys, trader, referral!.referrer) : null;
+          return prepared(
+            ctx, keys, trader, side, amount,
+            (a) => curveSwapIx(keys, { trader, inputTokenAccount: a.input, outputTokenAccount: a.output, side, amountIn: amount, minimumAmountOut: min, referralTokenAccount: paid?.account ?? null }),
+            paid ? [paid.open] : [],
+          );
+        },
       };
     },
     prepareRoutedBuy: noRoutedBuy(quoteSymbol),
@@ -173,6 +203,75 @@ function quote<T>(work: () => T, where: "curve" | "pool"): T {
     console.warn(`a ${where} quote was refused`, e);
     throw new HTTPException(400, { message: `amount is more than the ${where} can trade` });
   }
+}
+
+/** What a buy by a wallet of ours may use, as a trader's: the exact-out swap costs what an exact-in one does. */
+const limit = () => ComputeBudgetProgram.setComputeUnitLimit({ units: TRADE_COMPUTE_UNITS });
+
+/**
+ * A buy of an exact number of coins in the coin's own market, by a wallet of ours: what `budget` of the Quote Asset
+ * buys at the current price, less the slippage allowance, on the curve before Graduation and in the pool after. Both
+ * programs have an exact-out swap, which takes no more than the budget and delivers that number of coins or fails.
+ * Skipped, with the reason, when the market cannot take a buy right now.
+ */
+export async function planExactBuy({ db, connection }: VenueContext, coin: CoinRef, buyer: PublicKey, budget: BN, slippageBps: number): Promise<ExactBuy | Skipped> {
+  const pool = new PublicKey(coin.pool);
+  const loaded = await loadCurve(connection, pool);
+  if (!loaded) throw new Error(`launch ${coin.mint} has no curve account at ${coin.pool}`);
+  const { curve, config, configAddress } = loaded;
+  const step = graduationStep(curve);
+  if (step === "locker" || step === "migration") return { skipped: "the curve sold out and the coin is moving to its pool" };
+  const [asset] = await db.select({ tokenProgram: quoteAssets.tokenProgram }).from(quoteAssets).where(eq(quoteAssets.mint, config.quoteMint.toBase58())).limit(1);
+  if (!asset) throw new Error(`launch ${coin.mint} is paired with ${config.quoteMint.toBase58()}, which is not in the Quote Registry`);
+  const keys = curveKeys(pool, configAddress, config, curve.poolState.baseMint, new PublicKey(asset.tokenProgram));
+  const taxBps = config.transferFeeFlag === 1 ? config.transferFeeBasisPoints : 0;
+  const now = await chainTime(connection);
+  const bought = { decimals: LAUNCH_SHAPE.decimals, tokenProgram: keys.baseTokenProgram, taxed: taxBps > 0 };
+  // The Quote Asset comes from the wallet's own account of it, SOL through a wrapped-SOL account that lives inside the
+  // transaction and is funded with the whole budget: closing it hands back what the buy did not take.
+  const paidFrom = (destination: PublicKey) => tradeAccounts(connection, { ...keys, trader: buyer, side: "buy", amountIn: budget, baseAccount: destination });
+  const priced = <T>(work: () => T): T | null => {
+    try {
+      return work();
+    } catch {
+      return null;
+    }
+  };
+
+  if (step === "selling") {
+    const forBudget = priced(() => quoteCurveTrade(curve, config, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now }));
+    const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
+    if (!coins || coins.isZero()) return { skipped: "the pot buys no coins at the curve's price" };
+    const exact = priced(() => quoteCurveBuyExactOut(curve, config, { amountOut: coins, currentPoint: now }));
+    if (!exact) return { skipped: "the curve has no coins left to sell" };
+    if (exact.amountIn.gt(budget)) return { skipped: "the pot is too small to buy an exact number of coins within it" };
+    return {
+      venue: "curve", market: pool, coins, ...bought,
+      instructions: async (destination) => {
+        const a = await paidFrom(destination);
+        return [limit(), ...a.setup, curveBuyExactOutIx(keys, { trader: buyer, inputTokenAccount: a.quote, outputTokenAccount: destination, amountOut: coins, maximumAmountIn: budget }), ...a.cleanup];
+      },
+    };
+  }
+
+  const graduated = graduatedPoolKeys(keys);
+  const state = await loadGraduatedPool(connection, graduated.pool);
+  if (!state) throw new Error(`launch ${coin.mint} is graduated but has no pool at ${graduated.pool.toBase58()}`);
+  if (!poolTakesSwaps(state, now)) return { skipped: "the pool is not open for trading right now" };
+  const tax = rewardTaxFee(taxBps);
+  const forBudget = priced(() => quotePoolSwap(state, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now, baseTransferFee: tax }));
+  const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
+  if (!coins || coins.isZero()) return { skipped: "the pot buys no coins at the pool's price" };
+  const exact = priced(() => quotePoolBuyExactOut(state, { amountOut: coins, currentPoint: now, baseTransferFee: tax }));
+  if (!exact) return { skipped: "the pool holds too few coins" };
+  if (exact.amountIn.gt(budget)) return { skipped: "the pot is too small to buy an exact number of coins within it" };
+  return {
+    venue: "pool", market: graduated.pool, coins, ...bought,
+    instructions: async (destination) => {
+      const a = await paidFrom(destination);
+      return [limit(), ...a.setup, poolBuyExactOutIx(graduated, { trader: buyer, inputTokenAccount: a.quote, outputTokenAccount: destination, amountOut: coins, maximumAmountIn: budget }), ...a.cleanup];
+    },
+  };
 }
 
 /**

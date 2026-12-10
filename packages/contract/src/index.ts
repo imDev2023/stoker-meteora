@@ -322,6 +322,41 @@ export type LaunchList = z.infer<typeof LaunchList>;
 export const ApiError = z.object({ error: z.string(), details: z.unknown().optional() });
 export type ApiError = z.infer<typeof ApiError>;
 
+/**
+ * The fee model of the venue new coins launch on (ADR 0031), every figure read from that venue's chain accounts, in
+ * basis points of a trade unless a line says otherwise. A page that states a fee draws it from here.
+ */
+export const FeeModel = z.object({
+  /** The venue the figures are of: where new coins launch. A coin that launched earlier, on another venue, keeps that venue's fees, which its own quotes state. */
+  venue: LaunchVenue,
+  /**
+   * A trade on a curve: all a trader pays (`traderBps`), the venue's own part of it (`venueBps`: Raydium's fee on
+   * LaunchLab, Meteora's fifth on DBC), what the platform collects (`platformBps`, the Platform Fee, which a Creator's
+   * share is a share of), and the on-chain Creator Fee, 0 on our platform (ADR 0009).
+   */
+  curve: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number(), creatorBps: z.number() }),
+  /** A trade in the pool a coin graduates into: all a trader pays, the venue's part, and what the platform collects. */
+  pool: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number() }),
+  /**
+   * What a referred curve trade pays its referrer, where the Quote Asset allows one, and who gives it up: the `trader`
+   * pays it on top (LaunchLab's share fee), or the `venue` pays it out of its own part and the trader pays nothing more
+   * (Meteora).
+   */
+  referral: z.object({ bps: z.number(), paidBy: z.enum(["trader", "venue"]) }),
+  /** What the venue keeps beside its part of each trade. */
+  venueKeeps: z.object({
+    /** Its part of every trading fee, in basis points of the fee, where that is one figure (2000 on Meteora, a fifth); null where its fee is a rate of its own (LaunchLab). */
+    feeShareBps: z.number().nullable(),
+    /** Its part of the liquidity a Graduation moves into the pool, both sides (20 on Meteora, 0.2%); 0 where it takes none. */
+    graduationLiquidityBps: z.number(),
+    /** Its part of what a curve raised above its Graduation Target, in basis points of that surplus; 0 where there is none. */
+    graduationSurplusShareBps: z.number(),
+    /** Whether, on a taxed coin, it also keeps the tax rate's share of the raise at Graduation (Meteora: the pool's coins pay the coin's own tax on the way in). */
+    taxedRaiseShare: z.boolean(),
+  }),
+});
+export type FeeModel = z.infer<typeof FeeModel>;
+
 /** Client-visible platform facts, so clients never hard-code them. */
 export const PlatformInfo = z.object({
   cluster: z.enum(["localnet", "devnet", "mainnet"]),
@@ -380,8 +415,13 @@ export const PlatformInfo = z.object({
    * Flywheel, the trader programs and the treasury, as the version in force and any announced for later.
    */
   budgetTable: PublishedBudgetTable,
-  /** What a referred curve trade pays its referrer, in basis points, where the Quote Asset allows a share fee. */
+  /** What a referred curve trade pays its referrer, in basis points, where the Quote Asset allows one: `feeModel.referral.bps`. */
   referralShareBps: z.number().int(),
+  /**
+   * The same fees in words no venue owns, with what the venue keeps beside its part of each trade. The older fields
+   * above carry each venue's figures under LaunchLab's names; this is what a new reader should use.
+   */
+  feeModel: FeeModel,
   /** Where buys paid with SOL on a Launch paired with anything else get their Quote Asset; null when this deployment has no route. */
   solRoute: SolRouteSource.nullable(),
   /** How much less of the Quote Asset than the price gives such a swap may deliver before the buy fails, in basis points: the route's slippage limit, fixed. */

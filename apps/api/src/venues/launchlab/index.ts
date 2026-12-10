@@ -37,6 +37,7 @@ export const launchlab: Venue = {
   decode,
   // Only Raydium's migrate wallet graduates a LaunchLab curve, and its crank does so within seconds.
   sendsGraduation: false,
+  curveClaims: "per-quote-asset",
   graduate,
   feeClaims,
   decodeRevenue,

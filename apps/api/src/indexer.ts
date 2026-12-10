@@ -10,6 +10,7 @@ import { watchAddresses } from "./helius";
 import { insertTrade, openMarket } from "./market";
 import { relabelQuoteMints } from "./quotes/labels";
 import { recordPlatformFees } from "./routes/operator";
+import { fetchRawTransaction } from "./transactions";
 import { allVenues, type CurveTradeIndexed, type GraduationIndexed, type LaunchIndexed, type PlatformFeesChanged, type PoolTradeIndexed } from "./venues";
 
 export type IndexResult = { launched: number; traded: number; graduated: number; airdropped: number };
@@ -333,20 +334,4 @@ async function indexPoolTrade(db: Db, e: PoolTradeIndexed) {
   return Number(inserted);
 }
 
-/** Fetches one transaction in the same JSON shape Helius raw webhooks deliver. */
-export async function fetchRawTransaction(rpcUrl: string, signature: string): Promise<RawTransaction | null> {
-  const res = await fetch(rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "getTransaction",
-      params: [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }],
-    }),
-  });
-  if (!res.ok) throw new Error(`RPC getTransaction failed: ${res.status}`);
-  const body = (await res.json()) as { result: RawTransaction | null; error?: { message: string } };
-  if (body.error) throw new Error(`RPC getTransaction failed: ${body.error.message}`);
-  return body.result;
-}
+export { fetchRawTransaction };

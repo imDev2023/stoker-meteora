@@ -28,17 +28,20 @@ const time = (blockTime: number | null) => new Date((blockTime ?? Math.floor(Dat
 
 /**
  * Writes the revenue a confirmed transaction moved to the Ledger. Pool fees and Fee Key collections are tied to the
- * graduated coin whose pool paid them. Idempotent: an entry already recorded is left as it is. Returns the new entries.
+ * graduated coin whose pool paid them, and on a venue that claims its curves one by one, a curve's fees and its
+ * surplus to the coin whose curve it is. Idempotent: an entry already recorded is left as it is. Returns the new entries.
  */
 export async function recordRevenue(db: Db, ctx: RevenueContext, raw: RawTransaction) {
   const movements = decodeRevenue(raw, ctx);
   if (movements.length === 0) return 0;
   const pools = [...new Set(movements.flatMap((m) => (m.pool ? [m.pool.toBase58()] : [])))];
-  const launchOf = new Map(
-    pools.length
-      ? (await db.select({ pool: graduations.pool, mint: graduations.mint }).from(graduations).where(inArray(graduations.pool, pools))).map((g) => [g.pool, g.mint])
-      : [],
-  );
+  const curvesPaid = [...new Set(movements.flatMap((m) => (m.curve ? [m.curve.toBase58()] : [])))];
+  // The coin a movement is tied to: the one whose graduated pool paid it, or whose curve did.
+  const launchOf = new Map([
+    ...(pools.length ? (await db.select({ pool: graduations.pool, mint: graduations.mint }).from(graduations).where(inArray(graduations.pool, pools))).map((g): [string, string] => [g.pool, g.mint]) : []),
+    ...(curvesPaid.length ? (await db.select({ pool: launches.pool, mint: launches.mint }).from(launches).where(inArray(launches.pool, curvesPaid))).map((l): [string, string] => [l.pool, l.mint]) : []),
+  ]);
+  const paidBy = (m: RevenueMovement) => m.pool ?? m.curve ?? null;
   const inserted = await db
     .insert(ledgerEntries)
     .values(
@@ -51,7 +54,7 @@ export async function recordRevenue(db: Db, ctx: RevenueContext, raw: RawTransac
         amount: m.amount.toString(),
         source: m.source.toBase58(),
         destination: m.destination.toBase58(),
-        launchMint: m.pool ? (launchOf.get(m.pool.toBase58()) ?? null) : null,
+        launchMint: launchOf.get(paidBy(m)?.toBase58() ?? "") ?? null,
         slot: m.slot,
         blockTime: time(m.blockTime),
       })),

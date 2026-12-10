@@ -1,14 +1,15 @@
 import { Connection, PublicKey, SendTransactionError, type Keypair, type TransactionInstruction } from "@solana/web3.js";
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { readTokenHoldings, signedTransaction, sweepInstructions, WSOL_MINT } from "@launchpad/chain";
-import { jobTransactions, ledgerEntries, type Db } from "@launchpad/db";
+import { jobTransactions, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction } from "../indexer";
 import { JobFailure } from "../jobs";
 import { rewardPotLamports } from "../rewards/sales";
-import { reservedLamports, REVENUE_KINDS } from "./budget";
-import { creatorMoney, creatorPaid, unforwarded } from "./creatorShares";
+import { reservedLamports } from "./budget";
+import { creatorMoney, unforwarded } from "./creatorShares";
 import { withholdGraduationFees, type Withheld } from "./graduationFee";
+import { revenueHeld } from "./held";
 import { recordCreatorTiers, type TierReached } from "./ladder";
 import { recordRevenue, revenueContext, type RevenueContext } from "./ledger";
 import { valuer } from "./value";
@@ -49,6 +50,9 @@ export type CollectorSummary = {
  * - the creator fee of every pool our Launches graduated into, where our platform is the pool creator;
  * - the LP fees of the locked positions the operations wallet holds the Fee Keys of, a bounded number of them a run:
  *   those whose pool has traded since the run last looked at them.
+ * On Meteora (`venues/meteora/fees.ts`, ADR 0031), coin by coin and a bounded number a run:
+ * - a curve's trading fees, and with the last of them a Graduation's surplus;
+ * - the fees of the one locked position a graduated coin's liquidity is.
  * A failed transaction does not stop the others; the run then fails with its summary, for the operator.
  */
 export async function collectFees({ db, cfg, operations }: CollectorDeps): Promise<CollectorSummary> {
@@ -80,6 +84,7 @@ export async function collectFees({ db, cfg, operations }: CollectorDeps): Promi
     for (let next = await claims.next(); ; next = await claims.next()) {
       if (next.done) {
         summary.positionsLeftForLater += next.value.positionsLeftForLater;
+        summary.leftToGrow += next.value.leftToGrow ?? 0;
         break;
       }
       const claim = next.value;
@@ -123,20 +128,8 @@ async function sweep(
 ) {
   const ops = operations.publicKey;
   const creators = await creatorMoney(db);
-  // Revenue still in the wallet per token: collected, less what was swept and what has left for Creators (ADR 0011).
-  const unswept = await db
-    .select({
-      mint: ledgerEntries.assetMint,
-      amount: sql<string>`sum(case when ${ledgerEntries.kind} = 'sweep' or ${creatorPaid} then -${ledgerEntries.amount} else ${ledgerEntries.amount} end)::text`,
-    })
-    .from(ledgerEntries)
-    // Solana's alone: an EVM chain's revenue is paid to its Admin on that chain, never into the operations wallet (#254).
-    .where(and(eq(ledgerEntries.chain, "solana"), or(inArray(ledgerEntries.kind, [...REVENUE_KINDS, "sweep"]), creatorPaid), ne(ledgerEntries.assetMint, WSOL)))
-    .groupBy(ledgerEntries.assetMint)
-    .orderBy(sql`min(${ledgerEntries.slot})`, ledgerEntries.assetMint);
-  const owed = new Map(
-    unswept.map((r): [string, bigint] => [r.mint, BigInt(r.amount) - unforwarded(creators, r.mint)]).filter(([, amount]) => amount > 0n),
-  );
+  // Revenue still in the wallet per token (`revenueHeld`), less what is the Creators' and not forwarded yet.
+  const owed = new Map([...(await revenueHeld(db))].map(([mint, amount]): [string, bigint] => [mint, amount - unforwarded(creators, mint)]).filter(([, amount]) => amount > 0n));
   const held = await readTokenHoldings(connection, ops, [...owed.keys()].map((m) => new PublicKey(m)));
   const tokens = held
     .map((t) => ({ ...t, amount: t.amount < owed.get(t.mint.toBase58())! ? t.amount : owed.get(t.mint.toBase58())! }))
