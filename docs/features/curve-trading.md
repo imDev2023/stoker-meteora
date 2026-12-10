@@ -211,7 +211,7 @@ The Burn and the Flywheel take their routes from the same `solRoutes`, so they l
 Switching the source to Jupiter: set `SOL_ROUTE_SOURCE` to `jupiter`, drop `SOL_ROUTE_POOLS`, and first run `tools/mainnet/jupiter-route.ts` against mainnet (`docs/runbooks/mainnet.md`).
 Hazard, repeated figure: Jupiter's host is `JUPITER_API` in `packages/chain/src/jupiter.ts` and is written again in `apps/api/src/quotes/pricing.ts` and `tools/localnet/src/snapshot.ts`, which also pick the free host when there is no key while the swap never does.
 
-A new local route pool: add it to `LOCAL_SOL_ROUTES` in `tools/localnet/src/routes.ts`; its accounts must be in the Platform Lookup Table or the routed buy will not fit a transaction.
+A new local route pool: add its Quote Asset and the SOL it holds to `LOCAL_SOL_ROUTES` in `tools/localnet/src/routes.ts`; the asset needs a price in `LOCAL_QUOTE_PRICES_USD`, which the pool's other reserve is worked out from, and its accounts must be in the Platform Lookup Table or the routed buy will not fit a transaction.
 
 A new refusal or a changed sentence: `apps/api/src/routes/trades.ts`; `tests/backend/src/pay-with-sol.test.ts` and `tests/ui/src/pay-with-sol.spec.ts` hold two of the sentences word for word.
 

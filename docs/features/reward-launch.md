@@ -84,7 +84,6 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - `tests/ui/src/rewards.spec.ts`: a Creator launches a Reward Launch on the form and the coin page says so.
 - `tests/ui/src/taxedCoins.spec.ts`: the trade panel names the coins that reached or left the wallet, and the About's First Buy is the share the summary promised.
 - The Indexer ignoring a taxed coin at a rate we do not offer: not tested.
-- The `reward_tax_unlocked` alert, raised when a graduated coin's authority is held by someone else: not tested.
 - The harvest of more than 20 accounts in batches: not tested.
 - LaunchLab refusing a rate above 5%: not tested.
 

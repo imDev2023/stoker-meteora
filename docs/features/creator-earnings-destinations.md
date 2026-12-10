@@ -103,7 +103,7 @@ The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Sup
 | The minimum holding for a Holder Dividend | The Reward Round rules version in force (`rulesInForce` in `apps/api/src/rewards/engine.ts`) | Per rules version | The operator, by announcing a rules version |
 | When rules run, and when earnings rounds are paid | Crons `15 * * * *` and `*/10 * * * *` in `apps/api/wrangler.jsonc` and `CRONS` in `apps/api/src/index.ts` | Hourly, and every ten minutes | The owner |
 | The burn destination on the Ledger | `BURN_DESTINATION` in `apps/api/src/burn/decode.ts` | The tests read it as the system program's default address | A code change |
-| EVM: the Destination contracts | `destinations` in `EVM_DEPLOYMENTS` (`apps/api/wrangler.jsonc`, `env.devnet`) | Three addresses for `holders`, `burn`, `liquidity` on `robinhood-testnet` | The owner; the lint holds the block to `packages/evm/deployments/46630.json` |
+| EVM: the Destination contracts | `destinations` of a deployment in `EVM_DEPLOYMENTS`, which no block of `apps/api/wrangler.jsonc` sets since #34 (stoker's rehearsal block was taken out of `env.devnet`) | None in this project's settings; stoker's record `packages/evm/deployments/46630.json` holds three addresses for `holders`, `burn`, `liquidity` on `robinhood-testnet` | The owner; the lint holds the block to `packages/evm/deployments/46630.json` |
 | EVM: the Keeper's least | `keeperMinLamports` on a deployment, else `CREATOR_FORWARD_MIN_LAMPORTS` | Not set in the devnet block | The owner |
 
 ## Where the code lives

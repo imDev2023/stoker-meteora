@@ -89,3 +89,13 @@ The text is the original's, one sentence a line.
 - A round's snapshot and every Holding Check read balances from `evm_transfers` at the chain Indexer's saved cursor, never past it: the cursor is saved only after a block is fully written, the transfers of a coin launched mid-range included, so a block at or below it is whole.
 - A posted Round Root is recomputed from the same index (`roots.ts`); anything that changes how balances or lots are derived (`holdings.ts`, `weights.ts`, `HOLDING_DAY_SECONDS`, the rules' scaling to 18 decimals) changes every later recomputation, and a root posted before the change raises `round_root_mismatch`. Change them only with no round in its Round Delay.
 - Only the Indexer writes `evm_transfers`; it holds the Indexer's lease like every other writer of a chain's coins.
+
+## Met on stoker-meteora #34 (2026-12-10)
+
+- A method the web sends from a browser to the API must be in the CORS rule's `allowMethods` (`apps/api/src/index.ts`): the operator page's `PUT` of the region gates was refused by every browser's preflight from the day it landed (stoker#154, 2026-11-02) while the backend test's own `PUT` passed, since a plain HTTP client asks nothing first.
+  A test of something a browser does across origins sends the preflight itself: `OPTIONS` with `origin` and `access-control-request-method` (`tests/backend/src/region.test.ts`).
+- The CORS middleware answers every `OPTIONS` request itself, so no route, no database connection and no rate limit ever sees one.
+- `notified_at` on an alert means it reached the webhook, nothing else: with no `ALERT_WEBHOOK_URL` a delivery pass logs the open alerts and marks nothing, so they are posted once the variable is set.
+  An alert kind that inserts and does nothing on conflict (`graduation_stuck`, `reward_tax_unlocked`, `reward_round_stalled`) needs its resolution written beside its raise: `reward_tax_unlocked` had none, and one coin would have kept the open count above zero for good.
+- A caller that must answer with the run it made asks `settleJob` (`apps/api/src/jobs.ts`), never "the job's newest run": a Cron Trigger or another request can start a run of the same job between the failure and the read.
+- The paths with their own authentication (`UNMETERED` in `apps/api/src/apiKeys.ts`) are passed on before any API key is looked at; a new path that must never be cut off by a limit joins that expression, and a new endpoint that builds a transaction for a wallet ends in `/prepare` or joins `PREPARE`.
