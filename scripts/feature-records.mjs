@@ -44,7 +44,8 @@ function indexRow(text, { template = false } = {}) {
   const oneLine = field(2, ONE_LINE);
   const venue = field(3, VENUE);
   if (oneLine && oneLine.length > ONE_LINE_MAX) problems.push(`its "- ${ONE_LINE}:" line is ${oneLine.length} characters, more than the ${ONE_LINE_MAX} a line of the index may be`);
-  if ((lines[1] ?? "") !== "" || (lines[4] ?? "") !== "") problems.push("its title and its two index lines are not set apart by a blank line each");
+  // Said only of a record that has both lines: without one, every line below it is a line too high.
+  if (oneLine && venue && (lines[1] !== "" || (lines[4] ?? "") !== "")) problems.push("its title and its two index lines are not each followed by a blank line");
   return { name, oneLine, venue, problems };
 }
 
