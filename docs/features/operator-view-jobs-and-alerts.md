@@ -66,6 +66,7 @@ Each job's own record covers what it does; this record covers only how it is run
 | `evm-rewards` | Each EVM chain's Reward Engine and Round Roots | yes |
 
 A manual run answers 200 with the run (which may be `skipped`), or 500 with the failed run.
+The run answered is the one the request made, by its id, whatever other run of the job started meanwhile.
 `?fail=simulated` on any manual run makes it fail on purpose, so the operator can see the alert path work end to end.
 
 ### The alerts
@@ -74,7 +75,7 @@ A manual run answers 200 with the run (which may be `skipped`), or 500 with the 
 | --- | --- | --- | --- |
 | `job_failed` | the job's name | `apps/api/src/jobs.ts`, when a run throws | the next successful run of that job (same file) |
 | `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no migration found on chain | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
-| `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a graduated Reward Launch's tax authority is not the Operations Wallet | nothing in the code resolves it |
+| `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a graduated Reward Launch's tax authority is not the Operations Wallet | the same job, on the run that records the coin's tax as final: locked by the Operations Wallet once it holds the authority, or found already given up |
 | `reward_round_stalled` | the round's id | `apps/api/src/rewards/engine.ts`, for a round still `paying` an hour after it opened | the same function, once the round is no longer `paying` |
 | `indexer_skipped` | the chain | `apps/api/src/chains/evm/indexer.ts`, while any transaction is set aside and not yet written; the message carries the count | the same function, when none is left (a later run or a replay wrote them) |
 | `indexer_behind` | the chain | `apps/api/src/chains/evm/indexer.ts`, when a run ends further behind the chain's head than the deployment allows | a run that ends within the limit |
@@ -88,7 +89,8 @@ How an alert lives:
 - `graduation_stuck`, `reward_tax_unlocked` and `reward_round_stalled` insert and do nothing on conflict: the first message stays, and a resolved row is never reopened.
 - Delivery is `notifyPending` in `apps/api/src/graduation.ts`: every open alert with no `notified_at` is claimed (marked notified) first, written to the log, then posted; a post that fails or answers a non-2xx status releases the claim, and the next run tries again.
 - The post is JSON with `text` and `content` (both the message, for Slack-style and Discord-style webhooks) and `alert` (`kind`, `subject`, `message`, `raisedAt`).
-- Without `ALERT_WEBHOOK_URL` an alert is logged and marked notified, so setting the variable later does not post alerts raised before it.
+- Without `ALERT_WEBHOOK_URL` nothing is claimed: each delivery pass writes the open alerts to the log and leaves them owed, so the first pass after the variable is set posts every alert still open (since #34; before it they were marked notified, and a webhook named later never got them).
+  An API with no webhook therefore repeats each open alert in its log on every pass, every minute on a deployed Worker.
 - Delivery runs at the end of every `scheduled` invocation, after the `indexer` job on the every-minute cron, after every manual job run, after an Indexer replay, and inside the graduation watch when a Launch was waiting.
 - A resolved alert stays in the table as the record; `GET /v1/operator/alerts` answers the newest 200 rows by `raised_at`, open and resolved.
 
@@ -145,8 +147,8 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 | The alert kinds | The `kind` column's enum in `packages/db/src/schema.ts` | Eight, listed above | A code change and a migration |
 | `GRADUATION_ALERT_AFTER_SECONDS` | A variable in `apps/api/wrangler.jsonc`, required | 300 locally and on devnet; 5 on the throwaway stack unless a test sets another | A deploy |
 | `ROUND_STALL_SECONDS` | One constant in `apps/api/src/rewards/engine.ts` | 3600 | A code change |
-| `behindAlertSeconds` | Per deployment in `EVM_DEPLOYMENTS`; the default `BEHIND_ALERT_SECONDS` in `apps/api/src/chains/evm/indexer.ts` | 600 by default; devnet's deployment sets none | A deploy |
-| `keeperMinBalance` | Per deployment in `EVM_DEPLOYMENTS`; the default in `keeperMinBalanceOf` in `apps/api/src/chains/evm/keeper.ts` | 0.01 of the chain's native asset by default; devnet's deployment sets none | A deploy |
+| `behindAlertSeconds` | Per deployment in `EVM_DEPLOYMENTS`; the default `BEHIND_ALERT_SECONDS` in `apps/api/src/chains/evm/indexer.ts` | 600 by default; this project's `wrangler.jsonc` names no deployment | A deploy |
+| `keeperMinBalance` | Per deployment in `EVM_DEPLOYMENTS`; the default in `keeperMinBalanceOf` in `apps/api/src/chains/evm/keeper.ts` | 0.01 of the chain's native asset by default; this project's `wrangler.jsonc` names no deployment | A deploy |
 | `FEE_CHANGE_LEAD_SECONDS` | A variable in `apps/api/wrangler.jsonc`; default `FEE_CHANGE_LEAD_DEFAULT_SECONDS` in `apps/api/src/env.ts` | 86400 locally and on devnet; 3 on the throwaway stack; on mainnet `config()` refuses under 3600 | A deploy |
 | `FEE_BPS_MAX` | One constant in `packages/contract/src/operator.ts` | 10000 | A code change |
 | A fee announcement's note | `AnnounceFeeChange` in `packages/contract/src/operator.ts` | 500 characters at most | A code change |
@@ -164,14 +166,14 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 
 The job runner, the one module that owns runs and leases:
 
-- `apps/api/src/jobs.ts` - `runJob(db, job, work, { exclusive })` records a run, takes and releases the lease, raises and resolves `job_failed`; `withLease(db, job, work)` holds a job's lease for work that is not a run (the operator's replay holds `indexer`, an EVM chain's rebate payments hold `keeper`); `JobFailure` lets a job that did part of its work keep its summary on a failed run; `toJobRun` is the row as the contract has it.
+- `apps/api/src/jobs.ts` - `runJob(db, job, work, { exclusive })` records a run, takes and releases the lease, raises and resolves `job_failed`; `settleJob` is the same run answered in place of thrown when it fails (the run's own record beside what the work threw), which `manualJob` answers with; `withLease(db, job, work)` holds a job's lease for work that is not a run (the operator's replay holds `indexer`, an EVM chain's rebate payments hold `keeper`); `JobFailure` lets a job that did part of its work keep its summary on a failed run; `toJobRun` is the row as the contract has it.
 - A lease is a row of `job_locks` keyed by the job, holding the run's id and `expires_at`; a run takes it only when no row exists or the row has run out, and deletes it at its end, by its own id.
 - Callers of `runJob` outside the handler below: the metadata upload after a launch is indexed (`apps/api/src/index.ts`), and a reported EVM transaction's run of the Indexer (`apps/api/src/evm/report.ts`).
 
 The Worker's entry:
 
 - `apps/api/src/index.ts` - the middleware on `/v1/operator/*` (the `Authorization: Bearer` header compared with `OPERATOR_TOKEN` in constant time, 401 otherwise), `manualJob` and the fourteen `POST /v1/operator/jobs/<name>` routes, `GET /v1/operator/indexer/failures`, `POST /v1/operator/indexer/replay`, `GET /v1/operator/alerts`, the `CRONS` constant and the `scheduled` handler.
-- `apps/api/src/apiKeys.ts` - `UNMETERED`: the operator's routes are never counted against an IP's rate limit.
+- `apps/api/src/apiKeys.ts` - `UNMETERED`: the operator's routes are never counted against an IP's rate limit or a key's, and no key is looked up there.
 - `apps/api/wrangler.jsonc` - the Cron Triggers, and the comment naming the secrets.
 
 The operator's own routes:
@@ -210,7 +212,7 @@ Tools:
 
 Backend, `pnpm test:backend`:
 
-- `tests/backend/src/operator.test.ts` - the overview answers the contract's shape with a live Launch and the `quote-registry` job, and 401 without the token; a `?fail=simulated` run answers 500, opens `job_failed` for that job, and the next run resolves it; a fee change is refused 422 when announced inside the lead time, is public on `GET /v1/announcements`, is refused 422 when prepared early, then builds a transaction the admin's signature lands, after which `GET /v1/platform` shows the new fees and the announcement carries the signature.
+- `tests/backend/src/operator.test.ts` - the overview answers the contract's shape with a live Launch and the `quote-registry` job, and 401 without the token; a `?fail=simulated` run answers 500, opens `job_failed` for that job, and the next run resolves it; an alert raised by an API with no `ALERT_WEBHOOK_URL` stays owed through its passes and is posted once, with its message, by the first pass of an API that has the webhook; a failed manual run is answered with its own run while its alert is still being posted to a slow webhook and another API has run the same job to success; a fee change is refused 422 when announced inside the lead time, is public on `GET /v1/announcements`, is refused 422 when prepared early, then builds a transaction the admin's signature lands, after which `GET /v1/platform` shows the new fees and the announcement carries the signature.
 - `tests/backend/src/graduation.test.ts` - "alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates": `graduation_stuck` is raised once, reaches the alert sink exactly once with the alert's message as `text`, is resolved by the indexed migration and is not posted again; "indexes a migration the webhook missed instead of alerting"; "keeps operator alerts behind the operator token" (401 with a wrong token and with none); and a run's summary read back through `GET /v1/operator/jobs?job=graduation-watch`.
 - `tests/backend/src/fee-collector.test.ts` - a Cron Trigger and a manual run at the same moment end as one `succeeded` and one `skipped` run, and collect once.
 - `tests/backend/src/creator-forward.test.ts` - the Cron Trigger and two manual runs at once pay a Creator once; `job_failed` for `creator-forward`; 401 on a manual run without the token.
@@ -220,7 +222,9 @@ Backend, `pnpm test:backend`:
 - `tests/backend/src/evm-logs-rpc.test.ts` - `indexer_behind` when a logs endpoint stalls, and its wording when a rate limit is the cause.
 - `tests/backend/src/evm-rewards.test.ts` - `round_root_mismatch` raised for a false root, naming the root, the coin and the cancel, resolved by the Guard's cancel; and its wording past the Round Delay.
 - `tests/backend/src/arweave.test.ts` - a `metadata-upload` run read through `GET /v1/operator/jobs?job=metadata-upload`.
-- `tests/backend/src/rate-limits.test.ts` - the operator's routes answer on their own authentication past an IP's limit.
+- `tests/backend/src/rate-limits.test.ts` - the operator's routes answer on their own authentication past an IP's limit, and past the limit of a key the request carries.
+- `tests/backend/src/reward-launch.test.ts` - `reward_tax_unlocked` is raised once, naming the holder, while a graduated coin's tax authority is someone else's, posted once, kept open by the next run, and resolved by the run that finds the authority given up and records the tax as locked.
+- `tests/backend/src/region.test.ts` - a browser's preflight of the region gates' cross-origin `PUT` is allowed.
 - `tests/backend/src/mainnet-tools.test.ts` - the fee-change script announces and, once due, applies.
 - 401 without the token is also asserted on other groups' routes, for example in `tests/backend/src/region.test.ts`, `tests/backend/src/burn.test.ts` and `tests/backend/src/launchModes.test.ts`.
 
@@ -239,11 +243,10 @@ Not tested:
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
 - `reward_round_stalled` and `keeper_low`, raised or resolved: not tested.
-- `reward_tax_unlocked`: not tested.
 - That a failed post to the webhook is tried again on the next run, and that an alert reopened after it was resolved is posted a second time: not tested.
 - The page's alerts card, its fee-change form and prepare button, the region gates card and the 10 second refresh: not tested in the UI suite.
 - `POST /v1/operator/fees/prepare` answering 409 for an applied announcement and 404 for an unknown one: not tested.
-- Saving the region gates from the page: not tested, and the API's CORS rule in `apps/api/src/index.ts` allows `GET`, `POST` and `DELETE` while the card saves with `PUT` from the browser, so whether that save passes a browser's preflight is not established from the code.
+- Saving the region gates from the page: no UI test opens the card; the preflight of its `PUT` is asked by the backend suite (above).
 
 ## How to change it
 
@@ -286,7 +289,7 @@ The Budget Table's and the Creator Ladder's announcements use the same lead time
 
 **Change where alerts go.**
 Set `ALERT_WEBHOOK_URL`, the owner's to set; the body's `text` and `content` fields are in `notify` in `apps/api/src/graduation.ts`.
-Alerts raised before the variable was set are already marked notified and are not posted.
+Alerts still open when the variable is set are posted by the next delivery pass; ones resolved before it are not.
 
 **Rotate the operator token.**
 The owner writes a new `OPERATOR_TOKEN` secret; the page shows its form again when the API refuses the one it holds, and drops the refused one from the session's storage.
@@ -300,7 +303,7 @@ There is no switch: remove its call from the `scheduled` handler, or leave unset
 
 Copies of one figure (hazards, none fixed here):
 
-- The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 163, `apps/api/src/index.ts` line 516, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
+- The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 521, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
 - The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 30, the union in `apps/web/src/lib/api.ts` line 494, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
 - The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
@@ -348,3 +351,4 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
+- 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.

@@ -13,7 +13,7 @@ export type RewardTaxLock = {
   locked: { mint: string; signature: string }[];
   /** Coins whose tax authority was already gone: locked as of their Graduation. */
   alreadyLocked: string[];
-  /** Coins whose tax authority is held by someone else, which the operator is alerted about. */
+  /** Coins whose tax authority is held by someone else, which the operator is alerted about until a later run finds the tax final. */
   unexpected: string[];
 };
 
@@ -58,9 +58,14 @@ export async function lockRewardTaxes(db: Db, cfg: Config, operations: Keypair):
   return result;
 }
 
+/** Records a coin's tax as final, which ends the alert that someone else held its authority, if one was raised. */
 async function record(db: Db, mint: string, signature: string) {
   await db
     .update(launches)
     .set({ rewardTaxLockedSignature: signature, rewardTaxLockedAt: sql`now()` })
     .where(and(eq(launches.mint, mint), isNull(launches.rewardTaxLockedSignature)));
+  await db
+    .update(operatorAlerts)
+    .set({ resolvedAt: sql`now()` })
+    .where(and(eq(operatorAlerts.kind, "reward_tax_unlocked"), eq(operatorAlerts.subject, mint), isNull(operatorAlerts.resolvedAt)));
 }

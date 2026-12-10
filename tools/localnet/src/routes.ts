@@ -4,25 +4,45 @@ import {
 } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createSyncNativeInstruction,
-  getAssociatedTokenAddressSync,
+  getAssociatedTokenAddressSync, getMint,
 } from "@solana/spl-token";
 import BN from "bn.js";
 import {
   cpmmCoder, cpmmPdas, loadPool, programsFor, sortMints, swapBaseInputIx, temporaryTokenAccount, WSOL_MINT,
 } from "@launchpad/chain";
-import { LOCAL_QUOTES, ROUTE_POOL_CONFIG, airdrop, ensureLookupTable, localnetKeys, mintLocalQuote, send } from "./index";
+import { LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, ROUTE_POOL_CONFIG, airdrop, ensureLookupTable, localnetKeys, mintLocalQuote, send } from "./index";
 
 /**
  * The local chain's stand-in for the market a buy paid with SOL routes through. On mainnet the API asks Jupiter; the
  * fork has no market at all, so it gets Raydium CPMM pools of SOL against some Quote Assets, seeded by a local
  * liquidity key at the stack's prices, which the API's "raydium-cpmm" route source trades through. NVDAx is left
  * without one, so a Quote Asset with no route can be tested too (Jupiter has no exact-out route for xStocks either).
+ * A route names its Quote Asset and the SOL it holds; what it holds of the asset follows from the stack's prices
+ * (`LOCAL_QUOTE_PRICES_USD`, the one home of them) when the pool is opened: at SOL 150 USD, USDC 1 and JTO 2.5, that
+ * is 150,000 USDC and 60,000 JTO. Until stoker-meteora #34 the amounts were written here, so a price changed there
+ * alone left the pools trading at the old one.
  */
 export const LOCAL_SOL_ROUTES = [
-  // 1,000 SOL against 150,000 USDC and 60,000 JTO: SOL at 150 USD, USDC at 1 and JTO at 2.5, as the stack prices them.
-  { quote: LOCAL_QUOTES.USDC, sol: 1_000, quoteRaw: 150_000n * 10n ** 6n },
-  { quote: LOCAL_QUOTES.JTO, sol: 1_000, quoteRaw: 60_000n * 10n ** 9n },
+  { quote: LOCAL_QUOTES.USDC, sol: 1_000 },
+  { quote: LOCAL_QUOTES.JTO, sol: 1_000 },
 ] as const;
+
+/** A price above zero written as a plain decimal ("150", "2.5"), as a whole number and how many decimal places it had. */
+function decimalPrice(price: string, whose: string) {
+  if (!/^\d+(\.\d+)?$/.test(price) || /^0+(\.0+)?$/.test(price)) throw new Error(`${whose} price must be a plain decimal above zero, not "${price}"`);
+  const [whole, fraction = ""] = price.split(".");
+  return { units: BigInt(whole + fraction), places: BigInt(fraction.length) };
+}
+
+/**
+ * How much of a Quote Asset, in its raw units, is worth `sol` SOL at the two USD prices, rounded down: what a route
+ * pool is opened with against its SOL, so it trades at the price the stack quotes.
+ */
+export function solRouteQuoteAmount(o: { sol: number; quoteDecimals: number; solPriceUsd: string; quotePriceUsd: string }): bigint {
+  const sol = decimalPrice(o.solPriceUsd, "SOL's");
+  const quote = decimalPrice(o.quotePriceUsd, "the Quote Asset's");
+  return (BigInt(o.sol) * sol.units * 10n ** (BigInt(o.quoteDecimals) + quote.places)) / (quote.units * 10n ** sol.places);
+}
 
 export type SolRoutes = {
   /** The CPMM pool each Quote Asset is bought through, by quote mint. */
@@ -73,10 +93,19 @@ const LAMPORTS_PER_SOL = new BN(1_000_000_000);
 
 /** Opens the route pools that don't exist yet, wrapping all the SOL they need in one go. */
 async function createPools(connection: Connection, liquidity: Keypair) {
-  const pools = LOCAL_SOL_ROUTES.map((route) => ({
-    route,
-    ...initializePoolIx(liquidity.publicKey, WSOL_MINT, LAMPORTS_PER_SOL.muln(route.sol), route.quote, new BN(route.quoteRaw.toString())),
-  }));
+  const priceOf = (mint: PublicKey) => {
+    const price = LOCAL_QUOTE_PRICES_USD[mint.toBase58()];
+    if (price === undefined) throw new Error(`the stack prices no ${mint.toBase58()}, so its SOL route pool cannot be opened at a price`);
+    return price;
+  };
+  const pools = await Promise.all(
+    LOCAL_SOL_ROUTES.map(async (route) => {
+      const quoteRaw = solRouteQuoteAmount({
+        sol: route.sol, quoteDecimals: (await getMint(connection, route.quote, "confirmed")).decimals, solPriceUsd: priceOf(WSOL_MINT), quotePriceUsd: priceOf(route.quote),
+      });
+      return { route, quoteRaw, ...initializePoolIx(liquidity.publicKey, WSOL_MINT, LAMPORTS_PER_SOL.muln(route.sol), route.quote, new BN(quoteRaw.toString())) };
+    }),
+  );
   const missing = [];
   for (const p of pools) if (!(await connection.getAccountInfo(p.pool, "confirmed"))) missing.push(p);
   if (!missing.length) return pools;
@@ -89,7 +118,7 @@ async function createPools(connection: Connection, liquidity: Keypair) {
     createSyncNativeInstruction(wsol),
   ], [liquidity]);
   for (const p of missing) {
-    await mintLocalQuote(connection, p.route.quote, liquidity.publicKey, p.route.quoteRaw);
+    await mintLocalQuote(connection, p.route.quote, liquidity.publicKey, p.quoteRaw);
     await send(connection, [ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }), p.instruction], [liquidity]);
   }
   return pools;

@@ -149,7 +149,7 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 
 ### Repeated figures (hazards)
 
-- The cron `15 * * * *`: `apps/api/wrangler.jsonc:81` and `apps/api/wrangler.jsonc:163` (`"15 * * * *"`), `apps/api/src/index.ts:522` (`feeCollector: "15 * * * *"`), `tools/stack/src/index.ts:300` (`FEE_COLLECTOR_CRON = "15 * * * *"`), and in prose in `docs/agents/run-and-test.md:11` and `docs/agents/traps/backend-tests.md:11`.
+- The cron `15 * * * *`: `apps/api/wrangler.jsonc:81` and `apps/api/wrangler.jsonc:159` (`"15 * * * *"`), `apps/api/src/index.ts:521` (`feeCollector: "15 * * * *"`), `tools/stack/src/index.ts:300` (`FEE_COLLECTOR_CRON = "15 * * * *"`), and in prose in `docs/agents/run-and-test.md:11` and `docs/agents/traps/backend-tests.md:11`.
 - "Every hour" as copy: `apps/web/src/components/StatsDashboard.tsx:263` ("The Fee Collector runs every hour"), `apps/web/src/components/StatsDashboard.tsx:396` ("Fees are collected into the operations wallet every hour"), `apps/web/src/app/(terminal)/fees/page.tsx:70` ("for the treasury every hour"), `apps/web/src/app/(terminal)/fees/page.tsx:340` ("before each hourly collection"), `apps/web/src/app/(terminal)/fees/page.tsx:350` and `apps/web/src/components/CreatorDashboard.tsx:166` ("within about an hour"), and the comment in `apps/api/wrangler.jsonc:79` ("the Fee Collector hourly").
 - Four tokens a sweep transaction: `apps/api/src/fees/collector.ts:152` (`Math.ceil(tokens.length / 4)` and `tokens.slice(i * 4, i * 4 + 4)`) and `apps/api/src/env.ts:402` (`SWEEP_ACCOUNTS_PER_TRANSACTION = 4n`); the float's floor is only right while the two agree.
 - The unswept-revenue sum is written twice, identically: `apps/api/src/fees/collector.ts:130` and `apps/api/src/fees/held.ts:19`.
@@ -165,7 +165,6 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- The comment above the crons in `apps/api/wrangler.jsonc:80` says a bare `GET /__scheduled` runs "all three" jobs; there are five crons, and a run with no cron does every job (`apps/api/src/index.ts:521`).
 - The Stats page (`apps/web/src/components/StatsDashboard.tsx:396`) says that above the threshold "everything above" the float moves on and "every other token moves on whole"; the Sweep also keeps the Budget Table's unspent rows, what Creators are owed and the Reward Sales' SOL pots, and moves of a token only its unswept revenue less what Creators are owed.
 - `docs/runbooks/mainnet.md:48` called the float "1 SOL by default"; `SWEEP_FLOAT_LAMPORTS` has no default in `apps/api/src/env.ts`, and 1 SOL is only the value in `apps/api/wrangler.jsonc`, which is what the runbook says since 2026-12-10 (issue #53 of this repository).
 - `CONTEXT.md` says the Fee Collector sweeps "less what is owed to Creators"; the code also leaves the float, the Budget Table's unspent rows and the Reward Sales' SOL pots (an omission, not a contradiction).
