@@ -53,4 +53,3 @@ describe("the region gate", () => {
     expect(await gates()).toEqual({});
   });
 });
-it("fails on purpose: a throwaway probe for issue #35, to see one failing share turn backend red", () => { expect("a share").toBe("green"); });
