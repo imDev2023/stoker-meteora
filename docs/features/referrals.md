@@ -1,5 +1,8 @@
 # Referrals and the referral share fee
 
+- In one line: A coin's page opened with `?ref=<wallet>` names a referrer, and a curve trade made from it pays that wallet the referral share fee where the Quote Asset's config allows one.
+- Venue: LaunchLab
+
 ## What it does
 
 A referral link is a coin's page with `?ref=<wallet>`: `/coin/<mint>?ref=<Solana address>`.

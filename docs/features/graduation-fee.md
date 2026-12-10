@@ -1,5 +1,8 @@
 # The Graduation Fee
 
+- In one line: A set worth in SOL charged once per coin at Graduation, withheld from the Creator's share on the Ledger; nothing moves on chain.
+- Venue: Any: withheld on the Ledger, nothing moves on chain
+
 ## What it does
 
 When a coin graduates on Solana, the platform charges a set worth in SOL, `GRADUATION_FEE_LAMPORTS`, once per coin.

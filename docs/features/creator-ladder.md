@@ -1,5 +1,8 @@
 # The Creator Ladder
 
+- In one line: A graduated coin climbs the Creator Tiers by its Active Days, and each tier gives its Creator a larger share of what the platform collects from its pool.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 Every coin starts on the first Creator Tier, on the curve and after Graduation: half of what the platform collects on it is its Creator's.

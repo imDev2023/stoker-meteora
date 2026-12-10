@@ -1,5 +1,8 @@
 # Trading on the curve
 
+- In one line: Before Graduation anyone with a wallet buys or sells a coin on its curve against its Quote Asset; the API builds every trade and the wallet only signs it.
+- Venue: LaunchLab
+
 ## What it does
 
 Before Graduation a coin trades on its Raydium LaunchLab curve against its Quote Asset, and anyone with a wallet can buy or sell it.
