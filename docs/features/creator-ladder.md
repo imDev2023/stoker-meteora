@@ -86,13 +86,19 @@ UI:
 - The Fees page shows three rungs with shares from the API, "After N Active Days", what a pool trade then pays, the floor, "a tier, once reached, is never lost", asserts the shares are `[5000, 6000, 7000]`, and `/announcements` says "The ladder has not changed since the start.": `tests/ui/src/pages.spec.ts`, "the Fees page lists every fee from the platform facts, and the landing's footer leads to it".
 - A graduated coin's page names the tier in words with "N of 15 Active Days to the second", no "%", and links to `/fees#creator-ladder`: `tests/ui/src/visual.spec.ts`, "coin page after graduation".
 
+Backend, `tests/backend/src/creator-ladder-versions.test.ts`, on the suite's own stack:
+
+- Two quick versions whose shares differ (6000 and 7000, then 6500 and 8000) and the first ladder again: five collections of one coin are shared at 5000, 6000, 6500, 8000 and 7000 bps, each at its tier's share under the version in force when it landed; a version taking effect moves nothing collected before it, a tier reached under one version earns the next version's share from that version's start, and the Creator Forward pays exactly those shares less the Graduation Fee: "shares each collection at the share of the version in force when it landed, and moves nothing collected before it".
+
+Backend, `tests/backend/src/mainnet-day-lengths.test.ts`:
+
+- On a mainnet configuration the API refuses an `ACTIVE_DAY_SECONDS` other than a UTC day, and starts with 86400 written out.
+
 Not tested:
 
-- That a collection is shared at a different version's share: the test's two versions carry the same shares (6000 and 7000), so it proves the tier survives a version change, not that the new version's figure is applied.
 - A stored count falling for a coin below the top tier when a version raises the floor: not tested.
 - A coin that graduated before the ladder existed: not tested as its own case.
 - The Postgres check constraints on `creator_ladders` and `creator_tiers` directly: not tested (the API's zod refusals are).
-- The API refusing to start on mainnet with `ACTIVE_DAY_SECONDS` set: not found in `tests/` (searched for `ACTIVE_DAY_SECONDS`).
 - `/announcements` listing a version after the first, and the Fees page's `upcoming` line: not tested (the UI stack never announces one).
 - The EVM job's waiting path without a ladder key, and the top tier on EVM: not tested in the backend suite; the contracts' own tests under `contracts/test` were not read for this record.
 
