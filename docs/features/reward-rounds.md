@@ -29,7 +29,8 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
   A token payout goes out with the others of its batch, and a batch that cannot land as one transaction is sent again in the same run, one payout a transaction: the ones that can land are paid, and one that its holder's own account refuses is set aside.
   Three failures count as the holder's own: the account at the holder's address belongs to another key, its issuer froze it, or it takes no transfer without a memo.
   A payout set aside is marked `returned`: nothing is sent for it, its amount stays in the pot for the next round to share out among that round's holders, and the round finishes without it.
-  The holder is told nothing beyond the `returned` on the round's page and on the wallet's, and no later round owes that wallet the amount: both are the owner's to decide.
+  The holder is told nothing beyond "returned to the pot" on the round's page and on the wallet's, and no later round owes that wallet the amount: both are the owner's to decide.
+  The round's page heads such a round "Finished", never "Paid in full".
 - A payout that fails for any other reason is ours or the network's (the operations wallet's balance, its own account frozen, a blockhash, a node): it is never set aside, it stays unpaid, the run fails as a job, and the next run tries it again.
   What the run did pay and set aside before the failure is in its summary and in the round's own figures all the same.
 - The operations wallet pays every payout's network fee and the rent of a holder's new account.
@@ -164,4 +165,4 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #52: tests for a failed payout, two rounds on one payout transaction and the stalled-round alert; #62 filed for a token payout that cannot land.
 - 2026-12-10, #14: rounds pay Reward Launches on Meteora, in the coin and in the Quote Asset (`tests/backend/src/meteora-reward.test.ts`); nothing of a round changed.
-- 2026-12-10, #62: a payout its holder's own account refuses is set aside and the others of its batch are paid in the same run; a payout transaction is simulated before its payouts are claimed; the round's page says the SOL reason for a SOL payout alone.
+- 2026-12-10, #62: a payout its holder's own account refuses is set aside and the others of its batch are paid in the same run; a payout transaction is simulated before its payouts are claimed; the round's page says the SOL reason for a SOL payout alone, and "Finished" in place of "Paid in full" over a round with a payout returned.

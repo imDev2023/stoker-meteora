@@ -47,7 +47,10 @@ export default async function RewardRoundPage({ params }: Props) {
         </p>
       )}
       <section className={`card ${styles.card}`} aria-labelledby="round-title">
-        <h2 id="round-title" className={`t-h3 ${styles.cardTitle}`}>{round.status === "paid" ? "Paid in full" : "Paying out"}</h2>
+        {/* A finished round paid everyone unless a payout was returned to the pot: then it is finished, and not paid in full. */}
+        <h2 id="round-title" className={`t-h3 ${styles.cardTitle}`}>
+          {round.status !== "paid" ? "Paying out" : round.payouts.some((p) => p.status === "returned") ? "Finished" : "Paid in full"}
+        </h2>
         <dl className={styles.rules}>
           {/* The pot is the round's one key figure. */}
           {round.source === "earnings" ? (
