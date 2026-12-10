@@ -240,8 +240,9 @@ describe("the Fee Collector on Meteora", () => {
       });
       Object.assign(life, { pool, graduation, curveFees: life.curveFees + platformFee(buyout.quote), poolFees, venueFees: life.venueFees + venueFee(buyout.quote) + venueFee(poolBuy.quote) + venueFee(poolSell.quote) });
 
-      // The coin's whole Ledger: every fee its trades paid, less the fifth of each that is Meteora's.
-      const mine = (await ledger()).filter((e) => e.launch?.mint === life.mint);
+      // The coin's revenue on the Ledger: every fee its trades paid, less the fifth of each that is Meteora's. (Its
+      // Graduation Fee is on the Ledger too, withheld from its Creator's share: no money of its own, and not counted.)
+      const mine = (await ledger()).filter((e) => e.launch?.mint === life.mint && ["platform_fee", "pool_fee", "graduation_surplus"].includes(e.kind));
       expect(mine.map((e) => e.kind).sort()).toEqual(["platform_fee", "platform_fee", "pool_fee"]);
       const collected = sum(mine.map((e) => BigInt(e.amount)));
       expect(collected).toBe(life.curveFees + life.poolFees);

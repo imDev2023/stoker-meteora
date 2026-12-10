@@ -71,6 +71,15 @@ The text is the original's, one sentence a line.
 - Turbo's free tier (items up to 107,520 bytes, 10 MiB per wallet and per IP for life) makes small images free, so a test that wants to see a top-up and a `metadata_upload` entry must send an image larger than that (the API only sniffs an image's first bytes); `arweave.test.ts` appends random bytes to the 1x1 PNG.
   The WebCrypto and fetch calls in `packages/arweave` want ArrayBuffer-backed views; `plainBytes` is the one cast, never a copy.
 
+## Fees on Meteora (stoker-meteora #12)
+
+- On Meteora a curve trade's fee is collected by a claim of its own coin (`Venue.curveClaims` is `per-coin`), on LaunchLab by any claim of its Quote Asset's vault: `claimsCoin` in `apps/api/src/fees/creatorShares.ts` is the one place that says so, and a query that asks "has this trade's fee been collected" without it pays one venue's Creators out of the other's claims.
+- The Fee Collector knows what is due on Meteora from the index and the Ledger, before it reads the chain (`claimsDue` in `apps/api/src/venues/meteora/fees.ts`): a coin's trades since its last `platform_fee` or `pool_fee` entry.
+  So fees claimed with the operations key outside the collector stay "due" for ever, and every run fails with "a claim the Ledger has not recorded".
+  The remedy is the collector's own: write the transaction down as a run would have (`job_transactions`: its signature, job `fee-collector`, the purpose, the curve as subject, status `pending`), and the next run settles it and records it once (`tests/backend/src/meteora-fees.test.ts` does exactly this for a run that died).
+- `fee_keys` holds LaunchLab's Fee Keys and, since #12, the one locked position of every coin that graduated on Meteora (`apps/api/src/venues/meteora/position.ts`): a query over it joins the coin's `launches.venue`, as LaunchLab's two do.
+- A claim on Meteora takes everything the curve or the position has earned by the time it lands (its limits are the largest amounts), which is what lets "claimed up to this slot" stand for "collected"; a claim with a smaller limit would break the Creator's share.
+- `graduation_surplus` is revenue (`REVENUE_KINDS`) and no Creator's: a new revenue kind must be added there, to the contract's `LedgerKind`, to `/v1/revenue`'s streams and to the site's label, or the Sweep and the Platform Net will not see it.
 ## The venue seam (stoker-meteora #21)
 
 - A file of `apps/api` outside `src/venues/launchlab` that imports a LaunchLab or CPMM name of `@launchpad/chain` fails `pnpm lint` (`no-restricted-imports`, with the names any file may import in the message).

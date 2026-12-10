@@ -103,10 +103,10 @@ describe("a Creator's share on Meteora", () => {
       expect((await forward()).sent).toMatchObject([{ creator: creator.publicKey.toBase58(), mint: WSOL, amount: onCurve.toString(), outcome: "paid" }]);
       expect((await solOf(creator)) - held).toBe(onCurve);
 
-      // A quick ladder of this database's own: the second tier after one Active Day, the top after two, a day at 1% of the target.
+      // A quick ladder of this database's own: the second tier after one Active Day, the top after two, a day on which the pool traded half the Graduation Target.
       const lead = env().feeChangeLeadSeconds * 1000;
       const from = new Date(Math.max(Date.now(), (await chainTime()).getTime()) + lead + 2_000);
-      const quick = { secondBps: 6000, secondActiveDays: 1, topBps: 7000, topActiveDays: 2, activeDayFloorBps: 100 };
+      const quick = { secondBps: 6000, secondActiveDays: 1, topBps: 7000, topActiveDays: 2, activeDayFloorBps: 5000 };
       const announced = await call("/v1/operator/creator-ladder", { method: "POST", headers: operator(), body: JSON.stringify({ ...quick, effectiveAt: from.toISOString(), note: "a quick ladder" }) });
       expect(announced.status, await announced.clone().text()).toBe(201);
       CreatorLadderVersion.parse(await announced.json());
@@ -123,7 +123,7 @@ describe("a Creator's share on Meteora", () => {
       // A pool trade under the floor is no Active Day: the first collection from the locked position is shared on the
       // first tier, half, and the last of the curve's fees is collected with it.
       const target = BigInt(graduated.graduationTarget);
-      const first = await traded(trader, mint, "buy", target / 200n);
+      const first = await traded(trader, mint, "buy", target / 10n);
       expect((await collect()).tiers.filter((t) => t.mint === mint)).toEqual([]);
       const poolFees = async () => (await ledger("pool_fee")).filter((e) => e.launch?.mint === mint).map((e) => BigInt(e.amount));
       // What the position was paid is what the trade paid it, to the raw unit the pool's fee counter rounds away.
@@ -142,7 +142,7 @@ describe("a Creator's share on Meteora", () => {
 
       // A trade above the floor makes the day an Active Day and the coin has reached the second tier: the Fee Collector
       // records it first, then collects at its share.
-      await traded(trader, mint, "buy", target / 10n);
+      await traded(trader, mint, "buy", (target * 6n) / 10n);
       expect((await collect()).tiers.filter((t) => t.mint === mint)).toEqual([{ mint, tier: 2, activeDays: 1 }]);
       const [, secondFee] = await poolFees();
       const secondShare = share(secondFee!, 6000);

@@ -18,7 +18,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let api: MeteoraApi;
 beforeAll(async () => {
-  api = await startMeteoraApi();
+  // A wallet's rebates are paid from a tenth of the suite's minimum, so the trades of one small week reach it.
+  api = await startMeteoraApi({ REBATE_MIN_LAMPORTS: "100000" });
 });
 afterAll(async () => {
   await api?.stop();
