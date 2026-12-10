@@ -124,4 +124,4 @@ What depends on this: every feature's record that names a check as its guard, an
 
 - 2026-11-12: `CLAUDE.md` cut to an index, with a lint check holding it under 20,000 bytes (stoker's own, as copied).
 - 2026-12-10, #54 (PR #57): the feature index is built from the records, the first shared place taken out of the lanes' way.
-- 2026-12-10, #58: `scripts/lint.mjs` replaces the chained `lint` line; `scripts/checks/` begins with the size check, the history check and the check on the line; the history log becomes one file an entry; `CLAUDE.md` goes from 19,995 bytes to under 18,000 by moving its code map and its commands to the top of `docs/agents/code-map.md` and `docs/agents/run-and-test.md`.
+- 2026-12-10, #58 (PR #66): `scripts/lint.mjs` replaces the chained `lint` line; `scripts/checks/` begins with the size check, the history check and the check on the line; the history log becomes one file an entry; `CLAUDE.md` goes from 19,995 bytes to under 18,000 by moving its code map and its commands to the top of `docs/agents/code-map.md` and `docs/agents/run-and-test.md`.

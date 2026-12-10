@@ -1,4 +1,4 @@
-# 2026-12-10: the lint line, the history log's last line and `CLAUDE.md`'s cap stop being places every lane edits (#58, lane `index`)
+# 2026-12-10: the lint line, the history log's last line and `CLAUDE.md`'s cap stop being places every lane edits (#58, PR #66, lane `index`)
 
 After #54 took the feature index out of the lanes' way, three more places were shared by every lane, and two of them were in collision between open pull requests that day.
 PRs #46 and #48 each added a check to the `lint` line of `package.json`; PRs #46, #55, #60 and #63 each appended to the last line of `docs/agents/history.md`; and `CLAUDE.md` stood at 19,995 of its 20,000 bytes with three open pull requests editing it.
