@@ -502,6 +502,9 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       OPERATIONS_KEY: JSON.stringify(Array.from(localnetKeys().operations.secretKey)),
       GRADUATION_ALERT_AFTER_SECONDS: String(graduationAlertAfterSeconds),
       POOL_BACKFILL_SECONDS: String(poolBackfillSeconds),
+      // A day, so nothing a test left unindexed on purpose is read by the Indexer's poll behind its back (the default
+      // is a quarter of an hour, which a long run would reach); a test of the poll starts an API with a short one.
+      INDEXER_POLL_SECONDS: "86400",
       HELIUS_WEBHOOK_SECRET: WEBHOOK_SECRET,
       HELIUS_API_URL: helius.url,
       HELIUS_API_KEY,

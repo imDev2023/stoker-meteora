@@ -44,6 +44,15 @@ The text is the original's, one sentence a line.
   A job or a page that waits a Round Root out (#255, #256) reads the figure from the deployment's Distributor, which never changes it, and a test that waits moves the fork's clock by that reading.
   The Distributor's constructor takes it as a third argument and refuses one under a minute or over 30 days; a `RootPosted` event still carries the second the round pays from.
 
+- Mainnet carries version 1 transactions (stoker-meteora #16): of DBC's 69 newest on 2026-12-10, 22 were version 1 and 27 went through a router (Jupiter, and four other programs), and a node answers a version 1 transaction with error `-32015` to a caller that asks for `maxSupportedTransactionVersion: 0`.
+  Every `getTransaction` of the Indexer asks for 1 (`MAX_TRANSACTION_VERSION` in `apps/api/src/transactions.ts`, beside `fetchRawTransaction`), which serves a legacy and a version 0 transaction the same; a new reader of raw transactions asks the same, or it silently never sees those trades.
+  In the `json` encoding a version 1 transaction has every account key in `message.accountKeys`, an empty `loadedAddresses` and a `transactionConfig` in place of lookup tables, so the decoders read it with no change.
+- A swap's `payer` is not always the trader (#16): one mainnet router swaps on DBC from an account of its own, the same for every wallet it serves, and pays the network fee from a relayer, so neither the swap's payer nor the transaction's first signer is the wallet.
+  `walletBehind` in `packages/chain/src/meteora/decode.ts` takes the payer when it signed and otherwise the one signer whose coins the trade moved; a new decoder of trades does the same, and a new router that breaks it gets a fixture (`docs/features/meteora-venue.md`).
+- The Indexer's poll (#16, `apps/api/src/poll.ts`) reads every followed account again each `INDEXER_POLL_SECONDS`, so on a stack with a short interval nothing stays unindexed for long: the backend stack sets a day, and a test that wants a trade to stay unindexed either runs there or makes it after the watch's last run.
+  An account the poll cannot read (a transaction that cannot be indexed) fails the `graduation-watch` run after everything else in it was done, the Graduations included; read `unread` in the run's summary before the error.
+- A replay rewrites what a transaction says and nothing decided elsewhere (#16): a new column on `launches`, `trades` or `graduations` that a decoder gives joins the `decoded` object beside its insert in `apps/api/src/indexer.ts` (`DECODED` in `apps/api/src/market.ts` for a trade), and one that the draft, a job or a setting decides stays out of it, or a replay would overwrite a choice with a default.
+
 ## The Ledger, the fees and the Burn
 
 - `ledger_entries` is append-only in Postgres itself (a trigger rejects UPDATE, DELETE and TRUNCATE): fix a wrong entry with a new one, never an edit.

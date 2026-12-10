@@ -1,5 +1,6 @@
 // LaunchLab's and CPMM's events as the Indexer stores them: launches, curve trades and Graduations on our
 // PlatformConfig, and every swap in a CPMM pool.
+import { PublicKey } from "@solana/web3.js";
 import { curvePrice, decodeTransaction, initialCurveReserves, poolPrice, type PoolSwapExecuted, type RawTransaction } from "@launchpad/chain";
 import type { Config } from "../../env";
 import type { IndexEvent, PoolTradeIndexed } from "../venue";
@@ -102,7 +103,8 @@ function decodeOurs(tx: RawTransaction, cfg: Config): IndexEvent[] {
         curve: { realQuote: e.after.realQuote, realBase: e.after.realBase, status: e.status, before: { realQuote: e.before.realQuote, realBase: e.before.realBase } },
       });
     } else {
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool });
+      // Only Raydium's migrate wallet sends a migration: it is the transaction's fee payer.
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: new PublicKey(tx.transaction.message.accountKeys[0]!) });
     }
   }
   return events;
