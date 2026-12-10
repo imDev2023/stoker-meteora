@@ -106,7 +106,7 @@ The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Sup
 | The minimum holding for a Holder Dividend | The Reward Round rules version in force (`rulesInForce` in `apps/api/src/rewards/engine.ts`) | Per rules version | The operator, by announcing a rules version |
 | When rules run, and when earnings rounds are paid | Crons `15 * * * *` and `*/10 * * * *` in `apps/api/wrangler.jsonc` and `CRONS` in `apps/api/src/index.ts` | Hourly, and every ten minutes | The owner |
 | The burn destination on the Ledger | `BURN_DESTINATION` in `apps/api/src/burn/decode.ts` | The tests read it as the system program's default address | A code change |
-| EVM: the Destination contracts | `destinations` in `EVM_DEPLOYMENTS` (`apps/api/wrangler.jsonc`, `env.devnet`) | Three addresses for `holders`, `burn`, `liquidity` on `robinhood-testnet` | The owner; the lint holds the block to `packages/evm/deployments/46630.json` |
+| EVM: the Destination contracts | `destinations` of a deployment in `EVM_DEPLOYMENTS`, which no block of `apps/api/wrangler.jsonc` sets since #34 (stoker's rehearsal block was taken out of `env.devnet`) | None in this project's settings; stoker's record `packages/evm/deployments/46630.json` holds three addresses for `holders`, `burn`, `liquidity` on `robinhood-testnet` | The owner; the lint holds the block to `packages/evm/deployments/46630.json` |
 | EVM: the Keeper's least | `keeperMinLamports` on a deployment, else `CREATOR_FORWARD_MIN_LAMPORTS` | Not set in the devnet block | The owner |
 
 ## Where the code lives
@@ -240,7 +240,8 @@ Hazards from the traps:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0011-creator-earnings-destination.md:14` and the comment at `packages/contract/src/launchModes.ts:75` say holders are paid "pro rata"; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
+- `docs/adr/0011-creator-earnings-destination.md:17` says holders are paid "pro rata", and the comment at `packages/contract/src/launchModes.ts:75` did; since ADR 0022 a round pays by Weighted Holding, which is pro rata only while no Holding Weight steps are in force.
+  Corrected on 2026-12-10 (issue #53 of this repository): the comment in place, the ADR by a dated note under its status that names ADR 0022's amendment.
 
 ## History
 

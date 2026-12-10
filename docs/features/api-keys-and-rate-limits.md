@@ -12,18 +12,18 @@ Every route under `/v1` of the API passes one middleware, `apiKeyMiddleware`, wh
 A caller without a key:
 
 - Reads stay open: no key is needed for any public endpoint.
-- The caller is counted by IP address, read from the `cf-connecting-ip` header, in two buckets: every request (300 a minute), and `POST` requests whose path ends in `/prepare` (25 a minute).
+- The caller is counted by IP address, read from the `cf-connecting-ip` header, in two buckets: every request (300 a minute), and the prepare requests (25 a minute), which are the `POST` requests that have the API build a transaction for a wallet, known by the end of their path: `/prepare`, or `/lock/claim` for a Creator Lock's claim.
 - A prepare request is counted in both buckets, the general one first.
 - A request is counted before it is judged, so a refused request, or one the route itself answers with 400, still uses up the minute.
-- Not counted at all: a request with no `cf-connecting-ip` header, an `OPTIONS` request, and any path under `/v1/webhooks/` or `/v1/operator/` (Helius's deliveries and the operator's endpoints have their own authentication).
+- Not counted at all: a request with no `cf-connecting-ip` header, an `OPTIONS` request, and any path under `/v1/webhooks/` or `/v1/operator/` (Helius's deliveries and the operator's endpoints have their own authentication; this holds with a key too, below).
 - Routes outside `/v1` (`GET /health`, the metadata and avatar routes) never reach the middleware: they are neither counted nor keyed.
 
 A caller with a key:
 
 - The key is sent in the `x-api-key` header on every request.
-- An unknown or revoked key is refused on every `/v1` route with 401 and `{ "error": "unknown or revoked API key" }`.
-- A known key is counted against its own per-minute limit (60 unless the operator chose another, 6000 at most) in place of the IP buckets: a keyed caller has no IP limit and no separate prepare limit.
-- The exemption for `/v1/webhooks/` and `/v1/operator/` applies to keyless requests only: a request that carries a key is counted against the key on those paths too.
+- An unknown or revoked key is refused on every `/v1` route but the unmetered paths with 401 and `{ "error": "unknown or revoked API key" }`.
+- A known key is counted against its own per-minute limit (60 unless the operator chose another, 6000 at most) in place of the IP buckets: a keyed caller has no IP limit and no separate prepare limit, its prepare requests counting against the key's one limit like any other (whether a key should have a tighter prepare limit of its own is not written anywhere, and was left to the owner on #30).
+- The exemption for `/v1/webhooks/` and `/v1/operator/` holds for a request that carries a key too (since #34): the middleware passes those paths on before it looks at any key, so a key sent there is neither looked up nor counted, and a key past its limit, or one nobody issued, changes nothing: the path's own authentication answers.
 - `GET /v1/keys/me` answers the key's id, name, limit and its requests over the last 60 minutes, by minute, newest first; it stays reachable past the limit, and answers 401 without a key.
 - A key changes nothing else: no endpoint other than `GET /v1/keys/me` needs one, and nothing outside `apps/api/src/apiKeys.ts` reads the key's context, so a Launch or a trade prepared with a key is not marked as the integrator's.
 
@@ -85,8 +85,8 @@ How the site calls the API:
 | `USAGE_WINDOW_MINUTES` | `apps/api/src/apiKeys.ts` | 60: what `GET /v1/keys/me` shows | A code change |
 | `USAGE_KEPT_MS` | `apps/api/src/apiKeys.ts` | 24 hours: older counts are deleted by `pruneUsage` on every run of the Quote Registry cron (`*/5 * * * *`) | A code change |
 | `IP_HEADER` | `apps/api/src/apiKeys.ts` | `cf-connecting-ip` | A code change |
-| `UNMETERED` | `apps/api/src/apiKeys.ts` | Paths under `/v1/webhooks/` and `/v1/operator/` | A code change |
-| `PREPARE` | `apps/api/src/apiKeys.ts` | A path ending in `/prepare`, on `POST` | A code change |
+| `UNMETERED` | `apps/api/src/apiKeys.ts` | Paths under `/v1/webhooks/` and `/v1/operator/`, with a key or without | A code change |
+| `PREPARE` | `apps/api/src/apiKeys.ts` | A path ending in `/prepare` or `/lock/claim`, on `POST` | A code change |
 | The operator's list length | `operatorKeyRoutes.get("/api-keys")` in `apps/api/src/apiKeys.ts` | The newest 200 keys | A code change |
 | `API_KEY` | The web server's environment; a secret of the web Worker when deployed | Not set anywhere by this project, which has deployed nothing; the test stack issues a key named "Web server" at 6000 and passes it | The owner (a secret) |
 | `OPERATOR_TOKEN` | A secret of the API Worker | Not recorded here | The owner (a secret) |
@@ -104,7 +104,7 @@ The owner is `apps/api/src/apiKeys.ts`, which exports:
 What uses it:
 
 - `apps/api/src/index.ts` mounts the middleware on `/v1/*` after the one that opens the database and reads the configuration, mounts `keyRoutes` under `/v1` and `operatorKeyRoutes` under `/v1/operator` behind the check of `OPERATOR_TOKEN`, and calls `pruneUsage` in the scheduled handler's Quote Registry branch.
-- The key middleware runs before the operator's check, so a wrong `x-api-key` is refused with 401 on an operator endpoint too.
+- The key middleware runs before the operator's check and passes the operator's and the webhook's paths straight on, so an `x-api-key` sent there, right or wrong, changes nothing.
 - `apps/api/src/env.ts` declares the two variables and reads them into `anonRateLimitPerMinute` and `anonPrepareRateLimitPerMinute`.
 - `packages/contract/src/apiKeys.ts` holds the header's name, the default and the maximum, and the shapes `CreateApiKey`, `ApiKeyInfo`, `IssuedApiKey`, `ApiKeyList` and `ApiKeyUsage`.
 - `packages/db/src/schema.ts` declares `apiKeys` (table `api_keys`: `id`, `hash` unique, `name`, `rate_limit_per_minute`, `created_at`, `revoked_at`) and `apiKeyUsage` (table `api_key_usage`: `key_id`, `minute`, `count`, primary key on `key_id` and `minute`, no foreign key to `api_keys`).
@@ -114,7 +114,7 @@ What uses it:
 - `apps/web/src/app/(terminal)/api/reference.tsx`: the "API keys and limits" section, the 401 and 429 rows of "Errors" and the last row of "The operator's endpoints".
 - `tools/stack/src/index.ts`: sets the test stack's limits, issues the web server's key when a stack has the web, and exports `startApi`, which a test uses to start a second API with small limits.
 
-CORS is not part of this module: it is one line of `apps/api/src/index.ts` that allows `GET`, `POST` and `DELETE` from the origins listed in `WEB_ORIGIN`.
+CORS is not part of this module: it is one line of `apps/api/src/index.ts` that allows `GET`, `POST`, `PUT` and `DELETE` from the origins listed in `WEB_ORIGIN`.
 
 ## What guards it
 
@@ -127,7 +127,8 @@ CORS is not part of this module: it is one line of `apps/api/src/index.ts` that 
 
 `tests/backend/src/rate-limits.test.ts` (a second API on the same database with limits of 6 and 2):
 
-- "refuses a caller without a key past the limit, prepare requests sooner, and lets it back in the next minute": the third prepare request gets 429 with the exact prepare sentence; the prepare requests count toward the general limit; the seventh request gets 429 with the exact sentence and a `retry-after` of 1 to 60 that matches it; a key, the operator's list and both a wrong and a right Helius delivery are answered on their own while the IP is refused; `GET /health` answers 200; the next minute lets the caller back in.
+- "refuses a caller without a key past the limit, prepare requests sooner, and lets it back in the next minute": the third prepare request gets 429 with the exact prepare sentence, a trade's prepare and a Creator Lock's claim counting in the one bucket, in either order; the prepare requests count toward the general limit; the seventh request gets 429 with the exact sentence and a `retry-after` of 1 to 60 that matches it; a key, the operator's list and both a wrong and a right Helius delivery are answered on their own while the IP is refused; `GET /health` answers 200; the next minute lets the caller back in.
+- "never counts or refuses the operator's and Helius's requests for an API key they carry": with a key past its limit of 2, the operator's list and a Helius delivery that carry it are answered on their own authentication (200, and 401 for a wrong webhook secret), as they are with a key nobody issued; the key's usage does not rise by any of them, and a made-up key is still refused with 401 on a public route.
 - "leaves the shared API, with limits out of reach, open to a burst": 40 parallel reads of the suite's own stack all answer 200.
 
 `tests/ui/src/operator.spec.ts`, "the operator issues an API key, sees it once, and revokes it": the card issues a key at 120 a minute, shows it once, the key answers `/v1/keys/me` with that limit, a reload lists it without the key anywhere in the page, and after Revoke the key gets 401.
@@ -151,7 +152,6 @@ Not tested:
 - That only the hash of a key and only a hash of an IP address reach the database: no test reads the two tables.
 - That two IP addresses are counted apart: every test calls from one address.
 - That a request without `cf-connecting-ip`, or an `OPTIONS` request, is not counted.
-- That a keyed request to an operator or webhook path is counted against the key, and that a wrong key is refused there before the path's own authentication is checked.
 - That a bad value of either variable makes `config()` throw and `GET /health` fail.
 - That the operator's list stops at 200.
 - What the site shows a visitor whose browser gets a 429.
@@ -177,8 +177,8 @@ Change one key's limit or name: there is no endpoint for it; issue a new key, ha
 Give a deployed site its key: issue a key with a high limit through `POST /v1/operator/api-keys`, and set it as the web Worker's secret `API_KEY` (section 9 of `docs/runbooks/mainnet.md`); a secret is always the owner's.
 
 Exempt a route, or put one under the prepare limit: edit `UNMETERED` or `PREPARE` in `apps/api/src/apiKeys.ts` and extend `tests/backend/src/rate-limits.test.ts`.
-An endpoint that builds a transaction falls under the tighter limit only if it is a `POST` whose path ends in `/prepare`.
-`POST /v1/launches/:mint/lock/claim` builds one and does not, so it is bounded by the general limit alone, although the `/api` page lists it under "Preparing transactions".
+An endpoint that builds a transaction falls under the tighter limit only if `PREPARE` matches the end of its path on `POST`: a new one either ends in `/prepare` or is added to that expression, as `POST /v1/launches/:mint/lock/claim` was (#34), with a line in the test.
+Nothing finds such an endpoint by what it does, so the `/api` page's "Preparing transactions" section and `PREPARE` are kept in step by hand.
 
 Switch the limits off: there is no switch.
 An unset variable means the default and 0 is refused, so the only way is a number out of reach, as the test stack's 1000000.
@@ -226,3 +226,4 @@ What the Meteora rebuild will move: nothing here.
 - 2026-11-16, pull request stoker#218: `tests/backend/src/api-keys.test.ts` waits when the minute is nearly over (`clearOfMinuteEnd`), after a burst straddled two minutes in CI; no API code changed.
 - 2026-12-09, #4: `apps/api/wrangler.jsonc` keeps one environment, `devnet`, of this project's own, with the limits at 300 and 25.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #34: a Creator Lock's claim counts as a prepare request (`PREPARE`); the operator's and Helius's paths are passed on before any key is looked at, so a key is neither counted nor refused there; the CORS rule allows `PUT`. A separate prepare limit for a key was left to the owner (#30).

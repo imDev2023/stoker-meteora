@@ -112,7 +112,7 @@ export type Bindings = {
   HELIUS_WEBHOOK_ID?: string;
   /** Where Helius's webhook API is; only tests point it at a stand-in. */
   HELIUS_API_URL?: string;
-  /** Where operator alerts are posted as JSON (a chat webhook, for example); alerts are only recorded and logged without it. */
+  /** Where operator alerts are posted as JSON (a chat webhook, for example); without it they are recorded and logged, and stay owed: the first delivery pass after it is set posts each one still open. */
   ALERT_WEBHOOK_URL?: string;
   /** Bearer token for the operator endpoints; they refuse every request without it. */
   OPERATOR_TOKEN?: string;
@@ -128,8 +128,8 @@ export type Bindings = {
   MINT_KEY_SECRET: string;
   LOCK_PROGRAM: string;
   /**
-   * The cold store the Fee Collector sweeps revenue to (ADR 0004): a hardware wallet or a multisig vault, never a key the
-   * Worker holds. Required on mainnet; without it elsewhere, revenue stays in the operations wallet.
+   * The cold store the Fee Collector sweeps revenue to (ADR 0004): the Treasury, an offline file keypair (owner,
+   * 2026-10-06), never a key the Worker holds. Required on mainnet; without it elsewhere, revenue stays in the operations wallet.
    */
   TREASURY_WALLET?: string;
   /** The operations wallet's SOL is swept to the treasury once it holds more than this many lamports... */
@@ -193,9 +193,9 @@ export type Bindings = {
   /** A coin is searched while it has traded within this many seconds; 1800 (half an hour) unless set. */
   MENTIONS_ACTIVE_SECONDS?: string;
   /**
-   * The EVM chains this API reads (#252): a JSON list of deployments of our contracts, each `{ chain, factory, hook,
-   * registry, keys, fromBlock }`. Unset on every deployment until the contracts are deployed (#251), so the API reads
-   * Solana alone; the test stack sets it for its fork of Robinhood Chain.
+   * The EVM chains this API reads (#252): a JSON list of deployments of our contracts, each `{ chain, factory, hook, registry, keys, taxVault, distributor,
+   * fromBlock, destinations: { holders, burn, liquidity } }`, with `quotes` and the jobs' limits where a deployment sets them (`deployment` in `chains/evm/config.ts`
+   * parses it and refuses one short of any of these). Unset in this project's `wrangler.jsonc`, so its API reads Solana alone; the test stack sets it for its fork.
    */
   EVM_DEPLOYMENTS?: string;
   /** Robinhood Chain's RPC for the Worker, an archive endpoint whose URL carries a key: a secret, never logged. */

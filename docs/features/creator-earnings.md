@@ -163,7 +163,7 @@ Hazards from the traps:
 - The half, in site copy: `apps/web/src/components/CoinFacts.tsx:128` and `:143`, `apps/web/src/components/LaunchForm.tsx:472`, `apps/web/src/components/CreatorDashboard.tsx:70`, `:88` and `:161`, `apps/web/src/components/Ideas.tsx:50` and `:56`, `apps/web/src/components/StatsDashboard.tsx:353`, `apps/web/src/app/(terminal)/fees/page.tsx:111`, `:158`, `:270` and `:314`, `apps/web/src/app/(terminal)/terms/page.tsx:31`, `apps/web/src/app/(terminal)/coin/[mint]/page.tsx:60`, `apps/web/src/app/opengraph-image.tsx:27`, `apps/web/src/app/(terminal)/api/reference.tsx:159`.
 - 47.5 (0.475%): `tests/backend/src/creator-forward.test.ts:159` `toBe(47.5)`; "0.475%" in this repository's `CLAUDE.md`; "about 0.48%" in `docs/adr/0020-the-creator-ladder.md`.
 - The minimum 0.01 SOL: `apps/api/src/env.ts:321`, `apps/api/wrangler.jsonc:26` and `:127`, `tools/stack/src/index.ts:484`, `docs/runbooks/mainnet.md:131`, the comment `apps/api/src/env.ts:336` ("the Creator Forward's own minimum") beside the rebates' separate default, and "0.01 SOL" in `docs/adr/0007-creator-earnings-and-the-creator-forward.md`.
-- The hourly schedule: `apps/api/wrangler.jsonc:81` and `:163`, `apps/api/src/index.ts:522`, and in copy `apps/web/src/components/CreatorDashboard.tsx:166` ("within about an hour"), `apps/web/src/components/EarningsCard.tsx:14` to `:16` and `:160` ("about once an hour"), `apps/web/src/components/StatsDashboard.tsx:353` ("within the hour").
+- The hourly schedule: `apps/api/wrangler.jsonc:81` and `:159`, `apps/api/src/index.ts:521`, and in copy `apps/web/src/components/CreatorDashboard.tsx:166` ("within about an hour"), `apps/web/src/components/EarningsCard.tsx:14` to `:16` and `:160` ("about once an hour"), `apps/web/src/components/StatsDashboard.tsx:353` ("within the hour").
 - The Ledger kinds a Creator's share leaves under: `apps/api/src/fees/creatorShares.ts:23`, written again as string literals in `apps/api/src/fees/forward.ts:192`, `apps/api/src/fees/rules/buyback.ts:32` and `apps/api/src/rewards/engine.ts:480`.
 - `POLL_MS = 400`: `apps/api/src/fees/forward.ts:15`, `apps/api/src/fees/rules/buyback.ts:20`, `apps/api/src/venues/launchlab/liquidity.ts:93`.
 
@@ -171,8 +171,8 @@ Hazards from the traps:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0009-creator-earnings-off-chain.md:52` says the pool figure is "0.125% on the local chain, 0.5% on mainnet"; the local chain has carried mainnet's 1% config since 2026-10-25, and the test reads 47.5 basis points there.
-- `docs/agents/traps/api-jobs.md:59` says `creatorForward.poolBps` "is half the creator fee of the CPMM config"; the code takes Raydium's share off first (`apps/api/src/index.ts:133`).
+- `docs/adr/0009-creator-earnings-off-chain.md:56` says the pool figure is "0.125% on the local chain, 0.5% on mainnet", and a dated note under its status (2026-12-10, issue #53 of this repository) corrects it: the local chain has carried mainnet's 1% config since 2026-10-25, and the test reads 47.5 basis points there.
+- `docs/agents/traps/api-jobs.md:59` said `creatorForward.poolBps` "is half the creator fee of the CPMM config"; corrected on 2026-12-10 (issue #53 of this repository), it says what the code does, which takes Raydium's share off first (`apps/api/src/index.ts:133`).
 - The site says "about 0.5%" and "half" of a share that is 0.475% of a pool trade on the first tier; that wording is the owner's choice (`docs/agents/settled.md`), listed here so a change of the config's rates is not missed in the copy.
 
 ## History

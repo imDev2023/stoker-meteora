@@ -404,9 +404,9 @@ export type PlatformInfo = z.infer<typeof PlatformInfo>;
 
 /** Something the operator must act on, such as a Launch whose curve sold out but that Raydium has not migrated. */
 export const OperatorAlert = z.object({
-  /** `indexer_skipped`: an EVM chain's Indexer set aside a transaction it could not write (its hash is the subject), and went on (#252). */
+  /** `indexer_skipped`: an EVM chain's Indexer set aside transactions it could not write, and went on (#252): one alert a chain (#279), the chain its subject, the count in its message. */
   kind: z.enum(["graduation_stuck", "reward_tax_unlocked", "job_failed", "reward_round_stalled", "indexer_skipped", "indexer_behind", "keeper_low", "round_root_mismatch"]),
-  /** What the alert is about: a Launch's mint, a job's name for `job_failed`, a round's id for `reward_round_stalled`. */
+  /** What the alert is about: a Launch's mint, a job's name for `job_failed`, a round's id for `reward_round_stalled`, the chain for `indexer_skipped`, `indexer_behind` and `keeper_low`, `<chain>:<round>` for `round_root_mismatch`. */
   subject: z.string(),
   message: z.string(),
   raisedAt: z.iso.datetime(),
