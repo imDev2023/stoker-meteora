@@ -588,3 +588,4 @@ export default {
     }
   },
 } satisfies ExportedHandler<Bindings>;
+// A probe for issue #35: one line under apps/api, never merged.
