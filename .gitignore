@@ -29,6 +29,8 @@ dist/
 test-results/
 playwright-report/
 tools/localnet/.ledger/
+# Meteora's devnet programs, fetched when the local chain starts and never committed (ADR 0031, tools/localnet/src/meteora.ts)
+tools/localnet/.cache/
 *.tsbuildinfo
 .dev.vars
 next-env.d.ts
