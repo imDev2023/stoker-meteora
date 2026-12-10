@@ -106,7 +106,7 @@ export type DevnetTransaction = keyof typeof DEVNET_TRANSACTIONS;
 
 // Mainnet transactions of 2026-12-10, sampled from the newest of DBC's and of DAMM v2's (public RPC, read-only), for
 // what the spike never sent: a trade that reaches the program through a router, and a version 1 transaction. Of 69
-// DBC transactions sampled, 30 went through a router and 22 were version 1; of 40 of DAMM v2's, 8 and 5. `fetch.ts`
+// DBC transactions sampled, 27 went through a router and 22 were version 1; of 40 of DAMM v2's, 8 and 5. `fetch.ts`
 // saved each as `mainnet/<name>.json`. The coins and pools are strangers': only the shape of the call is ours to read.
 export const MAINNET_TRANSACTIONS = {
   // Jupiter (JUP6...) sells a coin on its curve for SOL, version 0, the wallet the swap's payer
