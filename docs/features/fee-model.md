@@ -1,5 +1,8 @@
 # The fee model: the Platform Fee, the Creator Fee and the Fees page
 
+- In one line: What a trader pays on the curve and after Graduation, what of it reaches the platform, the Creator Fee that is 0 on-chain, and the Fees page, the one page that states a rate.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 A trader on a coin's curve pays three on-chain fees in the coin's Quote Asset, all taken by LaunchLab inside the trade: Raydium's own fee, the Platform Fee and the Creator Fee.

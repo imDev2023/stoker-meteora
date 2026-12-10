@@ -14,7 +14,7 @@ The rehearsal runs on `devnet.stoker.markets` and `api-devnet.stoker.markets`, a
 Its database is through `0026` and both its Workers run `main` as of 62bfb75 (the Creator Ladder: the owner ran the line on #188 on 2026-11-10, API bf3a84fb, web 9419ddab), so it is behind by #193, #198, #199 and #201: migrations `0027` to `0030` first, then the API, then the web, the owner's one line in #193's last comment, repeated on #198, #199 and #201.
 Mainnet's database is through `0020` and takes `0021` to `0030` at go-live; its API still runs the build from before these merges.
 Note (2026-12-10): the two lines above give the migration numbers of 2026-11-12, and the log below overtakes them.
-The rehearsal's database took `0027` to `0033` on 2026-11-16 and is through `0039` since 2026-11-29; no later entry moves mainnet's past `0020`, and `packages/db/migrations` ends at `0039`, so at go-live it would take `0021` to `0039`.
+The rehearsal's database took `0027` to `0033` on 2026-11-16 and is through `0039` since 2026-11-29; no later entry moves mainnet's past `0020`, and the migrations stoker made end at `0039` (`0040` on are this project's own), so at go-live it would take `0021` to `0039`.
 Both databases are stoker's.
 After every merge the rehearsal is redeployed from `main`, the database first when `packages/db` changed, then the API, then the web; each redeploy's record is on its issue.
 The PlatformConfig reads 1.00% / 0% since 2026-10-15 (runbook section 11).

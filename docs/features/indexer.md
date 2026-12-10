@@ -1,5 +1,8 @@
 # The Indexer
 
+- In one line: Turns confirmed Solana transactions into the rows every page and every job reads: a Launch, each trade on its curve, its Graduation and each trade in its pool.
+- Venue: LaunchLab and CPMM
+
 ## What it does
 
 The Indexer turns confirmed Solana transactions into the rows every page and every job reads: a Launch, each trade on its curve, its Graduation, and each trade in its pool after Graduation.

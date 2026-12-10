@@ -1,6 +1,8 @@
 # Holding Weight (Diamond Hands)
 
-In a Reward Round a coin kept longer counts for more, coin by coin.
+- In one line: In a Reward Round a coin kept longer counts for more, coin by coin; holders see the rule as Diamond Hands.
+- Venue: None of its own: it reads balances from the chain, for coins launched on LaunchLab
+
 Holders see the rule under the name Diamond Hands; the term in the rules, the API, the code and `CONTEXT.md` is Holding Weight.
 
 ## What it does

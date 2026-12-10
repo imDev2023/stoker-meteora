@@ -1,5 +1,8 @@
 # Row-Level Security and the database's rules
 
+- In one line: Every table of the database has Row-Level Security on with no policy: the API, the tables' owner, reads and writes as before and every other role gets nothing.
+- Venue: Any: names no venue
+
 ## What it does
 
 Each deployment keeps everything the API stores in one Postgres database, in the `public` schema: 52 tables today, declared in `packages/db/src/schema.ts`.

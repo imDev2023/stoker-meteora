@@ -1,5 +1,8 @@
 # Volume Rebates
 
+- In one line: A trader earns back part of the Platform Fees their trades paid, week by week, in SOL, with nothing to claim.
+- Venue: Any: reads indexed trades
+
 ## What it does
 
 A trader earns back part of the Platform Fees their trades paid, week by week, in SOL, with nothing to claim.

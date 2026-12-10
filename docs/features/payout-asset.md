@@ -1,6 +1,8 @@
 # Payout Asset
 
-What a Reward Launch pays its Holder Rewards in: the coin itself, never sold, or the paired Quote Asset, bought with the tax through Reward Sales.
+- In one line: What a Reward Launch pays its Holder Rewards in: the coin itself, never sold, or the paired Quote Asset, bought with the tax through Reward Sales.
+- Venue: LaunchLab's curve, then the Raydium CPMM pool (Reward Sales)
+
 The Reward Sale belongs to this record, since only a Quote Asset payout has one.
 
 ## What it does

@@ -1,5 +1,8 @@
 # Launch configs on the Dynamic Bonding Curve
 
+- In one line: Turns a Graduation Target and a Creator's launch options into a DBC config and reads one back: the launch shape, the fees, the Creator Lock's and the tax's steps.
+- Venue: DBC and DAMM v2
+
 ## What it does
 
 Every coin launched on Meteora launches on a DBC config, and the config decides the coin for good: its Quote Asset, its Graduation Target, the launch shape, the fees a trader pays on the curve and on the graduated pool, whether the coin is taxed and at what rate, and whether it carries a Creator Lock.
