@@ -92,6 +92,9 @@ The API owns the feature; its interface is one read endpoint, three operator end
 - `apps/api/src/env.ts` - `mentionsConfig`: null without the key, which is how the job knows to call nothing.
 - `apps/api/src/evm/coinReads.ts` - `evmSnipeSeconds`, the Snipe Window of an EVM coin.
 - `packages/db/src/schema.ts` - `coin_mentions` (one row per coin and post), `mention_polls` (where each coin's search last reached) and `notable_wallets`; created by `packages/db/migrations/0024_chart_marks.sql`, each given its `chain` column by `packages/db/migrations/0035_chains.sql`.
+  No code sets or reads those three `chain` columns, and every row holds the default, `solana`, which is true of every row there can be (#40, looked at and left): the mentions job searches Solana's coins alone (`l.chain = 'solana'` in `apps/api/src/mentions.ts`), and a Notable Wallet is a base58 address (`NotableWalletInput`).
+  The marks route needs no chain to find a coin's rows, since a coin's address is one chain's.
+  Whoever brings the Mentions or the Notable Wallets to an EVM chain writes the column then: the job's two inserts from the coin's own row, and the operator's from the address's form.
 - The bucket is `METADATA_BUCKET`, the one the coin images use (`docs/features/permanent-metadata.md`); the pictures sit under prefixes of their own.
 - `tools/stack/src/x.ts` - the stand-in for twitterapi.io: its advanced search with twitterapi.io's shapes, a 401 without its key, a 429 on request, the authors' pictures, and `POST /stand-in/posts`, `POST /stand-in/rate-limit` and `GET /stand-in/requests` for tests.
 - `tools/stack/src/index.ts` - starts the stand-in on every stack and gives the API its address and key, so no test or stack job ever reaches twitterapi.io.
@@ -112,7 +115,8 @@ On a Meteora coin, `tests/backend/src/meteora-indexer.test.ts` holds the marks t
 `tests/backend/src/marks.test.ts`, black box over the API and the stand-in:
 
 - "marks the key wallets' trades by candle, wallet and side, every trade on request, and a notable wallet by its X account" proves the grouping, the sums, the last signature and the market cap against the trades list; the roles of the Creator, two Snipers, the holders, a Notable Wallet and the visitor's own wallet, and that a wallet with no role is left out by default; the Notable Wallet's handle and copied picture, byte for byte; the generated avatar's two hues; an empty range and `trades=none`; the operator's list; and a removal taking the name, the role and the picture away.
-- The same test proves ten marks a candle with the key wallets kept, but only when all its trades fall in one UTC day; a run across midnight skips that part without saying so.
+- The same test proves ten marks a candle with the key wallets kept, on the one day's candle all its trades share.
+  It runs at any hour (#40): a hook before the test waits for the next UTC day when the day has less left than the test's own four minutes, where until then a run across midnight skipped the part without saying so; "waits for the next UTC day only when the day ends before a test of one day's candle could" holds the wait's arithmetic.
 - "refuses a bad request, an unknown coin and an operator call without the token" proves the 400 for an unknown interval and for `to` before `from`, the 404 for an unknown coin, the 401 without `OPERATOR_TOKEN`, and the 400 for a bad handle and for a picture that is no image.
 - "searches the coins that traded lately, stores each post once with its author's picture, tries a 429 again and leaves the Ledger alone" proves the search's three terms and its `since_time`, that a coin that never traded is not searched, that another coin's post and a post from before the coin existed are not this coin's, the stored author, link, text, market cap and candle, the copied picture, a second run storing nothing twice and searching from later, a persistent 429 ending the run early as a success, and the Ledger untouched.
 - "calls nothing without TWITTERAPI_API_KEY, on the cron or by hand" proves the switch: an API started without the key answers the manual run with a reason and no search, and its ten-minute cron reaches the stand-in with nothing.
@@ -225,3 +229,4 @@ What cannot change:
 - 2026-12-10, #22: this record written, as the product stands.
 - 2026-12-10, #33: the "Posts" toggle and the legend's "Post on X" are offered only once the coin has a post, so nothing shows them while the Mentions are off; the unused `Gated` export leaves `RegionGate.tsx` (owner, 2026-12-10).
 - 2026-12-10, issue #16: the marks of a coin on Meteora are held by a test, with trades the API never built.
+- 2026-12-10, #40: the ten-marks-a-candle part of `marks.test.ts` runs at any hour; the unset `chain` columns of `coin_mentions`, `mention_polls` and `notable_wallets` are said for what they are.
