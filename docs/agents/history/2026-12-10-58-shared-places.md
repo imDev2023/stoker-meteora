@@ -1,8 +1,8 @@
 # 2026-12-10: the lint line, the history log's last line and `CLAUDE.md`'s cap stop being places every lane edits (#58, lane `index`)
 
 After #54 took the feature index out of the lanes' way, three more places were shared by every lane, and two of them were in collision between open pull requests that day.
-PRs #46 and #48 each added a check to the `lint` line of `package.json`; PRs #46, #55 and #60 each appended to the last line of `docs/agents/history.md`; and `CLAUDE.md` stood at 19,995 of its 20,000 bytes with three open pull requests editing it.
-A fourth turned up on the way: the sentences of `docs/agents/code-map.md` and `docs/agents/run-and-test.md` that listed the checks, which #34, #46 and #48 each edited.
+PRs #46 and #48 each added a check to the `lint` line of `package.json`; PRs #46, #55, #60 and #63 each appended to the last line of `docs/agents/history.md`; and `CLAUDE.md` stood at 19,995 of its 20,000 bytes with three open pull requests editing it.
+A fourth turned up on the way: the sentences of `docs/agents/code-map.md` and `docs/agents/run-and-test.md` that listed the checks, which PRs #46, #48 and #63 each edited.
 
 - `pnpm lint` is `scripts/lint.mjs`: eslint, then every check, all of them run and every failure named at the end.
   A new check is a new file in `scripts/checks/`; `pnpm lint --list` prints what runs and `pnpm lint <name>` runs one.
