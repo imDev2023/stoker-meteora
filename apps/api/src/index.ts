@@ -42,6 +42,7 @@ import { reportEvmTransaction } from "./evm/report";
 import { evmTradeRoutes } from "./evm/tradeRoutes";
 import { arweaveUrl, metadataDocument, signedItems, signMetadataItems, uploadMetadata } from "./metadata";
 import { refreshQuoteRegistry } from "./quotes/registry";
+import { newLaunchVenue } from "./venues";
 import { lockRewardTaxes } from "./rewardTax";
 import { creatorEarningsRoutes } from "./routes/creatorEarnings";
 import { quotes } from "./routes/quotes";
@@ -182,7 +183,10 @@ app.post("/v1/launches/prepare", async (c) => {
     ...tax, rewardPayout: f.rewardPayout ?? null, rewardBurnBps: f.rewardBurn ?? null, rewardLiquidityBps: f.rewardLiquidity ?? null,
     earningsDestination: f.earningsDestination ?? "wallet", lock,
   } as const;
-  const modes = await resolveLaunchModes(connection, cfg, quote, creator, firstBuy, airdrop, choices).catch(refuseWith(400));
+  // The venue new launches use (`LAUNCH_VENUE`): the draft keeps it, with the venue's config the launch will be made on.
+  const venue = newLaunchVenue(cfg);
+  const ctx = { db: c.get("db"), cfg, connection };
+  const modes = await resolveLaunchModes(venue, ctx, quote, creator, firstBuy, airdrop, choices).catch(refuseWith(400));
 
   // A key the operator chose for this Creator's next launch (the Platform Token's vanity address, #75) takes the place
   // of a derived one; the draft then has no nonce and signs with the stored key.
@@ -215,9 +219,10 @@ app.post("/v1/launches/prepare", async (c) => {
     .returning();
   // Signed now, so the launch transaction names the permanent address; uploaded only once the launch has landed.
   await signMetadataItems(c.get("db"), c.env.METADATA_BUCKET, cfg, operationsKey(c.env), stored!, { bytes, contentType });
-  await saveDraft(c.get("db"), { mint, creator, nonce, quote, firstBuy, airdrop, ...choices });
+  const config = await venue.launchConfig(ctx, quote, choices);
+  await saveDraft(c.get("db"), { mint, creator, nonce, venue, config, quote, firstBuy, airdrop, ...choices });
   const loaded = await loadDraft(c.get("db"), mintAddress);
-  return c.json(await buildLaunch(c.get("db"), connection, cfg, loaded!, quote, modes.firstBuy, modes.summary));
+  return c.json(await buildLaunch(ctx, loaded!, quote, modes.firstBuy, modes.summary));
 });
 
 /** Helius raw-transaction webhook. The same transactions may arrive more than once; indexing is idempotent. */
@@ -534,7 +539,7 @@ export default {
       }
       // Launches that sold out but that Raydium has not migrated, and graduated Reward Launches whose tax is not locked yet.
       if (run(CRONS.graduationWatch)) {
-        await job(runJob(db, "graduation-watch", () => watchGraduations(db, config(env)), { exclusive: true }));
+        await job(runJob(db, "graduation-watch", () => watchGraduations(db, config(env), operationsKey(env)), { exclusive: true }));
         await job(runJob(db, "reward-tax-lock", () => lockRewardTaxes(db, config(env), operationsKey(env)), { exclusive: true }));
         // Permanent metadata for any launch the fast path after indexing did not upload (#44).
         await job(runJob(db, "metadata-upload", () => uploadMetadata(uploadDeps(env, db)), { exclusive: true }));

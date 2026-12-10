@@ -1,0 +1,55 @@
+// The LaunchLab venue: Raydium LaunchLab for the curve, graduating into a Raydium CPMM pool whose liquidity is locked
+// with Raydium's lock program. The only folder of `apps/api` that may import the LaunchLab and CPMM modules of
+// `packages/chain` (`eslint.config.js`); everything else reaches them through the `Venue` interface (../venue).
+import type { Venue } from "../venue";
+import { creatorLock, prepareCreatorLockClaim } from "./creatorLock";
+import { decode } from "./decode";
+import { decodeRevenue, feeClaims, recordPosition } from "./fees";
+import { creatorLockProblem, launchAddress, launchBlocker, launchConfig, launchTerms, prepareLaunch, quoteFirstBuy, shortestLock } from "./launch";
+import { decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, readRewardLiquidity } from "./liquidity";
+import { graduate, graduatedPool, holderKinds, planExactBuy, planSale, planSolBuy, tradeMarket } from "./market";
+import { checkConfig, platformFees, prepareFeeChange } from "./platform";
+import { quoteAssets, syncLaunchRules } from "./quotes";
+import { referralShare } from "./rates";
+import { solRoutes } from "./solRoute";
+import { lockTax } from "./tax";
+
+export const launchlab: Venue = {
+  name: "launchlab",
+  checkConfig,
+  solRouteSource: "raydium-cpmm",
+  solRoutes,
+  platformFees,
+  prepareFeeChange,
+  launchTerms,
+  launchBlocker,
+  creatorLockProblem,
+  shortestLock,
+  quoteFirstBuy,
+  launchConfig,
+  launchAddress,
+  prepareLaunch,
+  tradeMarket,
+  planExactBuy,
+  planSolBuy,
+  planSale,
+  holderKinds,
+  decode,
+  // Only Raydium's migrate wallet graduates a LaunchLab curve, and its crank does so within seconds.
+  sendsGraduation: false,
+  graduate,
+  feeClaims,
+  decodeRevenue,
+  lockTax,
+  graduatedPool,
+  planLiquidityAdd,
+  decodeLiquidityAdd,
+  recordPosition,
+  planRewardLiquidity,
+  readRewardLiquidity,
+  quoteAssets,
+  syncLaunchRules,
+  referralShare,
+  creatorLock,
+  prepareCreatorLockClaim,
+};

@@ -17,6 +17,7 @@ import {
 } from "@solana/spl-token";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
+import type { LaunchVenue } from "@launchpad/contract";
 import { launches, ledgerEntries, operatorAlerts, rewardPayouts, rewardRounds, rewardRules, rewardSales, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction } from "../indexer";
@@ -81,8 +82,8 @@ type Round = typeof rewardRounds.$inferSelect;
  * Liquidity Launch (#215), whose whole tax goes to its pool and which has none of the three.
  */
 type Coin = {
-  mint: string; symbol: string; decimals: number; pool: string; quoteMint: string; kind: "reward" | "liquidity"; payout: "coin" | "quote"; burnBps: number;
-  liquidityBps: number;
+  mint: string; symbol: string; decimals: number; pool: string; venue: LaunchVenue | null; quoteMint: string; kind: "reward" | "liquidity";
+  payout: "coin" | "quote"; burnBps: number; liquidityBps: number;
 };
 
 /** The rules version in force at `now`: the newest whose effective time has passed. Announced ones wait their turn. */
@@ -128,7 +129,8 @@ export async function runRewardRounds({ db, cfg, operations, now = new Date() }:
   const coins: Coin[] = (
     await db
       .select({
-        mint: launches.mint, symbol: launches.symbol, decimals: launches.decimals, pool: launches.pool, quoteMint: launches.quoteMint, kind: launches.taxKind,
+        mint: launches.mint, symbol: launches.symbol, decimals: launches.decimals, pool: launches.pool, venue: launches.venue, quoteMint: launches.quoteMint,
+        kind: launches.taxKind,
         payout: launches.rewardPayout, burnBps: launches.rewardBurnBps, liquidityBps: launches.rewardLiquidityBps,
       })
       .from(launches)

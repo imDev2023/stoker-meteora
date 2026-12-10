@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { Connection, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import { eq } from "drizzle-orm";
-import { CREATOR_LOCK, LAUNCH_SHAPE, launchlabPdas, loadLookupTable, prepareAirdrop } from "@launchpad/chain";
+import { LAUNCH_SHAPE, loadLookupTable, prepareAirdrop } from "@launchpad/chain";
 import {
   AllowAirdropCreator, FirstBuyQuoteQuery, type AirdropCreators, type AirdropStatus, type FirstBuyQuote, type LaunchPermissions, type PreparedAirdrop,
 } from "@launchpad/contract";
@@ -13,8 +13,9 @@ import { airdropCreators, allowAirdropCreator, disallowAirdropCreator, mayAirdro
 import { quoteMarket, type AppEnv, type Config } from "../env";
 import { indexAccountHistory } from "../indexer";
 import {
-  buildLaunch, checkCreatorLock, checkLiquidityLaunch, checkRewardShares, firstBuyToContract, launchQuoteAsset, loadDraft, lockOf, quoteLaunchFirstBuy, refuseWith, resolveDraftModes, taxChoice, type LoadedDraft,
+  buildLaunch, checkCreatorLock, checkLiquidityLaunch, checkRewardShares, launchQuoteAsset, loadDraft, quoteLaunchFirstBuy, refuseWith, resolveDraftModes, taxChoice, type LoadedDraft,
 } from "../launch";
+import { newLaunchVenue, venueOf } from "../venues";
 
 /** Launch modes: first-buy quotes, retrying a prepared launch, and paying its airdrop. */
 export const launchModeRoutes = new Hono<AppEnv>();
@@ -34,13 +35,15 @@ launchModeRoutes.get("/launch-quote", async (c) => {
       return choice;
     })
     .catch(refuseWith(400));
+  // A quote is for a launch that would be prepared now, so it is priced on the venue new launches use.
+  const venue = newLaunchVenue(cfg);
   const quote = await launchQuoteAsset(c.get("db"), cfg, quoteMarket(c.env), query.data.quoteMint);
-  const lock = query.data.lockBps ? { bps: query.data.lockBps, cliffSeconds: 0, unlockSeconds: CREATOR_LOCK.minSeconds } : null;
+  const lock = query.data.lockBps ? venue.shortestLock(query.data.lockBps) : null;
   // Only the lock's size moves the price; the schedule is checked at prepare. Its size is held to the asset's cap here too.
-  if (lock) await Promise.resolve(quote).then((q) => checkCreatorLock(q, lock)).catch(refuseWith(400));
+  if (lock) await Promise.resolve(quote).then((q) => checkCreatorLock(venue, q, lock)).catch(refuseWith(400));
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const q = await quoteLaunchFirstBuy(connection, cfg, quote, new BN(query.data.firstBuy), tax.rewardTaxBps, lock && lockOf(lock)).catch(refuseWith(400));
-  const res: FirstBuyQuote = { firstBuy: firstBuyToContract(q, quote.decimals, q.quoteTransferFeeBps, q.rewardTaxBps) };
+  const q = await quoteLaunchFirstBuy(venue, { db: c.get("db"), cfg, connection }, quote, new BN(query.data.firstBuy), tax.rewardTaxBps, lock).catch(refuseWith(400));
+  const res: FirstBuyQuote = { firstBuy: q.quote };
   return c.json(res);
 });
 
@@ -60,13 +63,15 @@ launchModeRoutes.post("/launches/:mint/prepare", async (c) => {
   const db = c.get("db");
   const loaded = await draftOr404(db, c.req.param("mint"));
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  const pool = launchlabPdas(cfg.launchlab).pool(new PublicKey(loaded.draft.mint), new PublicKey(loaded.draft.quoteMint));
+  // Where the coin trades once launched, on the venue the draft was prepared on: an account there means it has.
+  const pool = venueOf(loaded.draft.venue).launchAddress(cfg, loaded.draft);
   if (await connection.getAccountInfo(pool, "confirmed")) {
     await indexAccountHistory(db, cfg, connection, pool, null);
     return c.json({ error: "This coin has already launched.", details: { mint: loaded.draft.mint } }, 409);
   }
-  const modes = await resolveDraftModes(db, connection, cfg, loaded).catch(refuseWith(409));
-  return c.json(await buildLaunch(db, connection, cfg, loaded, modes.quote, modes.firstBuy, modes.summary));
+  const ctx = { db, cfg, connection };
+  const modes = await resolveDraftModes(ctx, loaded).catch(refuseWith(409));
+  return c.json(await buildLaunch(ctx, loaded, modes.quote, modes.firstBuy, modes.summary));
 });
 
 /** The coin's token program, once its mint exists: every coin account and transfer of it names this program. */

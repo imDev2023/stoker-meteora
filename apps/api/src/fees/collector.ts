@@ -1,32 +1,21 @@
 import { Connection, PublicKey, SendTransactionError, type Keypair, type TransactionInstruction } from "@solana/web3.js";
-import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
-import {
-  feeKeyInstructions, findFeeKeys, platformFeeClaimInstructions, poolCreatorFeeInstructions, readPlatformFeeVaults, readPoolKeys,
-  readTokenHoldings, signedTransaction, simulateFeeKeyCollection, sweepInstructions, WSOL_MINT, type FeeKey, type PoolKeys, type RevenueContext,
-} from "@launchpad/chain";
-import { creatorBuybacks, feeKeys, graduations, jobTransactions, launchMarkets, launches, ledgerEntries, type Db } from "@launchpad/db";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { readTokenHoldings, signedTransaction, sweepInstructions, WSOL_MINT } from "@launchpad/chain";
+import { jobTransactions, ledgerEntries, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { fetchRawTransaction } from "../indexer";
-import { LIQUIDITY_KIND } from "../burn/liquidity";
 import { JobFailure } from "../jobs";
 import { rewardPotLamports } from "../rewards/sales";
 import { reservedLamports, REVENUE_KINDS } from "./budget";
 import { creatorMoney, creatorPaid, unforwarded } from "./creatorShares";
 import { withholdGraduationFees, type Withheld } from "./graduationFee";
 import { recordCreatorTiers, type TierReached } from "./ladder";
-import { recordRevenue, revenueContext } from "./ledger";
+import { recordRevenue, revenueContext, type RevenueContext } from "./ledger";
 import { valuer } from "./value";
+import { allVenues } from "../venues";
 
 const JOB = "fee-collector";
 const WSOL = WSOL_MINT.toBase58();
-
-/**
- * How many locked positions one run looks at. A pool has the position its migration locked and one more for every
- * liquidity addition (ADR 0011), and a look costs a simulation and, when there is something worth collecting, a
- * transaction. The run takes the positions it has not looked at for longest, so however many there are, its work stays
- * within a Cron Trigger's time and a Worker's subrequests, and every position has its turn.
- */
-const FEE_KEY_POSITIONS_PER_RUN = 25;
 
 export type CollectorDeps = { db: Db; cfg: Config; operations: Keypair };
 
@@ -54,7 +43,8 @@ export type CollectorSummary = {
  * The Fee Collector, run by its Cron Trigger: claims every revenue stream into the operations wallet, then sweeps the
  * wallet down to its float into the treasury (ADR 0004). Every transaction it signs is written down before it is sent
  * and recorded on the Ledger once it lands, so a run that dies half way, or is retried, never records anything twice
- * and never loses anything it moved. Before it collects, it records every Creator Tier a coin has newly reached. Streams:
+ * and never loses anything it moved. Before it collects, it records every Creator Tier a coin has newly reached. What
+ * there is to claim is each venue's to say (`Venue.feeClaims`). On LaunchLab (`venues/launchlab/fees.ts`):
  * - the Platform Fee vault of every Quote Asset our Launches trade against;
  * - the creator fee of every pool our Launches graduated into, where our platform is the pool creator;
  * - the LP fees of the locked positions the operations wallet holds the Fee Keys of, a bounded number of them a run:
@@ -84,76 +74,25 @@ export async function collectFees({ db, cfg, operations }: CollectorDeps): Promi
     return sent;
   };
 
-  // The Platform Fee: one vault per Quote Asset, shared by every Launch against it.
-  // Solana's Launches alone: an EVM chain's coins pay their fees into its hook, never a LaunchLab vault (#252).
-  const quoteMints = (await db.selectDistinct({ mint: launches.quoteMint }).from(launches).where(eq(launches.chain, "solana")).orderBy(launches.quoteMint))
-    .map((r) => new PublicKey(r.mint));
-  for (const v of await readPlatformFeeVaults(connection, cfg.launchlab, cfg.platformConfig, quoteMints)) {
-    if (v.balance === 0n) continue;
-    if (!worth(v.quoteMint.toBase58(), v.balance)) {
-      summary.leftToGrow++;
-      continue;
+  // Each venue's claims, one at a time: a claim is sent, or left to grow, before the venue reads the next from the chain.
+  for (const venue of allVenues()) {
+    const claims = venue.feeClaims({ db, cfg, connection }, ops, summary.problems);
+    for (let next = await claims.next(); ; next = await claims.next()) {
+      if (next.done) {
+        summary.positionsLeftForLater += next.value.positionsLeftForLater;
+        break;
+      }
+      const claim = next.value;
+      if (!worth(claim.quoteMint, claim.amount)) {
+        if (claim.waiting) summary.leftToGrow++;
+        // Seen through: what it had earned is too little yet, and is left to grow.
+        claim.done?.(true);
+        continue;
+      }
+      const sent = await send(claim.purpose, claim.subject, claim.instructions);
+      claim.done?.(sent?.outcome === "landed");
     }
-    await send("platform_fee", v.vault.toBase58(), platformFeeClaimInstructions({
-      program: cfg.launchlab, platformConfig: cfg.platformConfig, feeWallet: ops, quoteMint: v.quoteMint, quoteTokenProgram: v.quoteTokenProgram,
-    }));
   }
-
-  // After Graduation: each pool's creator fee, and the LP fees of its locked positions.
-  const graduated = await db
-    .select({ pool: graduations.pool, quoteMint: launches.quoteMint })
-    .from(graduations)
-    .innerJoin(launches, eq(launches.mint, graduations.mint))
-    // Solana's coins alone (#252): an EVM chain's are its own jobs' (#254).
-    .where(eq(launches.chain, "solana"))
-    .orderBy(graduations.slot, graduations.pool);
-  const quoteOf = new Map(graduated.map((g) => [g.pool, g.quoteMint]));
-  const pools = await readPoolKeys(connection, graduated.map((g) => new PublicKey(g.pool)));
-  for (const pool of pools) {
-    if (!pool.creator.equals(ops) || pool.creatorFees.every((f) => f.isZero())) continue;
-    if (!worth(quoteOf.get(pool.address.toBase58())!, quoteSide(pool, quoteOf).fee)) {
-      summary.leftToGrow++;
-      continue;
-    }
-    await send("pool_fee", pool.address.toBase58(), poolCreatorFeeInstructions(cfg.cpmm, pool, ops));
-  }
-
-  await findMigrationFeeKeys(db, connection, cfg, ops);
-  const due = await positionsToLookAt(db, FEE_KEY_POSITIONS_PER_RUN);
-  summary.positionsLeftForLater = due.waiting - due.positions.length;
-  const poolAt = new Map(pools.map((p) => [p.address.toBase58(), p]));
-  // The positions this run has seen through: what each had earned was collected, or is too little yet and left to grow.
-  const seen: string[] = [];
-  for (const position of due.positions) {
-    const pool = poolAt.get(position.pool);
-    if (!pool) {
-      summary.problems.push(`fee_key ${position.nftMint}: its pool ${position.pool} is not on the chain`);
-      continue;
-    }
-    const key: FeeKey = {
-      nftMint: new PublicKey(position.nftMint), nftAccount: new PublicKey(position.nftAccount), lockedLiquidity: new PublicKey(position.lockedLiquidity),
-      pool: pool.address,
-    };
-    const amounts = await simulateFeeKeyCollection(connection, ctx.programs, pool, key, ops).catch((e: Error) => e);
-    if (amounts instanceof Error) {
-      summary.problems.push(`fee_key ${position.nftMint} of pool ${position.pool}: ${amounts.message}`);
-      continue;
-    }
-    const quote = quoteSide(pool, quoteOf);
-    if (!worth(quote.mint, amounts[quote.index]!)) {
-      if (amounts.some((a) => a > 0n)) summary.leftToGrow++;
-      seen.push(position.nftMint);
-      continue;
-    }
-    // The subject is the position's own Fee Key, so a collection still in flight holds back that position alone and
-    // never the pool's other positions. The Ledger's entries still name the pool as their source.
-    const sent = await send("fee_key", position.nftMint, feeKeyInstructions(ctx.programs, pool, key, ops));
-    if (sent?.outcome === "landed") seen.push(position.nftMint);
-  }
-  // A position whose look failed, or whose collection did not land, keeps its place: the next run looks at it again
-  // whether or not its pool trades in between. The time written is the one the positions were chosen at, so a trade
-  // indexed while the run was at work still counts as new.
-  if (seen.length) await db.update(feeKeys).set({ checkedAt: sql`${due.asOf}::timestamptz` }).where(inArray(feeKeys.nftMint, seen));
 
   // With the collections on the Ledger, what each graduated coin's Creator is owed is known, and the coin's Graduation
   // Fee (ADR 0015) comes out of it before the sweep, which then takes it along with the platform's own share.
@@ -168,77 +107,6 @@ export async function collectFees({ db, cfg, operations }: CollectorDeps): Promi
   ];
   if (failed.length) throw new JobFailure(failed.join("; "), summary);
   return summary;
-}
-
-/** The pool's Quote Asset side: its position in the pool, its mint and the creator fee waiting on it. */
-function quoteSide(pool: PoolKeys, quoteOf: Map<string, string>) {
-  const mint = quoteOf.get(pool.address.toBase58())!;
-  const index = pool.tokens[0].mint.toBase58() === mint ? 0 : 1;
-  return { index, mint, fee: BigInt(pool.creatorFees[index].toString()) };
-}
-
-/**
- * Puts on record the Fee Key Raydium's migration minted for each newly graduated pool, found on-chain among what the
- * operations wallet holds: looked up when a graduated pool has no position on record but those our own liquidity
- * additions opened, which are recorded as they land (ADR 0011), and remembered. Any other Fee Key the wallet holds and
- * the records lack is found by the same look.
- */
-async function findMigrationFeeKeys(db: Db, connection: Connection, cfg: Config, ops: PublicKey) {
-  const [missing] = await db
-    .select({ pool: graduations.pool })
-    .from(graduations)
-    // Our own additions are a Creator's buybacks (ADR 0011) and the Burn's and the Flywheel's (#184), whose locked
-    // position is the destination of the coins' entry on the Ledger.
-    // Solana's pools alone: an EVM coin's pool has no Fee Key (ADR 0027, #252).
-    .where(sql`${graduations.chain} = 'solana' and not exists (
-      select 1 from ${feeKeys} where ${feeKeys.pool} = ${graduations.pool}
-        and ${feeKeys.nftMint} not in (select ${creatorBuybacks.feeKey} from ${creatorBuybacks} where ${isNotNull(creatorBuybacks.feeKey)})
-        and ${feeKeys.lockedLiquidity} not in (
-          select ${ledgerEntries.destination} from ${ledgerEntries}
-          where ${inArray(ledgerEntries.kind, Object.values(LIQUIDITY_KIND))} and ${ledgerEntries.eventIndex} = 1))`)
-    .limit(1);
-  if (!missing) return;
-  const known = await db.select({ nftMint: feeKeys.nftMint }).from(feeKeys);
-  const found = await findFeeKeys(connection, cfg.lock, ops, new Set(known.map((k) => k.nftMint)));
-  if (!found.length) return;
-  await db
-    .insert(feeKeys)
-    .values(found.map((k) => ({
-      nftMint: k.nftMint.toBase58(), nftAccount: k.nftAccount.toBase58(), lockedLiquidity: k.lockedLiquidity.toBase58(), pool: k.pool.toBase58(),
-    })))
-    .onConflictDoNothing();
-}
-
-/**
- * The locked positions worth a look, the ones not looked at for longest first and never looked at before those, up to
- * `limit`, with how many are waiting in all. A locked position earns only from swaps, so one is worth a look once its
- * pool has traded and, after that, whenever a trade of its coin has been indexed since the last look: `launch_markets`
- * is touched by every trade the Indexer writes, so no pool's trades are searched. A position opened after its pool's
- * last collection is new here like any other, and is looked at for itself rather than by what the pool's other
- * positions did. `asOf` is the database's clock when they were chosen.
- */
-async function positionsToLookAt(db: Db, limit: number) {
-  const worthALook = and(
-    isNotNull(graduations.priceSlot),
-    sql`(${feeKeys.checkedAt} is null or ${launchMarkets.updatedAt} > ${feeKeys.checkedAt})`,
-  );
-  const [positions, [all]] = await Promise.all([
-    db
-      .select({ nftMint: feeKeys.nftMint, nftAccount: feeKeys.nftAccount, lockedLiquidity: feeKeys.lockedLiquidity, pool: feeKeys.pool })
-      .from(feeKeys)
-      .innerJoin(graduations, eq(graduations.pool, feeKeys.pool))
-      .innerJoin(launchMarkets, eq(launchMarkets.mint, graduations.mint))
-      .where(worthALook)
-      .orderBy(sql`${feeKeys.checkedAt} asc nulls first`, feeKeys.foundAt, feeKeys.nftMint)
-      .limit(limit),
-    db
-      .select({ waiting: sql<number>`count(*)::int`, asOf: sql<string>`now()::text` })
-      .from(feeKeys)
-      .innerJoin(graduations, eq(graduations.pool, feeKeys.pool))
-      .innerJoin(launchMarkets, eq(launchMarkets.mint, graduations.mint))
-      .where(worthALook),
-  ]);
-  return { positions, waiting: all!.waiting, asOf: all!.asOf };
 }
 
 /**
