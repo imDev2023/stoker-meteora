@@ -108,7 +108,7 @@ export async function decode({ db }: Pick<VenueContext, "db">, tx: RawTransactio
         },
       });
     } else {
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool });
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: e.sender });
     }
   }
   return events;
