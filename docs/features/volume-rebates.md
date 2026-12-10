@@ -225,7 +225,8 @@ Hazards from the traps:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- `docs/adr/0021-volume-rebates.md:77` and `docs/agents/settled.md:71` name the map `SPENT_KIND`; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
+- `docs/adr/0021-volume-rebates.md:79` names the map `SPENT_KIND`, and `docs/agents/settled.md:71` did; in `apps/api/src/fees/budget.ts` it is `SPENT_KINDS`.
+  Corrected on 2026-12-10 (issue #53 of this repository): `settled.md` in place, the ADR by a dated note under its status.
 - `WalletRebate` in `packages/contract/src/rebates.ts` carries a `chain`, but no endpoint reads `evm_rebates`, and the wallet route refuses an EVM address with 400.
 
 ## History
