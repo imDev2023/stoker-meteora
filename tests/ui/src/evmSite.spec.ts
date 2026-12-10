@@ -9,7 +9,7 @@
 // no spec after it reads the fork. Every flow is skipped on a stack without a fork (no `ROBINHOOD_RPC_URL`).
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { EvmContractsList, EvmOutsideTrading, EvmQuoteAsset, LaunchList, PlatformInfo } from "@launchpad/contract";
-import { expect, expectHydrated, expectNoHorizontalOverflow, SCHEME_COOKIE, stackEnv, test } from "./fixtures";
+import { copyWindowEnded, expect, expectHydrated, expectNoHorizontalOverflow, SCHEME_COOKIE, stackEnv, test } from "./fixtures";
 import {
   afterOpeningFee, buyViaApi, CHAIN_NAME, clients, evmBalance, fundedEvmKey, hasEvm, installEvmWallet, launchEvmViaApi, listStock, runEvmIndexer, showPreviewChains, STOCK,
   UNAUDITED, warpFork, type EvmCoin, type EvmKey,
@@ -385,6 +385,9 @@ test.describe("with the chain shown", () => {
       // The hold running: the coin's page says how much of the hour has been held.
       await warpFork(1_200);
       await page.goto(`/coin/${coin.coin}`);
+      // This coin is seconds old, and its eight shots below take longer than what is left of its Copy Protection
+      // window on a loaded machine: they are taken once the window has ended, which the fork's clock does not move.
+      await copyWindowEnded(page);
       await expectHydrated(page);
       const hold = page.getByRole("region", { name: "Graduation" });
       await expect(page.locator('[data-graduation="holding"]')).toHaveCount(1);

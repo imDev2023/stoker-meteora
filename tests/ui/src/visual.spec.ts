@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { LedgerPage, Revenue } from "@launchpad/contract";
 import {
-  allowAirdrops, COIN_PNG, coinEarnings, drain, expect, expectHydrated, expectNoHorizontalOverflow, expectNoTruncatedText, fixedKeypair, forgetDisclaimer, giveCoins,
+  allowAirdrops, COIN_PNG, coinEarnings, copyWindowEnded, drain, expect, expectHydrated, expectNoHorizontalOverflow, expectNoTruncatedText, fixedKeypair, forgetDisclaimer, giveCoins,
   LIQUIDITY_LAUNCH, listLaunches, hoverMark, markTooltip, postMarkAt, QUOTES, SEED_CREATOR, SEED_HOLDER, test,
 } from "./fixtures";
 import { AIRDROP_CREATOR, AIRDROP_PAID, AIRDROP_SENDING, EARNINGS_COINS, REWARD_QUOTE } from "./seedData";
@@ -215,22 +215,6 @@ test("asset page of an asset with no market and no price", async ({ page }) => {
   await page.goto(`/assets/${QUOTES.BULLWHALE.toBase58()}`);
   await snap(page, "asset-no-market.png");
 });
-
-/**
- * A coin's page says the Copy Protection runs "Until" a time inside the stack's 45-second window and "Ended" after it, and a shot of a
- * young seeded coin can land either side of that line depending on the run's speed (the longest coin's light desktop
- * baseline flipped on 2026-10-29, First Light's on 2026-10-30), so a shot waits for the window to end; the label is
- * rendered on the server, so it takes a reload to change.
- */
-async function copyWindowEnded(page: Page) {
-  await expect
-    .poll(async () => {
-      if (await page.getByText("Anyone may use this coin's name, ticker and image again.").isVisible()) return true;
-      await page.reload();
-      return false;
-    }, { timeout: 60_000, intervals: [2_000] })
-    .toBe(true);
-}
 
 test("coin page", async ({ page }) => {
   await page.goto(`/coin/${await mintOf("First Light")}`);
