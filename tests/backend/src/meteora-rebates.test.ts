@@ -4,13 +4,13 @@
 // trade pays its referrer through DBC's own referral account, out of Meteora's part of the fee, so the trader pays
 // what an unreferred trade pays; after Graduation no referral is paid, and the quote says so.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import { Keypair, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, NATIVE_MINT } from "@solana/spl-token";
 import { decodeMeteoraTransaction, type MeteoraTrade } from "@launchpad/chain/meteora";
 import { BudgetsPage, LedgerPage, PreparedTrade, RebatesPage, TradeList, TradeQuote, WalletRebates, type BudgetShares, type JobRun } from "@launchpad/contract";
 import { localnetKeys } from "@launchpad/localnet";
 import { SOL, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listQuotes, platformInfo, quote, rawTransaction, signAndSend, solOf, tokenBalance, trade } from "./client";
-import { startMeteoraApi, type MeteoraApi } from "./meteora";
+import { neverLanded, startMeteoraApi, type MeteoraApi } from "./meteora";
 
 const WSOL = NATIVE_MINT.toBase58();
 const big = (v: { toString(): string }) => BigInt(v.toString());
@@ -18,8 +18,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let api: MeteoraApi;
 beforeAll(async () => {
-  // A wallet's rebates are paid from a tenth of the suite's minimum, so the trades of one small week reach it.
-  api = await startMeteoraApi({ REBATE_MIN_LAMPORTS: "100000" });
+  api = await startMeteoraApi();
 });
 afterAll(async () => {
   await api?.stop();
@@ -88,7 +87,8 @@ describe("volume rebates on Meteora", () => {
       const paid = {
         buy: await traded(onCurve, curveCoin, "buy", SOL(0.3)),
         sell: await traded(seller, curveCoin, "sell", BigInt(held.quote.amountOut)),
-        pool: await traded(inPool, poolCoin, "buy", SOL(0.4)),
+        // A pool has no target to stop at: the one trade large enough for its rebate to reach the minimum payout.
+        pool: await traded(inPool, poolCoin, "buy", SOL(4)),
         // The platform's own wallets trade too, and earn nothing: the operations wallet, the admin and the treasury.
         admin: await traded(admin, curveCoin, "buy", SOL(0.2)),
         treasury: await traded(api.treasury, curveCoin, "buy", SOL(0.2)),
@@ -109,42 +109,40 @@ describe("volume rebates on Meteora", () => {
       const cap = (fees * BigInt(SHARE_BPS)) / 10_000n;
       const pot = budget < cap ? budget : cap;
       const share = (fee: bigint) => (pot * fee) / fees;
+      const min = BigInt((await program()).program.minPayoutLamports);
+      expect(share(paid.pool.fee)).toBeGreaterThanOrEqual(min);
+      expect(share(paid.buy.fee)).toBeLessThan(min);
 
-      // Settled, but nothing paid: one wallet at most a run, and that payment is then made to look like a run that died
-      // after sending it. The rebates stay in flight under its signature, and no later run may pay them again.
-      const first = await api.job("rebates", "?maxWallets=1");
-      expect(first.status, JSON.stringify(first)).toBe("succeeded");
-      const settled = (await program()).weeks.find((w) => w.start === startOf(week).toISOString())!;
-      expect(settled).toMatchObject({ capBps: SHARE_BPS, feesLamports: fees.toString(), potLamports: pot.toString(), traders: 3 });
-      const largest = [paid.pool, paid.buy, paid.sell].sort((a, b) => (a.fee < b.fee ? 1 : -1))[0]!;
-      const [firstPaid] = (first.summary as Summary).paid;
-      expect(firstPaid).toMatchObject({ wallets: 1, lamports: share(largest.fee).toString() });
-
-      // The curve seller's rebate, paid by hand as the job pays it, with its row left `sending`: the next run finds the
-      // payment landed, records it once and pays nobody twice.
-      const owed = share(paid.sell.fee);
-      const { blockhash, lastValidBlockHeight } = await connection().getLatestBlockhash("confirmed");
-      const tx = new Transaction({ feePayer: api.operations.publicKey, blockhash, lastValidBlockHeight }).add(
-        SystemProgram.transfer({ fromPubkey: api.operations.publicKey, toPubkey: seller.publicKey, lamports: owed }),
-      );
-      tx.sign(api.operations);
-      const before = await solOf(seller);
-      const signature = await connection().sendRawTransaction(tx.serialize());
-      await connection().confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
-      await api.sql`update rebates set status = 'sending', signature = ${signature}, sendable_until = ${lastValidBlockHeight} where wallet = ${seller.publicKey.toBase58()} and status = 'waiting'`;
+      // The week is settled by the fees each wallet paid, whatever the trade: the pool trader's rebate reaches the
+      // minimum and is paid, the two curve traders' wait, and the platform's wallets were given nothing.
+      const before = await solOf(inPool);
       const run = await settle();
-      expect(run.settled).toEqual([{ signature, outcome: "paid" }]);
       expect(run.problems).toEqual([]);
-      expect((await solOf(seller)) - before).toBe(owed);
-      const entries = await payments();
-      expect(entries.filter((e) => e.destination === seller.publicKey.toBase58()).map((e) => [e.signature, e.amount])).toEqual([[signature, owed.toString()]]);
-      // Every trader of the week has now been paid its part once, and the platform's wallets nothing.
-      const byWallet = new Map<string, bigint>();
-      for (const e of entries) byWallet.set(e.destination as string, (byWallet.get(e.destination as string) ?? 0n) + BigInt(e.amount));
-      expect([...byWallet].sort()).toEqual([
-        [onCurve.publicKey.toBase58(), share(paid.buy.fee)], [seller.publicKey.toBase58(), owed], [inPool.publicKey.toBase58(), share(paid.pool.fee)],
-      ].sort());
-      expect((await settle()).paid).toEqual([]);
+      expect((await program()).weeks.find((w) => w.start === startOf(week).toISOString())).toMatchObject({ capBps: SHARE_BPS, feesLamports: fees.toString(), potLamports: pot.toString(), traders: 3 });
+      expect(run.paid).toMatchObject([{ wallets: 1, lamports: share(paid.pool.fee).toString() }]);
+      expect((await solOf(inPool)) - before).toBe(share(paid.pool.fee));
+      const given = async (wallet: PublicKey) => (await walletPage(wallet)).rebates.map((r) => [r.feesLamports, r.amountLamports, r.status]);
+      expect(await given(inPool.publicKey)).toEqual([[paid.pool.fee.toString(), share(paid.pool.fee).toString(), "paid"]]);
+      expect(await given(onCurve.publicKey)).toEqual([[paid.buy.fee.toString(), share(paid.buy.fee).toString(), "waiting"]]);
+      expect(await given(seller.publicKey)).toEqual([[paid.sell.fee.toString(), share(paid.sell.fee).toString(), "waiting"]]);
+      for (const own of [admin.publicKey, api.treasury.publicKey, api.operations.publicKey]) expect(await given(own)).toEqual([]);
+      const signature = run.paid[0]!.signature;
+      expect((await payments()).map((e) => [e.signature, e.destination, e.amount])).toEqual([[signature, inPool.publicKey.toBase58(), share(paid.pool.fee).toString()]]);
+
+      // The same payment as a run that died right after it landed leaves it, its rebate still `sending`; and a second
+      // one that was written down and never reached the chain. The next run records the first once and pays nobody
+      // twice, and hands the second's rebate back to waiting.
+      await api.sql`update rebates set status = 'sending', paid_at = null where signature = ${signature}`;
+      const never = neverLanded();
+      await api.sql`update rebates set status = 'sending', signature = ${never.signature}, sendable_until = ${never.lastValidBlockHeight} where wallet = ${onCurve.publicKey.toBase58()} and status = 'waiting'`;
+      expect((await walletPage(onCurve.publicKey)).rebates.map((r) => r.status)).toEqual(["sending"]);
+      const again = await settle();
+      expect(again.settled.sort((a, b) => a.outcome.localeCompare(b.outcome))).toEqual([{ signature, outcome: "paid" }, { signature: never.signature, outcome: "returned" }]);
+      expect(again.paid).toEqual([]);
+      expect(await solOf(inPool)).toBe(before + share(paid.pool.fee));
+      expect((await payments()).map((e) => e.signature)).toEqual([signature]);
+      expect(await given(inPool.publicKey)).toEqual([[paid.pool.fee.toString(), share(paid.pool.fee).toString(), "paid"]]);
+      expect(await given(onCurve.publicKey)).toEqual([[paid.buy.fee.toString(), share(paid.buy.fee).toString(), "waiting"]]);
     }), 420_000);
 });
 
