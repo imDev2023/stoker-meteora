@@ -1,7 +1,7 @@
 # Payout Asset
 
 - In one line: What a Reward Launch pays its Holder Rewards in: the coin itself, never sold, or the paired Quote Asset, bought with the tax through Reward Sales.
-- Venue: LaunchLab's curve, then the Raydium CPMM pool (Reward Sales)
+- Venue: The coin's own market (Reward Sales): LaunchLab's curve then the CPMM pool, or DBC's curve then the DAMM v2 pool
 
 The Reward Sale belongs to this record, since only a Quote Asset payout has one.
 
@@ -52,7 +52,7 @@ The Reward Sale belongs to this record, since only a Quote Asset payout has one.
 
 Reward Sales are owned by `apps/api/src/rewards/sales.ts`.
 Its interface is `sellSlice`, `settlePendingSales`, `quotePot`, `unassignedSales`, `salesOf` and `rewardPotLamports`.
-Since #21 where a coin trades and how a sale there is priced and built is its venue's (`Venue.planSale`; LaunchLab's in `apps/api/src/venues/launchlab/market.ts`), and `sellSlice` keeps the limits, the record of the sale and its settlement.
+Since #21 where a coin trades and how a sale there is priced and built is its venue's (`Venue.planSale`; LaunchLab's in `apps/api/src/venues/launchlab/market.ts`, Meteora's in `apps/api/src/venues/meteora/market.ts`), and `sellSlice` keeps the limits, the record of the sale and its settlement.
 
 - `apps/api/src/rewards/engine.ts`: `openRound` reads the pot by the coin's Payout Asset, and `payRound` pays in it.
 - `apps/api/src/launch.ts`: `resolveLaunchModes` refuses a Payout Asset without a Reward Tax, and `saveDraft` fixes it.
@@ -79,7 +79,8 @@ Since #21 where a coin trades and how a sale there is priced and built is its ve
 - `tests/backend/src/earnings-holders.test.ts`: with a tax round paying, nothing more is sold or opened.
 - `tests/backend/src/liquidity-launch.test.ts`: a Payout Asset on a Stoke Launch is refused.
 - `tests/ui/src/rewards.spec.ts`: a Reward Launch paid in SOL from the form, and the coin page saying so.
-- A coin launched without our API paying in the coin: not tested.
+- A coin launched without our API paying in the coin: `tests/backend/src/meteora-reward.test.ts`, "takes a coin launched on our config without our API for a Reward Launch that pays in the coin and burns nothing".
+- A sale on Meteora, on the curve and in the pool, bounded, on the Ledger and paid out in SOL: `tests/backend/src/meteora-reward.test.ts`, "sells one bounded slice of the tax on the curve, books it on the Ledger and pays the holders in SOL" and "harvests the pool's vault with the curve's and the holders' in one transaction, and sells the next slice in the pool".
 - `tests/backend/src/reward-engine-faults.test.ts`, on a stack of its own, with a second API that reads the chain through a stand-in (`tests/backend/src/solana-rpc.ts`):
   - "fails whole when the market moves past its slippage limit: nothing is sold, and the next run sells the slice again": a holder sells out between the sale's signing and its landing, the sale fails on LaunchLab's own check (error 6004), the run fails, the sale is recorded `failed`, every collected coin is still in the wallet, nothing is on the Ledger or in the trade history, no round opens, and the next run sells one bounded slice and pays the holder;
   - "left in flight by a run that died keeps the next slice from being sold until it has expired": while a sale may still land the coin is `unsold` with that reason, and once its blockhash has run out it is marked `expired`, having brought in nothing, and the next slice is sold;
@@ -104,8 +105,9 @@ Since #21 where a coin trades and how a sale there is priced and built is its ve
 - What depends on it: Reward Rounds (the pot and the threshold's meaning), the Reward Burn and the Reward Liquidity (they shrink what is sold), the Fee Collector's sweep, the coin's trade history (a sale is a trade), and the Platform Fee a sale pays.
 - What cannot change: a launched coin's Payout Asset.
   A sale goes through the venue's own sell, so its fees are the venue's and the platform's, never waived.
-- When the Meteora slices move this feature: ADR 0031 names the venue and says nothing of Reward Sales.
-  This record's reading, and no decision: a sale would be a sell on DBC before Graduation and in the DAMM v2 pool after it, with the bound's reserve read from those.
+- On Meteora (issue #14, `docs/features/reward-launch-meteora.md`): a sale is a sell on the coin's DBC curve before Graduation and in its DAMM v2 pool after it.
+  The bound's reserve is the coin side of the curve's constant product at its price (`curveCoinReserve` in `packages/chain/src/meteora/prices.ts`), the measure LaunchLab's bound used, and the pool's own coin reserve after Graduation.
+  ADR 0031 says nothing of Reward Sales, so that measure is the building session's call, the owner's to overrule.
 
 ## History
 
@@ -116,3 +118,4 @@ Since #21 where a coin trades and how a sale there is priced and built is its ve
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: a Reward Sale is planned by the coin's venue (`Venue.planSale`, `docs/features/venue-seam.md`); its limits and its records are unchanged.
 - 2026-12-10, #52: tests for a Reward Sale that fails on its slippage limit, is left in flight and expires, or meets a paused pool.
+- 2026-12-10, #14: Reward Sales on Meteora (`planSale` in `apps/api/src/venues/meteora/market.ts`), and a test for a coin made without our API.

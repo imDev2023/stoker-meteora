@@ -10,10 +10,12 @@ A coin launches on the Dynamic Bonding Curve (DBC), trades on its curve, graduat
 
 - Instructions, one builder each: a config, a launch with an optional First Buy, a curve trade, Graduation's three steps (`create_locker`, `migration_damm_v2`, `withdraw_leftover`), the platform's fee claim and surplus on a curve, a swap on the graduated pool, an addition to the platform's locked position with the lock that follows it, the position's fee claim, and the Creator's claim of a Creator Lock from the Locker's escrow.
 - A Creator Lock's escrow decoded, with what has unlocked of it at any moment as the Locker counts it (`docs/features/creator-lock-meteora.md`).
-- Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted, with the slippage floor the program checks.
+- Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted and named, on the curve and in the pool, with the slippage floor the program checks.
 - A buy is always a partial fill, so the buy that completes a curve is charged only for the coins the curve has left.
 - A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap. A trade carries what the curve had raised and what its coin vault held before it, and a swap the pool's reserves before it, which neither program's event says.
 - Prices, in whole Quote Asset units for one whole coin, from both programs' square-root prices, and the price a curve or a graduated pool stood at before a trade.
+- The coins a curve holds against the Quote Asset at its price, and the coins it has sold: what a sale by the platform's own wallet is bounded by.
+- What left a curve's vaults for its pool at Graduation, from which follows what Meteora kept of the raise.
 - The fee a trader pays on a curve and on a graduated pool, in basis points, with Meteora's share of it.
 
 A trader can rely on a quote being what the trade pays, to the raw unit.
@@ -46,7 +48,7 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/state.ts`: the four accounts decoded, and where a curve stands (`curveStatus`, `graduationStep`).
 - `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
-- `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`.
+- `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`, `curveCoinReserve`, `curveCoinsSold`.
 - `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`.
 - `eslint.config.js` and `scripts/web-imports.mjs`: the rule that keeps all of it out of `apps/web`, and the check that holds the rule.
 
@@ -79,3 +81,4 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
 - 2026-12-10, issue #10: its first caller. Added: a trade's reserve and vault before it and a swap's reserves before it in the decoder, the prices, the fee figures, a First Buy quoted from a config not yet on chain, a quote's transfer fees and a pool quote's fee in its parts.
 - 2026-12-10, issue #13: the Creator Lock's escrow and claim, from Meteora's lock SDK; `lockerProgram` beside the other two programs.
+- 2026-12-10, issue #14: a pool quote names the tax it withholds (`transferFees`), a decoded Graduation what left the curve's vaults (`curveSent`), and `curveCoinReserve` and `curveCoinsSold` bound a sale on a curve.

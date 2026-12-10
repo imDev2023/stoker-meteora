@@ -4,6 +4,7 @@
 - Venue: LaunchLab (`initialize_with_token_2022`)
 
 This record holds the tax itself: its rates, how it is fixed, and how it is harvested.
+A Reward Launch on Meteora is `docs/features/reward-launch-meteora.md`; the harvest below is the same code on both venues.
 What the harvested tax becomes is in the records of the [Payout Asset](payout-asset.md), the [Reward Burn](reward-burn.md), the [Reward Liquidity](reward-liquidity.md) and [Reward Rounds](reward-rounds.md).
 
 ## What it does
@@ -17,6 +18,10 @@ What the harvested tax becomes is in the records of the [Payout Asset](payout-as
 - The operations wallet is the coin's withdraw-withheld authority from the launch.
   Every ten minutes the Reward Engine harvests the tax withheld in the coin's accounts to the mint, and withdraws what the mint holds to the operations wallet's associated account of the coin.
   It does neither while the coin's tax round is still paying, nor while an earlier withdrawal that burns or keeps a share may still land.
+- The harvest and the withdrawal take the fewest transactions the chain allows (issue #14).
+  One instruction harvests any number of accounts and a transaction's size is what bounds it, so the withdrawal's own transaction carries the harvest of as many accounts as it still has room for, and only the accounts beyond that are harvested before it, a full transaction at a time.
+  While the accounts fit, a coin's collection is one transaction, the Reward Burn and the Reward Liquidity's share included.
+  A harvest only moves tax to the mint, which anyone may do, so a run that dies between two of these transactions has lost nothing.
 - Every quote shows the tax (`transferFeeBps.base` and `transferFees.base`), and a trade's slippage limit is counted on what reaches the wallet after it.
 - A First Buy's coins lose the tax on the way to the Creator, and the launch summary and the coin's About row say the share that reached the wallet.
 - A coin with a tax launched on our PlatformConfig without our API is listed as a Reward Launch when its rate is one of the five: it pays in the coin and burns and keeps nothing.
@@ -44,7 +49,8 @@ What the harvested tax becomes is in the records of the [Payout Asset](payout-as
 | Who receives the fee-config authority at Graduation, and withdraws the tax | The PlatformConfig's `transfer_fee_extension_authority`, on chain | The operations wallet, as `createPlatformConfigIx` builds it; this project has created no PlatformConfig | The cold admin key: when it creates the PlatformConfig, and afterwards through `update_platform_config`, which carries the same field |
 | How often the tax is harvested | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.rewardRounds` in `apps/api/src/index.ts` | Every ten minutes | A deploy |
 | How soon after Graduation the tax is locked | `triggers.crons` in `apps/api/wrangler.jsonc`, once per environment, with the matching `CRONS.graduationWatch` in `apps/api/src/index.ts` | The next every-minute run | A deploy |
-| Accounts harvested per transaction | `HARVEST_BATCH` in `apps/api/src/rewards/engine.ts` | 20 | A deploy |
+| Accounts harvested per transaction | Measured, not set: `harvestFor` in `apps/api/src/rewards/engine.ts` fills each transaction to Solana's 1,232 bytes; `HARVEST_MOST` there is only where its search starts | About 30 alone, fewer beside the withdrawal | Solana |
+| From when a venue's tax is recorded as final | `taxFinalFrom` in `apps/api/src/venues/launchlab/index.ts` | `graduation` | A deploy |
 | One coin's rate | The coin's mint on chain; copied to `launches.reward_tax_bps` by the Indexer, and kept as `launch_drafts.reward_tax_bps` from prepare | Per coin | Nobody |
 
 `reward_tax_bps` holds the rate of a Stoke Launch's tax too; `tax_kind` says which kind the coin is (see the [Stoke Launch](stoke-launch.md)).
@@ -64,7 +70,7 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - `apps/api/src/routes/launchModes.ts`: `GET /v1/launch-quote`.
 - `apps/api/src/indexer.ts`: the Launch row, with the rate from the chain and the kind from the draft.
 - `apps/api/src/rewardTax.ts`: `lockRewardTaxes`, the `reward-tax-lock` job, which since #21 has the coin's venue make the tax final (`Venue.lockTax`; LaunchLab's, which gives up the authority the migration hands over, is `apps/api/src/venues/launchlab/tax.ts`).
-- `apps/api/src/rewards/engine.ts`: `harvestToMint`, `collectTax` and `taxWaiting`.
+- `apps/api/src/rewards/engine.ts`: `harvestFor`, `collectTax`, `collectLiquidityTax` and `taxWaiting`.
 - `apps/api/src/rewards/holders.ts`: `readCoinAccounts`, every account of the coin with what is withheld in it.
 - `apps/api/src/venues/launchlab/rules.ts`, `apps/api/src/venues/launchlab/quotes.ts` and `apps/api/src/quotes/registry.ts`: the Quote Registry writes group 1 for every Quote Asset.
 - `packages/db/src/schema.ts`: `launches` and `launch_drafts`; migrations `packages/db/migrations/0008_reward_launch.sql` and `packages/db/migrations/0034_liquidity_launch.sql`.
@@ -86,7 +92,8 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - `tests/ui/src/rewards.spec.ts`: a Creator launches a Reward Launch on the form and the coin page says so.
 - `tests/ui/src/taxedCoins.spec.ts`: the trade panel names the coins that reached or left the wallet, and the About's First Buy is the share the summary promised.
 - The Indexer ignoring a taxed coin at a rate we do not offer: not tested.
-- The harvest of more than 20 accounts in batches: not tested.
+- The harvest of more accounts than one transaction holds: `tests/backend/src/meteora-reward.test.ts`, "harvests more accounts than one transaction holds in the fewest that do, the withdrawal and its burn in the last", on a Meteora coin; the code is the same for a LaunchLab one.
+- The `reward_tax_unlocked` alert: `tests/backend/src/reward-launch.test.ts`, "alerts the operator while someone else holds a graduated coin's tax authority, and the alert ends once the tax is final".
 - LaunchLab refusing a rate above 5%: not tested.
 
 ## How to change it
@@ -122,3 +129,4 @@ No single module owns the Reward Launch: the tax runs through the chain package,
 - 2026-11-17, PR stoker#225: a taxed coin's trade result and First Buy name the wallet's amounts (stoker#221).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: the tax lock and the curve rules are reached through the venue seam (`docs/features/venue-seam.md`); a Reward Launch is unchanged.
+- 2026-12-10, #14: the harvest and the withdrawal share a transaction wherever they fit, on every venue; the job's summary lists each collection's transactions; the lock job asks a venue from the moment its `taxFinalFrom` names; Reward Launches on Meteora (`docs/features/reward-launch-meteora.md`).
