@@ -14,6 +14,10 @@ The text is the original's, one sentence a line.
 
 ## The suites
 
+- Unit tests: `pnpm test:chain` (#9) runs `packages/chain`'s own tests, the Meteora venue against the spike's saved devnet transactions: about two seconds, no chain, no database, no network, and CI's `check` job runs it after the lint and the typecheck.
+  Its fixtures were fetched once and are committed (`packages/chain/test/fixtures/`).
+  `pnpm --filter @launchpad/chain fixtures` fetches a transaction newly added to `transactions.ts`; `RECORD_FIXTURES=1 pnpm test:chain` re-makes the recorded RPC answers under `rpc/` (after an SDK upgrade, or when a test asks devnet something new); `pnpm --filter @launchpad/chain exec tsx test/fixtures/simulate-configs.ts` asks devnet's deployed DBC about every launch option again.
+  All three read the public devnet RPC, send nothing and use no key; none is run by a test or by CI.
 - Tests: `pnpm test:backend` and `pnpm test:ui`, each on its own throwaway stack; the chain takes a free block of ports, so checkouts and agents can run suites side by side (`TEST_RPC_PORT` pins it).
   `pnpm lint`, `pnpm typecheck`; CI runs both plus the backend suite.
   The lint also runs four checks of its own: the web's type scale and contrast (`apps/web/scripts`), `CLAUDE.md`'s size, and Row-Level Security on every table of the latest migration snapshot (`scripts/row-security.mjs`, #201).
