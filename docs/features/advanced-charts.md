@@ -1,5 +1,8 @@
 # Advanced Charts on the coin page
 
+- In one line: The coin page's main panel is a chart drawn by TradingView's Advanced Charts library, served from our own origin and fed from our own candles.
+- Venue: Any: candles come from indexed trades
+
 ## What it does
 
 The coin page's dominant panel is a chart drawn by TradingView's Advanced Charts library, served from our own origin and fed from our own candles.
