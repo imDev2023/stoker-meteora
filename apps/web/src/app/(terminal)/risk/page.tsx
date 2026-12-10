@@ -3,10 +3,11 @@ import Link from "next/link";
 import { excludedRegions, RISK_SENTENCE } from "@/lib/legal";
 import { visitorChains } from "@/lib/visitorChains";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
+import { pageMeta } from "@/lib/meta";
 import { SITE_LINKS } from "@/lib/site";
 import styles from "../document.module.css";
 
-export const metadata: Metadata = { title: "Risk disclosure", description: "What can go wrong with a coin launched on Stoker, in plain words." };
+export const metadata: Metadata = pageMeta({ path: "/risk", title: "Risk disclosure", description: "What can go wrong with a coin launched on Stoker, in plain words." });
 
 /**
  * The risk disclosure the footer's one bold sentence links to (#131; the facts are the site's own: the fee model of

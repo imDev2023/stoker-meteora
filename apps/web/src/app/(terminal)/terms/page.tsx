@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { excludedRegions } from "@/lib/legal";
+import { pageMeta } from "@/lib/meta";
 import { visitorChains } from "@/lib/visitorChains";
 import Link from "next/link";
 import { SITE_LINKS } from "@/lib/site";
 import styles from "../document.module.css";
 
-export const metadata: Metadata = { title: "Terms of use", description: "The terms on which the Stoker site and API are offered." };
+export const metadata: Metadata = pageMeta({ path: "/terms", title: "Terms of use", description: "The terms on which the Stoker site and API are offered." });
 
 /**
  * The terms the footer links to (#131). DRAFT: written from the site's own facts (ADR 0003's server-built transactions,
