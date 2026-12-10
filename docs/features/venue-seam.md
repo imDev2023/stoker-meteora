@@ -83,9 +83,11 @@ No page of `apps/web` reads the venue yet.
 - `eslint.config.js`: outside `apps/api/src/venues/launchlab`, a file of `apps/api` may import only the venue-neutral names of `@launchpad/chain`, so `pnpm lint` fails on a direct import of a LaunchLab or CPMM module. CI's `check` job runs it on every push.
 - The whole backend suite, unchanged, is the proof that the refactor changed nothing: every launch, trade, Graduation, fee claim, reward, burn and liquidity addition it makes now goes through `Venue`. The files that cross it most: `tests/backend/src/launch.test.ts`, `tests/backend/src/launchModes.test.ts`, `tests/backend/src/trade.test.ts`, `tests/backend/src/graduation.test.ts`, `tests/backend/src/fee-collector.test.ts`, `tests/backend/src/quotes.test.ts`, `tests/backend/src/creator-lock.test.ts`, `tests/backend/src/reward-liquidity.test.ts`, `tests/backend/src/earnings-liquidity.test.ts`, `tests/backend/src/burn.test.ts` and `tests/backend/src/pay-with-sol.test.ts`.
 - `tests/backend/src/row-security.test.ts` and `scripts/row-security.mjs`: the migrated schema still has Row-Level Security on every table.
-- `tests/backend/src/config.test.ts`: a PlatformConfig that does not derive from its admin is still refused, now by LaunchLab's `checkConfig`.
+- `tests/backend/src/config.test.ts`: a second API with mainnet's settings still passes its configuration, which now runs each venue's `checkConfig` and reads `LAUNCH_VENUE`.
 - The type checker: `launchlab` is declared as a `Venue`, so a method missing from an implementation, or one added to the interface, fails `pnpm typecheck` in every venue.
-- Not tested: that `venue` is `launchlab` on a coin the API answers (the contract's schema requires the field, and every backend test parses its answers with it, but none asserts the value); an unknown `LAUNCH_VENUE` being refused; migration 0040's backfill in the suite (it was run by hand against a database migrated to 0039 with rows, see the history).
+- Not tested: that `venue` is `launchlab` on a coin the API answers. The backend tests parse every coin with the contract's `LaunchSummary`, which requires the field, but none asserts its value.
+- Not tested: an unknown `LAUNCH_VENUE` being refused, and LaunchLab's `checkConfig` refusing a PlatformConfig that does not derive from its admin (the check moved from `apps/api/src/env.ts` unchanged; no test ever covered it).
+- Not tested in the suite: migration 0040's backfill, since every stack starts from an empty database. It was run by hand once, see the history.
 
 ## How to change it
 
@@ -119,3 +121,4 @@ Known limits a second venue meets, each for the slice named:
 ## History
 
 - 2026-12-10, issue #21: the seam is built. Migration 0040 (`global_config` becomes `config`, `venue` added and backfilled to `launchlab` on `launches` and `launch_drafts`), `LaunchVenue` and `venue` on `LaunchSummary`, the `Venue` interface with LaunchLab behind it, the `LAUNCH_VENUE` setting, and the ESLint rule. No behaviour changed.
+- 2026-12-10, the migration's proof: a throwaway Postgres was migrated to 0039, given two Solana Launches, an EVM one and a draft, and then migrated by the repository's folder. Both Solana Launches came out with `launchlab` and their GlobalConfig as `config`, the EVM one with both null, the draft with `launchlab` and its config; `launches_venue` refused a Solana Launch whose venue was set to null; no table lacked Row-Level Security.
