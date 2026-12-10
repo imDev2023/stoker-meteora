@@ -2,18 +2,24 @@
 // launches on LaunchLab until the slice that removes it. `LAUNCH_VENUE` is one value for a deployment, so a file that
 // launches on Meteora starts this API for itself and points the helpers of ./client at it with `onMeteora`.
 //
-// It shares the suite's chain, operations wallet and stand-ins, and has a database of its own. A database of its own,
-// because the suite's jobs take every coin in theirs for one they can collect from, buy and burn: on the shared one a
-// Creator Forward would pay a DBC coin's Creator out of LaunchLab's claims (`fees/creatorShares.ts` counts a curve
+// It shares the suite's chain and stand-ins, and has a database and an operations wallet of its own. A database of its
+// own, because the suite's jobs take every coin in theirs for one they can collect from, buy and burn: on the shared one
+// a Creator Forward would pay a DBC coin's Creator out of LaunchLab's claims (`fees/creatorShares.ts` counts a curve
 // trade's fee as collected once any claim of its Quote Asset has landed) and the Flywheel would pick the coin, and the
-// files that assert those figures to the lamport would fail by the order they ran in. The slices that bring the Fee
-// Collector and the Burn to Meteora take this fixture further, or the shared database once their jobs tell venues apart.
+// files that assert those figures to the lamport would fail by the order they ran in. A wallet of its own, because it
+// pays for every config and every Graduation here, with no entry on the suite's Ledger, out of a balance other files
+// add up. The slices that bring the Fee Collector and the Burn to Meteora take this fixture further, or the shared
+// database once their jobs tell venues apart.
+import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import postgres from "postgres";
 import { freePort, GRADUATION_WATCH_CRON, QUOTE_REGISTRY_CRON, runMigrations, startApi, type StackEnv } from "@launchpad/stack";
 import { env, onStack } from "./client";
 
+/** What the API's operations wallet starts with: rent for its configs and for the pools it graduates, with room. */
+const OPERATIONS_SOL = 20;
+
 export type MeteoraApi = {
-  /** The suite's stack with this API and its database in place of the suite's own. */
+  /** The suite's stack with this API, its database and its operations wallet in place of the suite's own. */
   stack: StackEnv;
   /** Runs `work` with every helper of ./client acting on this API. */
   on: <T>(work: () => Promise<T>) => Promise<T>;
@@ -44,8 +50,16 @@ export async function startMeteoraApi(): Promise<MeteoraApi> {
     const { EVM_DEPLOYMENTS: _evm, ROBINHOOD_RPC_URL: _rpc, ...vars } = suite.apiVars;
     void _evm;
     void _rpc;
-    const api = await startApi({ port, databaseUrl, vars: { ...vars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl } });
-    const stack: StackEnv = { ...suite, apiUrl, databaseUrl, databaseAdminUrl: withDatabase(suite.databaseAdminUrl, name), evm: null, apiVars: { ...vars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl } };
+    const operations = Keypair.generate();
+    const chain = new Connection(suite.rpcUrl, "confirmed");
+    const funded = await chain.requestAirdrop(operations.publicKey, OPERATIONS_SOL * LAMPORTS_PER_SOL);
+    await chain.confirmTransaction({ signature: funded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
+    const apiVars = { ...vars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)) };
+    const api = await startApi({ port, databaseUrl, vars: apiVars });
+    const stack: StackEnv = {
+      ...suite, apiUrl, databaseUrl, databaseAdminUrl: withDatabase(suite.databaseAdminUrl, name), evm: null, apiVars,
+      platform: { ...suite.platform, operationsWallet: operations.publicKey.toBase58() },
+    };
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
     const scheduled = async (cron: string) => {
       const res = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(cron)}`);

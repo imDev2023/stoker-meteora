@@ -308,7 +308,7 @@ None of these is fixed here.
 
 ## History
 
-- 2026-12-10, issue #10: `tests/backend/src/meteora.ts`, a second API whose new launches go to Meteora, on the suite's chain and a database of its own, for a file that launches there (`tests/backend/src/meteora-tracer.test.ts`).
+- 2026-12-10, issue #10: `tests/backend/src/meteora.ts`, a second API whose new launches go to Meteora, on the suite's chain, with a database and an operations wallet of its own, for a file that launches there (`tests/backend/src/meteora-tracer.test.ts`).
 
 Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the workflow; a commit with no pull request is named by its hash.
 
