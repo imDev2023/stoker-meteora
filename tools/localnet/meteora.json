@@ -1,0 +1,16 @@
+{
+  "cluster": "devnet",
+  "genesisHash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programs": [
+    { "name": "DBC", "id": "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN" },
+    { "name": "DAMM v2", "id": "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG" },
+    { "name": "the Locker", "id": "LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn" }
+  ],
+  "accounts": [
+    { "name": "DAMM v2's customizable migration config", "address": "A8gMrEPJkacWkcb3DGwtJwTe16HktSEfvwtuDh2MCtck" }
+  ],
+  "funded": [
+    { "name": "DBC's pool authority", "address": "FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM", "sol": 100 }
+  ]
+}

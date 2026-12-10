@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Re-dump the devnet programs and accounts, and the mainnet quote mints, the local chain loads (see fixtures/README.md).
+# Raydium's and Metaplex's only: Meteora's programs are fetched at start into the ignored .cache and never dumped here
+# (src/meteora.ts; the lint fails on one in git).
 set -euo pipefail
 cd "$(dirname "$0")/fixtures"
 for p in DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6 DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s; do

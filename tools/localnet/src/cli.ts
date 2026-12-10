@@ -1,4 +1,6 @@
 // Starts the local chain for development and keeps it running: `pnpm localnet`.
+// It carries Raydium's programs from the fixtures and Meteora's (DBC, DAMM v2, the Locker) from the ignored cache,
+// fetched from devnet on the first start and again whenever devnet redeploys one (`./meteora`).
 // It quotes mainnet's whole set of Quote Assets from the snapshot (`LOCALNET_QUOTES=cases` for the tests' six), and
 // like Raydium's crank on devnet migrates our sold-out curves within seconds (`CRANK=off` leaves them graduating).
 import { mkdirSync, writeFileSync } from "node:fs";
