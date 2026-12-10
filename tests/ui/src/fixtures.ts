@@ -11,9 +11,9 @@ import {
   CoinEarnings, JobRun, LaunchList, PlatformInfo, PreparedAirdrop, PreparedLaunch, PreparedTrade, RebatesPage, RewardRoundDetail, RewardRuleVersion, RewardRulesPage,
   WalletHolding, WalletRebates, type BudgetShares, type HoldingWeightStep, type TradeSide,
 } from "@launchpad/contract";
-import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
+import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import { swapThroughSolRoute } from "@launchpad/localnet/routes";
-import { FEE_COLLECTOR_CRON, type StackEnv } from "@launchpad/stack";
+import { FEE_COLLECTOR_CRON, GRADUATION_WATCH_CRON, type StackEnv } from "@launchpad/stack";
 import { installTestWallet, type TestWallet } from "./wallet";
 
 export { expect };
@@ -208,18 +208,19 @@ export async function coinBalance(owner: Keypair | PublicKey, mint: string) {
 }
 
 /**
- * Plays Raydium's crank: migrates a sold-out curve into its CPMM pool with the local chain's migrate wallet, reports the
- * migration, and waits until the pool accepts trades (a migrated pool opens a second later by the chain's clock).
+ * Graduates a sold-out curve as the platform does (ADR 0031): runs the graduation watch, the every-minute Cron Trigger,
+ * whose keeper moves the coin into its DAMM v2 pool and indexes the Graduation itself, and waits until the pool quotes
+ * a trade. Answers the Graduation's transaction.
  */
 export async function graduate(mint: string) {
-  const [launch] = (await listLaunches()).filter((l) => l.mint === mint);
-  if (!launch) throw new Error(`no launch ${mint}`);
-  const { signature } = await migrateCurve(connection(), new PublicKey(launch.pool));
-  const reported = await fetch(`${stackEnv().apiUrl}/v1/transactions/${signature}`, { method: "POST" });
-  if (!reported.ok) throw new Error(`reporting the migration failed: ${reported.status} ${await reported.text()}`);
+  const { apiUrl } = stackEnv();
+  const watched = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(GRADUATION_WATCH_CRON)}`);
+  if (!watched.ok) throw new Error(`the graduation watch failed: ${watched.status} ${await watched.text()}`);
   for (let i = 0; i < 40; i++) {
-    const res = await fetch(`${stackEnv().apiUrl}/v1/launches/${mint}/quote?side=buy&amount=1000000`);
-    if (res.ok) return signature;
+    const [launch] = (await listLaunches()).filter((l) => l.mint === mint);
+    if (!launch) throw new Error(`no launch ${mint}`);
+    const res = launch.graduation ? await fetch(`${apiUrl}/v1/launches/${mint}/quote?side=buy&amount=1000000`) : null;
+    if (launch.graduation && res?.ok) return launch.graduation.signature;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`the pool of ${mint} never opened`);
