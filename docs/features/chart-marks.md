@@ -13,7 +13,8 @@ Live today, the Trade Marks:
 - A candle carries ten marks at most, the key wallets kept before the rest and then the largest trades, and one answer carries 2,000 Trade Marks at most, the latest candles first.
 - A Notable Wallet is a wallet the operator names after its owner's X account; its Trade Marks carry the handle, the name and the picture the operator gave, which the API copies into its bucket once.
 - Every other wallet's picture is its generated avatar, two hues from its address, served as an SVG at `/avatars/wallet/:wallet`; copied pictures are served at `/avatars/x/:id` and `/avatars/notable/:wallet`.
-- On the coin's page the chart's head has a "Trades" and a "Posts" toggle once the coin has traded, a legend under the plot says what the rings mean and whose trades are marked, and "Show every trade" switches to every trade.
+- On the coin's page the chart's head has a "Trades" toggle once the coin has traded, a legend under the plot says what the rings mean and whose trades are marked, and "Show every trade" switches to every trade.
+- A "Posts" toggle joins it, pressed, and "Post on X" joins the legend, once the coin has a post to show: from the first post a marks answer carries, and from then on for that visit.
 - A buy's ring is the up colour, a sell's the down colour, a post's the accent; a tooltip says who, what and at what market cap.
 - An EVM coin's chart has the same marks, with the Snipe Window counted in the seconds its Opening Fee runs.
 - The region gate can withhold the marks in a country under the feature name `chart-marks`; the chart then asks for none and shows no toggle and no legend.
@@ -24,7 +25,8 @@ Built, and switched off, the Mentions:
 - Each post found is stored once per coin with the market cap the coin stood at when it was posted, its author's picture is copied into the bucket, and the marks endpoint answers it as a Mention on the candle it falls in.
 - The job runs only when `TWITTERAPI_API_KEY` is set.
   It is set on no Worker, so nothing is searched, on the cron or by hand, and no coin has Mentions.
-- The site still shows the "Posts" toggle and the legend's "Post on X" on every traded coin while the Mentions are off; with nothing stored they draw nothing.
+- While the Mentions are off no coin has a post, so no chart offers the "Posts" toggle or the legend's "Post on X" (#33; until then every traded coin showed both, pressed, with nothing behind them).
+  The site has no way to ask the API whether the Mentions are on, so the chart goes by what it is answered: a coin with no stored post looks the same whether they are off or on.
 - Nothing the job does moves on chain or reaches the Ledger.
 
 ## The rule it follows
@@ -68,6 +70,7 @@ Nothing of this project is deployed, so "today" is the code's default unless a l
 | The generated avatar | `avatarHues` in `packages/contract/src/marks.ts`, drawn at 64 by 64 in `apps/api/src/pictures.ts` | Two hues from the address | A code change, with the copies below |
 | The marks' size, tooltip length and words | `MARK_SIZE`, `TEXT_MAX`, `LONG_WORD` and `ROLE_WORDS` in `apps/web/src/lib/chartMarks.ts` | 18 pixels; 160 characters; a word of 25 characters or more is shortened | A code change, then the baselines |
 | What the chart opens on | The `shown` state in `apps/web/src/components/CoinChart.tsx` | The key wallets' trades and the posts | A code change |
+| When the "Posts" toggle is offered | The `hasPosts` state in `apps/web/src/components/CoinChart.tsx`, set by the datafeed's `onMarks` | From the first post an answer carries; never while the Mentions are off | A code change |
 | The region gate's name for the marks | `CHART_MARKS_FEATURE` in `apps/web/src/components/CoinChart.tsx` | `chart-marks`; no country withholds it | The operator writes the row |
 
 What switching the Mentions on would cost (ADR 0018, at the defaults above): twitterapi.io charges about $0.15 per thousand posts returned and at least $0.00015 a request.
@@ -93,7 +96,7 @@ The API owns the feature; its interface is one read endpoint, three operator end
 - `apps/web/src/lib/api.ts` - `getMarks`, the site's one read of the endpoint.
 - `apps/web/src/lib/datafeed.ts` - the datafeed's `getMarks`, which the chart library calls range by range; it drops an answer that arrives after the visitor changed what the marks show or connected another wallet.
 - `apps/web/src/lib/chartMarks.ts` - `toChartMarks`: each mark's ring, picture, label, tooltip sentence and click target, and the draw order on a bar.
-- `apps/web/src/components/CoinChart.tsx` - the "Trades" and "Posts" toggles, the legend, "Show every trade", the region gate's check, the click that opens a post on X, and `data-marks` on the plot with the count drawn.
+- `apps/web/src/components/CoinChart.tsx` - the "Trades" toggle, the "Posts" toggle once the coin has a post, the legend, "Show every trade", the region gate's check (`useRegion`, the gate's only reader), the click that opens a post on X, and `data-marks` on the plot with the count drawn.
 - `apps/web/src/components/CoinMarket.tsx` and `apps/web/src/components/EvmCoinMarket.tsx` mount the chart for each chain family.
 - `apps/web/src/app/(terminal)/api/reference.tsx` - the public reference's words for the marks endpoint and the Notable Wallets.
 
@@ -113,7 +116,7 @@ Other suites:
 
 - `tests/backend/src/evm-site.test.ts`, "trust figures and the chart's marks: the Snipe Window is the Opening Fee's seconds": an EVM coin's Creator, Sniper and the visitor's wallet carry their roles; skipped by name on a stack with no fork.
 - `tests/backend/src/evm-robustness.test.ts` runs the mentions job with EVM coins on the board and expects it to succeed.
-- `tests/ui/src/trading.spec.ts`, "the chart marks who traded, the visitor's own trades among them, and the posts on X that named the coin": the chart asks for the key marks with the connected wallet, draws each of them and the post (`data-marks`), the legend's entries and sentence, "Show every trade" and back, both toggles, a post's tooltip with its long word shortened, and a click opening the post on X (answered inside the test).
+- `tests/ui/src/trading.spec.ts`, "the chart marks who traded, the visitor's own trades among them, and the posts on X that named the coin": a traded coin with no post offers the "Trades" toggle alone and a legend without "Post on X"; once a post names it the "Posts" toggle is there, pressed, and stays when switched off; the chart asks for the key marks with the connected wallet, draws each of them and the post (`data-marks`), the legend's entries and sentence, "Show every trade" and back, both toggles, a post's tooltip with its long word shortened, and a click opening the post on X (answered inside the test).
 - `tests/ui/src/visual.spec.ts`, "a post's mark on the chart and its tooltip": the baselines `chart-post-mark.png` and `chart-post-tooltip.png` at the desktop width, light and dark, from the post `tests/ui/src/seed.setup.ts` seeds; the phone looks only prove the mark is drawn.
 - `tests/ui/src/evmSite.spec.ts`, "a row in the region gate hides the chart's marks on a coin of either family, and nowhere else": no marks request from a withholding country; skipped on a stack with no fork, so the gate on the marks has no test on a Solana-only stack.
 - `tests/ui/src/fixtures.ts` holds the helpers: `postOnX`, `runMentions`, `postMarkAt`, `hoverMark`, `markTooltip`.
@@ -142,7 +145,11 @@ Switching the Mentions on:
 4. A 402, 401 or 403 fails the run and raises the `job_failed` alert, so credits running out reach the operator.
 5. Deleting the secret switches it off again.
    Posts already stored stay in `coin_mentions` and stay on the charts, since the marks endpoint reads the table whether or not the key is set.
+   The web needs no switch of its own: a chart offers "Posts" as soon as its coin has one.
 6. This project has no Worker yet (`CLAUDE.md`, hard rules), so today there is nowhere to set it.
+
+Offering "Posts" on every traded coin again, post or no post: drop `hasPosts` from the three places `apps/web/src/components/CoinChart.tsx` reads it, and re-shoot every traded coin's page.
+A switch the API answers (a field of `GET /v1/platform`) would let the chart tell "off" from "no post yet"; nothing asks for one today.
 
 Changing the coins a run or the window:
 
@@ -211,3 +218,4 @@ What cannot change:
 - 2026-11-29, stoker#307 (stoker#256): an EVM coin has marks, its Snipe Window the Opening Fee's seconds; the region gate's `chart-marks`; a generated avatar for an EVM address.
 - The X-linked names of stoker#160's third part wait on sign-in (stoker#159); until then the Notable Wallets are the only source of an X name on a trade.
 - 2026-12-10, #22: this record written, as the product stands.
+- 2026-12-10, #33: the "Posts" toggle and the legend's "Post on X" are offered only once the coin has a post, so nothing shows them while the Mentions are off; the unused `Gated` export leaves `RegionGate.tsx` (owner, 2026-12-10).
