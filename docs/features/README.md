@@ -56,22 +56,31 @@ The venue is what the record's code runs on today; a Meteora slice changes it as
 
 | Feature | Record | Venue |
 |---|---|---|
+| Advanced Charts on the coin page | [advanced-charts.md](advanced-charts.md) | Any: candles come from indexed trades |
 | Airdrop Mode (parked) | [airdrop-mode.md](airdrop-mode.md) | Not built on any venue; the wallet-list Airdrop is paid from a LaunchLab First Buy |
+| API keys and rate limits | [api-keys-and-rate-limits.md](api-keys-and-rate-limits.md) | Any: names no venue |
 | Chart Marks and Mentions | [chart-marks.md](chart-marks.md) | Any: reads indexed trades |
 | Copy Protection | [copy-protection.md](copy-protection.md) | Any: reads the index alone |
 | Creator Lock | [creator-lock.md](creator-lock.md) | LaunchLab (its vesting) |
 | Trading on the curve | [curve-trading.md](curve-trading.md) | LaunchLab |
+| The EVM chain family | [evm-chain-family.md](evm-chain-family.md) | Uniswap v4 on EVM chains; not touched by the Meteora rebuild |
 | Graduation | [graduation.md](graduation.md) | LaunchLab and CPMM |
 | Holding Weight (Diamond Hands) | [holding-weight.md](holding-weight.md) | None of its own: it reads balances from the chain, for coins launched on LaunchLab |
 | The Indexer | [indexer.md](indexer.md) | LaunchLab and CPMM |
+| The keys and their custody | [keys-and-custody.md](keys-and-custody.md) | LaunchLab |
 | A Launch | [launch.md](launch.md) | LaunchLab |
 | Launch configs on the Dynamic Bonding Curve: the launch shape, the fees, the Creator Lock's and the tax's steps | [meteora-launch-configs.md](meteora-launch-configs.md) | DBC and DAMM v2 |
 | The Meteora venue in `packages/chain`: addresses, instructions, quotes and the decoder | [meteora-venue.md](meteora-venue.md) | DBC and DAMM v2 |
+| The operator view, its jobs and alerts | [operator-view-jobs-and-alerts.md](operator-view-jobs-and-alerts.md) | LaunchLab and CPMM |
 | Payout Asset | [payout-asset.md](payout-asset.md) | LaunchLab's curve, then the Raydium CPMM pool (Reward Sales) |
 | Permanent Metadata | [permanent-metadata.md](permanent-metadata.md) | Any: the launch transaction carries the address |
 | Quote Assets | [quote-assets.md](quote-assets.md) | LaunchLab |
+| The Region gate and the disclaimer | [region-gate-and-disclaimer.md](region-gate-and-disclaimer.md) | Any: no venue in its code; the legal pages' copy names Raydium |
 | Reward Burn | [reward-burn.md](reward-burn.md) | LaunchLab coins; the burn itself is Token-2022's |
 | Reward Launch | [reward-launch.md](reward-launch.md) | LaunchLab (`initialize_with_token_2022`) |
 | Reward Liquidity | [reward-liquidity.md](reward-liquidity.md) | The Raydium CPMM pool and Raydium's lock program, after LaunchLab's curve |
 | Reward Rounds | [reward-rounds.md](reward-rounds.md) | LaunchLab coins; a payout is a plain transfer |
+| Row-Level Security and the database's rules | [row-level-security-and-database-rules.md](row-level-security-and-database-rules.md) | Any: names no venue |
+| The site's shell | [site-shell.md](site-shell.md) | Any: no venue in its code; the site's description names Raydium |
 | Stoke Launch | [stoke-launch.md](stoke-launch.md) | LaunchLab, then the Raydium CPMM pool and Raydium's lock program |
+| The test bed | [test-bed.md](test-bed.md) | LaunchLab and CPMM; Uniswap v4 on the EVM fork |
