@@ -27,6 +27,7 @@ Every kind, and the module that writes it:
 | `burn_liquidity`, `flywheel_liquidity` | Solana | `recordAddition` in `apps/api/src/burn/liquidity.ts` | Index 0 the SOL into the pool, index 1 the coins into the locked position |
 | `arweave_top_up` | Solana | `apps/api/src/metadata.ts` | Index 0 on the transfer's own signature; SOL to ArDrive Turbo |
 | `metadata_upload` | Solana | `apps/api/src/metadata.ts` | Index 900 (image) and 901 (metadata JSON) on the launch transaction; credits spent, no SOL moves |
+| `launch_config` | Solana | `ensureConfig` in `apps/api/src/venues/meteora/configs.ts` | Index 0 on the transaction that created a launch config on Meteora; what it took from the operations wallet, rent and fee, with the config as destination |
 | `reward_sale` | Solana | `apps/api/src/rewards/sales.ts` | Index 0 the coins sold, index 1 the Quote Asset received (the holders' pot) |
 | `holder_dividend` | Solana | `apps/api/src/rewards/engine.ts` | Index 0 per payout transaction of an earnings round; destination the coin's mint |
 | `creator_burn`, `creator_liquidity` | Solana | `settle` in `apps/api/src/fees/rules/buyback.ts` | Index 0 the Quote Asset spent, index 1 the coins burned or added |
@@ -43,7 +44,7 @@ What is revenue and what is not:
 - Revenue is exactly three kinds: `platform_fee`, `pool_fee` and `fee_key` (`REVENUE_KINDS`).
   `GET /v1/revenue` sums only these into `total`, and only assets with something collected appear in `totals`.
 - `graduation_fee` is the platform's money but was already counted when it arrived as a `platform_fee` or `pool_fee`, so it is never added to a total; it is carried beside each asset as `graduationFee`.
-- `sweep` moves revenue on; `creator_forward`, `holder_dividend`, `creator_burn` and `creator_liquidity` (their Quote Asset entry) are the Creators' share leaving; `burn`, `flywheel`, `burn_liquidity`, `flywheel_liquidity` and `rebate` are spendings of Budget Table rows; `arweave_top_up` and `metadata_upload` are costs.
+- `sweep` moves revenue on; `creator_forward`, `holder_dividend`, `creator_burn` and `creator_liquidity` (their Quote Asset entry) are the Creators' share leaving; `burn`, `flywheel`, `burn_liquidity`, `flywheel_liquidity` and `rebate` are spendings of Budget Table rows; `arweave_top_up`, `metadata_upload` and `launch_config` are costs.
 - `reward_sale`, `reward_burn` and `reward_liquidity` are the holders' or the coin's own tax, never revenue and never a Budget Table spending.
 - The Platform Net is the revenue kinds less the Creators' share, valued in SOL at the latest prices; an unpriced asset counts for nothing.
 
@@ -184,3 +185,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-04, stoker#319 (stoker#315): the EVM payment split fixed (a payment went whole to the owner's oldest coin).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: revenue is decoded through the venue (`docs/features/venue-seam.md`); every entry is unchanged.
+- 2026-12-10, #11: `launch_config`, what a launch config on Meteora cost the operations wallet (`docs/features/config-registry.md`); a cost, in no total and no budget. Guarded by `tests/backend/src/meteora-quotes.test.ts`.

@@ -176,7 +176,7 @@ The Worker's entry:
 
 The operator's own routes:
 
-- `apps/api/src/routes/operator.ts` - `GET /v1/operator/overview`, `GET /v1/announcements` (public), `POST /v1/operator/fees/announce`, `POST /v1/operator/fees/prepare`, and `platformFees`, `recordPlatformFees` and `refreshPlatformFees`, which every page's fees come from. Since #21 the read of the chain and the fee change's transaction are the venue's (`Venue.platformFees`, `Venue.prepareFeeChange`; LaunchLab's in `apps/api/src/venues/launchlab/platform.ts`).
+- `apps/api/src/routes/operator.ts` - `GET /v1/operator/overview`, `GET /v1/operator/configs` (the config registry's list, since #11: `docs/features/config-registry.md`), `GET /v1/announcements` (public), `POST /v1/operator/fees/announce`, `POST /v1/operator/fees/prepare`, and `platformFees`, `recordPlatformFees` and `refreshPlatformFees`, which every page's fees come from. Since #21 the read of the chain and the fee change's transaction are the venue's (`Venue.platformFees`, `Venue.prepareFeeChange`; LaunchLab's in `apps/api/src/venues/launchlab/platform.ts`).
 - `apps/api/src/routes/revenue.ts` - `GET /v1/operator/jobs`.
 - `apps/api/src/graduation.ts` - `notifyPending` and `notify`, the delivery of every alert.
 - `apps/api/src/indexer.ts` - `indexPlatformConfigUpdate` records the new fees and marks the earliest unapplied announcement naming those rates as applied, with the transaction's signature.
@@ -348,3 +348,4 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
+- 2026-12-10, #11: `GET /v1/operator/configs` lists the launch configs the platform made on Meteora, each with its asset, options, target, age, cost and whether it is still offered; the reference's operator section names it. A Quote Registry refresh that gets no SOL price fails, so it raises `job_failed` for `quote-registry` (`docs/features/quote-assets.md`). The `/operator` page does not show the list yet.

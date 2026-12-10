@@ -45,10 +45,13 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
 - `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`.
+- `packages/chain/src/meteora/quoteMint.ts`: `quoteMintStanding`, whether DBC takes a mint as a Quote Asset by itself, by Meteora's token badge or never, from the mint's account and the epoch; `isTokenBadge`; `tokenBadgeData`, a badge's bytes for a local chain. A badged Quote Asset's badge is the account after `createConfigIx`'s and `launchIx`'s own (`quoteBadged`), at `meteoraPdas.dbc.tokenBadge`.
+- `packages/chain/src/meteora/routePool.ts`: `openRoutePool`, `routePoolAddress` and `routePoolAccounts`, a DAMM v2 pool of SOL against a Quote Asset as anyone may open one, which is what a chain without Jupiter routes a buy paid with SOL through. It is the one file here that reads a chain, through the SDK's own client, and only the local chain calls it.
 - `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`.
 - `eslint.config.js` and `scripts/web-imports.mjs`: the rule that keeps all of it out of `apps/web`, and the check that holds the rule.
 
-Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
+Its caller in the product is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
+The local chain (`tools/localnet/src/meteora.ts`, `tools/localnet/src/routes.ts`) calls it for the token badges it plants and the route pools it seeds.
 
 ## What guards it
 
@@ -75,3 +78,4 @@ Its one caller is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts
 
 - 2026-12-10, PR #41 (issue #9): built, with no caller.
 - 2026-12-10, issue #10: its first caller. Added: a trade's reserve and vault before it and a swap's reserves before it in the decoder, the prices, the fee figures, a First Buy quoted from a config not yet on chain, a quote's transfer fees and a pool quote's fee in its parts.
+- 2026-12-10, issue #11: the Quote Asset rule (`quoteMintStanding`), the token badge's address, check and bytes, the badge account on a config and a launch, and the DAMM v2 route pool. `packages/chain/test/meteora/quoteMint.test.ts` holds the rule, case by case, and the badge account.
