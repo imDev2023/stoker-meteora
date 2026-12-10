@@ -78,6 +78,8 @@ test("a browser without the welcome's record meets the disclaimer before a first
   await forgetDisclaimer(page);
   await signButton(page).click();
   await expect(disclaimer(page)).toBeVisible();
+  // The disclaimer names the site's one list of regions, Switzerland among them, whatever chains the visitor is shown (ADR 0028).
+  await expect(disclaimer(page)).toContainText("This launchpad is not for people in the United States, the United Kingdom, Canada, Switzerland or sanctioned countries");
   await disclaimer(page).getByRole("button", { name: "Cancel" }).click();
   await expect(disclaimer(page)).toBeHidden();
   await expect(signButton(page)).toHaveText("Stoke NOPE");

@@ -42,10 +42,3 @@ export function RegionProvider({ children }: { children: ReactNode }) {
 export function useRegion() {
   return useContext(RegionContext);
 }
-
-/** Its children only where the feature is allowed: nothing while the region is unknown, `fallback` where it is withheld. */
-export function Gated({ feature, children, fallback = null }: { feature: string; children: ReactNode; fallback?: ReactNode }) {
-  const region = useRegion();
-  if (!region.known) return null;
-  return <>{region.withheld.has(feature) ? fallback : children}</>;
-}

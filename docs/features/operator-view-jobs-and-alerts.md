@@ -158,7 +158,7 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 | A manual `reward-rounds` run's cap | The default of `runRewardRounds` in `apps/api/src/rewards/engine.ts` | 200 payouts | A code change, or `?maxPayouts=` per run |
 | A manual `rebates` run's cap | The default of `runRebates` in `apps/api/src/rebates/engine.ts` | 400 wallets | A code change, or `?maxWallets=` per run |
 | The page's refresh | `REFRESH_MS` in `apps/web/src/components/OperatorView.tsx` | 10000 ms | A code change |
-| Where the page keeps the operator token | `TOKEN_KEY` in `apps/web/src/components/OperatorView.tsx` | The browser's session storage, key `launchpad-operator-token` | A code change |
+| Where the page keeps the operator token | `TOKEN_KEY` in `apps/web/src/components/OperatorView.tsx` | The browser's session storage, key `launchpad-operator-token`; a token the API refuses is removed at once, as "Forget the token" removes it | A code change |
 | The jobs the page offers | `JOBS` in `apps/web/src/components/OperatorView.tsx` | `quote-registry`, `fee-collector`, `creator-forward`, `rebates`, `reward-rounds`, `burn`, `metadata-upload` | A code change |
 | The fees the overview shows | Rows of `platform_settings` under the keys of `FEE_SETTINGS` in `apps/api/src/routes/operator.ts`, written by the Quote Registry refresh and the Indexer | Read from the chain | The admin key, through a fee change |
 
@@ -194,11 +194,12 @@ Contract and tables:
 The web:
 
 - `apps/web/src/app/(terminal)/operator/page.tsx` - the page; it reads `GET /v1/platform` on the server for the fee form's starting values and renders the client component.
-- `apps/web/src/components/OperatorView.tsx` - the token form and the cards; it calls the API from the browser with the token as a bearer header and reloads the overview, the alerts, the announcements and the keys together.
+- `apps/web/src/components/OperatorView.tsx` - the token form and the cards; it calls the API from the browser with the token as a bearer header and reloads the overview, the alerts, the announcements and the keys together; `forgetToken` takes the token out of the session's storage, on the button and on a 401.
 - `apps/web/src/components/RegionGatesEditor.tsx` - the region gates card on the same page.
 - `apps/web/src/lib/api.ts` - the operator's calls (`getOperatorOverview`, `listOperatorAlerts`, `announceFeeChange`, `prepareFeeChange`, `runOperatorJob`, the API keys' and the region gates' calls).
 - `apps/web/src/app/robots.ts` - disallows `/operator`.
-- `apps/web/src/app/(terminal)/api/reference.tsx` - the public reference's section "The operator's endpoints".
+- `apps/web/src/app/(terminal)/api/reference.tsx` - the public reference's section "The operator's endpoints": a row for every endpoint of the table above, every job that runs by hand and every alert kind, in code.
+- `apps/web/scripts/api-reference.mjs` - the lint check that holds that section to the API: it reads the routes under `/v1/operator` from `apps/api/src` (those written on the app and those of every router mounted there) and the alert kinds from `packages/contract/src/index.ts`, as text, and fails when the section names fewer or names an endpoint the API does not serve.
 - The page has no screen for the job runs list, the Indexer's failures, the EVM keys, the mint keys, the airdrop list, the Notable Wallets or the announcements of rules, ladder and Budget Table: those are API only.
 
 Tools:
@@ -229,10 +230,11 @@ Backend, `pnpm test:backend`:
 
 UI, `pnpm test:ui`:
 
-- `tests/ui/src/operator.spec.ts` - the token form opens the page; "At a glance" shows the metadata counts; an API key is issued, shown once, listed and revoked.
+- `tests/ui/src/operator.spec.ts` - the token form opens the page; "At a glance" shows the metadata counts; an API key is issued, shown once, listed and revoked; a token the API refuses says so, leaves nothing in session storage and is not sent again by a reload, while the right token is kept across one.
 - `tests/ui/src/rewards.spec.ts` - the "Run rebates now" button posts to the API and the job's row then reads `succeeded`.
 - `tests/ui/src/seo.spec.ts` - `/operator` is `noindex`, disallowed in `robots.txt` and absent from the sitemap.
 - `tests/ui/src/pages.spec.ts` - the reference page has the section "The operator's endpoints".
+- `pnpm lint`, through `apps/web/scripts/api-reference.mjs` - the reference's operator section names every operator endpoint, manual job and alert kind the API has, and nothing the API lacks.
 - The operator page has no pixel baseline under `tests/ui/screenshots`.
 
 Not tested:
@@ -265,7 +267,7 @@ An expression in the wrangler file that `CRONS` does not know runs nothing but t
 2. Call it in the `scheduled` handler through `runJob(db, name, work, { exclusive: true })`, inside the block of its cron.
 3. Add its `POST /v1/operator/jobs/<name>` route through `manualJob` in `apps/api/src/index.ts`.
 4. If the operator should run it from the page, add it to `JOBS` in `apps/web/src/components/OperatorView.tsx` and to the union in `runOperatorJob` in `apps/web/src/lib/api.ts`.
-5. Add it to the reference (`apps/web/src/app/(terminal)/api/reference.tsx`) and to `docs/agents/code-map.md`.
+5. Add it to the reference (`apps/web/src/app/(terminal)/api/reference.tsx`), which the lint asks for as soon as the route exists (`apps/web/scripts/api-reference.mjs`), and to `docs/agents/code-map.md`.
 6. Have the job throw `JobFailure` with its summary when it did part of its work, so the failed run keeps what it did.
 `job_runs.job` is plain text, so no migration is needed.
 
@@ -275,6 +277,7 @@ An expression in the wrangler file that `CRONS` does not know runs nothing but t
 2. Add it to `OperatorAlert` in `packages/contract/src/index.ts`.
 3. Raise it with an insert into `operator_alerts`, choosing between the upsert that reopens (as `job_failed` does) and do-nothing-on-conflict, and write what resolves it in the same change.
 4. Nothing else is needed for delivery: `notifyPending` posts every open alert that has not been notified.
+   Name it in the reference's `GET /operator/alerts` row, which the lint asks for (`apps/web/scripts/api-reference.mjs`).
 5. Add a backend test that reads it through `GET /v1/operator/alerts`, and through the alert sink if delivery matters.
 
 **Change an alert threshold.**
@@ -289,7 +292,7 @@ Set `ALERT_WEBHOOK_URL`, the owner's to set; the body's `text` and `content` fie
 Alerts still open when the variable is set are posted by the next delivery pass; ones resolved before it are not.
 
 **Rotate the operator token.**
-The owner writes a new `OPERATOR_TOKEN` secret; the page shows its form again when the API refuses the one it holds.
+The owner writes a new `OPERATOR_TOKEN` secret; the page shows its form again when the API refuses the one it holds, and drops the refused one from the session's storage.
 
 **Switch a job off.**
 There is no switch: remove its call from the `scheduled` handler, or leave unset what it waits for (`EVM_DEPLOYMENTS` for the EVM jobs, `TWITTERAPI_API_KEY` for `mentions`).
@@ -301,8 +304,8 @@ There is no switch: remove its call from the `scheduled` handler, or leave unset
 Copies of one figure (hazards, none fixed here):
 
 - The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 519, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
-- The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 21, the union in `apps/web/src/lib/api.ts` line 494, the eight names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row) and the lists in `tests/backend/src/evm-robustness.test.ts`.
-- The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and four of them in words in the reference's `GET /operator/alerts` row.
+- The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 30, the union in `apps/web/src/lib/api.ts` line 494, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
+- The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
 - `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, the table in `docs/runbooks/mainnet.md`, and a comment in `tools/stack/src/index.ts` ("production uses 300").
 - The fee change's lead "a day ahead on mainnet": the reference's `POST /operator/fees/announce` row and `docs/adr/0019-the-platform-net-and-the-budget-table.md`, beside `FEE_CHANGE_LEAD_SECONDS` and its default.
@@ -347,4 +350,5 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-08, stoker#322 (stoker#312): a mismatched Round Root past its Round Delay is worded as past cancelling.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
+- 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.
