@@ -7,7 +7,7 @@ The text is the original's, one sentence a line.
 ## The ADRs
 
 `docs/adr/` - fee model and the Creator Forward (0009, which supersedes 0007 and 0001: 1.00% Platform Fee and 0% Creator Fee on-chain, half of what the platform collects on a coin's trades forwarded to its Creator on the curve and after Graduation), Cloudflare hosting (0002), server-built transactions (0003), key custody (0004), price-banded curve rules (0005), Reward Rounds and Burn budgets (0006, amended by #43's Payout Asset and by 0019), the Platform Net and the Budget Table (0019, which amends 0006: the Burn's and the Flywheel's shares are rows of one versioned table), the Creator Ladder (0020, which amends 0009's half and supersedes 0019's tier table: a graduated coin's Creator Tier, climbed by Active Days, sets the Creator's share of its pool fees), Creator Earnings Destinations (0011, which amends 0009 and 0006: a Creator points a coin's earnings at their wallet, its holders, a buyback and burn, or locked liquidity, fixed at launch, each coin with a rule having a pot of its own), the Creator Lock (0023, which amends 0005: where a Quote Asset allows a lock its rule groups carry ranges for the sale and the lock, and the Indexer holds a coin with a lock to the launch shape).
-The EVM chain family's seven (0024 to 0030, owner 2026-11-23, #235, not built; Solana's ADRs stand beside them): the Direct Seed and Graduation as the target held for one hour (0024), the hook that keeps the books, with Credits, Payout Calls, the Tax Vault and Support Liquidity (0025), the Opening Fee (0026, which sets the rule of 2026-10-26 aside for EVM alone), the fees (0027), Quote Assets and the registry's cold key (0028), Holder Rewards by Round Root (0029), and the keys, the unaudited statement and STOKER on Solana only (0030).
+The EVM chain family's seven (0024 to 0030, owner 2026-11-23, #235; built since and rehearsed on testnet 46630, on no live chain, as the note under each one's status says; Solana's ADRs stand beside them): the Direct Seed and Graduation as the target held for one hour (0024), the hook that keeps the books, with Credits, Payout Calls, the Tax Vault and Support Liquidity (0025), the Opening Fee (0026, which sets the rule of 2026-10-26 aside for EVM alone), the fees (0027), Quote Assets and the registry's cold key (0028), Holder Rewards by Round Root (0029), and the keys, the unaudited statement and STOKER on Solana only (0030).
 
 ## Chain and launches
 
@@ -104,11 +104,12 @@ The EVM chain family's seven (0024 to 0030, owner 2026-11-23, #235, not built; S
 
 ## Platform, keys and policy
 
-- The platform's keys (owner, 2026-10-06; prefix shortened 2026-10-09): admin, Treasury, operations wallet and the Platform Token's mint are four file keypairs whose addresses start with `Stoke` (a prefix, visible in truncated addresses, and the brand's verb; `Stoker` was the plan until the grind was measured at 18 days a key, see the trap below, and a suffix as well is computationally out of reach), ground on the owner's Mac into `~/.config/stoker/mainnet/` (runbook section 1 has the command, the log and the rate; all four landed on 2026-10-10 and were assigned on 2026-10-13: admin `Stoke7675...`, operations `StokehV2b...`, treasury `StokezuRE...`, Platform Token mint `StokeDgBj...`, the full addresses in the runbook's section 1 and on #23; the mainnet PlatformConfig and Platform Lookup Table were created the same day, so go-live items 2 to 4 are done and the plain keypair files leave the Mac after the API deploy).
+- The platform's keys (owner, 2026-10-06; prefix shortened 2026-10-09): admin, Treasury, operations wallet and the Platform Token's mint are four file keypairs whose addresses start with `Stoke` (a prefix, visible in truncated addresses, and the brand's verb; `Stoker` was the plan until the grind was measured at 18 days a key, see the trap below, and a suffix as well is computationally out of reach), ground on the owner's Mac into stoker's own key folder (runbook section 1 has the command, the log and the rate; all four landed on 2026-10-10 and were assigned on 2026-10-13: admin `Stoke7675...`, operations `StokehV2b...`, treasury `StokezuRE...`, Platform Token mint `StokeDgBj...`, the full addresses in the runbook's section 1 and on #23; the mainnet PlatformConfig and Platform Lookup Table were created the same day, so go-live items 2 to 4 are done and the plain keypair files leave the Mac after the API deploy).
   Launches are open to anyone from the first deploy: no gate (owner, 2026-10-14, #97 closed), and the platform goes live after 2026-10-25.
   The Platform Token launches through the chosen-mint-key path (#75, merged: `POST /v1/operator/mint-keys`, runbook section 10); every other coin keeps a derived address until #73.
 - The region gate (owner, 2026-10-29; ADR 0014): nothing is withheld upfront anywhere; every feature works in every country and the disclosure does its job; a feature is removed from one country only when someone (a regulator, say) asks for it there, by a row in the operator's region-gates table (`PUT /v1/operator/region-gates`, the operator view's "Region gates"), never by a deploy and never ahead of a request.
   Engagement patterns are never refused on research grounds (owner, 2026-10-28).
+  Where it is applied is in the last section of this file (owner, 2026-12-10): the web alone.
 - The disclaimer's excluded list (US, UK, Canada, sanctioned countries) is confirmed by the owner; the words are `EXCLUDED_REGIONS` in `apps/web/src/lib/legal.ts`, one source for every page.
   Since #156 (owner, 2026-10-30, after pump.fun's welcome as a shape only) the first visit shows the welcome: our words, one Continue, the terms under it, accepted once per browser; it blocks nothing, so Escape and a press outside accept too.
   The launch form's "Holder rewards, Coming soon" card of 2026-10-30 is gone since #113 was built (2026-11-10): it is the "Your holders" choice of the form's Creator earnings section.
@@ -163,6 +164,7 @@ The glossary's "On EVM chains" section has the terms.
   The owner's decision against an audit (2026-11-22) is not reopened; the hook scores 17 as #231 described it and 13 with the Tax Vault, meets two hard stops, and the site says "Stoker's contracts on [chain] have not been audited by an independent firm. Their source is public and verified: [link]." on the launch form's review step, the trade panel, the coin page's contract card, `/fees` and a contracts page, never blocking.
   STOKER is never issued on EVM: the owner carries each chain's Burn budget to Solana by hand, with a Ledger entry on each side, and the Flywheel's budget stays on its chain.
 - The build's order (owner, 2026-11-23): the contract slices start at once; the slices that change the API, the database and the site are cut and wait for Solana's go-live (#23).
+  The owner lifted that wait on 2026-11-24 ("start the stack", `history.md`): the contracts landed by 2026-11-29 (stoker#241 to stoker#251), the API, the database and the site by 2026-12-02 (stoker#252 to stoker#256 and stoker#257's rehearsal half, migrations `0035` to `0039`), and the set was rehearsed on testnet 46630; nothing is on a live chain, and stoker#257's mainnet half is open.
   Still the lanes' calls, the owner's to overrule: Base before BSC after Robinhood Chain, and whether BSC needs a PancakeSwap adapter, decided when Robinhood Chain is live.
 
 ## Positioning
@@ -173,7 +175,7 @@ The glossary's "On EVM chains" section has the terms.
 
 ## Design and brand
 
-- The Teal hue fix and the dark inks (owner, 2026-10-29, on "Stoker Foundations"): A, the up colour moved to a yellow-green (`#137534` light, `#45df78` dark) with the accent untouched, so the accent and up sit 31 degrees of hue apart; candidate B (`?hue=accent`, the accent toward cyan) was removed from the build.
+- The Teal hue fix and the dark inks (owner, 2026-10-29, on "Stoker Foundations"): A, the up colour moved to a yellow-green (`#137534` light, `#45df78` dark) with the accent untouched, so the accent and up sit 32 degrees of hue apart in light and 33 in dark (what `apps/web/scripts/contrast.mjs` prints for Teal; this line said 31 until 2026-12-10); candidate B (`?hue=accent`, the accent toward cyan) was removed from the build.
   The dark inks lifted to pass APCA (ink-2 `#d1dadf`, ink-3 `#b5c2c9`, down `#ff99a3`) stay; `contrast.mjs` fails the lint on any Teal pair under AA or APCA (Lc 75 body, 60 small text, 15 light hairline), and `type.mjs` on any module with a literal font-size, radius, shadow or duration.
 - Design phase (owner, 2026-10-08 and 2026-10-09, recorded on #37): dark by default and light by the toggle (owner, 2026-11-05: "Default the website to dark mode"; until then light and dark followed the visitor's preference) on every page under both looks (the spacious home page, the terminal everywhere else; no fixed light landing, no density toggle); since 2026-10-13 (owner) the header has a light-or-dark toggle (`SchemeToggle`, in the account menu since #150, a `scheme` cookie the layout puts on `<html>` as `data-scheme` on every page, `dark` without the cookie (`schemeOf` in `src/lib/scheme.ts`), so a dark token block in `globals.css` is pinned by `[data-scheme="dark"]` alone and nothing reads a media query (the media-query copies, once written beside every dark block, went with the dark default); anything that reads the scheme on its own reads that attribute: a chart that reads tokens with `getComputedStyle` (`CoinChart` watches `data-scheme` and `data-theme` with a MutationObserver and repaints TradingView's frame) and the browser's theme colour (`generateViewport` reads the cookie); the UI suite's fixture sets the cookie from each project's `colorScheme`, so the light projects stay light, and `scheme: "none"` is a browser with no choice yet); "coin", never "token"; the character is called Stoker and is the brand's main face (videos, stickers, GIFs).
   The owner reviews candidates by elimination over several rounds (the no-orange brief of 2026-10-09 was lifted the same day).
@@ -206,3 +208,19 @@ These are this repository's own verdicts, from the spike in `spike/meteora-dbc-d
 - Configs are made lazily, are never closed or changed, and a stale Graduation Target is a new config; anyone may launch on ours.
 - The local chain (owner): Meteora's programs are fetched from devnet at start, in CI too, and never committed.
 
+
+## This project beside stoker (owner, 2026-12-10, issue #30 of this repository)
+
+The owner's answers to what the feature records' findings left open; each `#N` in this section is this repository's.
+
+- The name: this project is called `stoker.markets`, and it will replace the current website.
+  For now it runs at the side, and it goes live on devnet once the project has been perfected.
+  So the share cards' `stoker.markets`, `SITE_LINKS` and the brand stay as they are, and nothing renames them.
+  The verdict names the project, not a deploy target: `CLAUDE.md`'s hard rules on stoker's Workers, domains, databases and buckets stand until the owner names a target (#20).
+- TradingView's licence (ADR 0017, "on our own site only") covers this project's workers.dev target.
+  The library is still never committed, and it is served from the site's own origin alone.
+- The region gate (ADR 0014) is not enforced in the API: it is applied in the web alone.
+  The API answers `GET /v1/region` and reads the table for nothing else, so an endpoint still answers a caller in a country where its feature is withheld.
+  The one gated feature, the chart's marks, reads the answer through `useRegion()`; no feature composes `Gated`, and #33 removes the unused export.
+  The rule is unchanged: nothing is withheld upfront, and a feature leaves one country only by an operator's row.
+- Still open on #30: its "Gaps worth a decision", on which the owner asked for a recommendation.

@@ -2,7 +2,7 @@
 
 A launchpad where anyone launches a coin paired with a Quote Asset of their choosing and a Creator earns from every trade on it, with every payment public.
 On Solana, where it was built first, any Quote Asset can be paired with no gatekeeper choosing which are allowed, and half of what the platform collects on a coin is forwarded to its Creator by us on a public Ledger, where what is owed can be checked against the indexed trades.
-On EVM chains (PRD #231, ADR 0024 to 0030, not built) the same Launches run on contracts of our own, which record the Creator's share to them in the trade's own block.
+On EVM chains (PRD #231, ADR 0024 to 0030; built and rehearsed on a testnet, on no live chain yet) the same Launches run on contracts of our own, which record the Creator's share to them in the trade's own block.
 
 The entries below say what each term means on Solana; "On EVM chains" holds the terms that exist only there and what each of the others means there instead.
 
@@ -182,7 +182,7 @@ The one hot wallet that signs every day-to-day job and receives all platform rev
 _Avoid_: Fee wallet, hot wallet (on its own)
 
 **Treasury**:
-The cold wallet or multisig vault that platform revenue is swept to; no server ever holds its key.
+The cold wallet that platform revenue is swept to: a file keypair kept offline (owner, 2026-10-06; ADR 0004's note), whose key no server ever holds.
 _Avoid_: Vault (LaunchLab's fee vaults are something else), cold wallet (on its own)
 
 **Sweep**:
@@ -278,7 +278,7 @@ _Avoid_: Geoblock, ban
 
 ### On EVM chains
 
-Decided on 2026-11-23 (#235, ADR 0024 to 0030) and not built.
+Decided on 2026-11-23 (#235, ADR 0024 to 0030), built since and rehearsed on testnet 46630; nothing is on a live chain.
 A term with no entry here means on an EVM chain what it means above.
 
 **Chain family**:

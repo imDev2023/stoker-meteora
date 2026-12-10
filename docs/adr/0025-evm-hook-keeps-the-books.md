@@ -1,6 +1,10 @@
 # On EVM chains the hook keeps the books: a swap records Credits, and calls anyone can make pay, burn and add liquidity
 
 Status: accepted by the owner on 2026-11-23 (#235), not built.
+Note (2026-12-10): "not built" was true on that day and is not now.
+Built since and rehearsed on testnet 46630: Credits, the Payout Call and the taxes are in `contracts/src/StokerHook.sol`, the Tax Vault is `contracts/src/TaxVault.sol` (stoker#241, stoker#245, stoker#271), and the calls anyone can make are sent by the API's Keeper (`apps/api/src/chains/evm/keeper.ts`, stoker#254).
+Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
+The decision below is unchanged.
 It amends #231's "The hook takes the Platform Fee on every swap and pays each share in that transaction", its "Graduation ... switches on the Reward Liquidity, as on Solana" and its user story 36 ("done by the contract in the trade").
 Solana's Creator Forward (ADR 0009), its Reward Burn and its Reward Liquidity (ADR 0006) stand untouched.
 

@@ -1,7 +1,7 @@
 # The keys and their custody
 
 This record holds no secret, no key material and no location of a key or secret file.
-Where a tracked document gives such a location, this record says "kept outside the repository" and names the runbook, `docs/runbooks/mainnet.md`, whose section 1 says where.
+Where a key or secret file is meant, this record says "kept outside the repository"; no tracked document gives the location either, since 2026-12-10 (issue #32 of this repository).
 
 ## What it does
 
@@ -182,7 +182,7 @@ The page reads them from the API, so no web change is needed; `tests/backend/src
 Copies of the figures that would then be stale:
 
 - The comment above `TREASURY_WALLET` in `apps/api/wrangler.jsonc` (lines 18 to 20: "more than 5 SOL, down to 1 SOL") and the devnet block's comment (line 120: "above 2.1 SOL down to 1.9").
-- `docs/runbooks/mainnet.md` line 42 ("1 SOL by default"), line 124 (`5000000000`, `1000000000`) and line 187 ("The float the Fee Collector leaves (1 SOL)").
+- `docs/runbooks/mainnet.md` line 48 ("1 SOL by default"), line 130 (`5000000000`, `1000000000`) and line 193 ("The float the Fee Collector leaves (1 SOL)").
 - `tools/stack/src/index.ts` lines 481 and 482 set the test stack's own 5 SOL and 2 SOL, apart from the config file on purpose.
 
 Changing a fee with the cold key: the fee-change flow (`POST /v1/operator/fees/announce`, then `/fees/prepare` once due, signed by the admin key), which the fees' own record covers.
@@ -208,11 +208,12 @@ What cannot be changed:
 
 Other hazards, copies that can drift:
 
-- The four addresses are written in full in `docs/runbooks/mainnet.md` (lines 29 to 32; the Treasury's and the mint's again on lines 207 and 251) and cut short in `docs/agents/settled.md` (line 107).
+- The four addresses are written in full in `docs/runbooks/mainnet.md` (lines 35 to 38; the Treasury's and the mint's again on lines 213 and 257) and cut short in `docs/agents/settled.md` (line 107).
   No code or config file in this repository holds any of them.
 - The Operations Wallet's role list is written five times: ADR 0004, the runbook's section 1 table, `createPlatformConfigIx` in `packages/chain/src/instructions.ts`, `platformConfigInstructions` with `checkPlatformConfig` in `tools/mainnet/platform-config.ts`, and `bootstrapPlatform` in `tools/localnet/src/index.ts`, which sends the same four instructions by its own code.
   `tests/backend/src/mainnet-tools.test.ts` holds the last two together.
-- Tracked documents give filesystem locations for key and secret files (`docs/runbooks/mainnet.md`, `docs/agents/settled.md`, `docs/agents/run-and-test.md`, `docs/agents/traps/chain.md`, `docs/agents/traps/deploy-ops.md`); they are stoker's, on the owner's machine, and are not repeated here.
+- Tracked documents gave filesystem locations for stoker's key and secret files until 2026-12-10 (`docs/runbooks/mainnet.md`, `docs/runbooks/evm-mainnet.md`, `docs/agents/settled.md`, `docs/agents/run-and-test.md`, `docs/agents/traps/chain.md`, `docs/agents/traps/deploy-ops.md`); issue #32 of this repository took them out, and each now says only that the files are stoker's, on the owner's machine.
+  Two tracked files still name the folder: `CLAUDE.md`, in the hard rule that forbids copying a key from it, and `contracts/script/rehearse.sh`, as a default path.
 
 What the Meteora rebuild will move, as far as the code shows: the admin key's whole power is LaunchLab's (`createPlatformConfigIx`, `updatePlatformConfigIx`, the PlatformConfig derivation that `config()` checks, `tools/mainnet/platform-config.ts`, `tools/mainnet/fee-change.ts`), the Operations Wallet's six roles are PlatformConfig fields, and the local migrate key stands in for Raydium's migrate wallet.
 What takes their place is the owner's verdicts of #3, written as ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`), and the slices that build them.
