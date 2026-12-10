@@ -25,7 +25,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - **Done:** step 1 of the map, setup (PR #4: labels, the Multica project, CI, the deploy targets below).
 - **Done:** step 2, the spike (#2, PR #5): six questions answered on real devnet in `spike/meteora-dbc-devnet/README.md`.
 - **Done:** step 3's verdicts (#3, owner, 2026-12-09): ADR 0031; the PRD is #7, its slices #8 to #19, the owner's own #20.
-- **Running:** the slices, by the relay (project `stoker-meteora`, six lanes; its runbook is `relay/projects/stoker-meteora/runbook.md`); the map's `## Next` orders them.
+- **Running:** the slices, by the relay (project `stoker-meteora`, six lanes); the map's `## Next` orders them.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
 - **CI:** `check`, `backend` and `contracts` run on every push with no secret: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request.
   The secret's `!` line is in `docs/agents/run-and-test.md`.
@@ -53,6 +53,7 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 - Force pushes are blocked for agents: merge `main` in, never rebase a pushed branch.
   Deleting a branch goes to the owner as one `!` line; `gh issue` and `gh pr` writes and `git worktree remove` are allowed.
 - Devnet SOL is never asked of the owner: `devnet-airdrop <address> --target <SOL>` in the background.
+- Every feature has a record under `docs/features/` (owner, 2026-12-10): a change that adds or changes one updates its record in the same PR, keeps its settings in one place and its code behind one module; the lint checks the records.
 - The owner is asked before every paid call, each time.
 - Say "coin", never "token", and use `CONTEXT.md`'s terms in code, issues and copy.
 
