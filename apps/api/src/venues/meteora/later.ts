@@ -3,17 +3,11 @@
 // trader's own path (launch, trade, Graduation, the Indexer) is in the files beside this one. Each answer names the
 // slice of ADR 0031 that replaces it; the slice deletes its lines here.
 import { HTTPException } from "hono/http-exception";
-import type { SolRoutes } from "../../solRoutes";
 import type {
   CreatorLockRead, ExactBuy, FeeClaim, LiquidityAdded, LiquidityPlan, PlannedSale, RevenueMovement, RewardLiquidityAdded, RewardLiquidityPlan, Skipped, SolBuy,
 } from "../venue";
 
 const NOT_YET = "is not built for coins on Meteora yet";
-
-/** This venue's pools serve no SOL route: the config registry's slice brings buys paid with SOL. */
-export function solRoutes(): SolRoutes {
-  throw new Error("the Meteora venue serves no SOL route source");
-}
 
 /** The fees slice: a Creator Earnings Destination's burn buys an exact number of coins. */
 export const planExactBuy = (): Promise<ExactBuy | Skipped> => Promise.resolve({ skipped: `a buy by the platform's own wallet ${NOT_YET}` });

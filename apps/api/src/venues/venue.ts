@@ -336,16 +336,32 @@ export type RewardLiquidityAdded = LiquidityAdded & {
 /** A Quote Asset a venue can launch against, before it is priced: its mint and the venue's own facts about it. */
 export type VenueQuoteAsset = {
   mint: PublicKey;
-  /** The venue's config for the asset, kept on the registry's row (`quote_assets.global_config`). */
-  config: PublicKey;
+  /**
+   * The venue's one config for the asset, kept on the registry's row (`quote_assets.global_config`); null on a venue
+   * whose config follows from the Graduation Target, which answers it with the asset's launch rule instead.
+   */
+  config: PublicKey | null;
   /** The largest referral share fee a trade paired with it may pay, in the venue's rate (`quote_assets.max_share_fee_rate`). */
   maxShareFeeRate: number;
   /** The largest Creator Lock the venue leaves room for, in basis points of the supply. */
   creatorLockCapBps: number;
 };
 
-/** What the venue admits on-chain for a Quote Asset after a refresh: the Graduation Targets it accepts, and the Creator Lock cap. */
-export type LaunchRule = { band: { min: bigint; max: bigint } | null; creatorLockCapBps: number };
+/** What the venue admits for a Quote Asset after a refresh: the Graduation Targets it accepts, and the Creator Lock cap. */
+export type LaunchRule = {
+  band: { min: bigint; max: bigint } | null;
+  creatorLockCapBps: number;
+  /**
+   * The Graduation Target new launches paired with the asset carry, on a venue whose config pins one: it stays as it is
+   * while the target at the latest price keeps within `band`, and null means no coin can be paired with the asset now.
+   * Absent on a venue where each launch takes the target at the live price.
+   */
+  target?: bigint | null;
+  /** The config kept on the registry's row, where it follows from `target`; absent where the asset's own stands. */
+  config?: PublicKey | null;
+  /** Why the venue cannot pair a coin with the asset whatever its price, in words for the Creator; null or absent when nothing stands in the way. */
+  blocked?: string | null;
+};
 
 /** The registry's stored row of a Quote Asset. */
 export type QuoteAssetRow = typeof quoteAssets.$inferSelect;
@@ -399,10 +415,13 @@ export interface Venue {
   // -- Prepare a launch -----------------------------------------------------------------------------------------------
 
   /**
-   * Whether a coin can launch against a Quote Asset at a Graduation Target (null without a reliable price), read from
-   * the chain: the reason it cannot, in words for the Creator, or the largest Creator Lock it may carry.
+   * Whether a coin can launch against a Quote Asset, read from the chain: the reason it cannot, in words for the
+   * Creator, or the Graduation Target the launch carries and the largest Creator Lock it may have. `target` is the
+   * target at the live price (null without a reliable price), which a venue whose config pins a target answers with the
+   * target it offers for the asset while the two are within its band. With `built` it is the target a draft was
+   * prepared at, which is kept exactly or refused. Never writes anything.
    */
-  launchTerms(ctx: VenueContext, asset: QuoteAssetRow, target: bigint | null): Promise<{ blocked: string } | { creatorLockCapBps: number }>;
+  launchTerms(ctx: VenueContext, asset: QuoteAssetRow, target: bigint | null, built: boolean): Promise<{ blocked: string } | { creatorLockCapBps: number; target: bigint }>;
   /** The same from what the last Quote Registry refresh stored, without asking the chain: why the asset cannot be launched against, or null. */
   launchBlocker(asset: QuoteAssetRow): string | null;
   /** What is wrong with a Creator Lock on a coin paired with this asset, in words for the Creator; null when it may launch. */
@@ -503,16 +522,20 @@ export interface Venue {
 
   // -- The Quote Registry ---------------------------------------------------------------------------------------------
 
-  /** Every Quote Asset the venue can launch against. `operations` is the wallet a venue's own configs belong to. */
-  quoteAssets(ctx: VenueContext, operations: Keypair): Promise<VenueQuoteAsset[]>;
   /**
-   * Brings the venue's launch rules on-chain in line with each asset's Graduation Target at the latest price (null
-   * without one; `exact` for SOL, whose target needs no band), signed by the operations wallet, at most `maxWrites` of
-   * them a run. Answers what the chain admits for each asset once the writes have landed, by the asset's config, and how
-   * the writes went.
+   * Every Quote Asset the venue lists for the Quote Registry. `operations` is the wallet a venue's own configs belong
+   * to; `listed` gives the mints the price source's own list offers, for a venue that can pair any mint and so has no
+   * list of its own.
+   */
+  quoteAssets(ctx: VenueContext, operations: Keypair, listed: () => Promise<PublicKey[]>): Promise<VenueQuoteAsset[]>;
+  /**
+   * Brings the venue's launch rules in line with each asset's Graduation Target at the latest price (null without one;
+   * `exact` for SOL, whose target needs no band), signed by the operations wallet, at most `maxWrites` writes on-chain a
+   * run. Answers what the venue admits for each asset once the writes have landed, by the asset's mint, and how the
+   * writes went.
    */
   syncLaunchRules(
-    ctx: VenueContext, operations: Keypair, assets: { asset: VenueQuoteAsset; target: bigint | null; exact: boolean }[], maxWrites: number,
+    ctx: VenueContext, operations: Keypair, assets: { asset: VenueQuoteAsset; ticker: string; target: bigint | null; exact: boolean }[], maxWrites: number,
   ): Promise<{ rules: Map<string, LaunchRule>; missing: number; landed: number; failed: number }>;
   /** What a referred trade paired with an asset pays its referrer: our rate, capped by what the venue allows for the asset. */
   referralShare(cfg: Config, maxShareFeeRate: number): { allowed: boolean; bps: number };

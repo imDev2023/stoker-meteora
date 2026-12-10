@@ -24,6 +24,9 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
  * - `metadata_upload`: what one Launch's permanent metadata cost in those credits, in lamports at the SOL price Turbo
  *   quoted when it was uploaded; keyed by the launch transaction, one entry per item (image, metadata JSON) that was
  *   not free. No SOL moves: the credits bought by a top-up are spent.
+ * - `launch_config`: what a launch config on Meteora cost the operations wallet when it was made (stoker-meteora #11,
+ *   ADR 0031): the config account's rent and the transaction's fee, in lamports, keyed by the transaction that created
+ *   it, from the operations wallet to the config's address. A cost, never revenue.
  * - `reward_sale`: a Reward Sale (ADR 0006, #43): a Reward Launch's collected tax sold into its own market for its
  *   Quote Asset, two entries of one transaction: the coins sold out of the operations wallet, and the Quote Asset it
  *   received, which is the holders' pot, not revenue.
@@ -77,6 +80,7 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
  */
 export const LedgerKind = z.enum([
   "platform_fee", "pool_fee", "fee_key", "sweep", "creator_forward", "burn", "flywheel", "arweave_top_up", "metadata_upload", "reward_sale", "graduation_fee",
+  "launch_config",
   "holder_dividend", "creator_burn", "creator_liquidity", "rebate", "reward_burn",
   "burn_liquidity", "flywheel_liquidity", "reward_liquidity",
   "creator_credit", "referrer_fee", "support_liquidity", "earnings_applied", "burn_funded", "support_funded", "funded_burn", "funded_liquidity", "burn_carry",

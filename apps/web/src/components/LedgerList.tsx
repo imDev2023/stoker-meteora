@@ -20,6 +20,7 @@ const KIND: Record<LedgerKind, string> = {
   metadata_upload: "Permanent metadata",
   reward_sale: "Reward Tax sold for holders",
   graduation_fee: "Graduation Fee, kept from a Creator's share",
+  launch_config: "Launch config made",
   holder_dividend: "Creator Earnings paid to holders",
   creator_burn: "Creator Earnings bought back and burned",
   creator_liquidity: "Creator Earnings added as liquidity",
@@ -46,7 +47,7 @@ const KIND: Record<LedgerKind, string> = {
 };
 
 /** Entries that move revenue out of the operations wallet rather than into it. */
-const OUT = new Set<LedgerKind>(["sweep", "creator_forward", "holder_dividend", "arweave_top_up", "metadata_upload", "rebate", "creator_credit", "referrer_fee"]);
+const OUT = new Set<LedgerKind>(["sweep", "creator_forward", "holder_dividend", "arweave_top_up", "metadata_upload", "launch_config", "rebate", "creator_credit", "referrer_fee"]);
 
 /** An EVM chain's entries that were never platform revenue (#254): a coin's own tax and earnings, at work for that coin. */
 const NEITHER = new Set<LedgerKind>(["support_liquidity", "earnings_applied", "burn_funded", "support_funded", "funded_burn", "funded_liquidity", "burn_carry", "reward_claim", "dividend_claim"]);

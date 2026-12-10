@@ -26,6 +26,7 @@ import { meteoraPrograms, type MeteoraPrograms, type MeteoraSource } from "./met
 export {
   DAMM_V2_MIGRATION_CONFIG, DBC_POOL_AUTHORITY, METEORA_CLUSTER, METEORA_PROGRAMS, meteoraPrograms, type MeteoraProgram, type MeteoraPrograms, type MeteoraSource,
 } from "./meteora";
+import { tokenBadgeFixtures } from "./meteora";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURES = join(ROOT, "fixtures");
@@ -535,6 +536,8 @@ function accountFiles(dir: string, set: QuoteSet, unluckyQuote: boolean, meteora
   for (const [address, path] of globalConfigFixtures(generated, migrate.publicKey, set, unlucky ? [unlucky] : [])) files.set(address, path);
   // What Meteora's programs need beside themselves: DAMM v2's migration config and DBC's pool authority with its SOL.
   for (const [address, path] of meteora.accounts) files.set(address, path);
+  // Meteora's token badge for every stock token of the chain, as its operator made them on mainnet (`./meteora`).
+  for (const [address, path] of tokenBadgeFixtures(generated, quoteMints)) files.set(address, path);
   return { files, generated };
 }
 

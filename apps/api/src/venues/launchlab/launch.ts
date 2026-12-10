@@ -16,16 +16,21 @@ import { bandOf, launchBlocker as blockerOf, lockCapOf } from "./rules";
 const lockOf = (c: CreatorLockChoice): CreatorLock => ({ lockedAmount: supplyShare(c.bps), cliffSeconds: c.cliffSeconds, unlockSeconds: c.unlockSeconds });
 
 /** The asset's GlobalConfig: the config every launch paired with it is made on, whatever the launch's options. */
-const globalConfigOf = (asset: QuoteAssetRow) => new PublicKey(asset.globalConfig);
+function globalConfigOf(asset: QuoteAssetRow) {
+  if (!asset.globalConfig) throw new Error(`the Quote Registry holds no GlobalConfig for ${asset.mint}: its rows are another venue's`);
+  return new PublicKey(asset.globalConfig);
+}
 
 /**
  * Whether our curve rule on-chain accepts a launch against the asset at this Graduation Target, so the Creator is never
  * handed a transaction the chain will refuse, and the largest Creator Lock the rule admits.
  */
 export async function launchTerms({ cfg, connection }: VenueContext, asset: QuoteAssetRow, target: bigint | null) {
-  const rule = (await readCurveRules(connection, cfg.launchlab, cfg.platformConfig, [globalConfigOf(asset)])).get(asset.globalConfig);
+  const globalConfig = globalConfigOf(asset);
+  const rule = (await readCurveRules(connection, cfg.launchlab, cfg.platformConfig, [globalConfig])).get(globalConfig.toBase58());
   const blocked = blockerOf(quoteTicker(asset), target, bandOf(rule ?? null));
-  return blocked ? { blocked } : { creatorLockCapBps: lockCapOf(rule ?? null) };
+  // A launch carries the target it was priced at: the rule admits every target of its band. No blocker means there is one.
+  return blocked ? { blocked } : { creatorLockCapBps: lockCapOf(rule ?? null), target: target! };
 }
 
 /** The same from the band the last Quote Registry refresh read back and stored. */

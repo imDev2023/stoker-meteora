@@ -16,7 +16,7 @@ import { runMigrations } from "@launchpad/db/migrate";
 import {
   bootstrapPlatform, LOCAL_QUOTE_LOGOS, LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTE_TOKEN_LIST, localnetKeys, startLocalnet, unluckyQuoteMint, type LocalnetState,
 } from "@launchpad/localnet";
-import { createSolRoutes, type SolRoutes } from "@launchpad/localnet/routes";
+import { createMeteoraSolRoutes, createSolRoutes, type SolRoutes } from "@launchpad/localnet/routes";
 import { startTurboStandIn, type TurboStandIn } from "./turbo";
 import { startXStandIn } from "./x";
 import { ROBINHOOD_CHAIN } from "@launchpad/evm";
@@ -92,6 +92,8 @@ export type StackEnv = {
   unluckyQuote: string | null;
   /** The Raydium CPMM pools of SOL the API routes buys paid with SOL through, standing in for Jupiter. */
   solRoutes: SolRoutes;
+  /** The Meteora DAMM v2 pools of SOL against the same Quote Assets, for an API whose `SOL_ROUTE_SOURCE` is "meteora-damm-v2" (stoker-meteora #11). */
+  meteoraSolRoutes: SolRoutes;
   /** The API key the web server names itself with, so its server-side requests are not counted as one anonymous IP; null without the web app. */
   webApiKey: string | null;
   /** Every variable the API was started with, so a test can start a second API that differs in one setting. */
@@ -451,7 +453,8 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       new BN((opts.graduationTargetSol ?? 1) * LAMPORTS_PER_SOL),
     );
     // The route pools' lookup table takes a while to become usable, so the API starts meanwhile.
-    const { ready: solRoutesReady, ...solRoutes } = await createSolRoutes(chain.connection);
+    const { ready: raydiumRoutesReady, ...solRoutes } = await createSolRoutes(chain.connection);
+    const { ready: solRoutesReady, ...meteoraSolRoutes } = await createMeteoraSolRoutes(chain.connection, raydiumRoutesReady);
 
     const sink = await startAlertSink();
     cleanups.push(sink.stop);
@@ -551,6 +554,9 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       ANON_PREPARE_RATE_LIMIT_PER_MINUTE: "1000000",
       SOL_ROUTE_SOURCE: "raydium-cpmm",
       SOL_ROUTE_POOLS: JSON.stringify(solRoutes.pools),
+      // A stack refreshes the Quote Registry when a test asks, never on a clock, so no stored price goes stale under a
+      // suite; the file that tests the limit starts an API with a short one.
+      QUOTE_PRICE_MAX_AGE_SECONDS: "86400",
       ...(evm ? { EVM_DEPLOYMENTS: JSON.stringify(deploymentOf(evm, opts.evmDeployment)), ROBINHOOD_RPC_URL: evm.rpcUrl, ...serverKeyVars(evm) } : {}),
     };
     const api = await startApi({ port: apiPort, vars, databaseUrl: pg.url });
@@ -607,7 +613,7 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
         turbo: { url: turbo.url, depositAddress: turbo.depositAddress }, x: { url: x.url, apiKey: x.apiKey }, arweaveTopUpLamports,
         graduationAlertAfterSeconds, poolBackfillSeconds, ...fees, referralShareBps, feeChangeLeadSeconds, activeDaySeconds: opts.activeDaySeconds ?? 86_400,
         holdingDaySeconds: opts.holdingDaySeconds ?? 86_400,
-        rebateWeekSeconds: opts.rebateWeekSeconds ?? 7 * 86_400, rebateMinLamports: REBATE_MIN_LAMPORTS, platform, unluckyQuote, solRoutes, webApiKey, apiVars: vars,
+        rebateWeekSeconds: opts.rebateWeekSeconds ?? 7 * 86_400, rebateMinLamports: REBATE_MIN_LAMPORTS, platform, unluckyQuote, solRoutes, meteoraSolRoutes, webApiKey, apiVars: vars,
         evm,
       },
       stop,

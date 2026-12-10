@@ -23,6 +23,8 @@ export {
   addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolSwapIx,
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
+export { isTokenBadge, quoteMintStanding, tokenBadgeData, type QuoteMintStanding } from "./quoteMint";
+export { openRoutePool, routePoolAccounts, routePoolAddress } from "./routePool";
 export { curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
 export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, type FeeSplit } from "./fees";
 export {

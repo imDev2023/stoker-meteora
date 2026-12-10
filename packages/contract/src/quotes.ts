@@ -97,12 +97,21 @@ export const QuoteRef = z.object({
 export type QuoteRef = z.infer<typeof QuoteRef>;
 
 export const QuoteAsset = QuoteRef.extend({
-  globalConfig: base58,
+  /**
+   * The on-chain config a standard coin paired with this asset launches on now: on LaunchLab the asset's GlobalConfig;
+   * on Meteora the launch config for its Graduation Target, by its address, whether a launch has made it yet or not,
+   * and null while no coin can be paired with the asset (no price, or the venue does not take its mint).
+   */
+  globalConfig: base58.nullable(),
   /** SPL Token or Token-2022 program id. */
   tokenProgram: base58,
   /** Decimal strings; null when there is no reliable price. `usd` is also null when SOL itself has no USD price. */
   price: z.object({ sol: z.string(), usd: z.string().nullable(), at: z.iso.datetime() }).nullable(),
-  /** What a Launch paired with this asset raises to graduate, at the latest price; null without a price. */
+  /**
+   * What a Launch paired with this asset raises to graduate; null without a price. On LaunchLab it is the target at
+   * the latest price, and a launch fixes its own from the live price. On Meteora it is the target new launches carry,
+   * which stays as it is while the latest price keeps within the registry's band of it.
+   */
   graduationTarget: GraduationTarget.nullable(),
   launchable: z.boolean(),
   /** Why the asset can't be launched against right now, written for the Creator; null when it can. */

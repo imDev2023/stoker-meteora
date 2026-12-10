@@ -1,6 +1,6 @@
 import {
   ComputeBudgetProgram, SYSVAR_RENT_PUBKEY, SystemProgram, TransactionInstruction, type AccountMeta, type Connection,
-  type Keypair, type PublicKey,
+  Keypair, type PublicKey,
 } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createSyncNativeInstruction,
@@ -10,7 +10,8 @@ import BN from "bn.js";
 import {
   cpmmCoder, cpmmPdas, loadPool, programsFor, sortMints, swapBaseInputIx, temporaryTokenAccount, WSOL_MINT,
 } from "@launchpad/chain";
-import { LOCAL_QUOTES, ROUTE_POOL_CONFIG, airdrop, ensureLookupTable, localnetKeys, mintLocalQuote, send } from "./index";
+import { meteoraPdas, openRoutePool, routePoolAccounts, routePoolAddress } from "@launchpad/chain/meteora";
+import { LOCAL_QUOTES, METEORA_PROGRAMS, ROUTE_POOL_CONFIG, airdrop, ensureLookupTable, localnetKeys, mintLocalQuote, send } from "./index";
 
 /**
  * The local chain's stand-in for the market a buy paid with SOL routes through. On mainnet the API asks Jupiter; the
@@ -25,7 +26,7 @@ export const LOCAL_SOL_ROUTES = [
 ] as const;
 
 export type SolRoutes = {
-  /** The CPMM pool each Quote Asset is bought through, by quote mint. */
+  /** The pool each Quote Asset is bought through, by quote mint: a Raydium CPMM pool, or a Meteora DAMM v2 pool. */
   pools: Record<string, string>;
 };
 
@@ -134,4 +135,36 @@ export async function createSolRoutes(connection: Connection): Promise<SolRoutes
     pools: Object.fromEntries(created.map((c) => [c.route.quote.toBase58(), c.pool.toBase58()])),
     ready: ensureLookupTable(connection, operations, addresses),
   };
+}
+
+/** The DAMM v2 route pools' fee, 0.25%: what a real route through a deep pool costs, as the CPMM pools above charge. */
+const METEORA_ROUTE_FEE_BPS = 25;
+
+/**
+ * The same market on Meteora (stoker-meteora #11): a DAMM v2 pool of SOL against each of the same Quote Assets at the
+ * same prices, which the API's "meteora-damm-v2" route source trades through, for coins that launched on Meteora. The
+ * Raydium pools above stay until the slice that removes LaunchLab. Their accounts, and the ones every launch and trade
+ * on Meteora names, go into the Platform Lookup Table, or a routed buy would not fit one transaction. Resolves once the
+ * pools trade; `ready` once the table's new entries are usable.
+ */
+// The pool each Quote Asset is bought through is DAMM v2's own address for the pair, the same on every chain.
+export async function createMeteoraSolRoutes(connection: Connection, after: Promise<unknown> = Promise.resolve()): Promise<SolRoutes & { ready: Promise<unknown> }> {
+  const { liquidity, operations } = localnetKeys();
+  const pools: Record<string, string> = {};
+  for (const route of LOCAL_SOL_ROUTES) {
+    const pool = routePoolAddress(route.quote);
+    pools[route.quote.toBase58()] = pool.toBase58();
+    if (await connection.getAccountInfo(pool, "confirmed")) continue;
+    await airdrop(connection, liquidity.publicKey, route.sol + 10);
+    await mintLocalQuote(connection, route.quote, liquidity.publicKey, route.quoteRaw);
+    const positionNft = Keypair.generate();
+    const opened = await openRoutePool(connection, {
+      creator: liquidity.publicKey, positionNft: positionNft.publicKey, quoteMint: route.quote, quoteTokenProgram: TOKEN_PROGRAM_ID,
+      quoteAmount: new BN(route.quoteRaw.toString()), lamports: LAMPORTS_PER_SOL.muln(route.sol), feeBps: METEORA_ROUTE_FEE_BPS,
+    });
+    await send(connection, [ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }), ...opened.instructions], [liquidity, positionNft]);
+  }
+  const shared = [METEORA_PROGRAMS.dbc, meteoraPdas.dbc.poolAuthority, meteoraPdas.dbc.eventAuthority];
+  // After whatever else is extending the table (`after`), so two extensions never read it at the same moment.
+  return { pools, ready: after.then(() => ensureLookupTable(connection, operations, [...shared, ...LOCAL_SOL_ROUTES.flatMap((r) => routePoolAccounts(r.quote))])) };
 }

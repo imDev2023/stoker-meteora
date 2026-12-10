@@ -69,6 +69,9 @@
     // Every curve rule in one run of the Quote Registry refresh, so the chain's hundreds of Quote Assets are launchable
     // after one `curl /__scheduled`; production paces a first run over several (120 a run).
     "QUOTE_RULE_WRITES_MAX": "1000",
+    // A local stack refreshes the Quote Registry only when asked (`curl /__scheduled`), so a stored price may be a day
+    // old here before its asset stops taking launches. A deploy leaves it unset: 900 seconds, three missed refreshes.
+    "QUOTE_PRICE_MAX_AGE_SECONDS": "86400",
     // Buys paid with SOL route through the local chain's CPMM pools of SOL against USDC and JTO (tools/localnet
     // routes.ts), whose addresses never change and whose accounts it adds to the Platform Lookup Table. Mainnet uses
     // "jupiter".
