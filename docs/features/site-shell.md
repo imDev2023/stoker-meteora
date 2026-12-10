@@ -39,7 +39,7 @@ The header's links, the landing, the board, the coin page, the charts, the welco
 - Every page that uses `pageMeta` names itself: a title, a description, one canonical address, and Open Graph and X card tags, all in the `<head>` for every client.
 - Addresses a page gives out about itself are built from the origin the request came in on, so each deployment names itself.
 - Only mainnet is indexable: on any other cluster every page says `noindex, nofollow`.
-- `/sitemap.xml` lists the home page, the site's sections, every coin on the public chains (the newest 10,000) and every Quote Asset; `/robots.txt` allows everything but `/operator` and `/creator` and names the sitemap.
+- `/sitemap.xml` lists the home page, the site's sections, every coin on the public chains (the newest 10,000) and every Quote Asset, each address once and each a page that names itself by that address; `/robots.txt` allows everything but `/operator` and `/creator` and names the sitemap.
 - The home page carries `WebSite` (with the board as its search) and `Organization` structured data; a coin's page and an asset's page carry a `BreadcrumbList`.
 - `/llms.txt` states in plain text what the project is and what can be verified.
 - The icons are `/favicon.ico`, `/icon.svg`, `/icon.png` (512 by 512) and `/apple-touch-icon.png` (180 by 180); the mark drawn inline on the site is `Mark.tsx`.
@@ -107,7 +107,7 @@ The design lints:
 | Hue distance | the literal `30` in `apps/web/scripts/contrast.mjs` | accent and up at least 30 degrees apart | the owner (the hue fix) |
 | The direction that fails the lint | the literal `"teal"` in `apps/web/scripts/contrast.mjs` | `teal`; `cobalt` and `violet` only warn | a code change |
 | Type rules | `RULES` in `apps/web/scripts/type.mjs` | see the list below | a code change |
-| Lint chain | `lint` script in the root `package.json` | `eslint .`, then `type.mjs`, then `contrast.mjs`, then four repository checks | a code change |
+| Lint chain | `lint` script in the root `package.json` | `eslint .`, then `type.mjs`, `contrast.mjs`, `card.mjs` and `api-reference.mjs` of `apps/web/scripts`, then the repository's own checks under `scripts` | a code change |
 
 `PAIRS`, each as text role, grounds, WCAG ratio, APCA Lc:
 
@@ -121,13 +121,14 @@ The design lints:
 
 How the contrast script decides:
 
-- It reads only `apps/web/src/app/globals.css`, takes every `:root` rule, and builds six variants (three themes, light and dark).
+- It reads only `apps/web/src/app/globals.css`, through `apps/web/scripts/tokens.mjs`: every top-level `:root` rule, matched against a variant's `data-theme` and `data-scheme` and laid over one another by specificity and then source order, as a browser's cascade does; six variants (three themes, light and dark).
+  A dark variant therefore starts from what the bare `:root` rules declare (the on-pairs, the mark's tile) and takes the dark blocks over it.
 - A pair passes only when it meets both its ratio and its Lc; a miss in Teal is a failure, a miss in Cobalt or Violet a warning.
 - A hairline under Lc 15 is a failure in Teal light only; in dark it is a warning, since APCA reads a hairline on a near-black canvas as nothing.
-- A pair whose colours the variant does not define is skipped without a line.
-  The dark variants take only the rules whose selector carries `data-scheme="dark"`, and `--on-plate`, `--on-up-bg`, `--on-down-bg`, `--on-caution-bg`, `--on-tile` and `--tile` are declared only in rules without it, so those five pairs are checked in light and skipped in dark.
-  A run of the script on 2026-12-10 shows it: "teal light" prints 39 lines and "teal dark" 34, with no `on-plate`, `on-up-bg`, `on-down-bg`, `on-caution-bg` or `on-tile` line among them.
-  The same run prints the accent and the up colour 32 degrees of hue apart in light and 33 in dark, where `docs/agents/settled.md` says 31.
+- A pair, a hairline or the hue check whose colour does not resolve in a variant fails the lint, in Teal and in the alternates alike, and is printed as a line: nothing is skipped.
+  Every variant prints the same 39 lines (#33; until then the dark variants read only the rules pinned to `data-scheme="dark"`, so `on-plate`, `on-up-bg`, `on-down-bg`, `on-caution-bg` and `on-tile` went unchecked in dark and a dark variant printed 34).
+  Teal's five dark pairs pass as they are: `on-plate` 9.25:1 and Lc 76, `on-up-bg` 8.26:1 and Lc 68, `on-down-bg` 7.65:1 and Lc 60 (on the floor), `on-caution-bg` 8.04:1 and Lc 69, `on-tile` 19.96:1 and Lc 108.
+  The script prints the accent and the up colour 32 degrees of hue apart in light and 33 in dark.
 
 `RULES` of the type lint, applied to every file ending `.module.css` under the web app's `src` folder (so `apps/web/src/app/globals.css` is exempt), one single-line declaration at a time:
 
@@ -144,7 +145,7 @@ Share images:
 | Name | Home | Value today | Who may change it |
 | --- | --- | --- | --- |
 | Card size | `SHARE_SIZE` in `apps/web/src/lib/share.tsx` | 1200 by 630, PNG | a code change |
-| Card colours | `CARD` in `apps/web/src/lib/share.tsx` | canvas `#05090e`, surface `#0b1219`, line white at 10%, ink `#eaf3f5`, ink2 `#a3b4bc`, ink3 `#768a94`, accent `#2fd3c0`, heat `#ffb020` to `#ff5a1f` | follows Teal's dark block |
+| Card colours | `CARD` in `apps/web/src/lib/share.tsx` | canvas `#05090e`, surface `#0b1219`, line white at 8%, ink `#eaf3f5`, ink2 `#d1dadf`, ink3 `#b5c2c9`, accent `#2fd3c0`, heat `#ffb020` to `#ff5a1f` | follows Teal's dark block, held to it by `apps/web/scripts/card.mjs` |
 | Card font names | `DISPLAY` and `BODY` in `apps/web/src/lib/share.tsx` | `Bricolage Grotesque`, `Instrument Sans` | follows the site's families |
 | Card font files | `FACES` and `RANGES` in `apps/web/scripts/og-fonts.py`, which writes `apps/web/src/lib/ogFonts.ts` | Bricolage Grotesque 700 and 800, Instrument Sans 500; ASCII, Latin-1, Latin Extended-A, general punctuation, the euro, the trade mark sign, the minus sign | a code change, by running the script |
 | Site card's cache | `apps/web/src/app/opengraph-image.tsx` | `public, max-age=3600` | a code change |
@@ -191,6 +192,8 @@ Scheme and themes:
 The design lints:
 
 - `apps/web/scripts/contrast.mjs` and `apps/web/scripts/type.mjs`, both run by the `lint` script of the root `package.json`, each resolving its input from its own location.
+- `apps/web/scripts/tokens.mjs` is the one reader of the stylesheet's tokens: `variant(theme, dark)` is the resolved set of one variant, `THEMES` the directions and `rgba(value)` a colour as numbers; `contrast.mjs` and `card.mjs` call it and nothing else parses `globals.css`.
+- `apps/web/scripts/card.mjs`, in the same lint chain, fails when a colour of `CARD` is not the token of Teal's dark block it copies (`ROLES` in the script names the token for each).
 
 Share images:
 
@@ -207,7 +210,7 @@ Search and link previews:
 - `apps/web/src/components/JsonLd.tsx` writes one structured-data script, with every `<` escaped; `apps/web/src/app/page.tsx`, the coin's page and the asset's page use it.
 - `apps/web/next.config.ts` turns streaming metadata off.
 - `apps/web/public/llms.txt`, `apps/web/public/icon.svg`, `apps/web/public/icon.png`, `apps/web/public/favicon.ico` and `apps/web/public/apple-touch-icon.png` are served as they are; `apps/web/src/components/Mark.tsx` draws the mark (`Mark`, with its tile from `--tile`) and the ring alone (`Ring`).
-- Pages that set `metadata` without `pageMeta` have a title and a description but no canonical link and no `og:url` of their own: `/swap`, `/fees`, `/terms`, `/privacy` and `/risk`.
+- Every page the sitemap lists sets its metadata through `pageMeta`, `/swap`, `/fees`, `/terms`, `/privacy` and `/risk` among them since #33.
 
 ## What guards it
 
@@ -227,8 +230,9 @@ Scheme and themes:
 
 The design lints:
 
-- The two scripts are the guard, and CI runs `pnpm lint` on every push; neither script has a test of its own.
-- That a dark variant's on-pairs are checked: not tested, and the script's own output shows they are not checked (Settings).
+- The scripts are the guard, and CI runs `pnpm lint` on every push; none has a test of its own.
+- That a dark variant's on-pairs are checked: `contrast.mjs` fails on any pair it cannot resolve, so a pair that drops out of a variant fails the lint.
+- That the share cards' colours are Teal's dark block: `card.mjs`.
 
 Share images:
 
@@ -236,7 +240,7 @@ Share images:
 - `tests/ui/src/seo.spec.ts`, "a coin's link unfurls with its own picture, name and pair, and its page says where it sits": the coin's card is at its own route, matches `tests/ui/screenshots/darwin/flows/share-coin.png`, and the route answers 404 for a coin that does not exist.
 - `tests/ui/src/creatorLock.spec.ts`, "the board's card and the share card carry a badge for a coin with a lock and for no other": `tests/ui/screenshots/darwin/flows/share-coin-lock.png`.
 - `tests/ui/src/liquidityLaunch.spec.ts`, "a Liquidity Launch's card at every look, and the board's card, its row and the share card name the type and no other coin's": `tests/ui/screenshots/darwin/flows/share-coin-liquidity.png`.
-- The four card baselines also hold the bundled fonts and `CARD`'s colours.
+- The four card baselines also hold the bundled fonts and `CARD`'s colours as drawn; `card.mjs` holds the colours to the stylesheet.
 - The `cache-control` of either card: not tested.
 - A Reward Launch's badge on the card, the chain's name on an EVM coin's card, the monogram fallback, the picture's timeout and the 404 for a coin on a chain that is not public: not tested.
 
@@ -244,7 +248,7 @@ Search and link previews:
 
 - `tests/ui/src/seo.spec.ts`, first test: the home page's title, description, canonical link, `og:title`, `og:description`, `og:url`, `og:site_name`, `og:type`, `twitter:card`, `twitter:title`, three icon links and the touch icon, the `WebSite` and `Organization` data; the board's sorted and filtered views all canonical to `/coins`; the launch page's own words; `noindex` on `/creator` and `/operator`.
 - `tests/ui/src/seo.spec.ts`, second test: a coin's title, description (its own, or the pair and the Creator's cut), canonical link and `BreadcrumbList`; the card tag in the `<head>` for two user agents Next does not know; an asset's page naming the site's card and its breadcrumbs through `/assets/all`; a missing coin answering 404 with `noindex` and the title "Coin not found".
-- `tests/ui/src/seo.spec.ts`, "the sitemap lists every section, coin and asset, the robots file names it, and the icons answer": ten section paths, every coin, SOL's and NVDAx's asset pages, no `/assets`, `/operator` or `/creator`; the exact text of `/robots.txt`; the four icon files with their content types.
+- `tests/ui/src/seo.spec.ts`, "the sitemap lists every section, coin and asset, the robots file names it, and the icons answer": ten section paths, every coin, SOL's and NVDAx's asset pages, no `/assets`, `/operator` or `/creator`; no address listed twice; every listed section and legal page (`/swap`, `/fees`, `/terms`, `/privacy` and `/risk` by name) answering with a canonical link and an `og:url` that are its own address; the exact text of `/robots.txt`; the four icon files with their content types.
 - `tests/ui/src/empty.spec.ts`, "a cluster other than mainnet tells search engines not to index it": the home page carries `noindex` on the local stack.
 - That mainnet is indexable: not tested (no stack runs as mainnet).
 - The sitemap's 10,000 cap and its paging, and the contracts page's entry: not tested.
@@ -259,7 +263,7 @@ The UI suite's baselines exist for `darwin` only, so none of the UI tests above 
 Change one of Teal's colours:
 
 1. Edit the role in Teal's light or dark block of `apps/web/src/app/globals.css` (or the shared block for the heat, up, down and caution).
-2. Run `pnpm lint`: the contrast script must still pass.
+2. Run `pnpm lint`: the contrast script must still pass, and `card.mjs` names every colour of `CARD` the change left behind; give `CARD` the new value and re-shoot the four card baselines.
 3. Update the copies the stylesheet cannot reach (the hazards below).
 4. Run `pnpm test:ui --update-snapshots=changed`, look at every changed image, then prove it with a second, plain run.
 
@@ -268,10 +272,10 @@ Switch the default theme:
 1. Build with `NEXT_PUBLIC_THEME` set, or change `DEFAULT_THEME` in `apps/web/src/lib/theme.ts`.
 2. Move the bare `:root` selectors of `apps/web/src/app/globals.css` from Teal's two blocks to the new theme's, or a page without the attribute falls back to Teal.
 3. Change the three `theme === "teal"` tests in `apps/web/scripts/contrast.mjs`, or the lint keeps failing on Teal and only warns on the new default.
-4. Rewrite `CARD` in `apps/web/src/lib/share.tsx` from the new theme's dark block and update the four card baselines.
+4. Rewrite `CARD` in `apps/web/src/lib/share.tsx` from the new theme's dark block, name that theme in `apps/web/scripts/card.mjs` (`variant("teal", true)`), and update the four card baselines.
 5. Re-baseline the whole UI suite; the icon files wait on the marketing folder's re-render of the mark.
 
-Add a theme: add its name to `THEMES` and its grounds to `THEME_GROUNDS` in `apps/web/src/lib/theme.ts`, its two blocks to `apps/web/src/app/globals.css`, and its name to `THEMES` in `apps/web/scripts/contrast.mjs`.
+Add a theme: add its name to `THEMES` and its grounds to `THEME_GROUNDS` in `apps/web/src/lib/theme.ts`, its two blocks to `apps/web/src/app/globals.css`, and its name to `THEMES` in `apps/web/scripts/tokens.mjs`.
 
 Change the default scheme:
 
@@ -291,7 +295,7 @@ Change a share card:
 3. Run the flows that hold the cards and update `share-site.png`, `share-coin.png`, `share-coin-lock.png` and `share-coin-liquidity.png` under `tests/ui/screenshots/darwin/flows`.
 4. A test fetches the path the page names on the stack's own address, never a URL it builds: `next dev` names the image at `localhost` and a dynamic segment's route carries a hash suffix.
 
-Add a page: give it `pageMeta` with its `path` (and `index: false` plus a `disallow` line in `apps/web/src/app/robots.ts` if nobody should index it); it enters the sitemap only through `FOOTER_GROUPS` in `apps/web/src/lib/site.ts` or a line in `apps/web/src/app/sitemap.ts`.
+Add a page: give it `pageMeta` with its `path` (and `index: false` plus a `disallow` line in `apps/web/src/app/robots.ts` if nobody should index it); it enters the sitemap only through `FOOTER_GROUPS` in `apps/web/src/lib/site.ts` or a line in `apps/web/src/app/sitemap.ts`, and the sitemap's test fails on a listed page without `pageMeta`.
 
 Change the site's name, title or description: edit `apps/web/src/lib/meta.ts`, then the copies below.
 
@@ -301,22 +305,20 @@ Edit `/llms.txt`: by hand, facts only; every statement in it restates another fe
 
 Hazards: the same figure written in a second place.
 
-- The default theme's name: its home is `DEFAULT_THEME` (`apps/web/src/lib/theme.ts:11`); copies are the literal `"teal"` at `apps/web/scripts/contrast.mjs:144`, `apps/web/scripts/contrast.mjs:157` and `apps/web/scripts/contrast.mjs:167`, and the bare `:root` selectors at `apps/web/src/app/globals.css:153` and `apps/web/src/app/globals.css:184`.
-- The list of themes: its home is `THEMES` (`apps/web/src/lib/theme.ts:8`); a copy is `THEMES` at `apps/web/scripts/contrast.mjs:31`.
+- The default theme's name: its home is `DEFAULT_THEME` (`apps/web/src/lib/theme.ts:11`); copies are the literal `"teal"` at `apps/web/scripts/contrast.mjs:100`, `apps/web/scripts/contrast.mjs:117`, `apps/web/scripts/contrast.mjs:130` and `apps/web/scripts/card.mjs:30`, and the bare `:root` selectors at `apps/web/src/app/globals.css:153` and `apps/web/src/app/globals.css:184`.
+- The list of themes: its home is `THEMES` (`apps/web/src/lib/theme.ts:8`); a copy is `THEMES` at `apps/web/scripts/tokens.mjs:14`.
 - Each theme's page ground: its home is `--bg` in `apps/web/src/app/globals.css`; copies are `THEME_GROUNDS` at `apps/web/src/lib/theme.ts:18`.
-- Teal's dark colours: their home is the block at `apps/web/src/app/globals.css:184`; copies are `CARD` at `apps/web/src/lib/share.tsx:12` and the glow at `apps/web/src/lib/share.tsx:74`.
-  Three of `CARD`'s values have already diverged from the block: `ink2` is `#a3b4bc` where `--ink-2` is `#d1dadf`, `ink3` is `#768a94` where `--ink-3` is `#b5c2c9`, and `line` is white at 10% where `--line` is white at 8%.
+- Teal's dark colours: their home is the block at `apps/web/src/app/globals.css:184`; the one copy is `CARD` at `apps/web/src/lib/share.tsx:15`, which `apps/web/scripts/card.mjs` fails the lint over when it differs; the frame's glow is worked out from `CARD.accent`.
 - Teal's dark ink and accent again: `#eaf3f5` at `apps/web/src/components/SwapWidget.module.css:17` and `#2fd3c0` at `apps/web/src/components/SwapWidget.module.css:41`.
-- The heat ramp: its home is `--heat-low` and `--heat-high` in `apps/web/src/app/globals.css`; copies of the dark values are the gradient stops at `apps/web/src/components/Mark.tsx:17` and `apps/web/src/components/Mark.tsx:43`, `AMBER` and `EMBER` at `apps/web/src/lib/stoke.ts:17`, and `heatLow` and `heatHigh` in `CARD`.
+- The heat ramp: its home is `--heat-low` and `--heat-high` in `apps/web/src/app/globals.css`; copies of the dark values are the gradient stops at `apps/web/src/components/Mark.tsx:17` and `apps/web/src/components/Mark.tsx:43`, `AMBER` and `EMBER` at `apps/web/src/lib/stoke.ts:17`, and `heatLow` and `heatHigh` in `CARD`, the only ones of these a check holds (`apps/web/scripts/card.mjs`).
 - The mark's drawing: `apps/web/public/icon.svg` still carries Graphite's values, a tile of `#141312` where `--tile` is `#05090e` and a low stop of `#ff6a2a` where `Mark.tsx` has `#ff5a1f`; it waits on the marketing folder.
 - The scheme cookie's name: its home is `SCHEME_COOKIE` (`apps/web/src/lib/scheme.ts:8`); a copy is `tests/ui/src/fixtures.ts:33`, which would silently set a cookie nobody reads.
 - The card's size: its home is `SHARE_SIZE` (`apps/web/src/lib/share.tsx:9`); a copy is `SITE_CARD` at `apps/web/src/lib/meta.ts:24`, which is what every page's `og:image:width` and `og:image:height` say.
-- The type families: their home is `apps/web/src/app/layout.tsx:24`; copies are `DISPLAY` and `BODY` at `apps/web/src/lib/share.tsx:24` and `FACES` at `apps/web/scripts/og-fonts.py:24`.
-- The site's name: its home is `SITE_NAME` (`apps/web/src/lib/meta.ts:5`); copies are `SITE_TITLE` and `SITE_CARD`'s alt in the same file, the wordmark at `apps/web/src/lib/share.tsx:80`, the coin card's alt at `apps/web/src/app/(terminal)/coin/[mint]/opengraph-image.tsx:17`, the label in `apps/web/public/icon.svg`, the heading of `apps/web/public/llms.txt`, and `SITE_TITLE` at `tests/ui/src/seo.spec.ts:9`.
-- The site's domain: the origin is read from the request and has no constant, but `stoker.markets` is drawn on every card at `apps/web/src/lib/share.tsx:82` and is in the contact address at `apps/web/src/lib/site.ts:12`, so a deployment on another host still shows that domain on its cards.
+- The type families: their home is `apps/web/src/app/layout.tsx:24`; copies are `DISPLAY` and `BODY` at `apps/web/src/lib/share.tsx:27` and `FACES` at `apps/web/scripts/og-fonts.py:24`.
+- The site's name: its home is `SITE_NAME` (`apps/web/src/lib/meta.ts:5`); copies are `SITE_TITLE` and `SITE_CARD`'s alt in the same file, the wordmark at `apps/web/src/lib/share.tsx:89`, the coin card's alt at `apps/web/src/app/(terminal)/coin/[mint]/opengraph-image.tsx:17`, the label in `apps/web/public/icon.svg`, the heading of `apps/web/public/llms.txt`, and `SITE_TITLE` at `tests/ui/src/seo.spec.ts:9`.
+- The site's domain: the origin is read from the request and has no constant, but `stoker.markets` is drawn on every card at `apps/web/src/lib/share.tsx:91` and is in the contact address at `apps/web/src/lib/site.ts:12`, so a deployment on another host still shows that domain on its cards.
 - The contrast floors: their home is `PAIRS` and `LINES` in `apps/web/scripts/contrast.mjs`; restatements are the script's own header comment, `docs/design/principles.md:229`, `docs/design/principles.md:230` and `docs/agents/settled.md:177`, none of which names the Lc 45 of `on-accent`.
 - The slogan and the lede: `SITE_DESCRIPTION` in `apps/web/src/lib/meta.ts`, and written again as the card's lines at `apps/web/src/app/opengraph-image.tsx:22` and `apps/web/src/app/opengraph-image.tsx:27`.
-- The API page's address in the sitemap: `SITE_PAGES` already holds `/api` (the footer's Platform group in `apps/web/src/lib/site.ts`), and `apps/web/src/app/sitemap.ts` adds `API_LINK.href` again, so `/sitemap.xml` lists `/api` twice; the test only asks that it be there.
 - The Creator's share, in words: "half of what the platform collects" at `apps/web/src/app/opengraph-image.tsx:27`, `apps/web/public/llms.txt:11` and `apps/web/src/app/(terminal)/coin/[mint]/page.tsx:60`; its home is the Creator Earnings feature, and nothing reads it from `GET /v1/platform` here.
 
 What else depends on this feature:
@@ -355,3 +357,4 @@ What cannot be changed:
 - 2026-11-28 and 2026-11-29, stoker#288 and stoker#307: a coin's card and the sitemap show the public chains only, an EVM coin's card names its chain, the contracts page enters the sitemap.
 - 2026-12-08, stoker#329: the sitemap and the breadcrumbs name `/assets/all` in place of `/assets`.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
+- 2026-12-10, #33: `tokens.mjs` reads the stylesheet as the cascade resolves it, so `contrast.mjs` checks the same 39 lines in dark as in light and fails on a pair it cannot resolve (no colour moved); `card.mjs` holds `CARD` to Teal's dark block, and `ink2`, `ink3` and `line` take the block's values (the four card baselines re-shot); the sitemap lists `/api` once, and `/swap`, `/fees`, `/terms`, `/privacy` and `/risk` use `pageMeta`.
