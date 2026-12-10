@@ -7,7 +7,43 @@ on:
   # A manual run, to see what GitHub answers when no run ever starts on its own.
   workflow_dispatch:
 
+# Every job reads the repository and nothing else; `backend` also reads this run's own jobs, for their times.
+permissions:
+  contents: read
+  actions: read
+
+# A pull request's newer push ends the run of the push before it, whose verdict nobody waits for any more; a push to
+# `main` is a group of its own, so every commit there keeps its run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# Three names are what a pull request waits for, and they never change: `check`, `backend` and `contracts`.
+# `scope` decides what the push must run, `share` runs the backend suite in shares and `foundry` builds and tests the
+# contracts; `backend` and `contracts` are the verdicts on those, green when every part passed or when nothing was due.
+# What runs when, how to add a share and how to change what skips: docs/features/ci.md.
 jobs:
+  # What this push must run (scripts/ci-scope.mjs): Markdown alone runs `check` alone, and the contracts are built only
+  # when the EVM side or CI itself changed, and on every push to `main`. In doubt everything runs.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      contracts: ${{ steps.scope.outputs.contracts }}
+      shares: ${{ steps.scope.outputs.shares }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request's merge commit and its first parent, the base; a push's commit and, when it is one
+          # commit, the one before it.
+          fetch-depth: 2
+      - id: scope
+        run: node scripts/ci-scope.mjs --event "$EVENT" --before "$BEFORE"
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+
   check:
     runs-on: ubuntu-latest
     steps:
@@ -30,11 +66,21 @@ jobs:
   # chain cannot start ... devnet could not be reached" met devnet down or limiting the runner: run it again.
   # With the ROBINHOOD_RPC_URL secret the stack also forks Robinhood Chain under anvil with our
   # contracts deployed (#252); without it (a pull request from a fork gets no secrets) the EVM tests skip by name.
-  backend:
+  #
+  # In shares (#35): one job for each share named in tests/backend/shares.json, each on a runner, a Postgres, a chain
+  # and an API of its own, running the files tests/backend/shares.ts deals it. The whole suite on one runner took 28 to
+  # 30 minutes (2026-12-10); a share takes about eight, and the wait for `backend` is the slowest share's.
+  share:
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # The suite takes 28 to 30 minutes on a runner (2026-11-16): at 30 the limit cancelled runs that had failed nothing.
-    # 35 with the EVM side (2026-11-25), and #279 adds a stack of its own and the provider's tests to it.
-    timeout-minutes: 60
+    # A share takes about eight minutes; a runner on a slow day, or the fork's tests with the secret, takes longer.
+    timeout-minutes: 30
+    strategy:
+      # Every share reports, so one push shows every failure there is.
+      fail-fast: false
+      matrix:
+        share: ${{ fromJSON(needs.scope.outputs.shares) }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -65,21 +111,90 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.foundry/cache/rpc/4663
-          key: backend-fork-4663-120800000-${{ hashFiles('tests/backend/src/evm*.ts') }}
-          restore-keys: backend-fork-4663-120800000-
+          # A cache for each share, since each reads the state its own files touch; any share's will do to start from.
+          key: backend-fork-4663-120800000-${{ hashFiles('tests/backend/src/evm*.ts', 'tests/backend/shares.json') }}-${{ matrix.share }}
+          restore-keys: |
+            backend-fork-4663-120800000-${{ hashFiles('tests/backend/src/evm*.ts', 'tests/backend/shares.json') }}-
+            backend-fork-4663-120800000-
       - run: pnpm test:backend
         env:
+          BACKEND_SHARE: ${{ matrix.share }}/${{ strategy.job-total }}
+          # What each file took (tests/backend/times.ts), for the summary and the artifact below.
+          BACKEND_REPORT: ${{ runner.temp }}/backend-share-${{ matrix.share }}.json
           # Each suite makes its own throwaway database on this server (tools/stack).
           STACK_DATABASE_URL: postgres://test:test@127.0.0.1:5432/postgres
           LOCALNET_RUNTIME: surfpool
           WRANGLER_SEND_METRICS: "false"
           # An archive endpoint; the URL carries a key, which the stack keeps out of every log (tools/stack).
           ROBINHOOD_RPC_URL: ${{ secrets.ROBINHOOD_RPC_URL }}
+      - name: What each file took
+        if: always()
+        run: |
+          if [ -f "$BACKEND_REPORT" ]; then
+            node scripts/backend-shares.mjs summary "$BACKEND_REPORT" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The run ended before it wrote its report." >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          BACKEND_REPORT: ${{ runner.temp }}/backend-share-${{ matrix.share }}.json
+      # The report itself, which `node scripts/backend-shares.mjs record` turns into the times the shares are dealt by.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-share-${{ matrix.share }}
+          path: ${{ runner.temp }}/backend-share-${{ matrix.share }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The verdict on the backend suite, under the name every pull request waits for: green when every share passed, or
+  # when the push changed Markdown alone and no share was due; red when a share failed, was cancelled or never ran.
+  backend:
+    needs: [scope, share]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Each share's time on its runner, and the wait from the run's start to this verdict. Never the verdict itself.
+      - name: The shares' times
+        continue-on-error: true
+        run: |
+          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | jq -s .)
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          {
+            echo "### The backend suite in shares"
+            echo
+            echo "| Job | Result | On its runner |"
+            echo "|---|---|---:|"
+            echo "$jobs" | jq -r '.[] | select(.name | startswith("share")) | select(.started_at != null and .completed_at != null)
+              | ((.completed_at | fromdate) - (.started_at | fromdate)) as $s
+              | "| \(.name) | \(.conclusion) | \($s / 60 | floor)m\($s % 60)s |"' | sort
+            echo
+            echo "$started" | jq -Rr '(now - fromdate | floor) as $s | "From the start of the run to this verdict: \($s / 60 | floor)m\($s % 60)s."'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Every share passed, or none was due
+        run: |
+          if [ "$SCOPE" = success ] && [ "$DUE" = true ] && [ "$SHARES" = success ]; then
+            echo "Every share of the backend suite passed."
+          elif [ "$SCOPE" = success ] && [ "$DUE" = false ] && [ "$SHARES" = skipped ]; then
+            echo "No share was due: the push changes Markdown alone."
+          else
+            echo "::error::The backend suite did not pass: scope is $SCOPE, the suite was due: ${DUE:-unknown}, its shares: $SHARES."
+            exit 1
+          fi
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          DUE: ${{ needs.scope.outputs.backend }}
+          SHARES: ${{ needs.share.result }}
 
   # The EVM contracts' Foundry workspace (contracts/, #241): its own job, apart from the site's.
-  # Every test that needs no RPC runs on every push; the fork tests of Robinhood Chain run only where the
-  # ROBINHOOD_RPC_URL secret exists (an archive endpoint; the URL carries a key and is never printed).
-  contracts:
+  # Every test that needs no RPC runs on every push that changes the EVM side or CI itself, and on every push to
+  # `main` (#35); the fork tests of Robinhood Chain run only where the ROBINHOOD_RPC_URL secret exists (an archive
+  # endpoint; the URL carries a key and is never printed).
+  foundry:
+    needs: scope
+    if: needs.scope.outputs.contracts == 'true'
     runs-on: ubuntu-latest
     # 60 since #251 landed: the job's time follows the runner it lands on. On 2026-11-27 the same sources took
     # 15 to 20 minutes on `main` and, with #251's tests and the gate, 19 to 27; #251's final head took 28
@@ -123,3 +238,26 @@ jobs:
       - name: Fork tests (Robinhood Chain, pinned block)
         if: env.ROBINHOOD_RPC_URL != ''
         run: forge test --match-path 'test/fork/**'
+
+  # The verdict on the contracts, under the name every pull request waits for: green when `foundry` passed, or when
+  # the push changed nothing it reads and it was not due; red when it failed, was cancelled or never ran.
+  contracts:
+    needs: [scope, foundry]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The contracts passed, or were not due
+        run: |
+          if [ "$SCOPE" = success ] && [ "$DUE" = true ] && [ "$FOUNDRY" = success ]; then
+            echo "The contracts' build, tests and security gate passed."
+          elif [ "$SCOPE" = success ] && [ "$DUE" = false ] && [ "$FOUNDRY" = skipped ]; then
+            echo "The contracts were not due: the push changes nothing under contracts/, packages/evm/ or CI itself."
+          else
+            echo "::error::The contracts did not pass: scope is $SCOPE, the contracts were due: ${DUE:-unknown}, foundry: $FOUNDRY."
+            exit 1
+          fi
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          DUE: ${{ needs.scope.outputs.contracts }}
+          FOUNDRY: ${{ needs.foundry.result }}
