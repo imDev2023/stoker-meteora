@@ -244,7 +244,7 @@ A pure client of the API: no viem and no ABI, every transaction and typed-data s
 
 ### The contracts
 
-CI's `contracts` job (`.github/workflows/ci.yml` at the repository root) runs on every push: the format check, the build, `node packages/evm/scripts/artifacts.mjs --check`, the lint of `src`, every test that needs no RPC, then `contracts/script/gate.sh` (solhint, Slither against the triaged set, the security standards' pre-deployment gate).
+CI's `foundry` job (`.github/workflows/ci.yml` at the repository root), whose verdict is the `contracts` check, runs when a push changes `contracts/`, `packages/evm/` or CI itself, and on every push to `main` (`docs/features/ci.md`): the format check, the build, `node packages/evm/scripts/artifacts.mjs --check`, the lint of `src`, every test that needs no RPC, then `contracts/script/gate.sh` (solhint, Slither against the triaged set, the security standards' pre-deployment gate).
 The fork tests run only where `ROBINHOOD_RPC_URL` exists, so not in this repository's CI.
 `contracts/README.md`, "The tests", says what each file proves; `contracts/GATE.md` says what the gate and the campaigns hold and what none of it covers.
 
