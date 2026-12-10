@@ -26,7 +26,7 @@ export {
   addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolBuyExactOutIx, poolSwapIx,
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
-export { curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
+export { curveCoinReserve, curveCoinsSold, curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
 export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, METEORA_SHARES, type FeeSplit } from "./fees";
 export { CLAIM_COMPUTE_UNITS, curveClaimInstructions, curveClaimsWaiting, positionClaimInstructions, positionFeesWaiting, type FeesWaiting } from "./claims";
 export { decodeMeteoraClaims, type MeteoraClaim } from "./revenue";

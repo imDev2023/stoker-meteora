@@ -10,10 +10,13 @@
 // A Liquidity Launch (#215) has a tax and no holders' share of it: the engine withdraws its whole tax straight into the
 // account the Reward Liquidity keeps a coin's share in, and adds it to the coin's pool as locked liquidity once the coin
 // has graduated (`liquidity.ts`). It never sells that tax, never opens a round for it and never pays anyone from it.
-import { Connection, PublicKey, SystemProgram, type Keypair, type TransactionInstruction } from "@solana/web3.js";
+import {
+  Connection, PACKET_DATA_SIZE, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, type Keypair, type TransactionInstruction,
+} from "@solana/web3.js";
 import {
   createAssociatedTokenAccountIdempotentInstruction, createHarvestWithheldTokensToMintInstruction, createTransferCheckedInstruction,
-  createWithdrawWithheldTokensFromMintInstruction, getAssociatedTokenAddressSync, getMint, getTransferFeeConfig, TOKEN_2022_PROGRAM_ID,
+  createWithdrawWithheldTokensFromMintInstruction, getAssociatedTokenAddressSync, getMint, getTransferFeeAmount, getTransferFeeConfig, TOKEN_2022_PROGRAM_ID,
+  unpackAccount, unpackMint,
 } from "@solana/spl-token";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
@@ -26,7 +29,7 @@ import { holdingDay, runHoldingChecks, type HoldingChecksSummary } from "./check
 import { readCoinAccounts } from "./holders";
 import { snapshotRound } from "./snapshot";
 import { quotePot, sellSlice, settlePendingSales, unassignedSales, type SaleReport } from "./sales";
-import { liquidityAccount, rewardBurnShare, settlePendingBurns, withdrawAndBurn, type BurnReport } from "./burns";
+import { liquidityAccount, rewardBurnShare, settlePendingBurns, withdrawalInstructions, withdrawAndBurn, type BurnReport } from "./burns";
 import { addRewardLiquidity, type LiquidityReport } from "./liquidity";
 
 export type RewardEngineDeps = { db: Db; cfg: Config; operations: Keypair; now?: Date };
@@ -34,8 +37,11 @@ export type RewardEngineDeps = { db: Db; cfg: Config; operations: Keypair; now?:
 export type RewardRoundsSummary = {
   /** The Holding Checks this run made (ADR 0022), before any round opened, and how many it left to later runs. */
   holdingChecks: HoldingChecksSummary;
-  /** Coins whose withheld tax was harvested and withdrawn, with how much: a Reward Launch's for its holders, a Liquidity Launch's (#215) for its pool. */
-  collected: { mint: string; amount: string }[];
+  /**
+   * Coins whose withheld tax was harvested and withdrawn, with how much, and the transactions that did it, the withdrawal
+   * last: a Reward Launch's for its holders, a Liquidity Launch's (#215) for its pool.
+   */
+  collected: { mint: string; amount: string; transactions: string[] }[];
   /** Reward Burns this run made (#183): the share of a harvest burned in the transaction that withdrew it. */
   burned: BurnReport[];
   /** Coins not collected this run because a Reward Burn of an earlier run may still land. */
@@ -66,8 +72,11 @@ export type RewardRoundsSummary = {
 
 /** A round still paying this long after it opened has stalled: something keeps its payouts from landing. */
 const ROUND_STALL_SECONDS = 60 * 60;
-/** Accounts a harvest instruction can take at once, within one transaction. */
-const HARVEST_BATCH = 20;
+/**
+ * More accounts than one harvest transaction can name: the search for how many do fit starts here. A transaction is
+ * 1,232 bytes and names each account in 33 of them, so 37 would not fit one that held nothing else.
+ */
+const HARVEST_MOST = 40;
 /** Holders paid per transaction: a transfer and an idempotent account creation each. */
 const PAYOUT_BATCH = 6;
 const POLL_MS = 400;
@@ -177,8 +186,8 @@ export async function runRewardRounds({ db, cfg, operations, now = new Date() }:
       // A Liquidity Launch (#215): its whole tax is the pool's. Nothing of it is sold for a payout, no round is opened
       // and nobody is paid, so the coin's turn ends here.
       if (coin.kind === "liquidity") {
-        const collected = await collectLiquidityTax(connection, operations, mint);
-        if (collected > 0n) summary.collected.push({ mint: coin.mint, amount: collected.toString() });
+        const { collected, transactions } = await collectLiquidityTax(connection, operations, mint);
+        if (collected > 0n) summary.collected.push({ mint: coin.mint, amount: collected.toString(), transactions });
         await addLiquidity(coin, "The liquidity tax");
         continue;
       }
@@ -199,8 +208,8 @@ export async function runRewardRounds({ db, cfg, operations, now = new Date() }:
         // Selling and paying go on: a burn lands whole with its withdrawal, so the wallet holds either both or neither.
         if (burns.inFlight) summary.burnWaiting.push(coin.mint);
         else {
-          const { collected, burn } = await collectTax(db, connection, operations, coin, mint);
-          if (collected > 0n) summary.collected.push({ mint: coin.mint, amount: collected.toString() });
+          const { collected, transactions, burn } = await collectTax(db, connection, operations, coin, mint);
+          if (collected > 0n) summary.collected.push({ mint: coin.mint, amount: collected.toString(), transactions });
           if (burn) summary.burned.push(burn);
         }
         if (coin.payout === "quote") {
@@ -268,59 +277,121 @@ async function alertStalledRounds(db: Db, now: Date) {
     );
 }
 
+/** What a coin's collection did: the tax it moved as the run read it, and every transaction it sent, in order. */
+type Collection = { collected: bigint; transactions: string[] };
+
 /**
- * Harvests the tax withheld in the coin's accounts to the mint, then withdraws the mint's withheld tax to the operations
- * wallet's account of the coin. Returns what the withdrawal moved. Anyone may harvest; only the withdraw authority
- * (ours from the launch) may withdraw. A coin with a Reward Burn (#183) has its share of the withdrawal burned in the
- * same transaction (`burns.ts`), before any of it can be sold or paid, and a coin with a Reward Liquidity (#214) has its
- * share moved to the Reward Liquidity's own account there too, where no round or sale ever reaches it; what it burned
- * and kept is returned with it.
+ * Collects a Reward Launch's withheld tax: harvests it from the coin's accounts to the mint and withdraws what the mint
+ * holds to the operations wallet's account of the coin, in the fewest transactions the chain allows (`harvestFor`): one,
+ * while the accounts fit it. Anyone may harvest; only the withdraw authority (ours from the launch) may withdraw. A
+ * coin with a Reward Burn (#183) has its share of the withdrawal burned in the same transaction (`burns.ts`), before
+ * any of it can be sold or paid, and a coin with a Reward Liquidity (#214) has its share moved to the Reward Liquidity's
+ * own account there too, where no round or sale ever reaches it; what it burned and kept is returned with it.
  */
 async function collectTax(
   db: Db, connection: Connection, operations: Keypair, coin: Coin, mint: PublicKey,
-): Promise<{ collected: bigint; burn: BurnReport | null }> {
+): Promise<Collection & { burn: BurnReport | null }> {
   const ops = operations.publicKey;
-  const withheldInMint = await harvestToMint(connection, operations, mint);
-  if (withheldInMint === 0n) return { collected: 0n, burn: null };
-  const share = rewardBurnShare(withheldInMint, coin.burnBps);
-  const keep = rewardBurnShare(withheldInMint, coin.liquidityBps);
+  // Whether the withdrawal burns or keeps a share decides how much room it leaves for accounts, not how much of either.
+  const room = [coin.burnBps > 0 ? 1n : 0n, coin.liquidityBps > 0 ? 1n : 0n] as const;
+  const withdrawal = await withdrawalInstructions(connection, ops, coin, [], ...room);
+  const harvest = await harvestFor(connection, operations, mint, (riding) => [withdrawal[0]!, ...riding, ...withdrawal.slice(1)]);
+  if (harvest.withheld === 0n) return { collected: 0n, transactions: harvest.transactions, burn: null };
+  const share = rewardBurnShare(harvest.withheld, coin.burnBps);
+  const keep = rewardBurnShare(harvest.withheld, coin.liquidityBps);
   if (share > 0n || keep > 0n) {
-    const burn = await withdrawAndBurn(db, connection, operations, coin, share, keep);
-    return { collected: burn.outcome === "landed" ? withheldInMint : 0n, burn };
+    const burn = await withdrawAndBurn(db, connection, operations, coin, share, keep, harvest.riding);
+    return { collected: burn.outcome === "landed" ? harvest.withheld : 0n, transactions: [...harvest.transactions, burn.signature], burn };
   }
-  const destination = getAssociatedTokenAddressSync(mint, ops, false, TOKEN_2022_PROGRAM_ID);
-  await sendAndWait(connection, operations, [
-    createAssociatedTokenAccountIdempotentInstruction(ops, destination, ops, mint, TOKEN_2022_PROGRAM_ID),
-    createWithdrawWithheldTokensFromMintInstruction(mint, destination, ops, [], TOKEN_2022_PROGRAM_ID),
-  ]);
-  return { collected: withheldInMint, burn: null };
+  const signature = await sendAndWait(connection, operations, await withdrawalInstructions(connection, ops, coin, harvest.riding, 0n, 0n));
+  return { collected: harvest.withheld, transactions: [...harvest.transactions, signature], burn: null };
 }
 
-/** Harvests the tax withheld in the coin's accounts to the mint, a batch of accounts a transaction, and returns what the mint then holds withheld. */
-async function harvestToMint(connection: Connection, operations: Keypair, mint: PublicKey) {
-  const accounts = (await readCoinAccounts(connection, mint, TOKEN_2022_PROGRAM_ID)).filter((a) => a.withheld > 0n);
-  for (let i = 0; i < accounts.length; i += HARVEST_BATCH) {
-    const batch = accounts.slice(i, i + HARVEST_BATCH).map((a) => a.address);
-    await sendAndWait(connection, operations, [createHarvestWithheldTokensToMintInstruction(mint, batch, TOKEN_2022_PROGRAM_ID)]);
+/** Whether a transaction of these instructions, paid and signed by `payer` alone, is within the size the chain takes. */
+function fitsOneTransaction(payer: PublicKey, instructions: TransactionInstruction[]) {
+  try {
+    // The size is the same on any blockhash: the all-zero one stands in.
+    const message = new TransactionMessage({ payerKey: payer, recentBlockhash: PublicKey.default.toBase58(), instructions }).compileToV0Message();
+    return new VersionedTransaction(message).serialize().length <= PACKET_DATA_SIZE;
+  } catch {
+    return false;
   }
-  return getTransferFeeConfig(await getMint(connection, mint, "confirmed", TOKEN_2022_PROGRAM_ID))?.withheldAmount ?? 0n;
+}
+
+/** The largest `count` up to `most` that `fits`, where anything that fits also fits with fewer. */
+function largestThatFits(most: number, fits: (count: number) => boolean) {
+  let [low, high] = [0, most];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 /**
- * A Liquidity Launch's collection (#215): harvests the withheld tax to the mint, then withdraws all the mint holds
- * straight into the account the coin's tax is kept in for its pool (`liquidityAccount`), opening it first when it is not
- * there yet. A withdrawal is no transfer, so nothing is withheld on the way, and the tax never passes through the
- * wallet's associated account, where a Reward Launch's holders' pot and the pool fees collected in the coin sit: every
- * coin of it, whatever was harvested by the time the withdrawal lands, is the pool's. Returns what the run read in the
- * mint. Withdrawing twice moves nothing twice, so the transaction needs no record of its own.
+ * Harvests a coin's withheld tax to its mint in the fewest transactions the chain allows, ahead of the withdrawal that
+ * `withdrawal` builds around a harvest instruction. The tax sits wherever a transfer of the coin arrived: holders'
+ * accounts, the curve's own coin vault (every sell) and, after Graduation, the pool's (every sell, and the coins
+ * Graduation moved in), whatever the venue; all are read as the coin's accounts. One instruction harvests any number of
+ * accounts, and a transaction's size is what bounds it, so the withdrawal takes as many accounts with it as its own
+ * transaction still has room for (`riding`, for the caller to send), and only the accounts beyond that are harvested
+ * before it, a full transaction at a time: one transaction in all while the accounts fit it, and never one more than
+ * the accounts need. A harvest only moves tax to the mint, which anyone may do, so a run that dies between two of
+ * these transactions has lost nothing. `withheld` is what the withdrawal will move, as read once the earlier
+ * transactions have landed: what the mint holds and what is withheld in the accounts that ride with it.
  */
-async function collectLiquidityTax(connection: Connection, operations: Keypair, mint: PublicKey): Promise<bigint> {
+async function harvestFor(
+  connection: Connection, operations: Keypair, mint: PublicKey, withdrawal: (harvest: TransactionInstruction[]) => TransactionInstruction[],
+): Promise<{ riding: TransactionInstruction[]; withheld: bigint; transactions: string[] }> {
   const ops = operations.publicKey;
-  const withheldInMint = await harvestToMint(connection, operations, mint);
-  if (withheldInMint === 0n) return 0n;
+  const accounts = (await readCoinAccounts(connection, mint, TOKEN_2022_PROGRAM_ID)).filter((a) => a.withheld > 0n).map((a) => a.address);
+  const harvestOf = (batch: PublicKey[]) => (batch.length ? [createHarvestWithheldTokensToMintInstruction(mint, batch, TOKEN_2022_PROGRAM_ID)] : []);
+  const most = Math.min(accounts.length, HARVEST_MOST);
+  const withIt = largestThatFits(most, (n) => fitsOneTransaction(ops, withdrawal(harvestOf(accounts.slice(0, n)))));
+  const riding = accounts.slice(accounts.length - withIt);
+  const before = accounts.slice(0, accounts.length - withIt);
+  const alone = largestThatFits(Math.min(before.length, HARVEST_MOST), (n) => fitsOneTransaction(ops, harvestOf(before.slice(0, n))));
+  if (before.length && alone === 0) throw new Error(`no account of ${mint.toBase58()} fits a harvest transaction`);
+  const transactions: string[] = [];
+  for (let i = 0; i < before.length; i += alone) transactions.push(await sendAndWait(connection, operations, harvestOf(before.slice(i, i + alone))));
+  // Read together, after the harvests before it have landed: tax someone else harvested from a riding account meanwhile
+  // is in the mint by now and is counted once.
+  const [mintAccount, ...ridingAccounts] = await getMultipleAccountsInfoChunked(connection, [mint, ...riding]);
+  if (!mintAccount) throw new Error(`the coin's mint ${mint.toBase58()} does not exist`);
+  let withheld = getTransferFeeConfig(unpackMint(mint, mintAccount, TOKEN_2022_PROGRAM_ID))?.withheldAmount ?? 0n;
+  for (const [i, account] of ridingAccounts.entries()) {
+    if (account) withheld += getTransferFeeAmount(unpackAccount(riding[i]!, account, TOKEN_2022_PROGRAM_ID))?.withheldAmount ?? 0n;
+  }
+  return { riding: harvestOf(riding), withheld, transactions };
+}
+
+/** `getMultipleAccountsInfo` for any number of addresses: a node answers a hundred at a time. */
+async function getMultipleAccountsInfoChunked(connection: Connection, addresses: PublicKey[]) {
+  const infos = [];
+  for (let i = 0; i < addresses.length; i += 100) infos.push(...(await connection.getMultipleAccountsInfo(addresses.slice(i, i + 100), "confirmed")));
+  return infos;
+}
+
+/**
+ * A Liquidity Launch's collection (#215): harvests the withheld tax to the mint and withdraws all the mint holds
+ * straight into the account the coin's tax is kept in for its pool (`liquidityAccount`), opening it first when it is not
+ * there yet, in the fewest transactions the chain allows (`harvestFor`). A withdrawal is no transfer, so nothing is
+ * withheld on the way, and the tax never passes through the wallet's associated account, where a Reward Launch's
+ * holders' pot and the pool fees collected in the coin sit: every coin of it, whatever was harvested by the time the
+ * withdrawal lands, is the pool's. Returns what the run read as withheld. Withdrawing twice moves nothing twice, so the
+ * transaction needs no record of its own.
+ */
+async function collectLiquidityTax(connection: Connection, operations: Keypair, mint: PublicKey): Promise<Collection> {
+  const ops = operations.publicKey;
   const account = await liquidityAccount(connection, ops, mint);
-  await sendAndWait(connection, operations, [...account.open, createWithdrawWithheldTokensFromMintInstruction(mint, account.address, ops, [], TOKEN_2022_PROGRAM_ID)]);
-  return withheldInMint;
+  const withdrawal = (harvest: TransactionInstruction[]) => [
+    ...account.open, ...harvest, createWithdrawWithheldTokensFromMintInstruction(mint, account.address, ops, [], TOKEN_2022_PROGRAM_ID),
+  ];
+  const harvest = await harvestFor(connection, operations, mint, withdrawal);
+  if (harvest.withheld === 0n) return { collected: 0n, transactions: harvest.transactions };
+  const signature = await sendAndWait(connection, operations, withdrawal(harvest.riding));
+  return { collected: harvest.withheld, transactions: [...harvest.transactions, signature] };
 }
 
 /**

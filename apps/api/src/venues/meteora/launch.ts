@@ -3,6 +3,7 @@
 import { ComputeBudgetProgram, PACKET_DATA_SIZE, PublicKey, TransactionMessage, VersionedTransaction, type Keypair } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
+import { HTTPException } from "hono/http-exception";
 import { LAUNCH_SHAPE, loadLookupTable, tradeAccounts, TransactionTooLargeError, WSOL_MINT } from "@launchpad/chain";
 import { curveFeeBps, launchInstructions, meteoraPdas, quoteFirstBuy as priceFirstBuy, sqrtPriceToPrice, type CurveQuote, type LaunchKeys } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
@@ -86,8 +87,15 @@ export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: La
   return firstBuy;
 }
 
-/** The config a launch with these choices is made on: the registry's, made now if this is the first launch to ask for it. */
+/**
+ * The config a launch with these choices is made on: the registry's, made now if this is the first launch to ask for it.
+ * A Reward Launch's tax is harvested and paid by the Reward Engine as on any venue (stoker-meteora #14). A Stoke Launch
+ * is refused until the slice that adds a tax to a coin's one locked position on DAMM v2 (ADR 0031): its config would be
+ * the same one, but its whole tax would wait with nothing to add it, so the launch type is not offered before then.
+ */
 export function launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey> {
+  if (options.rewardTaxBps && options.taxKind === "liquidity")
+    throw new HTTPException(422, { message: "Stoke Launches aren't open for new coins yet. Launch a Reward Launch or a standard coin." });
   return ensureConfig(ctx, operations, { quoteMint: quote.mint, target: BigInt(quote.graduationTarget.raw), options: configOptions(ctx.cfg, options), ...configDay(ctx.cfg) });
 }
 
