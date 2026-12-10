@@ -205,5 +205,12 @@
    "rentEpoch": 18446744073709552000,
    "space": 1112
   }
+ },
+ "getAccountInfo [\"HoeefXXA3jZMAec7mdR9yr89mYr8aVvZBgFkPtCfRryz\",{\"encoding\":\"base64\",\"commitment\":\"confirmed\"}]": {
+  "context": {
+   "apiVersion": "4.5.0-rc.1",
+   "slot": 531415496
+  },
+  "value": null
  }
 }

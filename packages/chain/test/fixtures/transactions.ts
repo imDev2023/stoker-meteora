@@ -3,6 +3,8 @@
 // RPC's `getTransaction` JSON encoding, which is also what a raw webhook delivers; no test reaches devnet.
 // The coins: "standard" is SPK1, "taxed" is SPK3 (a 3% transfer fee, on a config that also carries the spike's opening
 // fee), "locked" is SPK4 (a Creator Lock of a tenth of the supply).
+// The run was interrupted once and resumed, so "taxed-buy" and "taxed-buy-2" are not consecutive trades: the curve's
+// reserve shows a sell of the first attempt between them that the README does not list.
 export const DEVNET_TRANSACTIONS = {
   // q1 standard coin, 1 trillion at 6 decimals, 79.31% sold, flat 1%: create_config2
   "standard-config": "2HLGzSUTjpMRwftF8oQqkp5jhCCxnEN4F7vc1F2mHYwUAGtWsu2Kzuy7yv3mGmM5Bn9ANwntupwYchzQg4Q1PvxN",

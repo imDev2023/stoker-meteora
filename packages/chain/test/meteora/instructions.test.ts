@@ -12,7 +12,8 @@ import {
   addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolSwapIx, type GraduatedPoolKeys,
 } from "../../src/meteora/damm";
 import {
-  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, launchCurveKeys, launchIx, withdrawLeftoverIx,
+  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, launchCurveKeys, launchInstructions, launchIx,
+  withdrawLeftoverIx,
   withdrawSurplusIx, type CurveKeys,
 } from "../../src/meteora/instructions";
 import { programInstruction } from "../../src/meteora/ix";
@@ -90,6 +91,33 @@ describe("a launch", () => {
     const theirs = await sdk.creator.createPool({ ...meta, payer, poolCreator: trader, config: keys.config, baseMint });
     expect([plain(launchIx(keys, meta))]).toEqual(builtFor(theirs, METEORA.dbc));
     expect(launchCurveKeys(keys).baseTokenProgram.equals(TOKEN_2022_PROGRAM_ID)).toBe(true);
+  });
+
+  it("with a First Buy: the launch, the buyer's accounts, then the buy as a partial fill, on the accounts the SDK's own first buy names", async () => {
+    // A mint that exists nowhere, the same on every run, so the recording answers for its accounts.
+    const baseMint = key("3FoUAsGDbvTD6YZ4wVKJgTB76onJUKz7GPEBNiR5b8wc");
+    const keys = { config: STANDARD.curve.config, creator: trader, payer: trader, baseMint, quoteMint: WSOL_MINT, quoteTokenProgram: TOKEN_PROGRAM_ID, token2022: false };
+    const buy = { amountIn: new BN(20_000_000), minimumAmountOut: new BN("227990000000000000") };
+    const theirs = await sdk.creator.createPoolWithFirstBuy({
+      createPoolParam: { ...meta, payer: trader, poolCreator: trader, config: keys.config, baseMint },
+      firstBuyParam: { buyer: trader, buyAmount: buy.amountIn, minimumAmountOut: buy.minimumAmountOut, referralTokenAccount: null },
+    });
+    const [theirLaunch, theirBuy] = builtFor(theirs, METEORA.dbc);
+    const accounts = theirs.instructions.filter((ix) => !ix.programId.equals(METEORA.dbc)).slice(0, 2);
+    const mine = launchInstructions(keys, meta, { accounts, swap: { trader, inputTokenAccount: ata(WSOL_MINT, trader), outputTokenAccount: ata(baseMint, trader), ...buy } });
+    expect(mine).toHaveLength(4);
+    expect(plain(mine[0]!)).toEqual(theirLaunch);
+    expect(mine.slice(1, 3)).toEqual(accounts);
+    // The SDK sends its first buy as the older exact-in `swap`; ours is `swap2` on the same accounts with the same two amounts.
+    const myBuy = plain(mine[3]!);
+    expect(myBuy.keys).toEqual(theirBuy!.keys);
+    const their = decodeArgs<{ params: { amountIn: BN; minimumAmountOut: BN } }>(dbcProgram(), theirBuy!.data);
+    const my = decodeArgs<{ params: { amount0: BN; amount1: BN; swapMode: number } }>(dbcProgram(), myBuy.data);
+    expect([their.name, my.name]).toEqual(["swap", "swap2"]);
+    expect([my.data.params.amount0.toString(), my.data.params.amount1.toString()]).toEqual([their.data.params.amountIn.toString(), their.data.params.minimumAmountOut.toString()]);
+    expect(my.data.params.swapMode).toBe(SwapMode.PartialFill);
+    // With no First Buy it is the launch alone.
+    expect(launchInstructions(keys, meta).map(plain)).toEqual([theirLaunch]);
   });
 
   it("the launches devnet took: the standard coin, the locked one, a stranger's, and the taxed one", () => {

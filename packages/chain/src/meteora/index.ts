@@ -14,7 +14,8 @@ export {
   type CurveQuote, type CurveTrade, type DepositQuote, type PoolQuote, type PoolTrade,
 } from "./quotes";
 export {
-  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchIx,
+  claimCurveFeeIx, createConfigIx, createLockerInstructions, curveSwapIx, curveSwapMode, graduationIx, GRADUATION_COMPUTE_UNITS, launchCurveKeys, launchInstructions,
+  launchIx,
   withdrawLeftoverIx, withdrawSurplusIx,
   type CurveKeys, type CurveSwap, type LaunchKeys,
 } from "./instructions";

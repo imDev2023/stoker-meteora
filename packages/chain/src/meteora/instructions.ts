@@ -76,6 +76,21 @@ export function launchIx(k: LaunchKeys, coin: { name: string; symbol: string; ur
     : programInstruction(dbcProgram(), "initializeVirtualPoolWithSplToken", { params }, { ...accounts, mintMetadata: meteoraPdas.dbc.coinMetadata(k.baseMint) });
 }
 
+/**
+ * A launch with an optional First Buy: the launch, then whatever opens and funds the buyer's token accounts (the coin's
+ * can only be opened once the launch has made the mint), then the buy, a partial fill like any other. A caller appends
+ * what closes a temporary account. Quote the buy with `quoteFirstBuy`.
+ */
+export function launchInstructions(
+  k: LaunchKeys,
+  coin: { name: string; symbol: string; uri: string },
+  firstBuy?: { accounts: TransactionInstruction[]; swap: Omit<CurveSwap, "side"> },
+): TransactionInstruction[] {
+  const launch = launchIx(k, coin);
+  if (!firstBuy) return [launch];
+  return [launch, ...firstBuy.accounts, curveSwapIx(launchCurveKeys(k), { ...firstBuy.swap, side: "buy" })];
+}
+
 /** The curve's keys for a launch about to be sent, for the First Buy that follows it in the transaction. */
 export const launchCurveKeys = (k: LaunchKeys): CurveKeys => ({
   pool: meteoraPdas.dbc.pool(k.config, k.baseMint, k.quoteMint),
