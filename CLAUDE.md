@@ -20,17 +20,15 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
    They describe stoker as copied; read the file the Traps index below names before the work it covers.
 7. Issue #7, this project's PRD; stoker's own (`stoker#5`, EVM `stoker#231`) are background.
 
-### The frontier (2026-12-09)
+### The frontier (2026-12-10)
 
-- **Done:** step 1 of the map, setup (PR #4: labels, the Multica project, CI, the deploy targets below).
-- **Done:** step 2, the spike (#2, PR #5): six questions answered on real devnet in `spike/meteora-dbc-devnet/README.md`.
-- **Done:** step 3's verdicts (#3, owner, 2026-12-09): ADR 0031; the PRD is #7, its slices #8 to #19, the owner's own #20.
-- **Running:** the slices, by the relay (project `stoker-meteora`, six lanes); the map's `## Next` orders them.
+- **Done:** setup (PR #4), the devnet spike (#2, PR #5, `spike/meteora-dbc-devnet/README.md`) and the owner's verdicts (#3, ADR 0031).
+- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, and the feature records of the product as it stands, #22 to #25.
+  The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
-- **CI:** `check`, `backend` and `contracts` run on every push with no secret: without `ROBINHOOD_RPC_URL` the EVM fork tests skip by name, as on a fork's pull request.
-  The secret's `!` line is in `docs/agents/run-and-test.md`.
-- **The owner owes:** ADR 0031's agent calls to overrule, the question to Meteora on a cloned local chain in CI, a database of this project's own before the first devnet deploy, pushing the knowledge base's local commits, and deleting the merged branches.
-- Check `gh pr list` before starting work, and push every working branch.
+- **CI:** `check`, `backend` and `contracts` run on every push with no secret; the EVM fork tests skip without `ROBINHOOD_RPC_URL` (`docs/agents/run-and-test.md`).
+- **The owner owes:** what the map lists under "Open questions for the operator", and #20.
+- Check `gh pr list` and the relay's status before starting work, and push every working branch.
 
 ## Hard rules
 
