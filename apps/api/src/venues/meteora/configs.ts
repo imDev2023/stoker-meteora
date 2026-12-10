@@ -49,8 +49,7 @@ export type RegisteredConfig = {
  * opened or refused: a standard coin, a Creator Lock's steps and a coin with a tax launch, the tax at whatever rate the
  * launch modes admit (`REWARD_TAX_RATES`, which `buildConfig` holds every config to again). A tax is a config's own and
  * says nothing of what it is for: a Reward Launch's and a Stoke Launch's are one config, and which of the two a coin is
- * stays the Launch's own record (`launchConfig` in ./launch refuses the launch type this venue does not carry yet). A
- * coin with a tax has no Creator Lock (ADR 0031). A refusal is in words for the Creator.
+ * stays the Launch's own record. A coin with a tax has no Creator Lock (ADR 0031). A refusal is in words for the Creator.
  */
 export function configOptions(cfg: Pick<Config, "creatorLockDaySeconds">, o: Pick<LaunchOptions, "rewardTaxBps" | "lock">): ConfigOptions {
   if (o.rewardTaxBps) {

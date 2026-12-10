@@ -166,11 +166,6 @@ describe("a standard coin on Meteora, through the API", () => {
     const otherAsset = Keypair.generate().publicKey.toBase58();
     await api.on(async () => {
       const creator = (await fundedWallet(1)).publicKey.toBase58();
-      // A Stoke Launch waits for the slice that adds its tax to the coin's locked position (a Reward Launch launches:
-      // `meteora-reward.test.ts`).
-      const stoke = await prepare({ creator, liquidityTax: "300" });
-      expect(stoke.status).toBe(422);
-      expect(((await stoke.json()) as { error: string }).error).toMatch(/aren't open for new coins yet/);
       // A launch pairs with what the Quote Registry lists, and with nothing else.
       const paired = await prepare({ creator, quoteMint: otherAsset });
       expect(paired.status).toBe(400);
