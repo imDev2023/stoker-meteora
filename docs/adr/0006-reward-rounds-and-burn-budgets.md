@@ -2,6 +2,12 @@
 
 Status: implemented on the local chain (#17, #18); amended on 2026-10-03 by the owner's decision in #43 (the Payout Asset, below), on 2026-11-13 by #183 (the Reward Burn, below), on 2026-11-15 by #214 (the Reward Liquidity, below), and on 2026-11-16 by #215 (the Liquidity Launch, shown as a Stoke Launch, below).
 
+Note (2026-12-10, issue #17 of `imDev2023/stoker-meteora`): "The buy is always in the coin's own graduated pool" is LaunchLab's rule.
+On Meteora (ADR 0031) the Burn's buy is DBC's own exact-out swap on the coin's curve before Graduation and DAMM v2's in its pool after, as that issue asks, so the Platform Token is bought and burned from its launch on; the coin's own market, an exact number of coins, the 1% allowance and the burn in the same transaction all stand.
+The Flywheel's rule is unchanged, graduated coins alone, so only the Burn ever buys on a curve.
+Since the same issue every buy and every liquidity addition of the two budgets is written to `job_transactions` before it is sent and settled by the next run (issue #31), as the other jobs' transactions are.
+The record is `docs/features/burn-and-flywheel.md`.
+
 A Reward Launch's coin is a Token-2022 mint whose transfer fee is the Reward Tax.
 LaunchLab's own authority holds the fee-config authority until Graduation, and the migration hands it to the PlatformConfig's fee-extension authority, our operations wallet, which gives it up for good in the next minute (the `reward-tax-lock` job), so nobody can ever change a coin's tax.
 The withdraw-withheld authority is the operations wallet from the launch, so the Reward Engine can harvest the tax at any time: it harvests withheld tax from the coin's accounts to the mint, withdraws it to the operations wallet's account of the coin, and once that holds the rules' threshold opens a Reward Round.

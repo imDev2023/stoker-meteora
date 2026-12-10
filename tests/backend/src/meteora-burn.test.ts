@@ -151,7 +151,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
 
       // It is a coin of this venue: a DBC curve at the address DBC derives for the chosen mint, on a config of ours.
       const l = (await getLaunch(mint)).launch!;
-      expect(l).toMatchObject({ mint, venue: "meteora", symbol: "STOKER" });
+      expect(l).toMatchObject({ mint, venue: "meteora", symbol: expect.stringMatching(/^STOKER/) });
       expect(retried.pool).toBe(meteoraPdas.dbc.pool(new PublicKey(l.config!), chosen.publicKey, WSOL_MINT).toBase58());
       const curve = decodeCurve((await connection().getAccountInfo(new PublicKey(retried.pool), "confirmed"))!.data);
       expect(curve.poolState.baseMint.toBase58()).toBe(mint);

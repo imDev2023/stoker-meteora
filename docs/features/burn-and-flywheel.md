@@ -1,7 +1,7 @@
 # The Burn, the Flywheel and the budget destinations
 
 - In one line: The platform's own two budgets: the Burn buys the Platform Token and destroys it, the Flywheel buys the top graduated coins and burns them, and either can go to locked liquidity instead.
-- Venue: CPMM
+- Venue: CPMM, DBC, DAMM v2
 
 ## What it does
 
@@ -15,25 +15,34 @@ The operator can point either budget at `liquidity` instead, and the run then ad
 One run of the job `burn`, in order (`runBurns`):
 
 1. It runs on its own cron at minute 45 of every hour, half an hour after the Fee Collector's, under the job's lease, or by hand with `POST /v1/operator/jobs/burn`.
-2. It reads the Platform Token from `platform_settings` (key `platform_token_mint`), both budgets from `budgets(db)`, and both destinations.
-3. Each budget's minimum for the run is `BURN_MIN_SPEND_LAMPORTS`, or `LIQUIDITY_ADD_MIN_LAMPORTS` when that budget points at `liquidity` and that figure is the larger.
-4. The Burn acts only when the Platform Token has been named and the `burn` row has at least its minimum left.
+2. It first settles every transaction an earlier run wrote down and did not see through (`settleSpends`, since #31 of this repository): one that landed gets its Ledger entries, one that failed or expired is closed, and the summary lists each under `settled`.
+   A budget one of whose transactions may still land is left alone for this run, with the reason among the skips, since what that transaction spent is not on the Ledger yet.
+3. It reads the Platform Token from `platform_settings` (key `platform_token_mint`), both budgets from `budgets(db)`, and both destinations.
+4. Each budget's minimum for the run is `BURN_MIN_SPEND_LAMPORTS`, or `LIQUIDITY_ADD_MIN_LAMPORTS` when that budget points at `liquidity` and that figure is the larger.
+5. The Burn acts only when the Platform Token has been named and the `burn` row has at least its minimum left.
    It then spends the row's whole remainder in one buy; there is no smaller per-run cap.
-5. The Flywheel picks the top `FLYWHEEL_TOP_N` graduated Solana coins by trading volume over the last 24 hours, valued in SOL at the Quote Registry's prices, ties by the later Graduation.
+6. The Flywheel picks the top `FLYWHEEL_TOP_N` graduated Solana coins by trading volume over the last 24 hours, valued in SOL at the Quote Registry's prices, ties by the later Graduation.
    The Platform Token is not left out of the picks.
-6. The Flywheel acts only when there is a pick and the `flywheel` row has at least its minimum left.
+7. The Flywheel acts only when there is a pick and the `flywheel` row has at least its minimum left.
    Each pick gets an equal share, the remainder divided by the number of picks; if that share is under the minimum, every pick is skipped with "the Flywheel budget is too small to split this far".
-7. A pick that fails is a problem of the run and does not stop the others; a run with problems fails with its summary, which reaches the operator as a failed job.
+8. A pick that fails is a problem of the run and does not stop the others; a run with problems fails with its summary, which reaches the operator as a failed job.
 
 A buy that burns (`buyAndBurn`, destination `burn`):
 
-1. The buy is always in the coin's own graduated Raydium CPMM pool, never on the curve and never a coin bought through Jupiter.
-2. For a coin paired with SOL: the run computes what the budget buys at the pool's price now, takes 1% off (`SLIPPAGE_BPS`), and swaps for exactly that many coins, paying at most the budget.
-3. For a coin paired with another Quote Asset: the route source swaps the whole budget from SOL into the Quote Asset (Jupiter on mainnet, the named CPMM pools on the local chain, nothing on devnet), and the pool then sells an exact number of coins (1% under what the route's least delivers) for no more than that least.
+1. The buy is always in the coin's own market, as the coin's venue builds it (`Venue.planSolBuy`), and never a coin bought through Jupiter.
+   A LaunchLab coin is bought in its graduated Raydium CPMM pool alone, never on the curve.
+   A Meteora coin is bought on its DBC curve before Graduation and in its DAMM v2 pool after (#17 of this repository).
+   The Flywheel picks graduated coins alone on every venue, so only the Burn ever buys on a curve: the Platform Token's, until it graduates.
+2. For a coin paired with SOL: the run computes what the budget buys at the market's price now, takes 1% off (`SLIPPAGE_BPS`), and swaps for exactly that many coins, paying at most the budget.
+   On a curve whose remaining coins cost less than the budget, the buy takes 1% under what is left and the rest of the budget waits.
+3. For a coin paired with another Quote Asset: the route source swaps the whole budget from SOL into the Quote Asset (Jupiter on mainnet; on the local chain the named CPMM pools for LaunchLab and the named DAMM v2 pools for Meteora; nothing on devnet), and the coin's market then sells an exact number of coins (1% under what the route's least delivers) for no more than that least.
    What the route delivers beyond that stays in the operations wallet as the Quote Asset, outside the Ledger.
 4. The same transaction burns exactly the coins bought and closes the wallet's coin account, unless the coin has a transfer fee or the account already held some of the coin before the buy (a Creator's share of fees collected in it, revenue not swept yet, a unit anyone sent): an account with a balance cannot be closed, so it is left as it was.
-5. A coin is skipped (the run says "no SOL route to ...") when it is not a coin on record here, has not graduated, its pool is paused or not open, the budget buys nothing, there is no route source, the route finds nothing, or the Quote Asset itself has a transfer fee.
-6. After the transaction lands it is read back and two Ledger entries are written under kind `burn` or `flywheel`: the SOL spent (index 0, wrapped SOL, from the operations wallet to the coin's mint) and the coins destroyed (index 1, to the system program's address).
+5. A coin is skipped, with the reason in the run's summary, when it cannot be bought right now.
+   A LaunchLab coin's reason is always "no SOL route to ...": it is not a coin on record here, has not graduated, its pool is paused or not open, the budget buys nothing, there is no route source, the route finds nothing, or the Quote Asset itself has a transfer fee.
+   A Meteora coin's reason says which: the curve sold out and the coin is moving to its pool, the pool is not open for trading, the budget buys no coins, the deployment has no SOL route source, there is no SOL route to its Quote Asset, or its Quote Asset charges a transfer fee.
+6. The transaction is written to `job_transactions` before it is sent (job `burn`, the Ledger kind as its purpose, the coin's mint as its subject), and its row is closed only once its Ledger entries are written (`sendWritten`).
+7. After the transaction lands it is read back and two Ledger entries are written under kind `burn` or `flywheel`: the SOL spent (index 0, wrapped SOL, from the operations wallet to the coin's mint) and the coins destroyed (index 1, to the system program's address).
    The SOL spent is the wallet's balance change less the network fee, with rent refunds added back and the rent of a newly opened, kept coin account left out.
 
 A buy that adds liquidity (`addLiquidity`, destination `liquidity`):
@@ -73,7 +82,11 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 - The runbook's section 5 marks `FLYWHEEL_TOP_N` 10 and `BURN_MIN_SPEND_LAMPORTS` 10000000 as the PRD's figures.
 - Who chose the 1% slippage allowance is not stated in the ADR.
 - EVM: ADR 0030 (the Platform Token lives on Solana only; an EVM chain's Burn budget is carried by the owner).
-- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the budgets are unchanged; issue #17 of this repository moves the buys to a coin's DBC curve or DAMM v2 pool, and a `liquidity` destination adds to a SOL-paired coin's one locked position.
+- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09): the budgets are unchanged; issue #17 of this repository moved the buys to a coin's DBC curve or DAMM v2 pool, and a `liquidity` destination adds to a SOL-paired coin's one locked position.
+- Buying on the curve before Graduation is issue #17's own criterion ("buy DBC coins before and after Graduation"), where ADR 0006 says "always in the coin's own graduated pool"; the note of 2026-12-10 under ADR 0006 records it.
+  Keeping the Flywheel's picks to graduated coins on Meteora too is the building session's call, the owner's to overrule: the published rule is ADR 0006's and nothing in ADR 0031 changes it.
+- Writing each transaction down before it is sent is issue #31 of this repository, triaged into #17 by the main session on 2026-12-10.
+  Skipping a budget while one of its transactions may still land is the building session's call: the alternative, waiting inside the run, can outlast a Worker.
 
 ## Settings
 
@@ -89,11 +102,14 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 | Least budget worth a buy | `BURN_MIN_SPEND_LAMPORTS`, default `BURN_MIN_SPEND_DEFAULT_LAMPORTS` in `apps/api/src/env.ts` | Default 10000000 (0.01 SOL); wrangler top level "10000000", devnet "1000000"; test stack "100000" | The operator, by a deploy variable |
 | Least budget worth a liquidity addition | `LIQUIDITY_ADD_MIN_LAMPORTS`, default `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts` | Default 250000000 (0.25 SOL); wrangler top level "250000000", devnet "5000000"; test stack "100000" | The operator, by a deploy variable; shared with the Creator's `liquidity` destination and the Reward Liquidity |
 | Slippage allowance of a burn's buy | `SLIPPAGE_BPS` in `apps/api/src/burn/engine.ts` | 100 | Code |
+| Where a venue buys | `planSolBuy` of the coin's venue: `apps/api/src/venues/launchlab/market.ts`, `apps/api/src/venues/meteora/market.ts` | LaunchLab: the graduated pool alone. Meteora: the curve before Graduation, the pool after | Code |
+| The name its transactions are written down under | `BURN_JOB` in `apps/api/src/burn/sent.ts` | `burn`, the job's own name; the purpose is the Ledger kind | Code |
+| Compute units of a Meteora buy beside its swaps | `SOL_BUY_ACCOUNTS_COMPUTE_UNITS` in `apps/api/src/venues/meteora/market.ts`, on top of `TRADE_COMPUTE_UNITS` there and the route's own | 60000 | Code |
 | Tolerance of the SOL route | `ROUTE_TOLERANCE_BPS` in `packages/chain/src/route.ts` | 30 | Code; shared with buys paid with SOL |
 | Slippage of a liquidity addition's buy | `LIQUIDITY_BUY_SLIPPAGE_BPS` in `packages/chain/src/liquidity.ts` | 100 | Code; shared with the Creator's rule |
 | Slack of a liquidity addition's deposit | `LIQUIDITY_DEPOSIT_SLACK_BPS` in `packages/chain/src/liquidity.ts` | 100 | Code; shared with the Creator's rule |
 | Per-run cap | None found | A run may spend a row's whole remainder | - |
-| Route source | `SOL_ROUTE_SOURCE` (and `SOL_ROUTE_POOLS`) in `apps/api/src/env.ts` | wrangler top level "raydium-cpmm" with two pools; devnet "none"; "jupiter" is the mainnet value per the file's comment, and mainnet refuses "raydium-cpmm" | The operator, by a deploy variable |
+| Route source | `SOL_ROUTE_SOURCE` (and `SOL_ROUTE_POOLS`) in `apps/api/src/env.ts` | wrangler top level "raydium-cpmm" with two pools; devnet "none"; "jupiter" is the mainnet value per the file's comment, and mainnet refuses "raydium-cpmm" and "meteora-damm-v2", the local chain's pools | The operator, by a deploy variable |
 | Jupiter host | `JUPITER_API` in `packages/chain/src/jupiter.ts`, overridden by `JUPITER_API_URL` locally | `https://api.jup.ag`; local `http://127.0.0.1:8798`; refused on mainnet | Code, or the local variable |
 | Jupiter key | Worker secret `JUPITER_API_KEY`, optional | Set per deployment | The owner |
 | Jupiter's account budget and compute units | `JUPITER_MAX_ACCOUNTS`, `JUPITER_COMPUTE_UNITS` in `packages/chain/src/jupiter.ts` | 36 and 400000 | Code |
@@ -102,19 +118,21 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 | Programs and the lookup table | `CPMM_PROGRAM`, `LOCK_PROGRAM`, `PLATFORM_LOOKUP_TABLE` | Devnet program ids in `apps/api/wrangler.jsonc`; the lookup table is empty there | A deploy |
 | Burns listed | `.limit(400)` on Ledger entries in `apps/api/src/routes/burns.ts` | 400 entries, two per burn | Code |
 | Additions listed | `ADDITIONS_SHOWN` in `apps/api/src/routes/burns.ts` | 100 | Code |
-| Wait between status polls | `POLL_MS` in `apps/api/src/burn/liquidity.ts` | 400 ms | Code |
+| Wait between status polls | `POLL_MS` in `apps/api/src/burn/sent.ts` | 400 ms | Code |
 | Lookup table settle time | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/venues/launchlab/liquidity.ts` | 64 slots | Code |
 
 ## Where the code lives
 
 - The owner is `apps/api/src/burn/engine.ts`.
 - Its interface: `runBurns(deps)`, `flywheelPicks(db, n)`, `platformToken(db)`, `budgetsView(b)`, `PLATFORM_TOKEN_SETTING`, and the types `BurnDeps`, `BurnSummary`, `BudgetsView`.
-- `buyAndBurn` is private to it; how the coin is bought with SOL in its own graduated pool is its venue's since #21 (`Venue.planSolBuy`; LaunchLab's `planSolBuy` in `apps/api/src/venues/launchlab/market.ts`, which was `planSwap` here).
+- `buyAndBurn` is private to it; how and where the coin is bought with SOL is its venue's since #21 (`Venue.planSolBuy`; LaunchLab's `planSolBuy` in `apps/api/src/venues/launchlab/market.ts`, which was `planSwap` here; Meteora's `planSolBuy` in `apps/api/src/venues/meteora/market.ts` since #17, on `buyingMarket` there, which a Creator Earnings Destination's `planExactBuy` shares).
 
 - Beside it:
 
 - `apps/api/src/burn/decode.ts`: `decodeBurn(raw, operationsWallet, mint)`, `recordBurn(db, cfg, signature, kind, mint, operationsWallet)`, `BURN_DESTINATION`.
-- `apps/api/src/burn/liquidity.ts`: `budgetDestinations(db)`, `setBudgetDestinations(db, change)`, `addLiquidity(...)`, `landed(connection, tx, what)`, `LIQUIDITY_KIND` (whose home is `apps/api/src/burn/kinds.ts`), and the types `BuyingBudget`, `Destinations`, `LiquidityAdded`.
+- `apps/api/src/burn/liquidity.ts`: `budgetDestinations(db)`, `setBudgetDestinations(db, change)`, `addLiquidity(...)`, `recordAddition(...)`, `LIQUIDITY_KIND` (whose home is `apps/api/src/burn/kinds.ts`), and the types `BuyingBudget`, `Destinations`, `LiquidityAdded`.
+- `apps/api/src/burn/sent.ts` (#31): `sendWritten(...)`, which writes a signed transaction to `job_transactions`, sends it, waits and closes its row once `record` has written the Ledger; `settleSpends(db, connection, record)`, which a run calls first; `BURN_JOB`, and the types `SpendPurpose`, `AdditionDetail`, `WrittenSpend`, `SettledSpend`.
+  A liquidity addition's pool and locked position are written with its row (`job_transactions.detail`, migration `packages/db/migrations/0045_job_transaction_detail.sql`), since the transaction's own subject, the coin, does not say them.
 
 - Used by and using:
 
@@ -126,7 +144,8 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 - Routes into a Quote Asset: `apps/api/src/solRoutes.ts` (`jupiterSolRoutes`) and the local chain's pools, a venue's own (`apps/api/src/venues/launchlab/solRoute.ts`), `packages/chain/src/jupiter.ts` (`jupiterSwapIn`), `packages/chain/src/route.ts`; chosen by `solRoutes` in `apps/api/src/env.ts`.
 - The Fee Collector: LaunchLab's claims (`apps/api/src/venues/launchlab/fees.ts`) read `LIQUIDITY_KIND` to leave these positions out of the search for a migration's Fee Key, and `apps/api/src/fees/collector.ts` collects their fees.
 - Contract: `packages/contract/src/burns.ts` (`BurnsPage`, `BurnEvent`, `LiquidityAdditionEvent`, `BudgetDestination`, `BUDGET_DESTINATIONS`, `SetPlatformToken`, `SetBudgetDestinations`); `OperatorOverview.burns` and `RecordBurnCarry` in `packages/contract/src/operator.ts`.
-- Tables: `platform_settings` (`packages/db/migrations/0010_platform_settings.sql`), `ledger_entries`, `fee_keys`, `graduations`, `launches`, `trades`, `quote_assets` in `packages/db/src/schema.ts`.
+- Tables: `platform_settings` (`packages/db/migrations/0010_platform_settings.sql`), `ledger_entries`, `job_transactions`, `fee_keys`, `graduations`, `launches`, `trades`, `quote_assets` in `packages/db/src/schema.ts`.
+- The Platform Token's own launch is any launch with a mint key the operator chose (`apps/api/src/mintKeys.ts`, `POST /v1/operator/mint-keys`): the venue signs the launch with the key it is handed, so the path is the same on both venues.
 - Pages: `apps/web/src/app/(terminal)/burns/page.tsx`; `apps/web/src/components/StatsDashboard.tsx` with `apps/web/src/lib/stats.ts`; the two rows' copy in `apps/web/src/app/(terminal)/fees/page.tsx`; `apps/web/src/lib/landing.ts` (the landing's burned figure); `apps/web/src/components/LedgerList.tsx` (labels); `apps/web/src/components/OperatorView.tsx` (the job button and the burn count); fetcher `getBurns` in `apps/web/src/lib/api.ts`; the reference in `apps/web/src/app/(terminal)/api/reference.tsx`.
 - Mainnet's route is simulated, not run locally, by `tools/mainnet/jupiter-route.ts`.
 - Runbook: sections 5, 10 and 14 of `docs/runbooks/mainnet.md`.

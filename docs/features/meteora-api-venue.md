@@ -22,13 +22,13 @@ What this first slice, the tracer bullet, does not do yet, each answered so that
 - A Stoke Launch is refused when a launch is prepared, in words for the Creator. A Creator Lock launches in its steps since issue #13 (`docs/features/creator-lock-meteora.md`), and a Reward Launch at every tax step since issue #14 (`docs/features/reward-launch-meteora.md`).
 - A coin paired with an asset that charges a transfer fee: refused (`docs/features/quote-assets.md`).
 - The Fee Collector claims nothing on a Meteora coin, so nothing of its fees is on the Ledger and its Creator is owed nothing yet.
-- The Burn's and the Flywheel's buys and every liquidity addition skip a Meteora coin with the reason in the job's summary. A Creator Earnings Destination's buy is built since issue #12, and a Reward Sale sells since issue #14.
+- Every liquidity addition skips a Meteora coin with the reason in the job's summary. A Creator Earnings Destination's buy is built since issue #12, a Reward Sale sells since issue #14, and the Burn's and the Flywheel's buys are built since issue #17 (`planSolBuy` in `market.ts`; [the Burn and the Flywheel](burn-and-flywheel.md)).
 
 ### What the fees slice added (#12)
 
 The venue now does what follows a fee: it says which claims are due and builds them (`fees.ts`, with the coin's locked position in `position.ts`), reads a landed claim back for the Ledger, pays a referred curve trade's referrer through DBC's referral account, buys an exact number of coins for a `burn` Destination (`planExactBuy` in `market.ts`), and states the fee model with Meteora's shares (`platform.ts`).
 The records are [the Fee Collector](fee-collector.md), [the fee model](fee-model.md), [Creator Earnings](creator-earnings.md) and [referrals](referrals.md).
-Still answered "nothing to do yet" in `later.ts`: a buy paid with SOL and the liquidity additions.
+Still answered "nothing to do yet" in `later.ts`: the liquidity additions.
 
 ## The rule it follows
 
