@@ -1,7 +1,7 @@
 # Reward Rounds
 
 - In one line: One published cycle of paying a coin's holders, and who counts as a holder in it, the treasury included.
-- Venue: LaunchLab coins; a payout is a plain transfer
+- Venue: Any: a round snapshots a coin's accounts and pays by plain transfers; LaunchLab and Meteora coins alike
 
 How a holder's coins are weighed by their age is the [Holding Weight](holding-weight.md)'s record; what a tax round's pot is made of is the [Payout Asset](payout-asset.md)'s.
 
@@ -133,3 +133,4 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - 2026-11-29, PR stoker#301: an EVM chain's rounds in tables of their own, apart from these (stoker#255).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #52: tests for a failed payout, two rounds on one payout transaction and the stalled-round alert; #62 filed for a token payout that cannot land.
+- 2026-12-10, #14: rounds pay Reward Launches on Meteora, in the coin and in the Quote Asset (`tests/backend/src/meteora-reward.test.ts`); nothing of a round changed.

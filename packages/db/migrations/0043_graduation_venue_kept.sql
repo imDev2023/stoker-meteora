@@ -1,0 +1,1 @@
+ALTER TABLE "graduations" ADD COLUMN "venue_kept" numeric(40, 0);

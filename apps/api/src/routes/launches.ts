@@ -229,6 +229,7 @@ function toSummary(cfg: Config, r: Row, creatorTier: CoinCreatorTier | null = nu
       sender: r.graduation.sender,
       price: r.graduation.price,
       fee: graduationFeeOf(r.graduation),
+      venueKept: r.graduation.venueKept,
       creatorTier,
     },
     rewardTax:

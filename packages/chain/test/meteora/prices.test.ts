@@ -5,7 +5,7 @@ import BN from "bn.js";
 import { describe, expect, it } from "vitest";
 import { buildConfig } from "../../src/meteora/config";
 import { decodeMeteoraTransaction, type MeteoraGraduation, type MeteoraPoolSwap, type MeteoraTrade } from "../../src/meteora/decode";
-import { curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "../../src/meteora/prices";
+import { curveCoinReserve, curveCoinsSold, curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "../../src/meteora/prices";
 import { quoteFirstBuy } from "../../src/meteora/quotes";
 import type { DevnetTransaction } from "../fixtures/transactions";
 import { devnetTransaction } from "./helpers";
@@ -54,6 +54,22 @@ describe("a curve before a trade", () => {
     const first = decodeMeteoraTransaction(opened)[0] as MeteoraTrade;
     expect(n(first.baseVault.before)).toBe(SUPPLY);
     expect(n(first.baseVault.after)).toBe(n(buy.baseVault.after));
+  });
+
+  it("holds a coin reserve against the Quote Asset that falls as it sells, and has sold what its vault has let go", () => {
+    const { params } = buildConfig({ target: 200_000_000n });
+    const curve = { sqrtStartPrice: n(params.sqrtStartPrice), liquidity: n(params.curve[0]!.liquidity) };
+    // Nothing sold at the start price; the reserve there is the constant product's coin side, above the whole sale.
+    expect(n(curveCoinsSold(curve, params.sqrtStartPrice))).toBe(0n);
+    const atStart = n(curveCoinReserve(curve, params.sqrtStartPrice));
+    expect(atStart).toBeGreaterThan(793_100_000_000n * 10n ** 6n);
+    // After each trade the curve has sold what left its vault, to the raw units DBC rounds each trade by.
+    for (const trade of [buy, sell, completing]) {
+      const sold = n(curveCoinsSold(curve, trade.nextSqrtPrice));
+      const left = SUPPLY - n(trade.baseVault.after);
+      expect(sold > left ? sold - left : left - sold).toBeLessThan(10_000n);
+      expect(n(curveCoinReserve(curve, trade.nextSqrtPrice))).toBe(atStart - sold);
+    }
   });
 
   it("stood at the price its reserve says: the start price with nothing raised, and the price each trade left", () => {

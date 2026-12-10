@@ -27,6 +27,22 @@ export function curveSqrtPriceAt(curve: { sqrtStartPrice: bigint; liquidity: big
 }
 
 /**
+ * The coins a curve of ours holds against the Quote Asset at a square-root price: the coin side of the constant product
+ * it trades on, its one liquidity over the price. It is what a trade of a given size moves the price against, and the
+ * measure a sale by the platform's own wallet is bounded by, as a pool's coin reserve is after Graduation.
+ */
+export const curveCoinReserve = (curve: { liquidity: bigint }, sqrtPrice: BN): BN => bn(curve.liquidity / big(sqrtPrice));
+
+/**
+ * The coins a curve of ours has sold and not taken back when it stands at a square-root price: the most that can be
+ * sold into it, since a curve pays a sell out of what its buyers paid in.
+ */
+export function curveCoinsSold(curve: { sqrtStartPrice: bigint; liquidity: bigint }, sqrtPrice: BN): BN {
+  const now = big(sqrtPrice);
+  return now <= curve.sqrtStartPrice ? new BN(0) : bn(curve.liquidity / curve.sqrtStartPrice - curve.liquidity / now);
+}
+
+/**
  * The prices a swap on a graduated pool moved between. The price after is the event's own. The price before comes from
  * the reserves the swap left and what it moved: a standard coin's pool is one position over the programs' whole price
  * range, where the Quote Asset it holds grows in step with the square-root price above the range's floor; a taxed

@@ -172,6 +172,8 @@ describe("a swap on the graduated pool", () => {
     const q = quotePoolSwap(poolAt(standard.pool, event<MeteoraGraduation>("standard-migration"), event<MeteoraPoolSwap>("standard-pool-sell")), { side: "buy", amountIn: new BN(15_000_000), slippageBps: SLIPPAGE, currentPoint: at("standard-pool-buy") });
     expect(n(q.amountOut)).toBe(n(landed.amountOut));
     expect(n(q.fee)).toBe(n(landed.fees.claiming) + n(landed.fees.protocol));
+    // A standard coin has no tax to withhold on either side.
+    expect([n(q.transferFees.in), n(q.transferFees.out)]).toEqual([0n, 0n]);
   });
 
   it("the taxed coin sold back on its Compounding pool: the SOL for the coins that left the wallet", () => {
@@ -181,6 +183,8 @@ describe("a swap on the graduated pool", () => {
     // Without the tax the quote would promise more than the wallet got.
     const untaxed = quotePoolSwap(poolAt(taxed.pool, event<MeteoraGraduation>("taxed-migration"), null), { side: "sell", amountIn: landed.amountIn, slippageBps: SLIPPAGE, currentPoint: at("taxed-pool-sell") });
     expect(n(untaxed.amountOut) > n(landed.amountOut)).toBe(true);
+    // The tax the quote names is 3% of the coins that left the wallet, rounded up, withheld on the pool's vault.
+    expect([n(q.transferFees.in), n(q.transferFees.out)]).toEqual([(n(landed.amountIn) * 300n + 9_999n) / 10_000n, 0n]);
   });
 
   it("a buy on the taxed coin's pool: the coins after the 3% tax", () => {
@@ -188,6 +192,9 @@ describe("a swap on the graduated pool", () => {
     const q = quotePoolSwap(poolAt(taxed.pool, event<MeteoraGraduation>("taxed-migration"), event<MeteoraPoolSwap>("taxed-pool-sell")), { side: "buy", amountIn: new BN(15_000_000), slippageBps: SLIPPAGE, currentPoint: at("taxed-pool-buy"), baseTransferFee: TAX });
     expect(n(q.amountOut)).toBe(n(landed.amountOut));
     expect(n(q.minimumAmountOut)).toBe((n(landed.amountOut) * 9_700n) / 10_000n);
+    // 3% of the coins the pool sent, rounded up, withheld on the wallet's account: the rest is what arrived.
+    const sent = n(q.amountOut) + n(q.transferFees.out);
+    expect([n(q.transferFees.in), n(q.transferFees.out)]).toEqual([0n, (sent * 300n + 9_999n) / 10_000n]);
   });
 
   it("refuses a swap of nothing", () => {

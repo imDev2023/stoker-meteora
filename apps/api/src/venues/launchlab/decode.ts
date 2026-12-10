@@ -103,8 +103,9 @@ function decodeOurs(tx: RawTransaction, cfg: Config): IndexEvent[] {
         curve: { realQuote: e.after.realQuote, realBase: e.after.realBase, status: e.status, before: { realQuote: e.before.realQuote, realBase: e.before.realBase } },
       });
     } else {
-      // Only Raydium's migrate wallet sends a migration: it is the transaction's fee payer.
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: new PublicKey(tx.transaction.message.accountKeys[0]!) });
+      // Only Raydium's migrate wallet sends a migration: it is the transaction's fee payer. What its migration takes is
+      // not a figure this venue reads back from it.
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: new PublicKey(tx.transaction.message.accountKeys[0]!), venueKept: null });
     }
   }
   return events;

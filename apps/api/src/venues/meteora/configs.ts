@@ -43,11 +43,19 @@ export type RegisteredConfig = {
 
 /**
  * The launch options a Creator's choices come to on this venue, as a config carries them. The one place a choice is
- * opened or refused: a standard coin and a Creator Lock's steps launch, and the slice that brings the taxed launch types
- * (ADR 0031) opens theirs here. A refusal is in words for the Creator.
+ * opened or refused: a standard coin, a Creator Lock's steps and a coin with a tax launch, the tax at whatever rate the
+ * launch modes admit (`REWARD_TAX_RATES`, which `buildConfig` holds every config to again). A tax is a config's own and
+ * says nothing of what it is for: a Reward Launch's and a Stoke Launch's are one config, and which of the two a coin is
+ * stays the Launch's own record (`launchConfig` in ./launch refuses the launch type this venue does not carry yet). A
+ * coin with a tax has no Creator Lock (ADR 0031). A refusal is in words for the Creator.
  */
 export function configOptions(cfg: Pick<Config, "creatorLockDaySeconds">, o: Pick<LaunchOptions, "rewardTaxBps" | "lock">): ConfigOptions {
-  if (o.rewardTaxBps) throw new HTTPException(422, { message: "Reward Launches and Stoke Launches aren't open for new coins yet. Launch a standard coin." });
+  if (o.rewardTaxBps) {
+    // The launch modes refuse the two together before anything is priced (`creatorLockProblem`); this is the same rule
+    // met by any other way in.
+    if (o.lock) throw new HTTPException(422, { message: "A coin with a tax can't have a Creator Lock. Leave the lock out, or launch a standard coin." });
+    return { taxBps: o.rewardTaxBps };
+  }
   if (!o.lock) return {};
   // The launch modes refuse a lock that is no step before anything is priced (`creatorLockProblem`); this is the same
   // rule met by any other way in.
