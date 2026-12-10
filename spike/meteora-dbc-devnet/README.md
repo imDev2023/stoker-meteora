@@ -20,6 +20,7 @@ Three things the spike found that the map did not ask about, each of which the P
 
 - **On a taxed coin Meteora keeps the tax rate's share of the raise at Graduation.** The coins sent to the graduated pool pay the coin's own transfer fee, so the pool takes that much less SOL beside them, and DBC books the SOL left over as its protocol migration fee: 6,388,001 lamports of a 200,000,000 target at a 3% tax, against 400,000 (the flat 0.2%) for a standard coin. At 85 SOL that is about 2.7 SOL at 3% and 4.4 SOL at 5%.
 - **The Creator Lock is a property of the config**, not of the launch: its size and its cliff are the same for every coin on a config, so each lock size offered is a config of its own, for each Quote Asset.
+  The spike's own locked config left the curve's sale whole and took the lock out of the pool's coins (the pool kept 10.69% of the supply), which is not ADR 0023's rule; #9's config builder takes it out of the sale, and devnet's program accepts that for every lock step (simulated 2026-12-10, `packages/chain/test/fixtures/devnet-simulated/configs.json`).
 - **Anyone can launch on our config** by calling DBC themselves, and nothing can stop it or retire the config, so the Indexer decides what is a Stoker coin, never the config.
 
 ## Where the evidence comes from
