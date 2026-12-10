@@ -1,0 +1,88 @@
+{
+  "q1": {
+    "config": "9tGKLspZ445dYCpaknL9KpioAy4c2xG8TZUvSxXS8XBR",
+    "mainnetTargetConfig": "8DjNGZfc6vkvCEwUfQD197oC6MjJeJc3YaSAVP4XkpkU",
+    "sdkBuilder": "accepted in simulation (30407 CU); its threshold came out as 200000000 lamports for 200000000 asked, supply pre 1000000000000000000, post 1000000000000000000, curve points 1",
+    "pool": "F71frqQpm5YKNTVMbmrXTMD5KaZuKeRcQLJkFqQcAmzf",
+    "mint": "H3Z7Y6pBztGdJU251hfutUGrBx9xuMDtrYgch5reHiz2",
+    "traded": true,
+    "claimed": true,
+    "outsiderPool": "7jPXb4uzvVxTvPv8dHvqDV7Kp1VHNRd4KgXdJjJp77qq",
+    "completedAt": 1796849074326,
+    "completedSlot": 531307369,
+    "migrationTx": "2virvTknph1P1kfiCXZK4qzdAboMYy76LWniVu5e16w4mxq1VEfuiABi9XPR2oWNxTSsRg52C2eAgeBhWunQhHsh",
+    "firstNft": "2gx5ioNbMPhvbpcGHuuWQWrXEVscLUDaW3YGG1pGyS8y",
+    "secondNft": "3dWTRHvbtCczKdxftNs9uUBYb9Kr4aqpSbvFhDUJq9k3",
+    "keeperCost": 8378600,
+    "migrated": true,
+    "migratedByOthers": false,
+    "dammPool": "2CCLQugrjgNKJc5EXqz1Sux2495jKvwnoVxXUBhRkgCV",
+    "positions": [
+      "3nCRbb6VH8Z9jarYGBPmCtYySecdSQMrtEaUAH6CTADH"
+    ],
+    "swept": true,
+    "soldBack": true
+  },
+  "q3": {
+    "refusals": {
+      "withLock": "InvalidVestingParameters (6031): Invalid vesting parameters",
+      "notCompounding": "InvalidMigratedPoolFee (6044): Invalid migrated pool fee params",
+      "tooHigh": "InvalidTransferFeeParameters (6084): Invalid transfer fee parameters"
+    },
+    "config": "BSpkHbaFu73Y14EnTsQUSvWHxbGWRsDQp93bwXMEn1iX",
+    "pool": "RSAR2UbzNYJ3U9YHqBU3Cr4JPUkQw14fySU9mEBPeah",
+    "mint": "Bboto3QN3GpQ2oaLxaZnWT3dtCM1pHDvsTegkPUBY924",
+    "launchedAt": 1796848928255,
+    "firstBuy": {
+      "buyIn": "10000000",
+      "curveFee": "3530000",
+      "got": "87388790932480294"
+    },
+    "traded": true,
+    "harvested": "12120691178291143",
+    "completedAt": 1796849230337,
+    "completedSlot": 531308005,
+    "migrationTx": "42q7QWoebr5GuHH9ro69fpC8KoaHWKMs25xggHnVYHJYfA79MZQFvW7iABwJc9NezVwUEosmHhgNTT39D8ktwBdy",
+    "firstNft": "7J3nn76TPjQvdJ4BbUx2KhBJSnxs6A1sDMxMn2JnRVYw",
+    "secondNft": "BEZfXmBXGqDosrUXrhmj2oWNP27jCHbywmAhFUyWzhcV",
+    "keeperCost": 8412075,
+    "migrated": true,
+    "migratedByOthers": false,
+    "dammPool": "JA3GpprMp6jpdYXo1Vuz9WDDEYTqBs64jCBFJXiJv2J1",
+    "positions": [
+      "J6iXpo8HaWo8mzZMYT6Ls8tNVHSQFUFkZj15GuKDCLPC"
+    ],
+    "swept": true,
+    "soldBack": true
+  },
+  "q4lock": {
+    "config": "3SiCushZoPwJskXMne4MzhEE6sSHWq7XG33HSzosJcj9",
+    "pool": "B4FyVVbo6TnsF1Qyo1Fwwk4oxbyuxfdxB1nZMGd2aXUh",
+    "mint": "724By13SGRuQA4ZkgmT4SHhBN6CefX8haUzqGL3fYkT9",
+    "completedAt": 1796849391232,
+    "completedSlot": 531308674,
+    "migrationTx": "3ztywm2V9jPkUpf5RHq5HmWmN1SJmgpFuVneSk93MuzYRq57WNeqkGJLj57hC1VNNiUSRv1dGG8bMyFUpFX9NpDe",
+    "firstNft": "FsnadycBDUUeAmZFFkgnbSP2RFcnyLuoFjbDw9P4ZZE1",
+    "secondNft": "HNqo9Zvxjrd7oYjbMN2gkXLHNYLLRJuWRjTRYn5PQCJm",
+    "keeperCost": 10229875,
+    "migrated": true,
+    "migratedByOthers": false,
+    "dammPool": "5o2qw28hTsj897Noe9emT9FskBZgfgj7eVF3NmL3URDn",
+    "positions": [
+      "C64YiH4qJotX7ppRrvJE1rU6Y5HMVAgaRDogE9DPhN2r"
+    ],
+    "swept": true,
+    "soldBack": true
+  },
+  "q2_q1": {
+    "done": true,
+    "lockedPosition": "3nCRbb6VH8Z9jarYGBPmCtYySecdSQMrtEaUAH6CTADH",
+    "newPosition": "5k2JbK5hR2fsxwKfY5CQ8zNRw1BRYosxz7hHcMqHJV1a"
+  },
+  "q2_q3": {
+    "done": true,
+    "lockedPosition": "J6iXpo8HaWo8mzZMYT6Ls8tNVHSQFUFkZj15GuKDCLPC",
+    "newPosition": "AWRXnBTTSvxkQseBmCrmygAgzh1D99RxLyQYZcmonCNH",
+    "vaultHarvest": true
+  }
+}
