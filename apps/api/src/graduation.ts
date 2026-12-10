@@ -1,9 +1,9 @@
-import { Connection, PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey, type Keypair } from "@solana/web3.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { loadCurve } from "@launchpad/chain";
 import { curves, graduations, launches, operatorAlerts, type Db } from "@launchpad/db";
 import type { Config } from "./env";
 import { fetchRawTransaction, indexAccountHistory, indexTransactions } from "./indexer";
+import { venueOf } from "./venues";
 
 export type GraduationWatch = {
   /** Launches found migrated on-chain whose migration the Indexer had missed, now indexed. */
@@ -21,36 +21,41 @@ const BACKFILL_SIGNATURES = 50;
 const POOL_BACKFILL_PER_RUN = 150;
 
 /**
- * The scheduled graduation watch. Raydium's crank migrates a sold-out curve within seconds, and only it can (we cannot
- * migrate our own curves), so a Launch still waiting past the threshold needs the operator. Before alerting, the chain
- * is asked: if the curve did migrate and only the webhook missed it, the migration is indexed instead.
+ * The scheduled graduation watch. Each sold-out curve is put to its venue (`Venue.graduate`): one that sends Graduation
+ * itself does so on every run; on LaunchLab, where Raydium's crank migrates a sold-out curve within seconds and only it
+ * can (we cannot migrate our own curves), the venue is asked once a Launch has waited past the threshold, since it then
+ * needs the operator. Before alerting, the chain has the last word: if the curve did migrate and only the webhook missed
+ * it, the migration is indexed instead.
  */
-export async function watchGraduations(db: Db, cfg: Config, now = new Date()): Promise<GraduationWatch> {
+export async function watchGraduations(db: Db, cfg: Config, operations: Keypair, now = new Date()): Promise<GraduationWatch> {
   const cutoff = new Date(now.getTime() - cfg.graduationAlertAfterSeconds * 1000);
-  const waiting = await db
-    .select({ mint: launches.mint, curve: launches.pool, symbol: launches.symbol, completedAt: curves.completedAt, updatedAt: curves.updatedAt })
+  const soldOut = await db
+    .select({ mint: launches.mint, curve: launches.pool, venue: launches.venue, symbol: launches.symbol, completedAt: curves.completedAt, updatedAt: curves.updatedAt })
     .from(curves)
     .innerJoin(launches, eq(launches.mint, curves.mint))
     .leftJoin(graduations, eq(graduations.mint, curves.mint))
     // Solana's coins alone (#252): an EVM chain's are its own jobs' (#254).
-    .where(and(eq(launches.chain, "solana"), eq(curves.status, "graduating"), isNull(graduations.mint), sql`coalesce(${curves.completedAt}, ${curves.updatedAt}) < ${cutoff.toISOString()}::timestamptz`));
+    .where(and(eq(launches.chain, "solana"), eq(curves.status, "graduating"), isNull(graduations.mint)));
+  // A venue whose Graduation is ours to send is asked at once; any other, and every alert, once the curve has waited.
+  const overdue = (w: (typeof soldOut)[number]) => (w.completedAt ?? w.updatedAt) < cutoff;
+  const waiting = soldOut.filter((w) => venueOf(w.venue).sendsGraduation || overdue(w));
 
   const result: GraduationWatch = { recovered: [], alerted: [], backfilled: [] };
   const connection = new Connection(cfg.rpcUrl, "confirmed");
   await backfillPools(db, cfg, connection, now, result);
   if (waiting.length === 0) return result;
   for (const w of waiting) {
-    const curve = await loadCurve(connection, new PublicKey(w.curve));
-    if (curve?.status === "graduated" && (await backfillMigration(db, cfg, connection, w.curve))) {
+    const state = await venueOf(w.venue).graduate({ db, cfg, connection }, { mint: w.mint, pool: w.curve }, operations);
+    if (state.graduated && (await backfillMigration(db, cfg, connection, w.curve))) {
       result.recovered.push(w.mint);
       continue;
     }
+    if (!overdue(w)) continue;
     const since = w.completedAt ?? w.updatedAt;
     const minutes = Math.max(1, Math.round((now.getTime() - since.getTime()) / 60_000));
-    const message =
-      curve?.status === "graduated"
-        ? `${w.symbol} (${w.mint}) migrated on-chain but its migration could not be found to index. Check the Indexer.`
-        : `${w.symbol} (${w.mint}) sold out its curve ${minutes} min ago and Raydium has not migrated it. Only Raydium's crank can; contact Raydium.`;
+    const message = state.graduated
+      ? `${w.symbol} (${w.mint}) migrated on-chain but its migration could not be found to index. Check the Indexer.`
+      : `${w.symbol} (${w.mint}) sold out its curve ${minutes} min ago and ${state.stuck}`;
     const raised = await db
       .insert(operatorAlerts)
       .values({ kind: "graduation_stuck", subject: w.mint, message })

@@ -55,11 +55,12 @@ The [Stoke Launch](stoke-launch.md) uses the same account and the same addition 
 
 `apps/api/src/rewards/liquidity.ts` owns the addition.
 Its interface is `addRewardLiquidity`, `liquidityWaiting` and `additionsOf`.
+Since #21 whether the pool can take an addition, the transaction that makes it and what a landed one did are the coin's venue's (`Venue.planRewardLiquidity`, `Venue.readRewardLiquidity`, `Venue.recordPosition`; LaunchLab's in `apps/api/src/venues/launchlab/liquidity.ts` and `apps/api/src/venues/launchlab/fees.ts`); `addRewardLiquidity` keeps the job's record, the Ledger's entries and the settlement.
 The keep is in `apps/api/src/rewards/burns.ts`: `withdrawAndBurn` with `keep`, and `liquidityAccount`.
 
 - `packages/chain/src/liquidity.ts`: `planRewardLiquidityAddition`, `rewardLiquidityInstructions`, `liquidityCoinAccount`, `rewardLiquidityQuoteAccount`, `openSeededTokenAccount`, `lockedPositionOf` and `decodeLiquidityAddition`.
 - `apps/api/src/rewards/engine.ts`: `collectTax` works out the kept share, and `runRewardRounds` gives a coin with a share its addition before its round is paid.
-- `apps/api/src/fees/rules/liquidity.ts`: `lookupTableWaits` and `transactionBytes`, shared with the Creator's rule.
+- `apps/api/src/venues/launchlab/liquidity.ts`: `lookupTableWaits`, shared with the Creator's rule, and `apps/api/src/transactions.ts`: `transactionBytes`.
 - `apps/api/src/fees/value.ts`: `valuer`, which says whether what is kept is worth the minimum.
 - `apps/api/src/launch.ts`: `checkRewardShares` refuses, `saveDraft` fixes the share.
 - `apps/api/src/routes/rewards.ts`: `liquidity` on `GET /v1/launches/:mint/rewards`.
@@ -101,7 +102,7 @@ The keep is in `apps/api/src/rewards/burns.ts`: `withdrawAndBurn` with `keep`, a
 - Change the minimum worth of an addition: `LIQUIDITY_ADD_MIN_LAMPORTS` in `apps/api/wrangler.jsonc`, once per environment.
   The fallback of 0.25 SOL is written again as `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`.
   It moves the Creator Earnings `liquidity` rule and Protocol-Owned Liquidity with it.
-- Send the position's fees somewhere other than the platform (the call the owner may overrule): the Fee Key goes to the `owner` that `addRewardLiquidity` passes to `rewardLiquidityInstructions`, the operations wallet, and the lock instruction has no separate receiver, so it needs one; the Fee Collector records every Fee Key's fees as `fee_key` revenue; both change, for this feature and for the Stoke Launch together.
+- Send the position's fees somewhere other than the platform (the call the owner may overrule): the Fee Key goes to the `owner` that LaunchLab's `planRewardLiquidity` passes to `rewardLiquidityInstructions`, the operations wallet, and the lock instruction has no separate receiver, so it needs one; the Fee Collector records every Fee Key's fees as `fee_key` revenue; both change, for this feature and for the Stoke Launch together.
 - Switch the Reward Liquidity off for new coins: leave only 0 in the steps; the engine keeps adding for the coins that have a share.
 - What depends on it: the Stoke Launch (the same account, the same addition, the same Ledger kind), Reward Rounds and Reward Sales (they see what is left), the Fee Collector (the new Fee Keys), and the Platform Lookup Table, which an addition needs to fit one transaction.
 - What cannot change: a launched coin's share; a locked position, which is locked for good; and the kept accounts' addresses, which are derived and already hold coins.
@@ -114,3 +115,4 @@ The keep is in `apps/api/src/rewards/burns.ts`: `withdrawAndBurn` with `keep`, a
 - 2026-11-16, PR stoker#219: the same account and addition serve the Stoke Launch's whole tax (stoker#215).
 - 2026-11-24, PR stoker#268: on EVM chains the share becomes Support Liquidity from the first trade (stoker#245, ADR 0025).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
+- 2026-12-10, #21: the addition is planned and read back by the coin's venue (`docs/features/venue-seam.md`); what is kept, added and recorded is unchanged.

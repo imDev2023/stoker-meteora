@@ -50,6 +50,7 @@ The Reward Sale belongs to this record, since only a Quote Asset payout has one.
 
 Reward Sales are owned by `apps/api/src/rewards/sales.ts`.
 Its interface is `sellSlice`, `settlePendingSales`, `quotePot`, `unassignedSales`, `salesOf` and `rewardPotLamports`.
+Since #21 where a coin trades and how a sale there is priced and built is its venue's (`Venue.planSale`; LaunchLab's in `apps/api/src/venues/launchlab/market.ts`), and `sellSlice` keeps the limits, the record of the sale and its settlement.
 
 - `apps/api/src/rewards/engine.ts`: `openRound` reads the pot by the coin's Payout Asset, and `payRound` pays in it.
 - `apps/api/src/launch.ts`: `resolveLaunchModes` refuses a Payout Asset without a Reward Tax, and `saveDraft` fixes it.
@@ -109,3 +110,4 @@ Its interface is `sellSlice`, `settlePendingSales`, `quotePot`, `unassignedSales
 - 2026-11-14, PR stoker#207: a sale sells only what the Reward Burn left (stoker#183).
 - 2026-11-16, PR stoker#217: and only what the Reward Liquidity left (stoker#214).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
+- 2026-12-10, #21: a Reward Sale is planned by the coin's venue (`Venue.planSale`, `docs/features/venue-seam.md`); its limits and its records are unchanged.

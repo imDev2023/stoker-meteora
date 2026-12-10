@@ -54,8 +54,8 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 
 ## Where the code lives
 
-- The owning function for "does it apply, and at what rate": `referralShare(cfg, maxShareFeeRate)` in `apps/api/src/quotes/assets.ts`, returning `{ allowed, bps }`.
-- The trade route: `apps/api/src/routes/trades.ts` (`referralPlan`, the two `venue.referral` closures, `quoteMarket`, `routedMarket`).
+- The owning function for "does it apply, and at what rate": the venue's `Venue.referralShare(cfg, maxShareFeeRate)` since #21, LaunchLab's in `apps/api/src/venues/launchlab/rates.ts`, returning `{ allowed, bps }`.
+- The trade route: `apps/api/src/routes/trades.ts` (`quoteMarket`, `routedMarket`) over the venue's market, `apps/api/src/venues/launchlab/market.ts` (`referralPlan` and the two `referral` closures of `tradeMarket`).
 - The chain package: `packages/chain/src/trade.ts` (`prepareTrade` with `TradeRequest.referral`, the private `shareAccounts`, `curveTradeIx`), `packages/chain/src/instructions.ts` (`tradeExactInIx`, `buyExactOutIx`, `TradeParams.share`, `tradeKeys`), `packages/chain/src/route.ts` (the routed buy's `referral`), `packages/chain/src/curve.ts` (`FeeRates.share`, `TradeFees.share`), `packages/chain/src/quotes.ts` (`listGlobalConfigs`, `GlobalConfigInfo.maxShareFeeRate`), `packages/chain/src/decode.ts` (`TradeExecuted.shareFeeReceiver`, `referrer`, `fees.share`).
 - The Indexer: `indexTrade` in `apps/api/src/indexer.ts`.
 - The Quote Registry: `apps/api/src/quotes/registry.ts` writes `maxShareFeeRate`; `toQuoteAsset` in `apps/api/src/quotes/assets.ts` publishes `referralShare`.
@@ -113,14 +113,14 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 
 ### Repeated figures (hazards)
 
-- The 50 bps rate, six homes: `apps/api/src/env.ts:461` `bps(env.REFERRAL_SHARE_BPS, "REFERRAL_SHARE_BPS", 50)` (and the comment at `:151`, "50 unless set"); `apps/api/wrangler.jsonc:43` and `:138` `"REFERRAL_SHARE_BPS": "50",`; `tools/stack/src/index.ts:466` `const referralShareBps = 50;`; `docs/runbooks/mainnet.md:136` `` | `REFERRAL_SHARE_BPS` | `50` | ``; `apps/web/src/app/(terminal)/api/reference.tsx:276` "at 0.5% (`REFERRAL_SHARE_BPS`, 50)"; `tests/backend/src/evm-trade.test.ts:210` comment "0.50% on this stack".
+- The 50 bps rate, six homes: `apps/api/src/env.ts:471` `bps(env.REFERRAL_SHARE_BPS, "REFERRAL_SHARE_BPS", 50)` (and the comment at `:151`, "50 unless set"); `apps/api/wrangler.jsonc:43` and `:138` `"REFERRAL_SHARE_BPS": "50",`; `tools/stack/src/index.ts:466` `const referralShareBps = 50;`; `docs/runbooks/mainnet.md:136` `` | `REFERRAL_SHARE_BPS` | `50` | ``; `apps/web/src/app/(terminal)/api/reference.tsx:276` "at 0.5% (`REFERRAL_SHARE_BPS`, 50)"; `tests/backend/src/evm-trade.test.ts:210` comment "0.50% on this stack".
 - The `/api` sentence is a percentage on a page other than `/fees`, written as a constant: `apps/web/src/app/(terminal)/api/reference.tsx:276` "at 0.5%" and "SOL's allows up to 1%".
   It contradicts the settled "every fee shown comes from the chain, never a constant" and "`/fees` is the only page with a percentage"; no test reads that sentence.
 - The 1% cap on SOL as prose or a literal: `docs/agents/settled.md` ("SOL 1%"), `packages/chain/src/quotes.ts:17` ("1% on SOL's"), `tools/localnet/src/index.ts:264` (comment) and `:275` `!== 10_000n` (a layout guard on the template), `docs/adr/0027-evm-fees.md` ("1% on SOL and 0 on most other assets"), `apps/web/src/app/(terminal)/api/reference.tsx:276`.
 - "Most others, every tokenized stock among them, allow none" as copy, not read from the API: `apps/web/src/app/(terminal)/fees/page.tsx:143` and `apps/web/src/app/(terminal)/api/reference.tsx:276` (true of the 2026-10-10 snapshot: 602 of 605 at 0).
 - The self-referral rule, three homes: `packages/contract/src/trades.ts:49` (prepare), `apps/web/src/components/TradePanel.tsx:100` (the web), and for EVM `packages/contract/src/evm.ts:286` with `apps/web/src/components/EvmTradePanel.tsx:118`.
 - The referrer's account derivation, twice: `packages/chain/src/trade.ts:126` and `packages/chain/src/route.ts:155`.
-- The rate conversion bps to 1e6, in `apps/api/src/routes/trades.ts:212` `(share.bps * RATE_DENOMINATOR) / 10_000` and the reverse in `apps/api/src/quotes/assets.ts:45`.
+- The rate conversion bps to 1e6, in `apps/api/src/venues/launchlab/rates.ts:13` (`rateOf`) and the reverse in `apps/api/src/venues/launchlab/rates.ts:17`.
 - EVM: the 500 bps ceiling at `contracts/src/QuoteRegistry.sol:43` `MAX_REFERRER_FEE_CAP_BPS = 500` and again at `packages/contract/src/evm.ts:218` `.max(500)`; the test cap 100 at `tools/stack/src/evm.ts:51` and `contracts/script/config/robinhood-testnet.json:35`.
 - Searched for and not found: any referral rate in `apps/web/src` other than the `/api` sentence (searched `referr`, `shareFee`, `share fee`, `ref=`); any cookie or storage of the referrer; any link builder for `?ref=`.
 
@@ -138,3 +138,4 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 - 2026-11-28: the API and the site trade with an EVM wallet, `?ref=` and `referrerFeeBps` included (stoker#253, PR stoker#288).
 - 2026-11-29: the Referrer Fee's cap on `/fees` and `GET /v1/platform` (stoker#256, PR stoker#307).
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10, #21: the share's rule and the trade's referral moved behind the venue seam (`docs/features/venue-seam.md`); nothing a referrer or a trader sees changed.

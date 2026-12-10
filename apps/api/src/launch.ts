@@ -1,110 +1,72 @@
 // Launch modes behind one launch interface: a standard coin, the Creator's first buy inside the launch transaction, and
 // an airdrop paid from that first buy afterwards. Drafts make every retry rebuild the same coin.
 import { HTTPException } from "hono/http-exception";
-import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
+import { Keypair, PublicKey } from "@solana/web3.js";
 import { ACCOUNT_SIZE, ExtensionType, getAccountLen, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { eq, asc } from "drizzle-orm";
-import {
-  creatorLockProblem, curvePrice, firstBuyTakesCurve, LAUNCH_SHAPE, loadLookupTable, RATE_DENOMINATOR, planAirdrop, prepareLaunch, quoteFirstBuy,
-  readTransferFees, rewardTaxFee, supplyShare, WSOL_MINT, type CreatorLock, type FirstBuyQuote, type LaunchPairing,
-} from "@launchpad/chain";
+import { LAUNCH_SHAPE, loadLookupTable, planAirdrop, supplyShare, WSOL_MINT } from "@launchpad/chain";
 import { REWARD_SHARES_MAX_BPS } from "@launchpad/contract";
 import type {
-  AirdropRecipients, CreatorEarningsDestination, CreatorLockTerms, GraduationTarget, LaunchModesSummary, PreparedLaunch, RewardBurnBps, RewardLiquidityBps, RewardPayoutAsset, TaxKind,
-  RewardTaxBps, TradeQuote,
+  AirdropRecipients, CreatorEarningsDestination, CreatorLockTerms, LaunchModesSummary, PreparedLaunch, RewardBurnBps, RewardLiquidityBps, RewardPayoutAsset, TaxKind,
+  RewardTaxBps,
 } from "@launchpad/contract";
 import { airdropRecipients, launchDrafts, launchMetadata, type Db } from "@launchpad/db";
 import type { Config } from "./env";
 import { arweaveUrl, signedItems } from "./metadata";
 import { draftMintKeypair } from "./mintKeys";
-import { launchQuoteAsBuilt, priceLaunch, type LaunchQuote } from "./quotes/assets";
+import { launchQuoteAsBuilt, priceLaunch } from "./quotes/assets";
 import type { QuoteMarket } from "./quotes/pricing";
+import { venueOf, type CreatorLockChoice, type FirstBuy, type LaunchQuote, type Venue, type VenueContext } from "./venues";
+
+export type { CreatorLockChoice };
 
 /**
- * A launch's Quote Asset: its pairing on-chain, its decimals and ticker, the Graduation Target in both terms, and the
- * largest Creator Lock our curve rule for it admits on-chain right now.
+ * A launch's Quote Asset: its mint, decimals and ticker, the Graduation Target in both terms, and the largest Creator
+ * Lock the venue admits for it on-chain right now.
  */
-export type QuoteAsset = LaunchPairing & { decimals: number; ticker: string; graduationTarget: GraduationTarget; creatorLockCapBps: number };
-
-const fromLaunchQuote = (q: LaunchQuote): QuoteAsset => ({
-  globalConfig: q.globalConfig,
-  quoteMint: q.mint,
-  quoteTokenProgram: q.tokenProgram,
-  graduationTargetRaw: new BN(q.graduationTarget.raw),
-  graduationTarget: q.graduationTarget,
-  decimals: q.decimals,
-  ticker: q.ticker,
-  creatorLockCapBps: q.creatorLockCapBps,
-});
+export type QuoteAsset = LaunchQuote;
 
 /**
- * The Quote Asset a new launch pairs with, as the Creator chose it, with its Graduation Target fixed from the live price.
- * The one place the launch modes learn the Quote Asset; Asset Pairing decides it.
+ * The Quote Asset a new launch pairs with, as the Creator chose it, with its Graduation Target fixed from the live price,
+ * on the venue the launch is being prepared on. The one place the launch modes learn the Quote Asset; Asset Pairing
+ * decides it.
  */
-export async function launchQuoteAsset(db: Db, cfg: Config, market: QuoteMarket, quoteMint: string): Promise<QuoteAsset> {
-  return fromLaunchQuote(await priceLaunch(db, cfg, market, quoteMint));
+export async function launchQuoteAsset(db: Db, cfg: Config, venue: Venue, market: QuoteMarket, quoteMint: string): Promise<QuoteAsset> {
+  return priceLaunch(db, cfg, venue, market, quoteMint);
 }
 
 /**
  * The Quote Asset a draft was prepared with, at the Graduation Target it was prepared at, so a retry rebuilds exactly the
- * launch the Creator reviewed. Refused once our curve rule has moved past that target (the price drifted since).
+ * launch the Creator reviewed. Refused once the draft's venue no longer accepts that target (the price drifted since).
  */
 async function draftQuoteAsset(db: Db, cfg: Config, d: typeof launchDrafts.$inferSelect): Promise<QuoteAsset> {
-  const built = await launchQuoteAsBuilt(db, cfg, d.quoteMint, { raw: d.graduationTarget, lamports: d.graduationTargetLamports });
+  const built = await launchQuoteAsBuilt(db, cfg, venueOf(d.venue), d.quoteMint, { raw: d.graduationTarget, lamports: d.graduationTargetLamports });
   if ("blocked" in built)
     throw new LaunchModeError(`${built.blocked} This launch was prepared at an earlier price, so it can't launch as it was. Start a new launch.`);
-  return fromLaunchQuote(built);
+  return built;
 }
 
 /** A fresh nonce for a new draft; with the secret it derives the draft's mint key. */
 export const newMintKeyNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** A first buy quote in the contract's terms: amounts as decimal strings, prices in whole units. */
-export function firstBuyToContract(q: FirstBuyQuote, quoteDecimals: number, quoteTransferFeeBps = 0, rewardTaxBps = 0): TradeQuote {
-  const t = q.quote;
-  const bps = (rate: BN) => (Number(rate.toString()) * 10_000) / RATE_DENOMINATOR;
-  return {
-    venue: "curve",
-    side: "buy",
-    amountIn: t.amountIn.toString(),
-    amountOut: t.amountOut.toString(),
-    // The first buy lands with the launch as the curve's first trade, so it fills exactly as quoted.
-    minAmountOut: t.amountOut.toString(),
-    slippageBps: 0,
-    fees: { raydium: t.fees.protocol.toString(), platform: t.fees.platform.toString(), creator: t.fees.creator.toString() },
-    feeBps: { raydium: bps(q.rates.protocol), platform: bps(q.rates.platform), creator: bps(q.rates.creator) },
-    transferFees: { quote: t.transferFees.quote.toString(), base: t.transferFees.base.toString() },
-    transferFeeBps: { quote: quoteTransferFeeBps, base: rewardTaxBps },
-    priceBefore: curvePrice(q.start, LAUNCH_SHAPE.decimals, quoteDecimals),
-    priceAfter: curvePrice(t.after, LAUNCH_SHAPE.decimals, quoteDecimals),
-    completesCurve: firstBuyTakesCurve(t),
-    // A first buy is paid in the Quote Asset: a SOL swap would not fit the launch transaction beside it.
-    route: null,
-    // Nobody refers a Creator's own first buy.
-    referral: null,
-  };
-}
-
 /**
- * A first buy quote with the transfer fees it allows for: the Quote Asset's, if it carries one, paid on the way in, and
- * the coin's Reward Tax on a Reward Launch, withheld from the coins on the way out.
+ * A first buy quote as its venue priced it, with the transfer fees it allows for: the Quote Asset's, if it carries one,
+ * paid on the way in, and the coin's Reward Tax on a Reward Launch, withheld from the coins on the way out.
  */
-export type LaunchFirstBuy = FirstBuyQuote & { quoteTransferFeeBps: number; rewardTaxBps: number };
+export type LaunchFirstBuy = FirstBuy & { quoteTransferFeeBps: number; rewardTaxBps: number };
 
 /**
  * Quotes a first buy, refusing one that would sell out the curve inside its own launch. A Creator Lock's coins come out
  * of the sale, so with one the same amount buys fewer coins.
  */
 export async function quoteLaunchFirstBuy(
-  connection: Connection, cfg: Config, quote: QuoteAsset, amount: BN, rewardTaxBps: RewardTaxBps | null = null, lock: CreatorLock | null = null,
+  venue: Venue, ctx: VenueContext, quote: QuoteAsset, amount: BN, rewardTaxBps: RewardTaxBps | null = null, lock: CreatorLockChoice | null = null,
 ): Promise<LaunchFirstBuy> {
-  const transferFee = (await readTransferFees(connection, [quote.quoteMint])).get(quote.quoteMint.toBase58()) ?? null;
-  const q = await quoteFirstBuy(connection, { ...quote, platformConfig: cfg.platformConfig, lock }, amount, { quote: transferFee, base: rewardTaxFee(rewardTaxBps) });
-  if (q.quote.amountOut.isZero()) throw new LaunchModeError("The first buy is too small to get any coins. Enter a larger amount.");
-  if (firstBuyTakesCurve(q.quote))
-    throw new LaunchModeError("A first buy can't take every coin on the curve. Enter a smaller amount.");
-  return { ...q, quoteTransferFeeBps: transferFee?.bps ?? 0, rewardTaxBps: rewardTaxBps ?? 0 };
+  const q = await venue.quoteFirstBuy(ctx, quote, amount, { rewardTaxBps, lock });
+  if (q.amountOut.isZero()) throw new LaunchModeError("The first buy is too small to get any coins. Enter a larger amount.");
+  if (q.takesCurve) throw new LaunchModeError("A first buy can't take every coin on the curve. Enter a smaller amount.");
+  return q;
 }
 
 /** A launch-mode request that can't be built, with the reason in words a Creator can act on. */
@@ -117,20 +79,17 @@ const LAMPORTS_PER_SIGNATURE = 5_000;
  * little: the wallet's simulation would only report a failed token transfer. For SOL that simulation already says it,
  * counting fees and rent too.
  */
-async function checkQuoteBalance(connection: Connection, quote: QuoteAsset, creator: PublicKey, needed: BN) {
-  if (quote.quoteMint.equals(WSOL_MINT)) return;
-  const account = getAssociatedTokenAddressSync(quote.quoteMint, creator, false, quote.quoteTokenProgram);
+async function checkQuoteBalance(connection: VenueContext["connection"], quote: QuoteAsset, creator: PublicKey, needed: BN) {
+  if (quote.mint.equals(WSOL_MINT)) return;
+  const account = getAssociatedTokenAddressSync(quote.mint, creator, false, quote.tokenProgram);
   const held = new BN((await connection.getTokenAccountBalance(account, "confirmed").catch(() => null))?.value.amount ?? "0");
   if (held.lt(needed))
     throw new LaunchModeError(`Your wallet doesn't hold enough ${quote.ticker} for this first buy. Add ${quote.ticker} or buy less.`);
 }
 
-/** A Creator Lock as the Creator asks for it: its size in basis points of the supply and its schedule in seconds. */
-export type CreatorLockChoice = { bps: number; cliffSeconds: number; unlockSeconds: number };
-
 /**
  * The Creator Lock a launch form asks for, or null for none: a schedule without a size is refused, since it would lock
- * nothing (LaunchLab itself refuses a cliff or an unlock time on a launch that locks nothing).
+ * nothing (a venue's program refuses a cliff or an unlock time on a launch that locks nothing).
  */
 export function creatorLockChoice(f: { lockBps?: number | undefined; lockCliffSeconds?: number | undefined; lockUnlockSeconds?: number | undefined }): CreatorLockChoice | null {
   if (!f.lockBps) {
@@ -140,20 +99,16 @@ export function creatorLockChoice(f: { lockBps?: number | undefined; lockCliffSe
   return { bps: f.lockBps, cliffSeconds: f.lockCliffSeconds ?? 0, unlockSeconds: f.lockUnlockSeconds ?? 0 };
 }
 
-/** A Creator Lock in the chain's terms: the coins it locks, raw units, of the launch shape's supply. */
-export const lockOf = (c: CreatorLockChoice): CreatorLock => ({ lockedAmount: supplyShare(c.bps), cliffSeconds: c.cliffSeconds, unlockSeconds: c.unlockSeconds });
-
 const lockTerms = (c: CreatorLockChoice): CreatorLockTerms => ({
   bps: c.bps, amount: supplyShare(c.bps).toString(), cliffSeconds: c.cliffSeconds, unlockSeconds: c.unlockSeconds,
 });
 
 /**
- * Checks a Creator Lock against our limits (ADR 0023) and the Quote Asset's cap, which is what our curve rule for it
- * admits on-chain: a lock above it would be refused by the chain.
+ * Checks a Creator Lock against our limits (ADR 0023) and the Quote Asset's cap, which is what the venue admits for it
+ * on-chain: a lock above it would be refused by the chain.
  */
-export function checkCreatorLock(quote: QuoteAsset, c: CreatorLockChoice) {
-  if (quote.creatorLockCapBps === 0) throw new LaunchModeError(`A coin paired with ${quote.ticker} can't have a Creator Lock. Launch without one.`);
-  const problem = creatorLockProblem(lockOf(c), quote.creatorLockCapBps);
+export function checkCreatorLock(venue: Venue, quote: QuoteAsset, c: CreatorLockChoice) {
+  const problem = venue.creatorLockProblem(quote, c);
   if (problem) throw new LaunchModeError(problem);
 }
 
@@ -212,9 +167,10 @@ export function checkRewardShares(rewardTaxBps: RewardTaxBps | null, rewardBurnB
  * coins than the first buy gets.
  */
 export async function resolveLaunchModes(
-  connection: Connection, cfg: Config, quote: QuoteAsset, creator: PublicKey, firstBuy: BN | null, airdrop: AirdropRecipients,
+  venue: Venue, ctx: VenueContext, quote: QuoteAsset, creator: PublicKey, firstBuy: BN | null, airdrop: AirdropRecipients,
   { rewardTaxBps, taxKind, rewardPayout, rewardBurnBps, rewardLiquidityBps, earningsDestination, lock }: LaunchChoices,
 ): Promise<{ firstBuy: LaunchFirstBuy | null; summary: LaunchModesSummary }> {
+  const { cfg, connection } = ctx;
   const liquidityLaunch = rewardTaxBps !== null && taxKind === "liquidity";
   if (liquidityLaunch) checkLiquidityLaunch({ rewardPayout, rewardBurnBps, rewardLiquidityBps, earningsDestination });
   if (rewardPayout && !rewardTaxBps) throw new LaunchModeError("A payout asset is only for a Reward Launch. Choose a Reward Tax, or leave the payout asset out.");
@@ -223,13 +179,12 @@ export async function resolveLaunchModes(
     ? { bps: rewardTaxBps, payout: rewardPayout ?? ("coin" as const), burnBps: rewardBurnBps ?? 0, liquidityBps: rewardLiquidityBps ?? 0 }
     : null;
   const liquidityTax = liquidityLaunch ? { bps: rewardTaxBps } : null;
-  if (lock) checkCreatorLock(quote, lock);
+  if (lock) checkCreatorLock(venue, quote, lock);
   const creatorLock = lock && lockTerms(lock);
-  const bought = firstBuy ? await quoteLaunchFirstBuy(connection, cfg, quote, firstBuy, rewardTaxBps, lock && lockOf(lock)) : null;
-  const toContract = (b: LaunchFirstBuy) => firstBuyToContract(b, quote.decimals, b.quoteTransferFeeBps, b.rewardTaxBps);
-  if (bought) await checkQuoteBalance(connection, quote, creator, bought.quote.amountIn);
+  const bought = firstBuy ? await quoteLaunchFirstBuy(venue, ctx, quote, firstBuy, rewardTaxBps, lock) : null;
+  if (bought) await checkQuoteBalance(connection, quote, creator, bought.amountIn);
   if (airdrop.length === 0)
-    return { firstBuy: bought, summary: { rewardTax, liquidityTax, earningsDestination, creatorLock, firstBuy: bought && toContract(bought), airdrop: null } };
+    return { firstBuy: bought, summary: { rewardTax, liquidityTax, earningsDestination, creatorLock, firstBuy: bought && bought.quote, airdrop: null } };
   if (!bought) throw new LaunchModeError("An airdrop is paid from your first buy. Add a first buy.");
   const recipients = airdrop.map((r) => ({ wallet: new PublicKey(r.wallet), amount: new BN(r.amount) }));
   for (const r of recipients) {
@@ -237,7 +192,7 @@ export async function resolveLaunchModes(
     if (!PublicKey.isOnCurve(r.wallet.toBytes())) throw new LaunchModeError(`${r.wallet.toBase58()} is a program account, not a wallet.`);
   }
   const amount = recipients.reduce((sum, r) => sum.add(r.amount), new BN(0));
-  if (amount.gt(bought.quote.amountOut))
+  if (amount.gt(bought.amountOut))
     throw new LaunchModeError("The airdrop gives away more coins than your first buy gets. Buy more or airdrop less.");
   // The coin is new, so every wallet needs a new coin account; the Creator pays its rent. A Reward Launch's coin accounts
   // are Token-2022 ones with the transfer-fee extension, so a little larger.
@@ -256,7 +211,7 @@ export async function resolveLaunchModes(
       liquidityTax,
       earningsDestination,
       creatorLock,
-      firstBuy: toContract(bought),
+      firstBuy: bought.quote,
       airdrop: { recipients: recipients.length, amount: amount.toString(), transactions, costLamports: costLamports.toString() },
     },
   };
@@ -266,7 +221,8 @@ export async function resolveLaunchModes(
 export async function saveDraft(
   db: Db,
   d: {
-    mint: PublicKey; creator: PublicKey; nonce: string | null; quote: QuoteAsset; firstBuy: BN | null; airdrop: AirdropRecipients;
+    mint: PublicKey; creator: PublicKey; nonce: string | null; venue: Venue; config: PublicKey; quote: QuoteAsset; firstBuy: BN | null;
+    airdrop: AirdropRecipients;
   } & LaunchChoices,
 ) {
   const rewardLaunch = d.rewardTaxBps !== null && d.taxKind !== "liquidity";
@@ -275,8 +231,10 @@ export async function saveDraft(
       mint: d.mint.toBase58(),
       creator: d.creator.toBase58(),
       mintKeyNonce: d.nonce,
-      quoteMint: d.quote.quoteMint.toBase58(),
-      globalConfig: d.quote.globalConfig.toBase58(),
+      quoteMint: d.quote.mint.toBase58(),
+      // The venue the launch is prepared on, and the venue's config it will be made on (#21): a retry rebuilds on both.
+      venue: d.venue.name,
+      config: d.config.toBase58(),
       graduationTarget: d.quote.graduationTarget.raw,
       graduationTargetLamports: d.quote.graduationTarget.lamports,
       firstBuy: d.firstBuy?.toString() ?? null,
@@ -321,29 +279,25 @@ export async function loadDraft(db: Db, mint: string) {
 
 export type LoadedDraft = NonNullable<Awaited<ReturnType<typeof loadDraft>>>;
 
-/** Builds a draft's launch transaction, signed by its mint key, with the Quote Asset and launch modes it was prepared with. */
-export async function buildLaunch(
-  db: Db, connection: Connection, cfg: Config, loaded: LoadedDraft, quote: QuoteAsset, firstBuy: FirstBuyQuote | null, summary: LaunchModesSummary,
-) {
+/**
+ * Builds a draft's launch transaction on the venue and the config the draft was prepared on, signed by its mint key, with
+ * the Quote Asset and launch modes it was prepared with.
+ */
+export async function buildLaunch(ctx: VenueContext, loaded: LoadedDraft, quote: QuoteAsset, firstBuy: FirstBuy | null, summary: LaunchModesSummary) {
+  const { db, cfg } = ctx;
   const { draft, metadata, items } = loaded;
   const metadataUri = arweaveUrl(cfg.arweave, items.metadata.arweaveId);
-  const prepared = await prepareLaunch(
-    connection,
+  const prepared = await venueOf(draft.venue).prepareLaunch(
+    ctx,
     {
-      globalConfig: quote.globalConfig,
-      quoteMint: quote.quoteMint,
-      quoteTokenProgram: quote.quoteTokenProgram,
-      graduationTargetRaw: quote.graduationTargetRaw,
-      program: cfg.launchlab,
-      platformConfig: cfg.platformConfig,
+      quote,
+      config: new PublicKey(draft.config),
       creator: new PublicKey(draft.creator),
       name: metadata.name,
       symbol: metadata.symbol,
       uri: metadataUri,
-      firstBuy: firstBuy?.quote ?? null,
-      lookupTable: await loadLookupTable(connection, cfg.lookupTable),
-      rewardTaxBps: draft.rewardTaxBps,
-      lock: draftLock(draft) && lockOf(draftLock(draft)!),
+      firstBuy,
+      options: { rewardTaxBps: (draft.rewardTaxBps as RewardTaxBps | null) ?? null, taxKind: draft.taxKind, lock: draftLock(draft) },
     },
     await draftMintKeypair(db, cfg, draft),
   );
@@ -365,13 +319,13 @@ function draftLock(d: typeof launchDrafts.$inferSelect): CreatorLockChoice | nul
   return d.creatorLockBps === null ? null : { bps: d.creatorLockBps, cliffSeconds: d.creatorLockCliffSeconds ?? 0, unlockSeconds: d.creatorLockUnlockSeconds ?? 0 };
 }
 
-/** Re-checks a stored draft's Quote Asset and launch modes against the chain as it is now, for a retry. */
-export async function resolveDraftModes(db: Db, connection: Connection, cfg: Config, loaded: LoadedDraft) {
+/** Re-checks a stored draft's Quote Asset and launch modes against the chain as it is now, on the draft's own venue, for a retry. */
+export async function resolveDraftModes(ctx: VenueContext, loaded: LoadedDraft) {
   const { draft, recipients } = loaded;
-  const quote = await draftQuoteAsset(db, cfg, draft);
+  const quote = await draftQuoteAsset(ctx.db, ctx.cfg, draft);
   const modes = await resolveLaunchModes(
-    connection,
-    cfg,
+    venueOf(draft.venue),
+    ctx,
     quote,
     new PublicKey(draft.creator),
     draft.firstBuy ? new BN(draft.firstBuy) : null,
