@@ -40,3 +40,10 @@ The text is the original's, one sentence a line.
   A local HTML fragment without a doctype renders in quirks mode (tables stop inheriting colour), so screenshot a doctype-wrapped copy of an artifact page, which is how the artifact serves it.
 - An artifact page cannot load images from other hosts, so download them and publish them as the artifact's `files`.
   Image generation (the fal.ai routes, their costs, `FAL_KEY`) is the marketing folder's concern and documented in its `CLAUDE.md`.
+
+## Met on 2026-12-09 and 10 (stoker-meteora's setup and spike)
+
+- A background command written as `run > log 2>&1; echo "exit $?" >> log` always ends with code 0, so its completion notice says "exit code 0" when the run failed: the first devnet run of the spike was reported that way and had stopped at a rate limit. Read the log's own last line, or let the command's status through.
+- Issues and pull requests share one number space, and `gh pr create` takes the next number: `CLAUDE.md` said "the PRD is #6" before the PRD was filed, and the ADR's pull request took #6. Create the issue first, then write its number.
+- A blocker the relay can see is a GitHub issue dependency, not a line in the body: `gh api -X POST repos/imDev2023/stoker-meteora/issues/<n>/dependencies/blocked_by -F issue_id=<the blocking issue's id, from gh api repos/.../issues/<m> --jq .id>`.
+- zsh does not word-split `$VAR` into arguments (`bun script.ts $POOLS` passed one argument); pass the values themselves.
