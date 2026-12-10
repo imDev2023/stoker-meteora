@@ -430,10 +430,17 @@ test.describe("with the chain shown", () => {
   });
 });
 
-test("without the preview cookie the disclaimer does not name Switzerland, and there is no contracts page", async ({ page }) => {
+test("a visitor shown Solana alone reads Switzerland in the disclaimer too, and has no contracts page", async ({ page }) => {
+  // One list of regions for the whole site (ADR 0028; owner, 2026-12-10): the terms, the risk disclosure and both
+  // footers name Switzerland to a visitor without the preview cookie, exactly as to one who is shown an EVM chain.
+  const regions = "the United States, the United Kingdom, Canada, Switzerland or sanctioned countries";
   await page.goto("/terms");
   await expectHydrated(page);
-  await expect(page.getByRole("main")).toContainText("the United States, the United Kingdom, Canada or sanctioned countries");
-  await expect(page.getByRole("main")).not.toContainText("Switzerland");
+  await expect(page.getByRole("main")).toContainText(regions);
+  await expect(page.getByRole("contentinfo")).toContainText("Not for the US, UK, Canada, Switzerland or sanctioned countries.");
+  await page.goto("/risk");
+  await expect(page.getByRole("main")).toContainText(regions);
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo")).toContainText(`The site is not available to people in ${regions}`);
   expect((await page.goto("/contracts"))?.status()).toBe(404);
 });

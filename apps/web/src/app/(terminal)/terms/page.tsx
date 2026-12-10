@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { excludedRegions } from "@/lib/legal";
+import { EXCLUDED_REGIONS } from "@/lib/legal";
 import { pageMeta } from "@/lib/meta";
-import { visitorChains } from "@/lib/visitorChains";
 import Link from "next/link";
 import { SITE_LINKS } from "@/lib/site";
 import styles from "../document.module.css";
@@ -12,8 +11,8 @@ export const metadata: Metadata = pageMeta({ path: "/terms", title: "Terms of us
  * The terms the footer links to (#131). DRAFT: written from the site's own facts (ADR 0003's server-built transactions,
  * ADR 0009's fee model, the confirmed excluded regions); the owner approves this text before the site opens.
  */
-export default async function TermsPage() {
-  const regions = excludedRegions(await visitorChains());
+export default function TermsPage() {
+  const regions = EXCLUDED_REGIONS;
   return (
     <div className={`shell ${styles.page}`}>
       <h1 className={`t-h1 ${styles.title}`}>Terms of use</h1>
