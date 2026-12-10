@@ -80,9 +80,11 @@ Since #21 where a coin trades and how a sale there is priced and built is its ve
 - `tests/backend/src/liquidity-launch.test.ts`: a Payout Asset on a Stoke Launch is refused.
 - `tests/ui/src/rewards.spec.ts`: a Reward Launch paid in SOL from the form, and the coin page saying so.
 - A coin launched without our API paying in the coin: not tested.
-- A sale that fails on chain, or expires, leaving its coins for the next slice: not tested.
-- A sale refused while the pool is paused or not open yet: not tested.
-- The slippage limit failing a sale whole: not tested.
+- `tests/backend/src/reward-engine-faults.test.ts`, on a stack of its own, with a second API that reads the chain through a stand-in (`tests/backend/src/solana-rpc.ts`):
+  - "fails whole when the market moves past its slippage limit: nothing is sold, and the next run sells the slice again": a holder sells out between the sale's signing and its landing, the sale fails on LaunchLab's own check (error 6004), the run fails, the sale is recorded `failed`, every collected coin is still in the wallet, nothing is on the Ledger or in the trade history, no round opens, and the next run sells one bounded slice and pays the holder;
+  - "left in flight by a run that died keeps the next slice from being sold until it has expired": while a sale may still land the coin is `unsold` with that reason, and once its blockhash has run out it is marked `expired`, having brought in nothing, and the next slice is sold;
+  - "is not sent while the coin's pool is paused, and is sold once the pause is lifted": no sale is built, written down or sent, the tax stays collected, and the slice is sold in the pool once the pause is over.
+- A sale refused while the pool is not open yet: not tested.
 - A pot in an asset other than SOL never being swept: not tested by name.
 
 ## How to change it
@@ -113,3 +115,4 @@ Since #21 where a coin trades and how a sale there is priced and built is its ve
 - 2026-11-16, PR stoker#217: and only what the Reward Liquidity left (stoker#214).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: a Reward Sale is planned by the coin's venue (`Venue.planSale`, `docs/features/venue-seam.md`); its limits and its records are unchanged.
+- 2026-12-10, #52: tests for a Reward Sale that fails on its slippage limit, is left in flight and expires, or meets a paused pool.

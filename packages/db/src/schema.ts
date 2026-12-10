@@ -539,7 +539,7 @@ export const ledgerEntries = pgTable(
     signature: text("signature").notNull(),
     /** Position among the movements in the transaction. */
     eventIndex: integer("event_index").notNull(),
-    /** platform_fee, pool_fee, fee_key, sweep, creator_forward, burn, flywheel, arweave_top_up, metadata_upload, reward_sale, graduation_fee, holder_dividend, creator_burn, creator_liquidity, rebate, reward_burn, burn_liquidity, flywheel_liquidity or reward_liquidity so far. */
+    /** One of the contract's Ledger kinds: `LedgerKind` in `packages/contract/src/revenue.ts` is the one list, with what each kind records. */
     kind: text("kind").notNull(),
     /** What moved: a Quote Asset or a coin; SOL as the wrapped-SOL mint. */
     assetMint: text("asset_mint").notNull(),

@@ -31,7 +31,7 @@ A buy that burns (`buyAndBurn`, destination `burn`):
 2. For a coin paired with SOL: the run computes what the budget buys at the pool's price now, takes 1% off (`SLIPPAGE_BPS`), and swaps for exactly that many coins, paying at most the budget.
 3. For a coin paired with another Quote Asset: the route source swaps the whole budget from SOL into the Quote Asset (Jupiter on mainnet, the named CPMM pools on the local chain, nothing on devnet), and the pool then sells an exact number of coins (1% under what the route's least delivers) for no more than that least.
    What the route delivers beyond that stays in the operations wallet as the Quote Asset, outside the Ledger.
-4. The same transaction burns exactly the coins bought and, unless the coin has a transfer fee, closes the wallet's coin account.
+4. The same transaction burns exactly the coins bought and closes the wallet's coin account, unless the coin has a transfer fee or the account already held some of the coin before the buy (a Creator's share of fees collected in it, revenue not swept yet, a unit anyone sent): an account with a balance cannot be closed, so it is left as it was.
 5. A coin is skipped (the run says "no SOL route to ...") when it is not a coin on record here, has not graduated, its pool is paused or not open, the budget buys nothing, there is no route source, the route finds nothing, or the Quote Asset itself has a transfer fee.
 6. After the transaction lands it is read back and two Ledger entries are written under kind `burn` or `flywheel`: the SOL spent (index 0, wrapped SOL, from the operations wallet to the coin's mint) and the coins destroyed (index 1, to the system program's address).
    The SOL spent is the wallet's balance change less the network fee, with rent refunds added back and the rent of a newly opened, kept coin account left out.
@@ -60,7 +60,7 @@ What the operator can do:
 - No operator screen sets the Platform Token or a destination: both are API calls.
 
 On an EVM chain there is no Burn and no Flywheel job.
-A chain's `burn` row builds up at its Admin's address until the owner carries it to Solana by hand and records it with `POST /v1/operator/burn-carries`; the chain's `flywheel` row is spent by nothing yet (comment at `apps/api/src/fees/budget.ts:29`).
+A chain's `burn` row builds up at its Admin's address until the owner carries it to Solana by hand and records it with `POST /v1/operator/burn-carries`; the chain's `flywheel` row is spent by nothing yet (the comment above `EVM_SPENT_KINDS` in `apps/api/src/fees/budget.ts`).
 
 ## The rule it follows
 
@@ -103,7 +103,7 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 | Burns listed | `.limit(400)` on Ledger entries in `apps/api/src/routes/burns.ts` | 400 entries, two per burn | Code |
 | Additions listed | `ADDITIONS_SHOWN` in `apps/api/src/routes/burns.ts` | 100 | Code |
 | Wait between status polls | `POLL_MS` in `apps/api/src/burn/liquidity.ts` | 400 ms | Code |
-| Lookup table settle time | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/fees/rules/liquidity.ts` | 64 slots | Code |
+| Lookup table settle time | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/venues/launchlab/liquidity.ts` | 64 slots | Code |
 
 ## Where the code lives
 
@@ -147,6 +147,8 @@ Backend, `tests/backend/src/burn.test.ts` (the stack picks 3 coins and has minim
 Backend, others:
 
 - `tests/backend/src/budget-table.test.ts`, first test: `GET /v1/burns` reads its shares from the Budget Table and its `revenueLamports` equals the net.
+- `tests/backend/src/budget-minimum.test.ts`, on a stack of its own, "waits and grows, is spent by the run after it passes the minimum, and each row waits on its own": with the Platform Token named and the Burn's budget under `BURN_MIN_SPEND_LAMPORTS`, a run buys nothing, writes nothing, sends nothing and calls nothing skipped; a collection that leaves the budget under the minimum grows it and it still waits; the run after it passes the minimum buys and burns with all of it but the slippage allowance; and the Flywheel's budget, still under the same minimum, is left alone by that run.
+- `tests/backend/src/budget-minimum.test.ts`, "burns what it bought and leaves alone what the operations wallet already held of the coin": with a thousand units of the Platform Token sent to the operations wallet by a holder, the Burn and the Flywheel buy, the supply falls by exactly what they bought, and the wallet's account still holds the thousand units.
 - `tests/backend/src/evm-robustness.test.ts`, "every Solana job succeeds with EVM coins on the board, whatever the order of the files": the Flywheel's picks hold no EVM coin (the job itself is deliberately not run there).
 - `tests/backend/src/operator.test.ts`, "shows every Launch, round, burn and job run at a glance, and answers where a wallet's rewards are": parses the overview, which carries the burn count, and asserts nothing about burns.
 - `tests/backend/src/operator.test.ts`, "raises an alert when a scheduled job fails, and resolves it when the job succeeds again": the failed-job alert path, shown with the Fee Collector, not the Burn.
@@ -161,7 +163,7 @@ UI (darwin only, never in CI):
 Promises with no test:
 
 - The Burn does nothing until the Platform Token is named: not tested by a run.
-- A budget under `BURN_MIN_SPEND_LAMPORTS` waits: not tested (the tests fund above it).
+- A budget under `BURN_MIN_SPEND_LAMPORTS` waits when its destination is liquidity: not tested (`tests/backend/src/budget-minimum.test.ts` covers a burn).
 - "the Flywheel budget is too small to split this far": not tested.
 - A liquidity addition waits under `LIQUIDITY_ADD_MIN_LAMPORTS`: not tested for these budgets.
 - A coin paired with another Quote Asset is skipped when the budget points at liquidity: not tested (the test only checks that any skip has a reason).
@@ -194,7 +196,8 @@ Change how many coins the Flywheel picks, or its window:
 
 1. `FLYWHEEL_TOP_N` in `apps/api/wrangler.jsonc`, then deploy; it must be a whole number above zero.
 2. The 24-hour window is a SQL literal in `flywheelPicks`, repeated in the rule's words and on the Burns page.
-3. CONTEXT.md calls the Flywheel's rule "announced", but neither figure has a version or a lead time; a change takes effect at the deploy.
+3. Neither figure has a version or a lead time; a change takes effect at the deploy.
+   `CONTEXT.md` called the Flywheel's rule "announced" until 2026-12-10 and calls it published since, naming both figures as unversioned (issue #53 of this repository).
 
 Change the minimums:
 
@@ -236,25 +239,25 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - The two-step buy leaves surplus Quote Asset in the operations wallet, outside the Ledger; `tests/backend/src/fee-collector.test.ts` subtracts it before asserting the wallet's balance.
 - The addition alone takes up to 1,226 of a transaction's 1,232 bytes (ADR 0006), which is why a route cannot ride with it.
 - `tests/backend/src/burn.test.ts`'s graduated Reward Launch flow takes about 80 seconds alone and has a 180-second timeout.
-- Observed in the code, not tested: `buyAndBurn` and `addLiquidity` send the transaction, wait for it to land, and only then write the Ledger (`apps/api/src/burn/engine.ts:170` to `:172`, `apps/api/src/burn/liquidity.ts:81` to `:83`).
+- Observed in the code, not tested: `buyAndBurn` and `addLiquidity` send the transaction, wait for it to land, and only then write the Ledger (`sendRawTransaction`, `landed`, then `recordBurn` in `buyAndBurn` in `apps/api/src/burn/engine.ts`; `sendRawTransaction`, `landed`, then `recordAddition` in `addLiquidity` in `apps/api/src/burn/liquidity.ts`).
   Unlike the rebates and the Reward Engine, nothing is written before the send, so a run that dies in between leaves a landed spend off the Ledger and the row's remainder too high; no settlement step for it was found.
   Filed as issue #31 of this repository.
 
 ### Repeated figures (hazards)
 
-- The shares 6000 and 500: see [the Budget Table](budget-table.md); here also the comment at `apps/api/src/burn/engine.ts:1` and the test header at `tests/backend/src/burn.test.ts:1` ("60% of revenue ... 5%").
-- The slippage allowance, 1%: `apps/api/src/burn/engine.ts:56` `const SLIPPAGE_BPS = 100;`; `packages/chain/src/liquidity.ts:33` `export const LIQUIDITY_BUY_SLIPPAGE_BPS = 100;`; the test bounds `98n` at `tests/backend/src/burn.test.ts:92` and `tests/backend/src/burn.test.ts:156`; prose "1% slippage allowance" in ADR 0006.
-- The Flywheel's count: default `10` as a bare literal at `apps/api/src/env.ts:469`; `apps/api/wrangler.jsonc:39` and `apps/api/wrangler.jsonc:135` "10"; `tools/stack/src/index.ts:542` "3", mirrored by `flywheelTopN: 3` at `tests/backend/src/burn.test.ts:45`; "10" in runbook section 5.
-- The Flywheel's window, 24 hours: `apps/api/src/burn/engine.ts:78` (`interval '24 hours'`); the rule's words at `apps/api/src/routes/burns.ts:29` ("over the last 24 hours"); `apps/web/src/app/(terminal)/burns/page.tsx:88` ("over the last 24 hours"); prose in ADR 0006.
-- The least buy, 0.01 SOL: `apps/api/src/env.ts:320` `BURN_MIN_SPEND_DEFAULT_LAMPORTS = 10_000_000n`; `apps/api/wrangler.jsonc:41` "10000000"; other values at `apps/api/wrangler.jsonc:137` ("1000000") and `tools/stack/src/index.ts:544` ("100000"); the test's funding threshold `SOL(0.012)` at `tests/backend/src/burn.test.ts:132`.
-- The least addition, 0.25 SOL: `apps/api/src/env.ts:322` `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS = 250_000_000n`; `apps/api/wrangler.jsonc:29` "250000000"; other values at `apps/api/wrangler.jsonc:130` ("5000000") and `tools/stack/src/index.ts:527` ("100000").
-- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:163`, `apps/api/src/index.ts:522` and `tools/stack/src/index.ts:302`, each `45 * * * *`.
-- The Ledger kinds `burn` and `flywheel` as bare strings: `apps/api/src/fees/budget.ts:25`, `apps/api/src/routes/burns.ts:46` (`inArray(ledgerEntries.kind, ["burn", "flywheel"])`), `apps/api/src/routes/operator.ts:51` (`in ('burn', 'flywheel')`), the `kind` parameter at `apps/api/src/burn/decode.ts:61`, `packages/contract/src/burns.ts:19`, and the labels at `apps/web/src/components/LedgerList.tsx:17`.
-- The destination names: `packages/contract/src/burns.ts:34` `BUDGET_DESTINATIONS = ["burn", "liquidity"]`; the literal `"liquidity"` compared at `apps/api/src/burn/liquidity.ts:33`, `apps/api/src/burn/engine.ts:97`, `apps/api/src/burn/engine.ts:100` and `apps/api/src/burn/engine.ts:122`.
-- Copy that does not follow the destination: the Fees page always says "Buys the Platform Token on the market and burns it" (`apps/web/src/app/(terminal)/fees/page.tsx:65`) and "... and burns them." (`apps/web/src/app/(terminal)/fees/page.tsx:66`), whatever `platform_settings` says; the Burns page's metadata description at `apps/web/src/app/(terminal)/burns/page.tsx:12` says the same.
-- A label that names the wrong thing: `budgets.revenueLamports` on `GET /v1/burns` is the Platform Net (revenue less the Creators' share), while `packages/contract/src/burns.ts:68` documents it as "Every revenue entry on the Ledger" and `apps/web/src/app/(terminal)/burns/page.tsx:38` labels it "Revenue so far, in SOL".
-- The decimals fallback `6` when a transaction does not say: `apps/api/src/burn/decode.ts:75` (`decoded.decimals ?? 6`) and `apps/api/src/burn/liquidity.ts:125` (`?? 6`).
-- "every hour" as fixed copy for the sweep: `apps/web/src/app/(terminal)/fees/page.tsx:70`.
+- The shares 6000 and 500: see [the Budget Table](budget-table.md); here also the comment at the top of `apps/api/src/burn/engine.ts` and the test header at the top of `tests/backend/src/burn.test.ts` ("60% of revenue ... 5%").
+- The slippage allowance, 1%: `const SLIPPAGE_BPS = 100;` in `apps/api/src/burn/engine.ts`; `export const LIQUIDITY_BUY_SLIPPAGE_BPS = 100;` in `packages/chain/src/liquidity.ts`; the test bounds `98n` in `tests/backend/src/burn.test.ts`, "burns the Platform Token with exactly the burn share of revenue, and the Flywheel's picks with theirs" and "burns a graduated Reward Launch too, and leaves the coin account that holds its harvested Reward Tax open"; prose "1% slippage allowance" in ADR 0006.
+- The Flywheel's count: default `10` as a bare literal in `flywheelTopN` in `config` in `apps/api/src/env.ts`; `FLYWHEEL_TOP_N` in the top-level `vars` and in the `devnet` environment's `vars` in `apps/api/wrangler.jsonc` "10"; `FLYWHEEL_TOP_N` in `startStack` in `tools/stack/src/index.ts` "3", mirrored by `flywheelTopN: 3` in `tests/backend/src/burn.test.ts`, "stays idle until the operator names the Platform Token, and refuses a coin not launched here"; "10" in runbook section 5.
+- The Flywheel's window, 24 hours: `flywheelPicks` in `apps/api/src/burn/engine.ts` (`interval '24 hours'`); the rule's words in `ruleText` in `apps/api/src/routes/burns.ts` ("over the last 24 hours"); `BurnsPage` in `apps/web/src/app/(terminal)/burns/page.tsx` ("over the last 24 hours"); prose in ADR 0006.
+- The least buy, 0.01 SOL: `BURN_MIN_SPEND_DEFAULT_LAMPORTS = 10_000_000n` in `apps/api/src/env.ts`; `BURN_MIN_SPEND_LAMPORTS` in the top-level `vars` in `apps/api/wrangler.jsonc` "10000000"; other values in the `devnet` environment's `vars` in `apps/api/wrangler.jsonc` ("1000000") and as `BURN_MIN_SPEND_LAMPORTS` in `startStack` in `tools/stack/src/index.ts` ("100000"); the test's funding threshold `SOL(0.012)` in `fund` in `tests/backend/src/burn.test.ts`, "burns a graduated Reward Launch too, and leaves the coin account that holds its harvested Reward Tax open".
+- The least addition, 0.25 SOL: `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS = 250_000_000n` in `apps/api/src/env.ts`; `LIQUIDITY_ADD_MIN_LAMPORTS` in the top-level `vars` in `apps/api/wrangler.jsonc` "250000000"; other values in the `devnet` environment's `vars` in `apps/api/wrangler.jsonc` ("5000000") and as `LIQUIDITY_ADD_MIN_LAMPORTS` in `startStack` in `tools/stack/src/index.ts` ("100000").
+- The cron: `crons` in the top-level `triggers` and in the `devnet` environment's `triggers` in `apps/api/wrangler.jsonc`, `CRONS` in `apps/api/src/index.ts` and `BURN_CRON` in `tools/stack/src/index.ts`, each `45 * * * *`.
+- The Ledger kinds `burn` and `flywheel` as bare strings: `SPENT_KINDS` in `apps/api/src/fees/budget.ts`, the `/burns` handler of `burnRoutes` in `apps/api/src/routes/burns.ts` (`inArray(ledgerEntries.kind, ["burn", "flywheel"])`), the `/overview` handler of `operatorViewRoutes` in `apps/api/src/routes/operator.ts` (`in ('burn', 'flywheel')`), the `kind` parameter of `recordBurn` in `apps/api/src/burn/decode.ts`, `kind` in `BurnEvent` in `packages/contract/src/burns.ts`, and the labels in `KIND` in `apps/web/src/components/LedgerList.tsx`.
+- The destination names: `BUDGET_DESTINATIONS = ["burn", "liquidity"]` in `packages/contract/src/burns.ts`; the literal `"liquidity"` compared in `budgetDestinations` in `apps/api/src/burn/liquidity.ts` and, in `runBurns` in `apps/api/src/burn/engine.ts`, in `minSpend`, `destinations.burn === "liquidity"` and `destinations.flywheel === "liquidity"`.
+- Copy that does not follow the destination: the Fees page always says "Buys the Platform Token on the market and burns it" (the `burn` entry of `uses` in `FeesPage` in `apps/web/src/app/(terminal)/fees/page.tsx`) and "... and burns them." (the `flywheel` entry of `uses` there), whatever `platform_settings` says; the Burns page's metadata description (`description` in `metadata` in `apps/web/src/app/(terminal)/burns/page.tsx`) says the same.
+- A label that names the wrong thing: `budgets.revenueLamports` on `GET /v1/burns` is the Platform Net (revenue less the Creators' share), while the comment on `revenueLamports` in `BurnsPage` in `packages/contract/src/burns.ts` documents it as "Every revenue entry on the Ledger" and `BurnsPage` in `apps/web/src/app/(terminal)/burns/page.tsx` labels it "Revenue so far, in SOL".
+- The decimals fallback `6` when a transaction does not say: `recordBurn` in `apps/api/src/burn/decode.ts` (`decoded.decimals ?? 6`) and `coinDecimals` in `apps/api/src/burn/liquidity.ts` (`?? 6`).
+- "every hour" as fixed copy for the sweep: the `treasury` entry of `uses` in `FeesPage` in `apps/web/src/app/(terminal)/fees/page.tsx`.
 
 ## History
 
@@ -272,3 +275,4 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - `docs/agents/history.md` records that the devnet Burn reads nothing available, because its early October burns were made before stoker#85 and already passed 60% of today's net.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the buy with SOL and the liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); what the Burn and the Flywheel buy, burn, add and record is unchanged.
+- 2026-12-10, #52 (PR #65): a test of a budget waiting under `BURN_MIN_SPEND_LAMPORTS` and spent once past it; and a fix: the buy closed the wallet's coin account whatever it held, so the whole buy failed (`Non-native account can only be closed if its balance is zero`) on every run for any coin the wallet held a unit of, which anyone could bring about for the Platform Token with one transfer. Found when CI dealt `burn.test.ts` into a share behind `earnings-burn.test.ts`, whose coin the Flywheel then picked.

@@ -184,9 +184,9 @@ Changing the sweep's figures: edit `SWEEP_THRESHOLD_LAMPORTS` and `SWEEP_FLOAT_L
 The page reads them from the API, so no web change is needed; `tests/backend/src/fee-collector.test.ts` reads the stack's own values.
 Copies of the figures that would then be stale:
 
-- The comment above `TREASURY_WALLET` in `apps/api/wrangler.jsonc` (lines 18 to 20: "more than 5 SOL, down to 1 SOL") and the devnet block's comment (line 120: "above 2.1 SOL down to 1.9").
-- `docs/runbooks/mainnet.md` line 48 ("1 SOL by default"), line 130 (`5000000000`, `1000000000`) and line 193 ("The float the Fee Collector leaves (1 SOL)").
-- `tools/stack/src/index.ts` lines 481 and 482 set the test stack's own 5 SOL and 2 SOL, apart from the config file on purpose.
+- The comment above `TREASURY_WALLET` in the top-level `vars` of `apps/api/wrangler.jsonc` ("more than 5 SOL, down to 1 SOL") and the devnet block's comment, above `GRADUATION_TARGET_LAMPORTS` in `env.devnet.vars` ("above 2.1 SOL down to 1.9").
+- `docs/runbooks/mainnet.md`, under "1. Keys and wallets (owner)", the row that starts "Fee vault and token account rents" ("1 SOL as `apps/api/wrangler.jsonc` sets it"), under "5. The API Worker: production configuration checklist", the row `SWEEP_THRESHOLD_LAMPORTS` (`5000000000`, `1000000000`), and under "8. Permanent metadata on Arweave, and the domain", the bullet that starts "Turbo is paid in SOL" ("The float the Fee Collector leaves (1 SOL)").
+- `sweepThresholdLamports` and `sweepFloatLamports` in `startStack` in `tools/stack/src/index.ts` set the test stack's own 5 SOL and 2 SOL, apart from the config file on purpose.
 
 Changing a fee with the cold key: the fee-change flow (`POST /v1/operator/fees/announce`, then `/fees/prepare` once due, signed by the admin key), which the fees' own record covers.
 
@@ -211,7 +211,7 @@ What cannot be changed:
 
 Other hazards, copies that can drift:
 
-- The four addresses are written in full in `docs/runbooks/mainnet.md` (lines 35 to 38; the Treasury's and the mint's again on lines 213 and 257) and cut short in `docs/agents/settled.md` (line 107).
+- The four addresses are written in full in `docs/runbooks/mainnet.md` (under "1. Keys and wallets (owner)", the rows "admin (`PLATFORM_ADMIN`)" to "platform-token mint"; the Treasury's and the mint's again under "10. Launch #1: the Platform Token (owner)", and the mint's, cut short, in item 12 of "12. Go-live checklist") and cut short in `docs/agents/settled.md` (under "Platform, keys and policy", the bullet that starts "The platform's keys").
   No code or config file in this repository holds any of them.
 - The Operations Wallet's role list is written five times: ADR 0004, the runbook's section 1 table, `createPlatformConfigIx` in `packages/chain/src/instructions.ts`, `platformConfigInstructions` with `checkPlatformConfig` in `tools/mainnet/platform-config.ts`, and `bootstrapPlatform` in `tools/localnet/src/index.ts`, which sends the same four instructions by its own code.
   `tests/backend/src/mainnet-tools.test.ts` holds the last two together.

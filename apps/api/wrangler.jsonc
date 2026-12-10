@@ -15,8 +15,8 @@
     "LAUNCHLAB_PROGRAM": "DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6",
     "CPMM_PROGRAM": "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb",
     "LOCK_PROGRAM": "DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX",
-    // The Fee Collector (ADR 0004): revenue is swept to TREASURY_WALLET (a cold wallet or multisig vault; required on
-    // mainnet) whenever the operations wallet holds more than 5 SOL, down to 1 SOL kept for fees. Fees worth under
+    // The Fee Collector (ADR 0004): revenue is swept to TREASURY_WALLET (the Treasury, an offline file keypair; required
+    // on mainnet) whenever the operations wallet holds more than 5 SOL, down to 1 SOL kept for fees. Fees worth under
     // 0.001 SOL wait for the next run.
     "TREASURY_WALLET": "",
     "SWEEP_THRESHOLD_LAMPORTS": "5000000000",
@@ -78,9 +78,9 @@
     "SOL_ROUTE_SOURCE": "raydium-cpmm",
     "SOL_ROUTE_POOLS": "{\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\":\"5xFjKk9ca4K82RgiExkLGHZisPtGkLpWRQoSw3xfLazW\",\"jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL\":\"FHDkeZECVQ2aWkLwhyZtdAsCXeQQop1uNkChDM6cGbYy\"}"
   },
-  // Scheduled jobs: the graduation watch and the Metadata Upload every minute, the Quote Registry refresh (ADR 0005)
-  // every five, the Fee Collector hourly. Locally, `wrangler dev --test-scheduled` runs them on GET /__scheduled?cron=<the cron>, and on a
-  // bare GET all three.
+  // Scheduled jobs: five crons for sixteen jobs, every minute, every five, every ten, and at 15 and 45 past the hour
+  // (`CRONS` and `scheduled` in src/index.ts say which job runs on which). Locally, `wrangler dev --test-scheduled`
+  // runs one cron's jobs on GET /__scheduled?cron=<the cron>, and on a bare GET the jobs of all five.
   "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
   "hyperdrive": [
     {
@@ -152,16 +152,12 @@
         "PRICE_SOURCE": "static",
         "SOL_ROUTE_SOURCE": "none",
         "QUOTE_PRICES_USD": "{\"So11111111111111111111111111111111111111112\":\"150\",\"USDCoctVLVnvTXBEuP9s8hntucdJokbo17RwHuNXemT\":\"1\",\"7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs\":\"3000\"}",
-        "QUOTE_TOKEN_LIST": "{\"So11111111111111111111111111111111111111112\":{\"verified\":true,\"liquidityUsd\":2500000000},\"USDCoctVLVnvTXBEuP9s8hntucdJokbo17RwHuNXemT\":{\"verified\":true,\"liquidityUsd\":900000000}}",
-        // The EVM rehearsal (#257): testnet 46630's set, its block copied from packages/evm/deployments/46630.json (the
-        // lint holds it to the record), with the testnet's stand-in TSLA and the rehearsal's RUSD offered beside ETH.
-        // Two endpoints (#320): the secret ROBINHOOD_RPC_URL, Alchemy's testnet endpoint, for every call but logs, since
-        // the chain's public RPC answered 429 to the jobs' point reads; and the public RPC, which carries no key, as the
-        // plain var ROBINHOOD_LOGS_RPC_URL for every eth_getLogs, since Alchemy's free tier refuses one over 10 blocks.
-        // The public RPC answers an eth_getLogs of 100,000 blocks (measured 2026-11-30), so a run reads 20,000 at a time.
-        // The Keeper, ladder and round keys are the owner's to write as secrets (ROBINHOOD_KEEPER_KEY and the others).
-        "EVM_DEPLOYMENTS": "[{\"chain\":\"robinhood-testnet\",\"factory\":\"0x4376741dC70084Bc9c22936C73fE8c44c0136C2f\",\"hook\":\"0x57E6071f6646d617E2e2B29BdBd5d78b284d2AEc\",\"registry\":\"0x5336a1De559AD7e7A16730BCC2624265c5eB1043\",\"keys\":\"0x878Af4E1FB407Dc96CeF4E194FDbe4B08B96FBc0\",\"taxVault\":\"0x652C63cAAAE8D39dd2B8463864C82Bd55fd52607\",\"distributor\":\"0x309289C333dDFcCF27584D9cc08AA29fA63e0062\",\"fromBlock\":158948001,\"destinations\":{\"holders\":\"0xd8CC5fCf525b2b33082C9F6a9B5DA578986A9a99\",\"burn\":\"0x937e7A966A1200368eaCB562d05f6588c156E037\",\"liquidity\":\"0xf7B3016619353bF59E532eDcAacA16ed4D512760\"},\"quotes\":[\"0xC9f9c86933092BbbfFF3CCb4b105A4A94bf3Bd4E\",\"0xeBCB620EA668E929C5b5f2291CB2f41f7a8D4dBE\"],\"logBlockRange\":20000}]",
-        "ROBINHOOD_LOGS_RPC_URL": "https://rpc.testnet.chain.robinhood.com"
+        "QUOTE_TOKEN_LIST": "{\"So11111111111111111111111111111111111111112\":{\"verified\":true,\"liquidityUsd\":2500000000},\"USDCoctVLVnvTXBEuP9s8hntucdJokbo17RwHuNXemT\":{\"verified\":true,\"liquidityUsd\":900000000}}"
+        // No EVM deployment, so this API reads Solana alone and runs no EVM job. The copy arrived naming stoker's
+        // rehearsal on testnet 46630 here (EVM_DEPLOYMENTS and ROBINHOOD_LOGS_RPC_URL): given the RPC secret this Worker
+        // would have indexed stoker's contracts, and with the key secrets run a Keeper against them. They were taken out
+        // (#34), and `pnpm lint` fails when a wrangler file names one of those contracts (scripts/deploy-targets.mjs).
+        // A deployment of this project's own goes here once it has one, as its record's `evmDeployment` block.
       },
       "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
       // A Hyperdrive of this project's own database, never stoker's: all zeros until it exists, which no deploy accepts.
