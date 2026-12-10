@@ -89,8 +89,8 @@ describe("the local chain", () => {
   });
 
   it("opened the suite's own route pools with those reserves", async () => {
-    // A pool's LP supply is fixed by what it was opened with (the root of the two amounts' product, less the 100 units
-    // CPMM locks), and no trade changes it: so the pools on this chain say what they were seeded with.
+    // A pool's LP supply is fixed by what it was opened with (the whole root of the two amounts' product, the 100 units
+    // CPMM locks included), and no trade changes it: so the pools on this chain say what they were seeded with.
     const { cpmmCoder } = await import("@launchpad/chain");
     for (const route of LOCAL_SOL_ROUTES) {
       const pool = new PublicKey(env().solRoutes.pools[route.quote.toBase58()]!);
@@ -105,7 +105,7 @@ describe("the local chain", () => {
       let root = BigInt(Math.floor(Math.sqrt(Number(product))));
       while (root * root > product) root--;
       while ((root + 1n) * (root + 1n) <= product) root++;
-      expect(BigInt(state.lp_supply.toString()), route.quote.toBase58()).toBe(root - 100n);
+      expect(BigInt(state.lp_supply.toString()), route.quote.toBase58()).toBe(root);
     }
   });
 });
