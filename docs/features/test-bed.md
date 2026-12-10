@@ -308,6 +308,8 @@ None of these is fixed here.
 
 ## History
 
+- 2026-12-10, issue #10: `tests/backend/src/meteora.ts`, a second API whose new launches go to Meteora, on the suite's chain and a database of its own, for a file that launches there (`tests/backend/src/meteora-tracer.test.ts`).
+
 Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the workflow; a commit with no pull request is named by its hash.
 
 - 2026-09-27, commit 813f007f: the local chain with Raydium's devnet programs from fixtures, the API Worker and the black-box backend tests.

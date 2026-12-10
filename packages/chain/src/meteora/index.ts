@@ -10,7 +10,7 @@ export {
 } from "./config";
 export { curveStatus, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodePosition, graduationStep, type GraduationStep } from "./state";
 export {
-  quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
+  poolTakesSwaps, quoteCurveTrade, quoteDeposit, quoteFirstBuy, quotePoolSwap,
   type CurveQuote, type CurveTrade, type DepositQuote, type PoolQuote, type PoolTrade,
 } from "./quotes";
 export {

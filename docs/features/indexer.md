@@ -255,6 +255,8 @@ What the Meteora rebuild moves (ADR 0031, accepted 2026-12-09):
 
 ## History
 
+- 2026-12-10, issue #10: a second decoder, Meteora's (`apps/api/src/venues/meteora/decode.ts`), for DBC's and DAMM v2's events; it takes a launch, a trade or a Graduation for the platform's only on a config of the registry (`docs/features/config-registry.md`), so a venue's decoder is now handed the database. What the Indexer stores is the same for both venues.
+
 - 2026-09-27, stoker commit 813f007f: the launch backend, with the Helius webhook, the fast path and the Launch's row.
 - 2026-09-27, stoker commit 8a2f9549: trades on the curve indexed, with the trade list and the candles.
 - 2026-09-27, stoker commit 41bb35fa: Graduation indexed, pool trades in the same history, and the alert on a stuck one.

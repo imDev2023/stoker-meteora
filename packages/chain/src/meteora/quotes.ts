@@ -142,6 +142,9 @@ export type PoolTrade = {
   hasReferral?: boolean;
 };
 
+/** Whether a graduated pool takes swaps at this point of the chain's time: it is enabled, and past its activation. */
+export const poolTakesSwaps = (pool: PoolState, currentPoint: BN) => isSwapEnabled(pool, currentPoint);
+
 /** An exact-in swap on a graduated pool, as `poolSwapIx` will send it: the coin is token A, the Quote Asset token B. */
 export function quotePoolSwap(pool: PoolState, t: PoolTrade): PoolQuote {
   if (t.amountIn.lten(0)) throw new Error("a swap needs an amount");

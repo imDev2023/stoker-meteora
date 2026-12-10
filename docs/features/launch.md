@@ -230,6 +230,8 @@ Issue #9 builds the DBC venue in `packages/chain`, #10 launches the first coin o
 
 ## History
 
+- 2026-12-10, issue #10: on a deployment whose `LAUNCH_VENUE` is `meteora` the same endpoint prepares a launch on a DBC config made on first use (`docs/features/config-registry.md`, `docs/features/meteora-api-venue.md`). The prepare endpoint asks the venue for the config before it stores the picture and the metadata, where it asked after; `config` is on every coin the read API answers.
+
 - 2026-09-27: the launch backend, then the launch modes (the First Buy, the airdrop and same-coin retries through drafts and derived mint keys), in stoker's first commits.
 - 2026-10-02, stoker#46 (PR stoker#52): the form offers an airdrop only to wallets the operator allowed, and gains its disclaimer.
 - 2026-10-03, stoker#44 (PR stoker#58): the metadata is signed at prepare time, so the launch transaction names its Arweave address.

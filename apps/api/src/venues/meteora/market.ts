@@ -7,7 +7,8 @@ import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { LAUNCH_SHAPE, rewardTaxFee, steppedTransaction, tradeAccounts, type PreparedTrade } from "@launchpad/chain";
 import {
-  curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolSwapIx, quoteCurveTrade, quotePoolSwap, sqrtPriceToPrice,
+  curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolSwapIx, poolTakesSwaps, quoteCurveTrade, quotePoolSwap,
+  sqrtPriceToPrice,
   type CurveKeys,
 } from "@launchpad/chain/meteora";
 import type { HolderKind, TradeSide } from "@launchpad/contract";
@@ -86,6 +87,7 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol:
     const graduated = graduatedPoolKeys(keys);
     const state = await loadGraduatedPool(connection, graduated.pool);
     if (!state) throw new Error(`launch ${coin.mint} is graduated but has no pool at ${graduated.pool.toBase58()}`);
+    if (!poolTakesSwaps(state, now)) throw new HTTPException(409, { message: "This coin's pool is not open for trading right now. Try again in a few seconds." });
     const fee = graduatedPoolFeeBps(config.migratedPoolFeeBps, state.poolFees.protocolFeePercent);
     return {
       quoteMint: keys.quoteMint,

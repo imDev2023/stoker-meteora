@@ -239,6 +239,8 @@ Each slice that moves a part of this feature updates this record in its own pull
 
 ## History
 
+- 2026-12-10, issue #10: a coin launched on Meteora trades on a DBC curve through the same two endpoints (`apps/api/src/venues/meteora/market.ts`, `docs/features/meteora-api-venue.md`). The slippage rule was proven for DBC on the local chain: a trade's floor is held to what reaches the wallet, a coin's tax already withheld (`tests/backend/src/meteora-tracer.test.ts`). `walletSide` in `apps/api/src/routes/trades.ts` still changes nothing on either venue, since both hand it the wallet-side figure.
+
 - 2026-09-27, stoker#9: trading on the curve built: the builders, the quote and prepare endpoints, the panel on the coin's page; the same day trading took any Quote Asset and its decimals, and the pool after Graduation came behind the same endpoints.
 - 2026-09-28, stoker#19: paying with SOL, through a pluggable route source and the Platform Lookup Table.
 - 2026-09-28, stoker#29: quotes allow for a Quote Asset's transfer fee, and the slippage limit is taken from the wallet-side figure.
