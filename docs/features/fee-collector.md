@@ -149,7 +149,7 @@ All in `tests/backend/src/fee-collector.test.ts` unless another file is named.
 
 ### Repeated figures (hazards)
 
-- The cron `15 * * * *`: `apps/api/wrangler.jsonc:81` and `apps/api/wrangler.jsonc:159` (`"15 * * * *"`), `apps/api/src/index.ts:519` (`feeCollector: "15 * * * *"`), `tools/stack/src/index.ts:300` (`FEE_COLLECTOR_CRON = "15 * * * *"`), and in prose in `docs/agents/run-and-test.md:11` and `docs/agents/traps/backend-tests.md:11`.
+- The cron `15 * * * *`: `apps/api/wrangler.jsonc:81` and `apps/api/wrangler.jsonc:159` (`"15 * * * *"`), `apps/api/src/index.ts:521` (`feeCollector: "15 * * * *"`), `tools/stack/src/index.ts:300` (`FEE_COLLECTOR_CRON = "15 * * * *"`), and in prose in `docs/agents/run-and-test.md:11` and `docs/agents/traps/backend-tests.md:11`.
 - "Every hour" as copy: `apps/web/src/components/StatsDashboard.tsx:263` ("The Fee Collector runs every hour"), `apps/web/src/components/StatsDashboard.tsx:396` ("Fees are collected into the operations wallet every hour"), `apps/web/src/app/(terminal)/fees/page.tsx:70` ("for the treasury every hour"), `apps/web/src/app/(terminal)/fees/page.tsx:340` ("before each hourly collection"), `apps/web/src/app/(terminal)/fees/page.tsx:350` and `apps/web/src/components/CreatorDashboard.tsx:166` ("within about an hour"), and the comment in `apps/api/wrangler.jsonc:79` ("the Fee Collector hourly").
 - Four tokens a sweep transaction: `apps/api/src/fees/collector.ts:152` (`Math.ceil(tokens.length / 4)` and `tokens.slice(i * 4, i * 4 + 4)`) and `apps/api/src/env.ts:402` (`SWEEP_ACCOUNTS_PER_TRANSACTION = 4n`); the float's floor is only right while the two agree.
 - The unswept-revenue sum is written twice, identically: `apps/api/src/fees/collector.ts:130` and `apps/api/src/fees/held.ts:19`.

@@ -303,7 +303,7 @@ There is no switch: remove its call from the `scheduled` handler, or leave unset
 
 Copies of one figure (hazards, none fixed here):
 
-- The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 519, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
+- The five cron expressions: `apps/api/wrangler.jsonc` lines 81 and 159, `apps/api/src/index.ts` line 521, `tools/stack/src/index.ts` lines 298 to 302, the literals in `tests/backend/src/graduation.test.ts` line 55, `tests/backend/src/reward-launch.test.ts` line 125 and `tests/backend/src/marks.test.ts` line 268, and `docs/agents/run-and-test.md` line 11.
 - The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx` line 30, the union in `apps/web/src/lib/api.ts` line 494, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
 - The alert kinds: `packages/db/src/schema.ts` line 340 and `packages/contract/src/index.ts` line 387, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.

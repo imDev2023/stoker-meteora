@@ -215,7 +215,7 @@ Hazards from the traps:
 - Wallets per run, 400: `apps/api/src/rebates/engine.ts:166` `maxWallets = 400` and `apps/api/src/index.ts:395` `c.req.query("maxWallets") ?? 400`.
 - Weeks per run, 8: `apps/api/src/rebates/engine.ts:30` and `apps/api/src/chains/evm/rebates.ts:24`.
 - The Ledger kind: `apps/api/src/rebates/engine.ts:21` `REBATE_KIND = "rebate"`; the literal `"rebate"` again at `apps/api/src/fees/budget.ts:25`, `apps/api/src/fees/budget.ts:33` and `apps/api/src/chains/evm/rebates.ts:204`; `apps/web/src/components/LedgerList.tsx:26`.
-- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:159`, `apps/api/src/index.ts:519` and `tools/stack/src/index.ts:300`, each `15 * * * *`.
+- The cron: `apps/api/wrangler.jsonc:81`, `apps/api/wrangler.jsonc:159`, `apps/api/src/index.ts:521` and `tools/stack/src/index.ts:300`, each `15 * * * *`.
 - The pot arithmetic: `apps/api/src/rebates/engine.ts:119` to `:122` and again at `apps/api/src/chains/evm/rebates.ts:118` to `:121`.
 - Copy that states a duration the code holds as a setting: "A share is announced at least a day ahead" at `apps/web/src/components/VolumeRebates.tsx:55` and "A new share would be announced at least a day ahead" at `apps/web/src/components/VolumeRebates.tsx:127` (the lead is `FEE_CHANGE_LEAD_SECONDS`); "within about an hour of its end" at `apps/web/src/components/VolumeRebates.tsx:84` and `apps/web/src/components/VolumeRebates.tsx:140` (the cron).
 - The test share, 2000: `tests/backend/src/rebates.test.ts:28`, `tests/backend/src/evm-ladder-rebates.test.ts:16` and `tests/ui/src/rewards.spec.ts:105` sit exactly at `TRADER_PROGRAMS_MAX_BPS`, so lowering the ceiling breaks all three.
