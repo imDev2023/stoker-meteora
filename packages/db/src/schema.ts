@@ -383,7 +383,7 @@ export const graduations = pgTable("graduations", {
 export const operatorAlerts = pgTable(
   "operator_alerts",
   {
-    kind: text("kind", { enum: ["graduation_stuck", "reward_tax_unlocked", "job_failed", "reward_round_stalled", "indexer_skipped", "indexer_behind", "keeper_low", "round_root_mismatch"] }).notNull(),
+    kind: text("kind", { enum: ["graduation_stuck", "reward_tax_unlocked", "job_failed", "reward_round_stalled", "indexer_skipped", "indexer_behind", "keeper_low", "round_root_mismatch", "operations_low"] }).notNull(),
     /** What the alert is about, such as a Launch's mint, a job's name or a round's id. */
     subject: text("subject").notNull(),
     message: text("message").notNull(),

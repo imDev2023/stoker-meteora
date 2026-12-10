@@ -1,6 +1,8 @@
 // API keys (#21): the public API is open to read, and a key identifies an integrator, meters its usage and bounds it
 // with a per-minute rate limit. The key itself is shown once and never stored: only its SHA-256 is.
-// A caller without a key is bounded per IP instead (#45), with a tighter limit on the prepare endpoints.
+// A caller without a key is bounded per IP instead (#45), with a tighter limit on the prepare endpoints. Its address is
+// kept only as a hash keyed with a secret (`ANON_RATE_LIMIT_SALT`, stoker-meteora #39): there are few enough addresses
+// that a plain hash of one can be turned back by hashing them all.
 import { Hono, type MiddlewareHandler } from "hono";
 import { and, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { API_KEY_HEADER, API_KEY_RATE_LIMIT_DEFAULT, CreateApiKey, type ApiKeyInfo, type ApiKeyList, type ApiKeyUsage, type IssuedApiKey } from "@launchpad/contract";
@@ -18,9 +20,19 @@ function randomKey() {
   return KEY_PREFIX + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
 }
 
+const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+
 async function sha256(text: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+/**
+ * Who an anonymous caller is to the limiter: `ip:` and 32 hex characters of the HMAC-SHA-256 of its address under the
+ * salt. One address is one caller for as long as the salt stays, and nobody without the salt can say which address.
+ */
+async function anonymousCaller(ip: string, salt: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return `ip:${hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ip))).slice(0, 32)}`;
 }
 
 const minuteOf = (d: Date) => new Date(Math.floor(d.getTime() / 60_000) * 60_000);
@@ -55,7 +67,8 @@ const PREPARE = /\/(prepare|lock\/claim)$/;
 /**
  * Identifies the caller by the key in `x-api-key`, when there is one: an unknown or revoked key is refused, a known
  * one has this minute's request counted and is refused past its limit with 429 and how long to wait.
- * A request without a key is counted against its IP address instead, kept only as a hash: past the anonymous limit,
+ * A request without a key is counted against its IP address instead, kept only as a hash under the limiter's salt
+ * (`anonymousCaller`): past the anonymous limit,
  * or the tighter one for prepare requests, it is refused the same way.
  * The unmetered paths are passed straight on: a key sent there is neither looked up nor counted (it was, and a key
  * past its limit or unknown was refused before the path's own authentication, until stoker-meteora #34).
@@ -69,7 +82,7 @@ export const apiKeyMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     const ip = c.req.header(IP_HEADER);
     if (!ip || c.req.method === "OPTIONS") return next();
     const cfg = c.get("cfg");
-    const caller = `ip:${(await sha256(ip)).slice(0, 32)}`;
+    const caller = await anonymousCaller(ip, cfg.anonRateLimitSalt);
     const limits: [string, number, string][] = [[caller, cfg.anonRateLimitPerMinute, "requests"]];
     if (c.req.method === "POST" && PREPARE.test(c.req.path)) limits.push([`${caller}:prepare`, cfg.anonPrepareRateLimitPerMinute, "prepare requests"]);
     for (const [id, limit, what] of limits) {

@@ -43,6 +43,7 @@ import { evmTradeRoutes } from "./evm/tradeRoutes";
 import { arweaveUrl, metadataDocument, signedItems, signMetadataItems, uploadMetadata } from "./metadata";
 import { refreshQuoteRegistry } from "./quotes/registry";
 import { newLaunchVenue } from "./venues";
+import { watchOperationsWallet } from "./operationsWallet";
 import { lockRewardTaxes } from "./rewardTax";
 import { creatorEarningsRoutes } from "./routes/creatorEarnings";
 import { quotes } from "./routes/quotes";
@@ -517,7 +518,22 @@ function timingSafeEqual(a: string, b: string) {
   return diff === 0;
 }
 
-/** The Cron Triggers in wrangler.jsonc. A run with no cron (a bare GET /__scheduled in tests) does every job. */
+/**
+ * The graduation watch's run. First what the Operations Wallet holds against its floor (stoker-meteora #39): the
+ * watch is the job that spends it on Graduations, so the wallet is read before it is spent, every minute, and a
+ * wallet too short for this run's Graduation has its alert all the same. Then the watch itself.
+ */
+async function graduationWatch(env: Bindings, db: ReturnType<typeof createDb>["db"]) {
+  const cfg = config(env);
+  const operations = operationsKey(env);
+  const operationsWallet = await watchOperationsWallet(db, cfg, operations.publicKey);
+  return { ...(await watchGraduations(db, cfg, operations)), operationsWallet };
+}
+
+/**
+ * The Cron Triggers in wrangler.jsonc, which `pnpm lint` holds to this list (scripts/cron-list.mjs). A run with no
+ * cron (a bare GET /__scheduled in tests) does every job.
+ */
 const CRONS = { graduationWatch: "* * * * *", quoteRegistry: "*/5 * * * *", feeCollector: "15 * * * *", rewardRounds: "*/10 * * * *", burn: "45 * * * *" } as const;
 
 export default {
@@ -539,7 +555,7 @@ export default {
       }
       // Launches that sold out but that Raydium has not migrated, and graduated Reward Launches whose tax is not locked yet.
       if (run(CRONS.graduationWatch)) {
-        await job(runJob(db, "graduation-watch", () => watchGraduations(db, config(env), operationsKey(env)), { exclusive: true }));
+        await job(runJob(db, "graduation-watch", () => graduationWatch(env, db), { exclusive: true }));
         await job(runJob(db, "reward-tax-lock", () => lockRewardTaxes(db, config(env), operationsKey(env)), { exclusive: true }));
         // Permanent metadata for any launch the fast path after indexing did not upload (#44).
         await job(runJob(db, "metadata-upload", () => uploadMetadata(uploadDeps(env, db)), { exclusive: true }));
