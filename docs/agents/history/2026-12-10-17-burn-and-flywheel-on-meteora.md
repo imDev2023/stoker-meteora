@@ -13,6 +13,8 @@ Every transaction of the job is now a pending row of `job_transactions` first (`
 A liquidity addition's pool and position are written with its row, in a new column, `job_transactions.detail` (migration `0045`).
 The test kills a real run: a second API on the same database sends the buy through the Solana RPC stand-in and is stopped once the buy has landed; on `main`'s engine the same test found the spend on chain, nothing on the Ledger and nothing to settle from.
 
+A budget the operator points at `liquidity` adds to a Meteora coin's one locked position and locks the addition in the same transaction, through the addition #15 built (`planLiquidityAdd` of the venue); the Burn's own code did not change for it, and its fees are the pool's own, of which the coin's Creator has a share, where LaunchLab's separate position paid the platform alone.
+
 Two endpoints got their first tests on Meteora: the Platform Token's launch with a mint key the operator chose, and `POST /v1/operator/burn-carries`, which runs only where the stack forks Robinhood Chain.
 Found on the way: a stack process that a signal had ended was waited on for good by a second `stop` (`run` in `tools/stack/src/index.ts`).
 The record is `docs/features/burn-and-flywheel.md`.

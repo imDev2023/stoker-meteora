@@ -48,10 +48,15 @@ A buy that burns (`buyAndBurn`, destination `burn`):
 A buy that adds liquidity (`addLiquidity`, destination `liquidity`):
 
 1. Only for a coin whose Quote Asset is SOL; any other coin is skipped and its share waits.
-2. One transaction, the one a Creator's `liquidity` destination sends (`planLiquidityAdd`): it buys the coin in the pool with about half the SOL, deposits the coins with the matching SOL, and locks the resulting pool position for good with Raydium's lock program, which mints the position's Fee Key to the operations wallet.
-3. It is skipped, with the reason, before Graduation, when the pool is paused or not open, when the amount adds nothing, or while the Platform Lookup Table lacks addresses the addition names (the run adds them and the addition runs later).
-4. A landed addition is two Ledger entries under `burn_liquidity` or `flywheel_liquidity`: the SOL that went into the pool (index 0, to the pool) and the coins (index 1, to the locked position).
-   The Fee Key is recorded in `fee_keys`, so the Fee Collector collects the position's fees as `fee_key` revenue, and the buy is indexed as a trade of the coin.
+2. One transaction, the one a Creator's `liquidity` destination sends, as the coin's venue builds it (`planLiquidityAdd`): it buys the coin in the pool with about half the SOL, deposits the coins with the matching SOL, and locks what it added for good.
+   On LaunchLab the lock is Raydium's lock program, which opens a position of its own and mints the position's Fee Key to the operations wallet.
+   On Meteora the addition joins the coin's one locked position, the one its Graduation made, by `add_liquidity` then `permanent_lock_position` of exactly that much: a coin never has a second position ([locked liquidity additions on Meteora](locked-liquidity-meteora.md), #15 of this repository).
+3. It is skipped, with the reason, before Graduation, when the pool is paused or not open, when the amount adds nothing, and on LaunchLab while the Platform Lookup Table lacks addresses the addition names (the run adds them and the addition runs later).
+4. The transaction is written to `job_transactions` before it is sent, with its pool and its position (`detail`), since a run that settles it later has only that row to go by.
+5. A landed addition is two Ledger entries under `burn_liquidity` or `flywheel_liquidity`: the SOL that went into the pool (index 0, to the pool) and the coins (index 1, to the locked position).
+   The buy is indexed as a trade of the coin.
+6. On LaunchLab the Fee Key is recorded in `fee_keys`, so the Fee Collector collects the position's fees as `fee_key` revenue, the platform's alone.
+   On Meteora there is no new key and no new revenue kind: the position's fees are the pool's own, which the Fee Collector already claims as `pool_fee` and the coin's Creator has a share of ([the Fee Collector](fee-collector.md)).
 
 How each budget is computed is in [the Budget Table](budget-table.md): the row's allotment (its share of the Platform Net collected under each version) less the SOL its Ledger entries show it spent, plus, for the Burn, what the owner carried over from EVM chains.
 
@@ -97,6 +102,7 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 | The Burn's destination | `platform_settings` row `burn_destination` (`DESTINATION_SETTING` in `apps/api/src/burn/liquidity.ts`) | No row is seeded; reads as `burn` | The operator, `PUT /v1/operator/budget-destinations` |
 | The Flywheel's destination | `platform_settings` row `flywheel_destination` | No row is seeded; reads as `burn` | The operator, same endpoint |
 | The allowed destinations | `BUDGET_DESTINATIONS` in `packages/contract/src/burns.ts` | `burn`, `liquidity` | Code |
+| What an addition is, in the rule's words | `POSITION_WORDS` in `apps/api/src/routes/burns.ts`, by `LAUNCH_VENUE` | A position of its own on LaunchLab, the coin's one locked position on Meteora | Code |
 | How many coins the Flywheel picks | `FLYWHEEL_TOP_N`, default literal in `config()` in `apps/api/src/env.ts` | Default 10; `apps/api/wrangler.jsonc` "10" at the top level and on devnet; "3" on the test stack | The operator, by a deploy variable; no lead time |
 | The Flywheel's volume window | SQL literal in `flywheelPicks`, `apps/api/src/burn/engine.ts` | `interval '24 hours'` | Code |
 | Least budget worth a buy | `BURN_MIN_SPEND_LAMPORTS`, default `BURN_MIN_SPEND_DEFAULT_LAMPORTS` in `apps/api/src/env.ts` | Default 10000000 (0.01 SOL); wrangler top level "10000000", devnet "1000000"; test stack "100000" | The operator, by a deploy variable |
@@ -170,6 +176,8 @@ Backend on Meteora, `tests/backend/src/meteora-burn.test.ts` (#17), on a Meteora
 - "buys in the pool after Graduation, and the Flywheel buys the top graduated coins, one of them through the SOL route": the Burn's buy is one DAMM v2 swap; the three picks are ranked by volume, each bought with an equal share, burned and recorded under `flywheel` with its coin; each supply falls by exactly what was burned; the coin paired with USDC is bought in two DAMM v2 swaps in one transaction for exactly its share of SOL, and the wallet's own USDC is not reduced.
 - "settles a run that died between its landed buy and the Ledger, once, and spends nothing twice (#31)": a second API on the same database sends the Burn's buy through the Solana RPC stand-in and is stopped once the buy has landed; the spend is on chain and not on the Ledger, with its row pending; the next run lists it under `settled` as landed and writes its two entries; that run's own buy has only what the dead run left; the two together spent no more than the row had; every coin that left the supply is on the Ledger; the run after it settles nothing and writes nothing more.
 - "closes a transaction that failed or never landed, and leaves a budget alone while one of its transactions may still land": a row whose transaction never landed is closed as expired and one that failed on chain as failed, with no Ledger entry; while a row of the Burn's may still land the Burn buys nothing and says so among the skips, the Flywheel is spent as usual, and with the row gone the Burn buys again.
+- "adds to the coin's one locked position and locks the addition in the same transaction, once the operator points a budget at liquidity": with both budgets at `liquidity` the rule's words say an addition joins the coin's one locked position; the run burns nothing; the pick paired with USDC is skipped with the reason; each of the three additions is one transaction that sends `addLiquidity` then `permanentLockPosition` of exactly what it added; each position's permanently locked liquidity and its pool's rise by exactly that, with nothing free; the position stays the only one on its pool and in `fee_keys`; the two entries are under `burn_liquidity` or `flywheel_liquidity` and the row's spending rises by the SOL that went in, above 95% of the budget; the page counts three additions to two pools; the transaction's row holds its pool and its position.
+- "settles an addition whose run died after it landed, from what was written down with it, once (#31)": the addition is on chain with no Ledger entry and its row pending; the next run settles it as landed with both entries to the pool and the position; the two runs together spend no more than the row had; the run after settles nothing and the page lists the addition once.
 - "spends what the owner carried over from an EVM chain's Burn budget, recorded by POST /v1/operator/burn-carries" (runs only where the stack forks Robinhood Chain, so not in CI): the endpoint answers 401 without the credential and 400 for a figure the Solana transaction did not pay; a carry is one entry on each chain, once however often it is sent; the Burn's row gains exactly the lamports carried; the next run buys the Platform Token with it in its DAMM v2 pool.
 
 Backend, others:
@@ -199,7 +207,7 @@ Promises with no test:
 - The Jupiter route itself: not run by any backend test (the local chain has no Jupiter).
 - A run with a problem fails and raises the operator's alert: not tested for the Burn.
 - The content of the Burns page: not tested, and it has no screenshot.
-- A run that dies between a landed liquidity addition and its Ledger entry: the settlement is the buy's own code path with `recordAddition` in place of `recordBurn`, and has no test of its own.
+- A run that dies between a landed liquidity addition and its Ledger entry on LaunchLab: tested on Meteora alone; the settlement is the same code on both.
 - A send that the node neither refuses nor accepts (a timeout): the row stays pending and the next run settles it, by the same code as a dead run; not tested apart from it.
 
 ## How to change it
@@ -268,7 +276,7 @@ What depends on it:
 What cannot be changed:
 
 - A burn: the coins are destroyed.
-- An addition: the position is locked for good, and its Fee Key is in the operations wallet.
+- An addition: the liquidity is locked for good; on LaunchLab its Fee Key is in the operations wallet, on Meteora it is part of the coin's one position.
 - Ledger entries, which are append-only.
 
 Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/backend-tests.md`, `docs/agents/traps/chain.md`):
@@ -318,6 +326,6 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - `docs/agents/history.md` records that the devnet Burn reads nothing available, because its early October burns were made before stoker#85 and already passed 60% of today's net.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the buy with SOL and the liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); what the Burn and the Flywheel buy, burn, add and record is unchanged.
-- 2026-12-10, #17 with #31: every buy and addition is written to `job_transactions` before it is sent and settled by the next run (`apps/api/src/burn/sent.ts`, migration `0045`); the buy with SOL is built on Meteora, on the DBC curve before Graduation and in the DAMM v2 pool after, through the SOL route for another Quote Asset; a Meteora coin that cannot be bought is skipped with its venue's reason; `tests/backend/src/meteora-burn.test.ts`, with the first tests of the Platform Token's chosen mint key on Meteora and of `POST /v1/operator/burn-carries`.
+- 2026-12-10, #17 with #31: every buy and addition is written to `job_transactions` before it is sent and settled by the next run (`apps/api/src/burn/sent.ts`, migration `0045`); the buy with SOL is built on Meteora, on the DBC curve before Graduation and in the DAMM v2 pool after, through the SOL route for another Quote Asset; a Meteora coin that cannot be bought is skipped with its venue's reason; a budget pointed at `liquidity` adds to a Meteora coin's one locked position, on #15's addition, and the rule's words say so; `tests/backend/src/meteora-burn.test.ts`, with the first tests of the Platform Token's chosen mint key on Meteora and of `POST /v1/operator/burn-carries`.
 - 2026-12-10, #52 (PR #65): a test of a budget waiting under `BURN_MIN_SPEND_LAMPORTS` and spent once past it; and a fix: the buy closed the wallet's coin account whatever it held, so the whole buy failed (`Non-native account can only be closed if its balance is zero`) on every run for any coin the wallet held a unit of, which anyone could bring about for the Platform Token with one transfer. Found when CI dealt `burn.test.ts` into a share behind `earnings-burn.test.ts`, whose coin the Flywheel then picked.
 - 2026-12-10, #40: a `FLYWHEEL_TOP_N` that is no whole number above zero is refused in those words; it was refused as "a whole number of seconds".
