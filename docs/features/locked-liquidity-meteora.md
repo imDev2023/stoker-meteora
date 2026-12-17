@@ -101,7 +101,8 @@ Behind it, `packages/chain/src/meteora/liquidity.ts` is the pure half: `planAddi
 - "adds what an addition left while it is worth the minimum, waits once it is worth less, and goes on when a harvest brings more": the minimum, by name.
 - "keeps its share of every harvest apart before Graduation, and adds it to the coin's one locked position after, selling for USDC in the coin's own pool": a Reward Liquidity share on a pool paired with USDC, to the raw unit, with the Quote Asset's Ledger entry in USDC and the holders' round opened on the rest.
 - "waits while the Quote Registry has no price for USDC, however much is kept, and adds once it has one again": no price, no addition.
-- "a pool paired with SOL: the pot waits for Graduation, then buys the coin and adds to the coin's one locked position, locked in the same transaction", and the same title for USDC: a `liquidity` Destination's pot on a standard coin's pool; on SOL the buy and the deposit are the plan's to the raw unit; on USDC the pot waits while USDC has no price and lands once it has one.
+- The three tests whose titles end "the pot waits for Graduation, then buys the coin and adds to the coin's one locked position, locked in the same transaction": a `liquidity` Destination's pot on a standard coin's pool paired with SOL, on one paired with USDC, and on a Reward Launch's Compounding pool paired with SOL, whose coin withholds its tax from what the buy delivers and from what the deposit sends.
+  On SOL the buy and the deposit are the plan's to the raw unit, the taxed coin's included; on USDC the pot waits while USDC has no price and lands once it has one.
 
 Every landed addition in that file goes through one check: the position and the pool gained exactly the liquidity added, nothing is unlocked or vesting, the transaction holds `addLiquidity` then `permanentLockPosition`, the position is the only one DAMM v2 holds for the pool, and the pool has one row in `fee_keys`.
 
@@ -118,7 +119,6 @@ LaunchLab's additions keep their own tests: `tests/backend/src/reward-liquidity.
 
 - Not tested: an addition that fails on chain because the pool moved past the swap's limit between the plan and the transaction; the limit is in the transaction a test decodes, and nothing moves a pool inside a run.
 - Not tested: an addition left in flight by a run that died, on Meteora by name; the writing down and the settling are venue-neutral code that the LaunchLab files test (`tests/backend/src/liquidity-launch.test.ts`, "adds nothing while an earlier addition may still land, and goes on once it has expired").
-- Not tested: a `liquidity` Destination on a taxed coin's pool, where the buy's coins lose the coin's tax on their way to the rule's account; the plan allows for it and the unit tests plan it.
 - Not tested: an unpriced Quote Asset on LaunchLab, where the same shared check now makes an addition wait.
 - Not tested: a budget of the Burn or the Flywheel sent to `liquidity`, which is issue #17's and calls the same `planLiquidityAdd`.
 

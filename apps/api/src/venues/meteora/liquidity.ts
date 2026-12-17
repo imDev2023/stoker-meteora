@@ -46,11 +46,11 @@ type Addable = {
  * The coin's graduated pool, ready to be added to, or why an addition waits. Everything is read from the chain but the
  * position, which is the one its Graduation made: an NFT minted for that transaction, kept once read (./position).
  */
-async function addable({ db, cfg, connection }: VenueContext, operationsWallet: PublicKey, coin: CoinRef, share: string): Promise<Addable | { waits: string }> {
+async function addable({ db, cfg, connection }: VenueContext, operationsWallet: PublicKey, coin: CoinRef): Promise<Addable | { waits: string }> {
   const loaded = await loadCurve(connection, new PublicKey(coin.pool));
   if (!loaded) throw new Error(`launch ${coin.mint} has no curve account at ${coin.pool}`);
   const { curve, config } = loaded;
-  if (graduationStep(curve) !== "done") return { waits: `waits for Graduation: ${share} is added to the coin's pool, and the curve has none` };
+  if (graduationStep(curve) !== "done") return { waits: "waits for Graduation: the share is added to the coin's pool, and the curve has none" };
   const [row] = await db
     .select({ tokenProgram: quoteAssets.tokenProgram, graduatedPool: graduations.pool, graduation: graduations.signature })
     .from(launches)
@@ -99,7 +99,7 @@ const reservesOf = (state: GraduatedPoolAccount) => ({ coinReserve: state.tokenA
 export async function planLiquidityAdd(ctx: VenueContext, operations: Keypair, pot: CoinRef, amount: bigint): Promise<LiquidityPlan | Skipped> {
   const { connection } = ctx;
   const owner = operations.publicKey;
-  const pool = await addable(ctx, owner, pot, "the share");
+  const pool = await addable(ctx, owner, pot);
   if ("waits" in pool) return { skipped: pool.waits };
   const { keys, state, position } = pool;
   const coin = keys.baseMint;
@@ -198,7 +198,7 @@ export async function planRewardLiquidity(
 ): Promise<RewardLiquidityPlan | { waits: string }> {
   const { connection } = ctx;
   const ops = operations.publicKey;
-  const pool = await addable(ctx, ops, coin, "the share");
+  const pool = await addable(ctx, ops, coin);
   if ("waits" in pool) return pool;
   const { keys, state, position } = pool;
   const unworthy = await waitsOn(coin.quoteMint, worthInQuote(state, kept.coinAccount.amount, kept.quoteAccount.amount));

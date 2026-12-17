@@ -496,11 +496,12 @@ describe("a Creator Earnings Destination of `liquidity` on Meteora", () => {
       const before = await standing(graduated);
       const pool = await poolOf(graduated.pool);
       const earnings = await coinEarnings(coin.mint);
-      const waiting = BigInt(earnings.waiting!);
-      // The Graduation Fee comes out of the pot first, in the run that adds (ADR 0015): its worth in the coin's Quote Asset.
-      const [row] = await api.sql<{ price: string }[]>`select price_sol::text as price from quote_assets where mint = ${quote.toBase58()}`;
-      const fee = BigInt(env().graduationFeeLamports);
-      const feeInQuote = sol ? fee : BigInt(Math.ceil((Number(fee) / 1e9 / Number(row!.price)) * 1e6));
+      // The pot: what was collected for the Creator on this coin, less its Graduation Fee, which the collection after
+      // Graduation withheld out of it (ADR 0015).
+      const pot = BigInt(earnings.waiting!);
+      expect(BigInt(earnings.withheld)).toBe(await graduationFeeWithheld(coin.mint));
+      if (sol) expect(BigInt(earnings.withheld)).toBe(BigInt(env().graduationFeeLamports));
+      expect(pot).toBe(BigInt(earnings.collected) - BigInt(earnings.withheld));
       const run = await job<ForwardSummary>("creator-forward");
       expect(run.rules.problems.filter((p) => p.includes(coin.mint))).toEqual([]);
       expect(mine(run.rules.skipped)).toEqual([]);
@@ -512,13 +513,11 @@ describe("a Creator Earnings Destination of `liquidity` on Meteora", () => {
       expect(bought).toMatchObject({ fee_key: graduated.nftMint.toBase58(), locked_liquidity: graduated.position.toBase58(), market: graduated.pool.toBase58() });
       await expectLocked(buyback!.signature, graduated, before, BigInt(bought!.lp_amount));
       // Never more than the pot: the budget it was sent with, and what it spent of it.
-      const pot = waiting - (await graduationFeeWithheld(coin.mint));
       expect(BigInt(bought!.budget)).toBeLessThanOrEqual(pot);
       expect(BigInt(bought!.spent)).toBeLessThanOrEqual(BigInt(bought!.budget));
       expect(BigInt(bought!.spent) * 100n).toBeGreaterThan(pot * 95n);
       if (sol) {
-        // The pot less the fee is what the addition was planned with: the buy and the deposit are the plan's, to the raw unit.
-        expect(pot).toBe(waiting - feeInQuote);
+        // The pot is what the addition was planned with: the buy and the deposit are the plan's, to the raw unit.
         const plan = planAdditionWithQuote(pool, { amount: bn(pot), held: bn(0n), currentPoint: await chainNow(), tax: rewardTaxFee(taxBps) })!;
         expect(bought).toMatchObject({
           budget: plan.budget.toString(), lp_amount: plan.liquidity.toString(), coins: plan.buy!.coins.toString(), coins_added: plan.coins.added.toString(), quote_added: plan.quote.added.toString(),
