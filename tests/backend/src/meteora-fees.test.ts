@@ -170,6 +170,24 @@ describe("the fee model the read API states for Meteora", () => {
       expect(big(first!.fees.protocol)).toBe((paid * BigInt(METEORA_SHARES.feeShareBps)) / 10_000n);
       expect(big(first!.fees.trading)).toBe(BigInt(c.firstBuy!.fees.platform));
     }), 180_000);
+
+  it("charges a trader 1.25% of a curve buy, as on LaunchLab, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)", () =>
+    api.on(async () => {
+      const c = await coin();
+      const buyer = await fundedWallet(5);
+      const amount = SOL(0.4);
+      const done = await traded(buyer, c.mint, "buy", amount);
+      // Read from the curve's own account after the buy, with no figure of ours in between: what stayed out of the
+      // reserve is the fee the trader was charged, and the fee claimer's part of it is what the platform can claim.
+      const { curve, config } = await curveOnChain(c.curve);
+      const charged = amount - big(curve.poolState.quoteReserve);
+      expect(charged).toBe((amount * 125n) / 10_000n);
+      expect(big(curveClaimsWaiting(curve, config).fees.quote)).toBe((amount * 100n) / 10_000n);
+      expect(big(curve.poolState.protocolQuoteFee)).toBe((amount * 25n) / 10_000n);
+      expect(done.quote.feeBps).toEqual({ raydium: 25, platform: 100, creator: 0 });
+      // And as the read API states it for everyone (`/fees` draws these).
+      expect((await platformInfo()).feeModel.curve).toEqual({ traderBps: 125, venueBps: 25, platformBps: 100, creatorBps: 0 });
+    }), 180_000);
 });
 
 describe("the Fee Collector on Meteora", () => {

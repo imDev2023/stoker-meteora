@@ -78,11 +78,11 @@ describe("a standard coin on Meteora, through the API", () => {
       const quotes = await listQuotes();
       expect(quotes[0]).toMatchObject({ mint: WSOL, launchable: true, graduationTarget: { raw: env().platform.graduationTargetLamports } });
       const p = await platformInfo();
-      // A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Meteora's (ADR 0031).
-      expect(p.platformFeeBps).toBe(80);
+      // A trader pays 1.25% on the curve and after Graduation, a fifth of it Meteora's (ADR 0031, #84).
+      expect(p.platformFeeBps).toBe(100);
       expect(p.creatorFeeBps).toBe(0);
       expect(p.poolCreatorFeeBps).toBe(100);
-      expect(p.raydiumFee).toMatchObject({ curveBps: 20, poolBps: 25 });
+      expect(p.raydiumFee).toMatchObject({ curveBps: 25, poolBps: 25 });
     }));
 
   it("launches with a First Buy on a config made on first use: the launch shape, and every amount the quote's", () =>
@@ -101,7 +101,7 @@ describe("a standard coin on Meteora, through the API", () => {
       expect(bytes).toBeLessThanOrEqual(1232);
       if (process.env.TRACER_REPORT) writeFileSync(process.env.TRACER_REPORT, JSON.stringify({ launchWithFirstBuyBytes: bytes }));
       expect(p.firstBuy).toEqual(asked);
-      expect(asked).toMatchObject({ venue: "curve", side: "buy", amountIn: firstBuy.toString(), completesCurve: false, feeBps: { raydium: 20, platform: 80, creator: 0 } });
+      expect(asked).toMatchObject({ venue: "curve", side: "buy", amountIn: firstBuy.toString(), completesCurve: false, feeBps: { raydium: 25, platform: 100, creator: 0 } });
 
       // The config was made by the platform's wallet for this launch, and is the launch shape at the stack's target.
       const [row] = await registry();
@@ -188,9 +188,9 @@ describe("a standard coin on Meteora, through the API", () => {
       expect(sell.quote).toEqual(sell.asked);
       expect(-sell.coins).toBe(buy.coins / 2n);
       expect(sell.sol).toBe(BigInt(sell.quote.amountOut));
-      // 1% of what the curve paid out, a fifth of it Meteora's.
+      // 1.25% of what the curve paid out, rounded up, a fifth of it Meteora's.
       const paidOut = BigInt(sell.quote.amountOut) + BigInt(sell.quote.fees.raydium) + BigInt(sell.quote.fees.platform);
-      expect(BigInt(sell.quote.fees.raydium) + BigInt(sell.quote.fees.platform)).toBe((paidOut + 99n) / 100n);
+      expect(BigInt(sell.quote.fees.raydium) + BigInt(sell.quote.fees.platform)).toBe((paidOut * 125n + 9_999n) / 10_000n);
       expect(await (await deliverWebhook([buy.signature, sell.signature])).json()).toEqual({ launched: 0, traded: 2, graduated: 0, airdropped: 0 });
       // A replay writes nothing.
       expect(await (await deliverWebhook([coin.launched, buy.signature, sell.signature])).json()).toEqual({ launched: 0, traded: 0, graduated: 0, airdropped: 0 });
