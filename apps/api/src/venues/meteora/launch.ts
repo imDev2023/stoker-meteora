@@ -2,7 +2,7 @@
 // the launch transaction. The curve is a DBC pool on a config of ours (ADR 0031). Whether a pairing can launch, and at
 // which Graduation Target, is ./quotes.
 import { ComputeBudgetProgram, PACKET_DATA_SIZE, PublicKey, TransactionMessage, VersionedTransaction, type Keypair } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { getMint, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { HTTPException } from "hono/http-exception";
 import { LAUNCH_SHAPE, loadLookupTable, tradeAccounts, TransactionTooLargeError } from "@launchpad/chain";
@@ -27,7 +27,17 @@ const isPriced = (b: FirstBuy): b is PricedFirstBuy => "priced" in b;
  */
 export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: LaunchQuote, amount: BN, options: Pick<LaunchOptions, "rewardTaxBps" | "lock">) {
   const built = builtConfig({ target: BigInt(quote.graduationTarget.raw), options: configOptions(cfg, options), ...configDay(cfg) });
-  const q = priceFirstBuy(built, { amountIn: amount, slippageBps: 0, currentPoint: await chainTime(connection) }, quote.tokenProgram);
+  // A Token-2022 Quote Asset's own mint and the epoch, which the curve's arithmetic asks for whatever the mint's
+  // extensions are (a transfer fee would be taken off what is paid in); the SDK refuses to quote such an asset without
+  // them, which answered a launch quote against a tokenized stock with a 500 (found by the UI suite, stoker-meteora #18).
+  const token2022 = quote.tokenProgram.equals(TOKEN_2022_PROGRAM_ID)
+    ? await Promise.all([getMint(connection, quote.mint, "confirmed", TOKEN_2022_PROGRAM_ID), connection.getEpochInfo("confirmed")])
+    : null;
+  const q = priceFirstBuy(
+    built,
+    { amountIn: amount, slippageBps: 0, currentPoint: await chainTime(connection), ...(token2022 ? { quoteMint: token2022[0], currentEpoch: token2022[1].epoch } : {}) },
+    quote.tokenProgram,
+  );
   const fee = curveFeeBps(built.params.poolFees.baseFee.cliffFeeNumerator);
   const rewardTaxBps = built.transferFee?.transferFeeBasisPoints ?? 0;
   const start = sqrtPriceToPrice(built.params.sqrtStartPrice, LAUNCH_SHAPE.decimals, quote.decimals);

@@ -188,7 +188,11 @@ test.describe("a lock the API refuses", () => {
   });
 });
 
-/** The page's next reads of a coin's lock, answered with the chain's own answer a moment after the lock's release: every coin unlocked and claimable. */
+/**
+ * The page's next reads of a coin's lock, answered with the chain's own answer a moment after the lock's release: every
+ * coin unlocked and claimable. The page reads its lock on a timer, so a read can be under way when the test ends: a
+ * test that calls this ends with `page.unrouteAll({ behavior: "ignoreErrors" })`, which lets that one go.
+ */
 async function released(page: Page, mint: string) {
   await page.route(`**/v1/launches/${mint}/lock`, async (route) => {
     const response = await route.fetch();
@@ -237,6 +241,7 @@ test("the coin page's mark reads at each of the lock's three stages, and another
   await openTrust(page);
   await expect(trustPanel(page)).toContainText(/The Creator's 20% has all unlocked, since \w{3} \d{1,2}, \d{4}/);
   await expect(claimCard(page)).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test.describe("the Creator's own card", () => {
@@ -271,6 +276,7 @@ test.describe("the Creator's own card", () => {
     expect((await asked).status()).toBe(409);
     await expect(card.getByRole("alert")).toContainText(/unlock/i);
     expect(wallet.requests).toHaveLength(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
 

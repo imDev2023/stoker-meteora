@@ -1,7 +1,7 @@
 // Asset Pairing in the web app: choosing a Quote Asset from the form's rows and its picker, launching against it at the exact Graduation Target, being refused
 // one without a price, and trading a coin paired with something other than SOL.
 import type { Page } from "@playwright/test";
-import { PreparedLaunch } from "@launchpad/contract";
+import { PlatformInfo, PreparedLaunch } from "@launchpad/contract";
 import { QUOTES, coinImage, expect, fundQuote, fundedKeypair, launchViaApi, listLaunches, test } from "./fixtures";
 import { chooseQuote, expectChosen, openPicker, pairRows, signButton, signing } from "./launchPage";
 import { connectTestWallet } from "./wallet";
@@ -43,9 +43,10 @@ test("the Quote Asset chooser finds assets by kind, ticker, name or mint, and sh
   await expect(cards(page).first()).toHaveAccessibleName(/^SOL\b/);
   await expect(card(page, "USDC")).toHaveAccessibleName(/graduates at 150 USDC/);
   await expect(card(page, "JTO")).toHaveAccessibleName(/graduates at 60 JTO/);
-  // The Token-2022 quote with a 1% transfer fee is launchable like any other, at 150 USD of it (1 USD each).
-  await expect(card(page, "TAXQ")).toBeEnabled();
-  await expect(card(page, "TAXQ")).toHaveAccessibleName(/graduates at 150 TAXQ/);
+  // The Token-2022 quote with a 1% transfer fee is listed and cannot be chosen: Meteora's curve takes such a mint only
+  // with its approval, which it has not given (#71), and the card says so.
+  await expect(card(page, "TAXQ")).toBeDisabled();
+  await expect(card(page, "TAXQ")).toHaveAccessibleName(/TAXQ is a Token-2022 asset whose features Meteora has to approve before a coin can be paired with it, and it hasn't yet\./);
   await expect(card(page, "BULLWHALE")).toBeDisabled();
   await expect(card(page, "BULLWHALE")).toHaveAccessibleName(/No reliable price for BULLWHALE yet, so its Graduation Target can't be set\./);
   await expect(cards(page).last()).toHaveAccessibleName(/^BULLWHALE\b/);
@@ -129,7 +130,7 @@ test("a Quote Asset that lost its price by launch time is refused with the reaso
   expect(await listLaunches()).toHaveLength(before.length);
 });
 
-test("a trader buys and sells a USDC-paired coin in USDC", async ({ page, wallet }) => {
+test("a trader buys and sells a USDC-paired coin in USDC", async ({ page, wallet, stack }) => {
   const mint = await launchViaApi(await fundedKeypair(), { name: "Dollar Pair", symbol: "DLRP", quote: "USDC" });
   await fundQuote(wallet.keypair.publicKey, "USDC", 50_000_000n);
   await page.goto(`/coin/${mint}`);
@@ -143,8 +144,10 @@ test("a trader buys and sells a USDC-paired coin in USDC", async ({ page, wallet
   await expect(panel.getByText("Paid in USDC, fees included.")).toBeVisible();
   for (const preset of ["15 USDC", "75 USDC", "150 USDC"]) await expect(panel.getByRole("button", { name: preset })).toBeVisible();
   await panel.getByRole("button", { name: "15 USDC" }).click();
-  // 1.25% of 15 USDC: 0.0375 to Raydium and 0.15 as the Platform Fee.
-  await expect(panel.getByRole("definition").filter({ hasText: /^0\.1875 USDC$/ })).toBeVisible();
+  // The curve's one fee on 15 USDC, as the API states it for the venue (`feeModel`): Meteora's part and the Platform Fee together.
+  const { curve } = PlatformInfo.parse(await (await fetch(`${stack.apiUrl}/v1/platform`)).json()).feeModel;
+  const fee = (15_000_000 * curve.traderBps) / 10_000 / 1e6;
+  await expect(panel.getByRole("definition").filter({ hasText: new RegExp(`^${String(fee).replace(".", "\\.")} USDC$`) })).toBeVisible();
   await panel.getByRole("button", { name: "Review buy" }).click();
   const buyReview = panel.getByRole("region", { name: "Review your trade" });
   await expect(buyReview).toContainText(/^Your wallet pays 15 USDC and 0\.\d+ SOL in network fees and any account rent\./);
@@ -153,7 +156,7 @@ test("a trader buys and sells a USDC-paired coin in USDC", async ({ page, wallet
   await expect(panel.getByRole("status")).toHaveText(/^Bought [\d,]+ DLRP\. View transaction$/);
   await expect(panel.getByText("Balance 35 USDC")).toBeVisible();
   // Fees stay out of what the curve raised.
-  await expect(page.getByText("14.8125 of 150 USDC raised")).toBeVisible();
+  await expect(page.getByText(`${15 - fee} of 150 USDC raised`)).toBeVisible();
   const history = page.getByRole("region", { name: "Trades" }).getByRole("table");
   await expect(history.getByRole("columnheader", { name: "USDC" })).toBeVisible();
   await expect(history.getByRole("row").nth(1).getByRole("cell").nth(2)).toHaveText("15");
@@ -170,7 +173,9 @@ test("a trader buys and sells a USDC-paired coin in USDC", async ({ page, wallet
   await expect(history.getByRole("row")).toHaveCount(3);
   await expect(history.getByRole("row").nth(1).getByRole("cell").nth(0)).toHaveText("Sell");
   expect(wallet.requests).toHaveLength(2);
-  // A round trip costs the 1.25% fees each way, in USDC; the network fees were paid in SOL.
+  // A round trip costs the curve's fee each way, in USDC: about twice the fee on 15 USDC; the network fees were paid in SOL.
   await panel.getByRole("button", { name: "Buy", exact: true }).click();
-  await expect(panel.getByText(/^Balance 49\.6\d* USDC$/)).toBeVisible();
+  const lost = async () => 50 - Number(/[\d.]+/.exec((await panel.getByText(/^Balance [\d.]+ USDC$/).textContent())!)![0]);
+  await expect.poll(lost).toBeGreaterThan(2 * fee * 0.95);
+  expect(await lost()).toBeLessThan(2 * fee * 1.05);
 });

@@ -1,9 +1,12 @@
 // What the devnet rehearsal showed on 2026-11-17 (#221), each as a visitor met it. On a coin with a tax (a Reward Launch,
 // a Liquidity Launch) the trade panel's result names the coins that reached or left the wallet, and the About's First
-// Buy is the share the launch summary promised: the curve's own amounts, which the trades table goes on showing, are
-// larger on a buy and smaller on a sell by the tax. A board card whose tag takes two lines keeps its lines level with
-// the cards beside it. And a sell preset never reads a balance from before the trade that has just landed.
+// Buy is the share the launch summary promised. On LaunchLab the indexed amounts were the curve's own, larger on a buy
+// and smaller on a sell by the tax; on Meteora, where the suite's coins live since stoker-meteora #18, the venue's own
+// event names the wallet's amounts, and the page must not take the tax off them a second time. A board card whose tag
+// takes two lines keeps its lines level with the cards beside it. And a sell preset never reads a balance from before
+// the trade that has just landed.
 import type { Page } from "@playwright/test";
+import { Connection } from "@solana/web3.js";
 import { TradeList } from "@launchpad/contract";
 import {
   coinBalance, expect, expectHydrated, expectNoHorizontalOverflow, fundedKeypair, launchViaApi, LIQUIDITY_LAUNCH, SCHEME_COOKIE, stackEnv, test, tradeViaApi,
@@ -42,7 +45,7 @@ async function trade(page: Page, side: "buy" | "sell", symbol: string) {
   return (await result.locator(".mono").textContent())!;
 }
 
-/** The coin's indexed trades, newest first: the curve's amounts. */
+/** The coin's indexed trades, newest first. */
 async function tradesOf(mint: string) {
   const res = await fetch(`${stackEnv().apiUrl}/v1/launches/${mint}/trades`);
   if (!res.ok) throw new Error(`reading the trades of ${mint} failed: ${res.status} ${await res.text()}`);
@@ -66,10 +69,10 @@ for (const coin of TAXED) {
     const held = await coinBalance(owner, mint);
     expect(held).toBeGreaterThan(0n);
     expect(bought).toBe(whole(held));
-    // The curve gave more than arrived, and the trades table goes on showing that.
+    // The trade as indexed says the same: Meteora's own event names what reached the wallet, the tax already withheld
+    // (LaunchLab's named the curve's amount, which was more).
     const [buy] = await tradesOf(mint);
-    expect(BigInt(buy!.baseAmount)).toBeGreaterThan(held);
-    expect(whole(BigInt(buy!.baseAmount))).not.toBe(bought);
+    expect(BigInt(buy!.baseAmount)).toBe(held);
 
     // A sell of half: the wallet sends half of what it holds, and the curve receives that less the tax.
     await panel(page).getByRole("group", { name: "Buy or sell" }).getByRole("button", { name: "Sell" }).click();
@@ -81,8 +84,7 @@ for (const coin of TAXED) {
     expect(sold).toBe(whole(left));
     const [sell] = await tradesOf(mint);
     expect(sell!.side).toBe("sell");
-    expect(BigInt(sell!.baseAmount)).toBeLessThan(left);
-    expect(whole(BigInt(sell!.baseAmount))).not.toBe(sold);
+    expect(BigInt(sell!.baseAmount)).toBe(left);
   });
 }
 
@@ -106,9 +108,10 @@ test("the About's First Buy on a Reward Launch is the share the launch summary p
   await expect(fact(page, "First Buy")).toHaveText(`${share} of the supply, bought by the Creator at launch`);
   await page.getByRole("button", { name: /^Before you buy:/ }).click();
   await expect(page.getByRole("region", { name: "Before you buy" }).getByText(new RegExp(`^First Buy at launch: ${share!.replace(".", "\\.")}\\. `))).toBeVisible();
-  // The curve's own figure, which the page showed before, is larger by the tax.
+  // The indexed First Buy is the wallet's own figure on Meteora, so nothing is taken off it again: the page once showed
+  // a share smaller by the tax, taken off twice (#18).
   const [first] = await tradesOf(mint);
-  expect(BigInt(first!.baseAmount)).toBeGreaterThan(await coinBalance(wallet.keypair.publicKey, mint));
+  expect(BigInt(first!.baseAmount)).toBe(await coinBalance(wallet.keypair.publicKey, mint));
 });
 
 /** The looks a baseline is kept in. */
@@ -208,6 +211,12 @@ test("a sell preset pressed as soon as a trade's result shows reads the balance 
   await panel(page).getByRole("button", { name: "Review sell" }).click();
   expect(last).not.toBeNull();
   stale = last;
+  // The stale answer is from a slot before the trade's, as a lagging node's is. On Surfpool, where the Mac's chain runs
+  // when the validator cannot run Meteora's programs, a transaction executes in the slot that is open as it arrives, so
+  // one signed within the same 400 ms as that read would land in the read's own slot: wait for the chain to move on.
+  const readAt = (stale as { context: { slot: number } }).context.slot;
+  const chain = new Connection(stackEnv().rpcUrl, "confirmed");
+  await expect.poll(() => chain.getSlot("confirmed"), { intervals: [100] }).toBeGreaterThan(readAt);
   lagging = 2;
   await review(page).getByRole("button", { name: "Sign and sell" }).click();
   await expect(panel(page).getByRole("status")).toHaveText(/^Sold [\d,]+ FRSH\. View transaction$/);

@@ -134,20 +134,22 @@ test.describe("on a phone-width window", () => {
     await page.goto("/launch");
     await expectHydrated(page);
     await connectWallet(page);
-    // Everything the form can show at once: a ticker for the button, the four links behind "More links", a Reward
-    // Launch's tax, burn and liquidity steps, and a Creator Lock's size, time and unlock.
+    // The most the form can show at once: a ticker for the button, the four links behind "More links", and a Reward
+    // Launch's tax, burn and liquidity steps, which are more controls than a standard coin's Creator Lock steps.
     await page.getByLabel("Name").fill("Tab Bar Focus");
     await page.getByLabel("Ticker").fill("TABS");
     await page.getByRole("button", { name: /^More links/ }).click();
     await page.getByRole("radiogroup", { name: "Launch type" }).getByRole("radio", { name: "Reward Launch, paid in the coin" }).check();
-    await page.getByRole("radiogroup", { name: "Creator Lock" }).getByRole("radio", { name: /^Lock coins for yourself/ }).check();
+    // A Reward Launch has no Creator Lock on Meteora, so its section is one sentence and holds no control (#18).
+    await expect(page.getByRole("region", { name: "Creator Lock" })).toContainText("A Reward Launch has no Creator Lock");
     await expect(signButton(page)).toHaveText(/^Stoke TABS/);
 
     const forwards = await tabThrough(page, "Tab");
     // The walk met the controls the tab bar stood over on the rehearsal (#224), and the rest of the form with them.
     const met = forwards.filter((s) => s.inMain).map((s) => s.name);
-    for (const control of [/^button 25%/, /^button All at once/, /^input TikTok/, /^button Stoke TABS/]) expect(met.some((name) => control.test(name)), `${control} was tabbed to`).toBe(true);
-    expect(met.length).toBeGreaterThan(40);
+    for (const control of [/^button 25%/, /^button 5%/, /^input TikTok/, /^button Stoke TABS/]) expect(met.some((name) => control.test(name)), `${control} was tabbed to`).toBe(true);
+    // Over forty until the form's Creator Lock gave way to one sentence on a taxed coin (#18); thirty-one since.
+    expect(met.length).toBeGreaterThan(25);
     expect(covered(forwards), "tabbing forwards").toEqual([]);
     expect(covered(await tabThrough(page, "Shift+Tab")), "tabbing backwards").toEqual([]);
     expect(covered(await focusEach(page)), "each control focused on its own").toEqual([]);

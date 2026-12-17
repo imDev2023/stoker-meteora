@@ -204,7 +204,7 @@ Nothing under `apps/api/src/copies/` reads LaunchLab: the check reads the `launc
 What is LaunchLab's is around it: `indexLaunch` in `apps/api/src/indexer.ts` takes the name, ticker, Creator and block time from LaunchLab's decoded pool creation, so slice #16 (the Indexer on DBC) must keep the same call, with `window` false, when a DBC pool lands.
 ADR 0012's "a pool created on our PlatformConfig without our API" becomes a pool created on a config of ours by calling DBC directly, and the second case of `tests/backend/src/copies.test.ts`, which builds LaunchLab's `initializeV2Ix` by hand, must be rewritten for it before LaunchLab leaves (#19).
 Solana's prepare in `apps/api/src/index.ts` checks before any chain is read, so the slices that move prepare keep that order.
-Slice #18 (the site): the verdicts and the "Copy protection" row name no venue, but `apps/web/src/components/CoinFacts.tsx` and `apps/web/src/components/LaunchForm.tsx`, which hold them, name Raydium in other rows, so that slice edits around them.
+Slice #18 (the site) left the verdicts and the "Copy protection" row as they were, since they name no venue, and took two dead things out of `apps/web/src/components/CopyCheck.tsx` (#37): the unused `windowWords`, and the `protectionSeconds` the hook answered to nobody. The API still answers `protectionSeconds`.
 
 ## History
 

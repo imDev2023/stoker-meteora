@@ -39,6 +39,12 @@ export type VenueWords = {
   moving: string;
   /** What the trade panel's fee line is called, on the curve and in the pool. */
   feeLine: { curve: string; pool: string };
+  /**
+   * What the coin amount of an indexed curve trade is on a coin with a tax: the `curve`'s own (LaunchLab's event, so a
+   * buy delivered less than it and the tax is still to be taken off), or what reached or left the `wallet` (Meteora's
+   * event, the tax already withheld).
+   */
+  curveAmounts: "curve" | "wallet";
   /** What a pool's sell pays the pool's own fee in: the coins going in (CPMM), or the Quote Asset like every other fee (DAMM v2). */
   poolSellFeeIn: "coin" | "quote";
   /** What the platform collects after Graduation, in a Creator's words, after "where the platform collects". */
@@ -85,6 +91,7 @@ export const VENUES: Record<LaunchVenue, VenueWords> = {
     tradingPaused: "Trading pauses while the coin moves to its Meteora pool, and opens here again within about a minute.",
     moving: "The curve sold out; the coin is moving to its Meteora pool.",
     feeLine: { curve: "Meteora's fee and the Platform Fee", pool: "Meteora's pool fee and the platform's" },
+    curveAmounts: "wallet",
     poolSellFeeIn: "quote",
     poolEarnings: "the fees its locked liquidity earns",
     revenue: {
@@ -122,6 +129,7 @@ export const VENUES: Record<LaunchVenue, VenueWords> = {
     tradingPaused: "Trading pauses while Raydium moves the coin to its pool, and opens here again in a few seconds.",
     moving: "The curve sold out; Raydium is moving the coin to its pool.",
     feeLine: { curve: "Raydium's fee and the Platform Fee", pool: "Raydium's pool fees and the platform's" },
+    curveAmounts: "curve",
     poolSellFeeIn: "coin",
     poolEarnings: "the pool's creator fee",
     revenue: {

@@ -22,6 +22,7 @@ The operator can rely on four things.
   The API never holds the admin key: it hands back an unsigned transaction.
 
 The page `/operator` shows the overview ("At a glance"), the open alerts, the latest run of each job with seven "run now" buttons, the fee-change form and list, the API keys and the region gates table.
+Since #18 it also lists the launch configs the platform has made (`GET /v1/operator/configs`, a card shown once there is one), and where new coins launch on Meteora the fee-change card is one sentence in place of the form: a fee there is each launch config's, fixed when it is made, so there is no transaction to announce and prepare (`adminSetsFees` in `apps/web/src/lib/venue.ts`).
 It is `noindex`, disallowed in `robots.txt`, left out of the sitemap and linked from no public page.
 
 ### The Cron Trigger
@@ -387,3 +388,4 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.
 - 2026-12-10, issue #16: `keeper_low` is raised for `solana` too, by the graduation watch, while the Operations Wallet is under `KEEPER_MIN_LAMPORTS`; `POST /v1/operator/indexer/replay` takes a Solana signature; the `graduation-watch` job's summary carries what the Indexer's poll read (`followed`, `unread`) and the keeper's balance (`keeper`), and its run fails, after doing everything else, when a step of it did.
 - 2026-12-10, #11: `GET /v1/operator/configs` lists the launch configs the platform made on Meteora, each with its asset, options, target, age, cost and whether it is still offered; the reference's operator section names it. A Quote Registry refresh that gets no SOL price fails, so it raises `job_failed` for `quote-registry` (`docs/features/quote-assets.md`). The `/operator` page does not show the list yet.
+- 2026-12-17, #18: the `/operator` page lists the launch configs and, on a venue whose fees are each config's, says so in place of the fee-change form. Neither card has a UI test.

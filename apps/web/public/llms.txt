@@ -14,7 +14,7 @@ This file states what the project is and what can be checked. It makes no claim 
 - Liquidity is locked at graduation, as one position nobody can ever withdraw. The platform earns that position's trading fees, not the liquidity.
 - Copy Protection: for a window after a coin launches, nobody else may launch a coin with its name, ticker or image; afterwards a copy is labeled as one.
 - Quote Risk Labels: what an asset's issuer can do (freeze wallets, tax transfers) is shown on every pair.
-- The source is public: https://github.com/imDev2023/stoker
+- The source is public: https://github.com/imDev2023/stoker-meteora
 - The API is documented on the site at `/api` and answers without a key.
 
 ## Pages

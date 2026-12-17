@@ -218,7 +218,7 @@ A new local route pool: add its Quote Asset and the SOL it holds to `LOCAL_SOL_R
 
 A new refusal or a changed sentence: `apps/api/src/routes/trades.ts`; `tests/backend/src/pay-with-sol.test.ts` and `tests/ui/src/pay-with-sol.spec.ts` hold two of the sentences word for word.
 
-The error codes the panel reads: `SLIPPAGE_CODES` in `apps/web/src/components/TradePanel.tsx` repeats LaunchLab's 6004, CPMM's 6005 and Jupiter's 6001, since the site may not import the chain package (ADR 0003); a new venue's code goes there.
+The error codes the panel reads: `slippageCodes` in `apps/web/src/lib/venue.ts` repeats each venue's own (DBC's and DAMM v2's 6002, LaunchLab's 6004 and CPMM's 6005), and `ROUTE_SLIPPAGE_CODES` in `apps/web/src/components/TradePanel.tsx` a SOL route's (CPMM's 6005, DAMM v2's 6002 and Jupiter's 6001), since the site may not import the chain package (ADR 0003); a new venue's code goes into its entry of `VENUES` (#18).
 
 What depends on this feature:
 
@@ -256,3 +256,4 @@ Each slice that moves a part of this feature updates this record in its own pull
 - 2026-11-28, stoker#253 (PR stoker#288): the two endpoints hand a coin on an EVM chain to its own code.
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: where a coin trades moved behind the venue seam (`Venue.tradeMarket`, LaunchLab's in `apps/api/src/venues/launchlab/market.ts`), and the local SOL route became a venue's own; nothing a trader sees changed.
+- 2026-12-17, #18: the trade panel takes its venue's words and facts from `apps/web/src/lib/venue.ts`: the fee line's name, the pool's name, the paused sentence, the slippage codes, and that a Meteora pool's sell pays every fee in the Quote Asset; a referral the venue pays is not named as one of the trader's fees.

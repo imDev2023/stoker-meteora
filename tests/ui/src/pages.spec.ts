@@ -125,7 +125,7 @@ test("on a phone the tab bar carries the launch with its name and the account sh
 });
 
 // The Fees page (owner, 2026-10-30): the one place the site shows a fee figure, every one of them read from the API.
-test("the Fees page lists every fee from the platform facts, Meteora's part of each among them, and the landing's footer leads to it", async ({ page, stack }) => {
+test("the Fees page lists every fee from the platform facts, and the landing's footer leads to it", async ({ page, stack }) => {
   const platform = PlatformInfo.parse(await (await fetch(`${stack.apiUrl}/v1/platform`)).json());
   const { feeModel: fm, schedule } = platform;
   // The stack's new launches are on Meteora (ADR 0031), so these are its figures, read from the launch configs.
