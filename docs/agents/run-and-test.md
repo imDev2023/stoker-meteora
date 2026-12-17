@@ -35,6 +35,8 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
 - When devnet redeploys a program nothing is to be done by hand: the next start of any chain fetches it.
   If a suite fails right after such a line, the program changed under the code, on devnet as on the local chain: read Meteora's changelog and the knowledge base, move the SDK and the code, and if DBC now stores a config differently record `tests/backend/src/fixtures/dbc-standard-config.json` again from a config made on the new program.
   The cache holds one version, so the old program cannot be brought back; CI has no cache at all, and each of its five shares fetches on every run.
+- Devnet's programs can move ahead of the validator a machine has (#82, 2026-12-17: DAMM v2 redeployed as SBPF v3, which `solana-test-validator` 2.2.20 loads and will not run).
+  A chain started without `LOCALNET_RUNTIME` finds that out at its start and runs on Surfpool instead, saying so in one line; with `LOCALNET_RUNTIME=solana-test-validator` it fails with the reason, and a newer Agave brings the validator back.
 - The programs run the same on both runtimes: the spike's whole flow (46 transactions: configs, launches, trades, the tax, `create_locker`, `migration_damm_v2`, additions to a locked position) passed on `solana-test-validator` and on Surfpool on 2026-12-10 (#8).
   Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), so it needs no file at all; the cache is kept because it is what starts a chain offline.
 
