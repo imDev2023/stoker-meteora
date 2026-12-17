@@ -1,4 +1,4 @@
-# 2026-12-10: the Burn and the Flywheel buy on Meteora, and write every transaction down before sending it (#17 with #31, lane `fees`)
+# 2026-12-17: the Burn and the Flywheel buy on Meteora, and write every transaction down before sending it (#17 with #31, lane `fees`)
 
 On an API whose `LAUNCH_VENUE` is `meteora` the Burn buys the Platform Token on its DBC curve before Graduation and in its DAMM v2 pool after, and the Flywheel buys the top graduated coins there, each by the venue's own exact-out swap, with the burn in the same transaction.
 A coin paired with another Quote Asset is bought behind the SOL route, the local chain's DAMM v2 pools standing where Jupiter does on mainnet.

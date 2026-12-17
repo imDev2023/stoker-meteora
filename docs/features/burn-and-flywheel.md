@@ -88,7 +88,7 @@ A chain's `burn` row builds up at its Admin's address until the owner carries it
 - Who chose the 1% slippage allowance is not stated in the ADR.
 - EVM: ADR 0030 (the Platform Token lives on Solana only; an EVM chain's Burn budget is carried by the owner).
 - On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09): the budgets are unchanged; issue #17 of this repository moved the buys to a coin's DBC curve or DAMM v2 pool, and a `liquidity` destination adds to a SOL-paired coin's one locked position.
-- Buying on the curve before Graduation is issue #17's own criterion ("buy DBC coins before and after Graduation"), where ADR 0006 says "always in the coin's own graduated pool"; the note of 2026-12-10 under ADR 0006 records it.
+- Buying on the curve before Graduation is issue #17's own criterion ("buy DBC coins before and after Graduation"), where ADR 0006 says "always in the coin's own graduated pool"; the note of 2026-12-17 under ADR 0006 records it.
   Keeping the Flywheel's picks to graduated coins on Meteora too is the building session's call, the owner's to overrule: the published rule is ADR 0006's and nothing in ADR 0031 changes it.
 - Writing each transaction down before it is sent is issue #31 of this repository, triaged into #17 by the main session on 2026-12-10.
   Skipping a budget while one of its transactions may still land is the building session's call: the alternative, waiting inside the run, can outlast a Worker.
@@ -258,7 +258,7 @@ Change how a dead run is settled:
 
 1. `apps/api/src/burn/sent.ts` is the whole of it: `sendWritten` for a run's own transaction, `settleSpends` for an earlier run's.
 2. A new kind of transaction of this job (a third destination, say) needs a purpose in `SpendPurpose` and a branch in `recordSpend` in `apps/api/src/burn/engine.ts`, or a landed one of an earlier run cannot be put on the Ledger.
-3. Rows written before 2026-12-10 do not exist: a run that died before then left nothing to settle.
+3. Rows written before #17 landed (2026-12-17) do not exist: a run that died before then left nothing to settle.
 
 Switch it off:
 
@@ -326,6 +326,6 @@ Hazards from the traps (`docs/agents/traps/api-jobs.md`, `docs/agents/traps/back
 - `docs/agents/history.md` records that the devnet Burn reads nothing available, because its early October burns were made before stoker#85 and already passed 60% of today's net.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the buy with SOL and the liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); what the Burn and the Flywheel buy, burn, add and record is unchanged.
-- 2026-12-10, #17 with #31: every buy and addition is written to `job_transactions` before it is sent and settled by the next run (`apps/api/src/burn/sent.ts`, migration `0045`); the buy with SOL is built on Meteora, on the DBC curve before Graduation and in the DAMM v2 pool after, through the SOL route for another Quote Asset; a Meteora coin that cannot be bought is skipped with its venue's reason; a budget pointed at `liquidity` adds to a Meteora coin's one locked position, on #15's addition, and the rule's words say so; `tests/backend/src/meteora-burn.test.ts`, with the first tests of the Platform Token's chosen mint key on Meteora and of `POST /v1/operator/burn-carries`.
+- 2026-12-17, #17 with #31: every buy and addition is written to `job_transactions` before it is sent and settled by the next run (`apps/api/src/burn/sent.ts`, migration `0045`); the buy with SOL is built on Meteora, on the DBC curve before Graduation and in the DAMM v2 pool after, through the SOL route for another Quote Asset; a Meteora coin that cannot be bought is skipped with its venue's reason; a budget pointed at `liquidity` adds to a Meteora coin's one locked position, on #15's addition, and the rule's words say so; `tests/backend/src/meteora-burn.test.ts`, with the first tests of the Platform Token's chosen mint key on Meteora and of `POST /v1/operator/burn-carries`.
 - 2026-12-10, #52 (PR #65): a test of a budget waiting under `BURN_MIN_SPEND_LAMPORTS` and spent once past it; and a fix: the buy closed the wallet's coin account whatever it held, so the whole buy failed (`Non-native account can only be closed if its balance is zero`) on every run for any coin the wallet held a unit of, which anyone could bring about for the Platform Token with one transfer. Found when CI dealt `burn.test.ts` into a share behind `earnings-burn.test.ts`, whose coin the Flywheel then picked.
 - 2026-12-10, #40: a `FLYWHEEL_TOP_N` that is no whole number above zero is refused in those words; it was refused as "a whole number of seconds".
