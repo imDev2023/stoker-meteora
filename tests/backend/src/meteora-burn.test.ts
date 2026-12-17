@@ -3,12 +3,16 @@
 // Graduation and in its DAMM v2 pool after, the Flywheel buys the top graduated coins, one of them paired with another
 // Quote Asset through the SOL route, and every buy and burn is on the Ledger as on LaunchLab. A run that dies between a
 // landed transaction and its Ledger entry is settled by the next run, once (#31), and an EVM chain's Burn budget the
-// owner carried over is the Burn's to spend here.
+// owner carried over is the Burn's to spend here. Pointed at `liquidity`, a budget adds what it buys to the coin's one
+// locked position and locks the addition in the same transaction (on #15's addition).
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Keypair, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, getMint, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { WSOL_MINT } from "@launchpad/chain";
-import { decodeCurve, decodeMeteoraTransaction, graduationStep, meteoraPdas } from "@launchpad/chain/meteora";
+import {
+  METEORA, decodeCurve, decodeGraduatedPool, decodeLockedAddition, decodeMeteoraTransaction, decodePosition, graduationStep, meteoraInstructionName, meteoraPdas,
+  type MeteoraGraduation,
+} from "@launchpad/chain/meteora";
 import { BurnsPage, ChosenMintKeys, LedgerPage, PreparedLaunch, type JobRun, type LedgerEntry } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import { SOL, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, rawTransaction, signAndSend, tokenBalance, trade, trades } from "./client";
@@ -118,6 +122,76 @@ const tradedOn = async (signature: string) => [...new Set(decodeMeteoraTransacti
 const burnEntries = (kind: "burn" | "flywheel", mint: string, bought: Bought) => [
   { kind, index: 0, asset: { mint: WSOL, decimals: 9 }, amount: bought.lamports, source: ops().toBase58(), destination: mint, launch: kind === "flywheel" ? { mint } : null },
   { kind, index: 1, asset: { mint, decimals: 6 }, amount: bought.amount, source: ops().toBase58(), destination: BURNED, launch: kind === "flywheel" ? { mint } : null },
+];
+
+/**
+ * A run of the Burn that dies between a landed transaction and its Ledger entry: a second API on this one's database
+ * sends its transactions through the stand-in, its first one reaches the chain and lands, and the API is stopped before
+ * it can read it back. Nothing of the run is left but what it wrote down before sending. Answers that transaction.
+ */
+async function runThatDies() {
+  const doomed = await startApiBehind(rpc, api.stack);
+  let died: string | null = null;
+  try {
+    rpc.beforeSend = async (tx) => {
+      const conn = connection();
+      const signature = await conn.sendRawTransaction(tx.serialize());
+      await conn.confirmTransaction({ signature, ...(await conn.getLatestBlockhash("confirmed")) }, "confirmed");
+      died = signature;
+      await doomed.stop();
+      throw new Error("the API died");
+    };
+    await fetch(`${doomed.url}/v1/operator/jobs/burn`, { method: "POST", headers: operator() }).catch(() => null);
+  } finally {
+    rpc.beforeSend = null;
+    await doomed.stop();
+  }
+  if (!died) throw new Error("the run sent no transaction");
+  // The dead run still holds the job's lease, which runs out fifteen minutes on; the test takes it away as time would.
+  await api.sql`delete from job_locks where job = 'burn'`;
+  return died as string;
+}
+
+/** The one locked position of a graduated coin paired with SOL, from its Graduation, and how it and its pool stand. */
+async function positionOf(mint: string) {
+  const l = (await getLaunch(mint)).launch!;
+  const made = decodeMeteoraTransaction(await rawTransaction(l.graduation!.signature)).find((e): e is MeteoraGraduation => e.kind === "meteora_graduated")!;
+  const [position, pool] = await Promise.all([made.position, made.pool].map((a) => connection().getAccountInfo(a, "confirmed")));
+  const [p, state] = [decodePosition(position!.data), decodeGraduatedPool(pool!.data)];
+  return {
+    pool: made.pool, position: made.position, nftMint: made.positionNftMint,
+    locked: big(p.permanentLockedLiquidity.toString()), free: big(p.unlockedLiquidity.toString()) + big(p.vestedLiquidity.toString()),
+    poolLocked: big(state.permanentLockLiquidity.toString()), poolLiquidity: big(state.liquidity.toString()),
+  };
+}
+
+/** Every position on a pool, anybody's, read from DAMM v2 itself: a position's account names its pool right after its discriminator. */
+async function positionsOn(pool: PublicKey) {
+  const accounts = await connection().getProgramAccounts(METEORA.dammV2, { commitment: "confirmed", filters: [{ memcmp: { offset: 8, bytes: pool.toBase58() } }] });
+  return accounts.flatMap(({ pubkey, account }) => {
+    try {
+      return decodePosition(account.data).pool.equals(pool) ? [pubkey.toBase58()] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The liquidity one landed addition put into a pool, and the DAMM v2 instructions its transaction sent, by name and in order. */
+async function additionOf(signature: string, pool: PublicKey) {
+  const did = decodeLockedAddition(await rawTransaction(signature), pool)!;
+  const tx = (await connection().getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))!;
+  const message = tx.transaction.message;
+  const sent = message.compiledInstructions
+    .filter((ix) => message.staticAccountKeys[ix.programIdIndex]!.equals(METEORA.dammV2))
+    .map((ix) => meteoraInstructionName(METEORA.dammV2, Buffer.from(ix.data)));
+  return { liquidity: big(did.liquidity.toString()), locked: big(did.locked.toString()), position: did.position.toBase58(), sent };
+}
+
+/** The two entries an addition puts on the Ledger, as on LaunchLab: the SOL that went into the pool, and the coins, to the locked position. */
+const additionEntries = (kind: "burn_liquidity" | "flywheel_liquidity", mint: string, at: { pool: PublicKey; position: PublicKey }, added: Bought) => [
+  { kind, index: 0, asset: { mint: WSOL, decimals: 9 }, amount: added.lamports, source: ops().toBase58(), destination: at.pool.toBase58(), launch: { mint } },
+  { kind, index: 1, asset: { mint, decimals: 6 }, amount: added.amount, source: ops().toBase58(), destination: at.position.toBase58(), launch: { mint } },
 ];
 
 const written = async (signature: string) =>
@@ -278,26 +352,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
       const row = { spent: big(before.budgets.burn.spent), available: big(before.budgets.burn.available) };
       expect(row.available).toBeGreaterThan(big(api.stack.apiVars.BURN_MIN_SPEND_LAMPORTS));
       const supply = await supplyOf(token.mint);
-      const doomed = await startApiBehind(rpc, api.stack);
-      let died: string | null = null;
-      try {
-        // The run's first transaction is the Burn's buy. It reaches the chain and lands, and the API dies before it can
-        // read it back: nothing of the run is left but what it wrote down before sending.
-        rpc.beforeSend = async (tx) => {
-          const conn = connection();
-          const signature = await conn.sendRawTransaction(tx.serialize());
-          await conn.confirmTransaction({ signature, ...(await conn.getLatestBlockhash("confirmed")) }, "confirmed");
-          died = signature;
-          await doomed.stop();
-          throw new Error("the API died");
-        };
-        await fetch(`${doomed.url}/v1/operator/jobs/burn`, { method: "POST", headers: operator() }).catch(() => null);
-      } finally {
-        rpc.beforeSend = null;
-        await doomed.stop();
-      }
-      expect(died).not.toBeNull();
-      const signature = died!;
+      const signature = await runThatDies();
       // The spend is on the chain and not on the Ledger, and the row reads as it did before the run.
       const lost = supply - (await supplyOf(token.mint));
       expect(lost).toBeGreaterThan(0n);
@@ -305,8 +360,6 @@ describe("the Burn and the Flywheel on Meteora", () => {
       expect((await burns()).budgets.burn).toEqual(before.budgets.burn);
       expect(await written(signature)).toEqual({ job: "burn", purpose: "burn", subject: token.mint, status: "pending" });
 
-      // The dead run still holds the job's lease, which runs out fifteen minutes on; the test takes it away as time would.
-      await api.sql`delete from job_locks where job = 'burn'`;
       const next = await burn();
       expect(next.settled).toEqual([{ signature, purpose: "burn", mint: token.mint, outcome: "landed" }]);
       const entries = await entriesOf(signature);
@@ -422,4 +475,119 @@ describe("the Burn and the Flywheel on Meteora", () => {
       expect(supply - (await supplyOf(token.mint))).toBe(big(bought.amount) + big(run.flywheel.find((f) => f.mint === token.mint)?.amount));
       expect(await entriesOf(bought.signature)).toMatchObject(burnEntries("burn", token.mint, bought));
     }), 300_000);
+
+  it("adds to the coin's one locked position and locks the addition in the same transaction, once the operator points a budget at liquidity", () =>
+    api.on(async () => {
+      const set = await call("/v1/operator/budget-destinations", { method: "PUT", headers: operator(), body: JSON.stringify({ burn: "liquidity", flywheel: "liquidity" }) });
+      expect(set.status).toBe(200);
+      await traded(trader, hot.mint, "buy", SOL(6));
+      await traded(trader, token.mint, "buy", SOL(6));
+      await collect();
+      const before = await burns();
+      expect(before.destinations).toEqual({ burn: "liquidity", flywheel: "liquidity" });
+      expect(before.rule).toMatch(/each addition joins the coin's one locked position, locked for good in the same transaction/);
+      const least = big(api.stack.apiVars.LIQUIDITY_ADD_MIN_LAMPORTS);
+      expect(big(before.budgets.burn.available)).toBeGreaterThan(least);
+      const each = big(before.budgets.flywheel.available) / 3n;
+      expect(each).toBeGreaterThan(least);
+      const stood = { token: await positionOf(token.mint), hot: await positionOf(hot.mint) };
+      const supply = { token: await supplyOf(token.mint), hot: await supplyOf(hot.mint) };
+
+      const run = await burn();
+      expect(run).toMatchObject({ settled: [], burned: null, problems: [] });
+      // Liquidity goes only into a pool paired with SOL: the pick paired with USDC waits, and says why.
+      expect(run.skipped).toEqual([{ mint: paired.mint, reason: expect.stringMatching(/liquidity is added only to a pool paired with SOL/) }]);
+      const added = run.added!;
+      expect(added).not.toBeNull();
+      const of = (mint: string) => run.flywheel.find((f) => f.mint === mint)!;
+      expect(run.flywheel.map((f) => [f.mint, f.destination]).sort()).toEqual([[token.mint, "liquidity"], [hot.mint, "liquidity"]].sort());
+      // Nothing was burned: every coin bought went into its pool.
+      expect([await supplyOf(token.mint), await supplyOf(hot.mint)]).toEqual([supply.token, supply.hot]);
+
+      // Each addition is one transaction that adds and then locks exactly what it added, to the coin's one position.
+      const did = {
+        burn: await additionOf(added.signature, stood.token.pool), token: await additionOf(of(token.mint).signature, stood.token.pool),
+        hot: await additionOf(of(hot.mint).signature, stood.hot.pool),
+      };
+      for (const [d, at] of [[did.burn, stood.token], [did.token, stood.token], [did.hot, stood.hot]] as const) {
+        expect(d.liquidity).toBeGreaterThan(0n);
+        expect(d.locked).toBe(d.liquidity);
+        expect(d.position).toBe(at.position.toBase58());
+        expect(d.sent.filter((name) => name !== "swap2")).toEqual(["addLiquidity", "permanentLockPosition"]);
+      }
+      // The position's permanently locked liquidity and the pool's rose by exactly what was added, nothing of it is
+      // free, and the position is still the only one on its pool and the only one on record.
+      for (const [mint, at, gained] of [[token.mint, stood.token, did.burn.liquidity + did.token.liquidity], [hot.mint, stood.hot, did.hot.liquidity]] as const) {
+        const now = await positionOf(mint);
+        expect(now.locked - at.locked).toBe(gained);
+        expect(now.poolLocked - at.poolLocked).toBe(gained);
+        expect(now.poolLiquidity - at.poolLiquidity).toBe(gained);
+        expect(now.free).toBe(0n);
+        expect(await positionsOn(at.pool)).toEqual([at.position.toBase58()]);
+        expect([...(await api.sql<{ nft_mint: string; locked_liquidity: string }[]>`select nft_mint, locked_liquidity from fee_keys where pool = ${at.pool.toBase58()}`)]).toEqual([
+          { nft_mint: at.nftMint.toBase58(), locked_liquidity: at.position.toBase58() },
+        ]);
+      }
+
+      // On the Ledger as on LaunchLab, under the budget's liquidity kind, and spent out of its row.
+      expect(added).toMatchObject({ position: stood.token.position.toBase58(), feeKey: stood.token.nftMint.toBase58() });
+      expect(await entriesOf(added.signature)).toMatchObject(additionEntries("burn_liquidity", token.mint, stood.token, added));
+      expect(await entriesOf(of(hot.mint).signature)).toMatchObject(additionEntries("flywheel_liquidity", hot.mint, stood.hot, of(hot.mint)));
+      const after = await burns();
+      const spent = big(after.budgets.burn.spent) - big(before.budgets.burn.spent);
+      expect(spent).toBe(big(added.lamports));
+      expect(spent).toBeLessThanOrEqual(big(before.budgets.burn.available));
+      expect(spent).toBeGreaterThan((big(before.budgets.burn.available) * 95n) / 100n);
+      expect(big(of(hot.mint).lamports)).toBeLessThanOrEqual(each);
+      expect(big(after.budgets.flywheel.spent) - big(before.budgets.flywheel.spent)).toBe(big(of(hot.mint).lamports) + big(of(token.mint).lamports));
+      // Protocol-Owned Liquidity on the page: three additions to two pools, and no burn among the events.
+      expect(after.liquidity).toMatchObject({ count: 3, pools: 2, lamports: (big(added.lamports) + big(of(hot.mint).lamports) + big(of(token.mint).lamports)).toString() });
+      expect(after.liquidity.additions.find((a) => a.signature === added.signature)).toMatchObject({
+        kind: "burn", coin: { mint: token.mint }, lamports: added.lamports, amount: added.amount, position: stood.token.position.toBase58(),
+      });
+      expect(after.events.map((e) => e.signature)).not.toContain(added.signature);
+      // Written down with its pool and its position before it was sent (#31), and closed once on the Ledger.
+      const [row] = await api.sql<{ purpose: string; subject: string; status: string; detail: Record<string, string> }[]>`
+        select purpose, subject, status, detail from job_transactions where signature = ${added.signature}`;
+      expect(row).toEqual({
+        purpose: "burn_liquidity", subject: token.mint, status: "landed",
+        detail: { pool: stood.token.pool.toBase58(), feeKey: stood.token.nftMint.toBase58(), lockedLiquidity: stood.token.position.toBase58() },
+      });
+    }), 400_000);
+
+  it("settles an addition whose run died after it landed, from what was written down with it, once (#31)", () =>
+    api.on(async () => {
+      await traded(trader, token.mint, "buy", SOL(6));
+      await collect();
+      const before = await burns();
+      const row = { spent: big(before.budgets.burn.spent), available: big(before.budgets.burn.available) };
+      expect(row.available).toBeGreaterThan(big(api.stack.apiVars.LIQUIDITY_ADD_MIN_LAMPORTS));
+      const stood = await positionOf(token.mint);
+
+      // The run's first transaction is the Burn's addition to the Platform Token's pool.
+      const signature = await runThatDies();
+      const did = await additionOf(signature, stood.pool);
+      expect(did.sent.filter((name) => name !== "swap2")).toEqual(["addLiquidity", "permanentLockPosition"]);
+      expect((await positionOf(token.mint)).locked - stood.locked).toBe(did.liquidity);
+      // On the chain and not on the Ledger, with its row pending.
+      expect(await entriesOf(signature)).toEqual([]);
+      expect((await burns()).budgets.burn).toEqual(before.budgets.burn);
+      expect(await written(signature)).toEqual({ job: "burn", purpose: "burn_liquidity", subject: token.mint, status: "pending" });
+
+      const next = await burn();
+      expect(next.settled).toEqual([{ signature, purpose: "burn_liquidity", mint: token.mint, outcome: "landed" }]);
+      const entries = await entriesOf(signature);
+      expect(entries).toMatchObject(additionEntries("burn_liquidity", token.mint, stood, { signature, lamports: entries[0]!.amount, amount: entries[1]!.amount }));
+      const deadSpend = big(entries[0]!.amount);
+      expect(deadSpend).toBeGreaterThan((row.available * 95n) / 100n);
+      // Nothing was spent twice: the two runs together spent no more than the row had.
+      const again = big(next.added?.lamports);
+      expect(again).toBeLessThanOrEqual(row.available - deadSpend);
+      expect(big((await burns()).budgets.burn.spent)).toBe(row.spent + deadSpend + again);
+      // Once: the run after has nothing to settle, and the addition is on the page once.
+      expect((await burn()).settled).toEqual([]);
+      expect(await entriesOf(signature)).toHaveLength(2);
+      expect((await burns()).liquidity.additions.filter((a) => a.signature === signature)).toHaveLength(1);
+      expect(await positionsOn(stood.pool)).toEqual([stood.position.toBase58()]);
+    }), 400_000);
 });

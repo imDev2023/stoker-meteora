@@ -1,9 +1,10 @@
 // Protocol-owned liquidity (#184, ADR 0006 amended): where the operator points the Burn's or the Flywheel's budget at
 // `liquidity`, a run adds what the budget buys to the coin's own graduated pool instead of burning it. One transaction
-// per coin, the one the Creator's liquidity rule sends (ADR 0011): it buys the coin in the pool with about half of the
-// SOL, deposits what it bought with the matching SOL and locks the LP tokens for good with Raydium's lock program, which
-// opens a position of its own and mints its Fee Key to the operations wallet. The Fee Collector collects the position's
-// fees as `fee_key` revenue from its next run.
+// per coin, the one the Creator's liquidity rule sends (ADR 0011), as the coin's venue builds it: it buys the coin in the
+// pool with about half of the SOL, deposits what it bought with the matching SOL and locks what it added for good. On
+// LaunchLab that is Raydium's lock program, which opens a position of its own and mints its Fee Key to the operations
+// wallet, and the Fee Collector collects the position's fees as `fee_key` revenue from its next run. On Meteora it is
+// more of the coin's one locked position (ADR 0031), whose fees are the pool's own.
 import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
 import { eq, inArray } from "drizzle-orm";
 import { signedTransaction, WSOL_MINT, type RawTransaction } from "@launchpad/chain";
