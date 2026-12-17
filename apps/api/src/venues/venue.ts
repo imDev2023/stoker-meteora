@@ -327,7 +327,11 @@ export type PlatformFees = {
 // Add liquidity
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** A locked position a liquidity addition makes, as the venue names it: its address, and the key that collects its fees. */
+/**
+ * The locked position a liquidity addition goes to, as the venue names it: its address, and the key that collects its
+ * fees. On LaunchLab every addition makes a position of its own with a new Fee Key; on Meteora it is the coin's one
+ * position, the same for every addition, and the key is the NFT that position belongs to (ADR 0031).
+ */
 export type LockedPosition = { feeKey: PublicKey; lockedLiquidity: PublicKey };
 
 /** A buy of the coin and a deposit of what it bought beside the Quote Asset, locked for good, in one transaction. */
@@ -500,8 +504,12 @@ export interface Venue {
   tradeMarket(ctx: VenueContext, coin: CoinRef, quoteSymbol: string): Promise<TradeMarket>;
   /** A buy of what `budget` of the Quote Asset buys, as an exact number of coins, by a wallet of ours. */
   planExactBuy(ctx: VenueContext, coin: CoinRef, buyer: PublicKey, budget: BN, slippageBps: number): Promise<ExactBuy | Skipped>;
-  /** A buy of what `lamports` of SOL buy in the coin's graduated pool, as an exact number of coins; null when there is no way to. */
-  planSolBuy(ctx: VenueContext, routes: SolRoutes | null, coin: CoinRef, buyer: PublicKey, lamports: bigint, slippageBps: number): Promise<SolBuy | null>;
+  /**
+   * A buy of what `lamports` of SOL buy where the venue has the Burn and the Flywheel buy the coin, as an exact number of
+   * coins: LaunchLab in the coin's graduated pool alone, Meteora on its curve before Graduation and in its pool after.
+   * A reason in words when there is no way to right now, or null from a venue that can only say there is none.
+   */
+  planSolBuy(ctx: VenueContext, routes: SolRoutes | null, coin: CoinRef, buyer: PublicKey, lamports: bigint, slippageBps: number): Promise<SolBuy | Skipped | null>;
   /** A sale of at most `held` coins, and at most `maxReserveBps` of the coins the market holds against the Quote Asset. */
   planSale(ctx: VenueContext, coin: CoinRef, seller: PublicKey, held: BN, limits: { maxReserveBps: number; slippageBps: number }): Promise<PlannedSale | Skipped>;
   /** Who holds a coin when the holder is the venue's own program: each such owner's address and what the holder list calls it. */
@@ -581,14 +589,15 @@ export interface Venue {
   planLiquidityAdd(ctx: VenueContext, operations: Keypair, coin: CoinRef, amount: bigint): Promise<LiquidityPlan | Skipped>;
   /** What a landed addition to `pool` did, or null when the transaction is none. */
   decodeLiquidityAdd(cfg: Config, tx: RawTransaction, pool: PublicKey, mint: PublicKey): LiquidityAdded | null;
-  /** Puts a landed addition's locked position on record, so its fees are collected from the Fee Collector's next run. */
+  /** Puts a landed addition's locked position on record, so its fees are collected from the Fee Collector's next run; nothing new where the position is one the venue already knows. */
   recordPosition(ctx: Pick<VenueContext, "db">, operationsWallet: PublicKey, position: { feeKey: string; lockedLiquidity: string; pool: string }): Promise<void>;
   /**
-   * One Reward Liquidity addition of the coins and Quote Asset kept for a coin's pool. `worth` says whether an amount of
-   * the Quote Asset is worth a locked position of its own. A reason in words when the addition waits.
+   * One Reward Liquidity addition of the coins and Quote Asset kept for a coin's pool. `waitsOn` says why an amount of
+   * the Quote Asset is not worth an addition yet, in words (it is worth too little, or the asset has no price), and
+   * null when it is. A reason in words when the addition waits.
    */
   planRewardLiquidity(
-    ctx: VenueContext, operations: Keypair, coin: CoinRef & { quoteMint: string }, kept: RewardLiquidityKept, worth: (quoteMint: string, amount: bigint) => Promise<boolean>,
+    ctx: VenueContext, operations: Keypair, coin: CoinRef & { quoteMint: string }, kept: RewardLiquidityKept, waitsOn: (quoteMint: string, amount: bigint) => Promise<string | null>,
   ): Promise<RewardLiquidityPlan | { waits: string }>;
   /** A landed Reward Liquidity addition, read back from its transaction; throws when the transaction is none. */
   readRewardLiquidity(ctx: VenueContext, operationsWallet: PublicKey, tx: RawTransaction, mint: PublicKey): Promise<RewardLiquidityAdded>;

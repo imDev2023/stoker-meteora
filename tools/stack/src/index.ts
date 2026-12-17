@@ -288,7 +288,8 @@ function run(name: string, cmd: string, args: string[], cwd: string, env: NodeJS
   proc.stderr?.on("data", keep);
   const stop = () =>
     new Promise<void>((resolve) => {
-      if (proc.exitCode !== null) return resolve();
+      // A process a signal ended has no exit code, and would be waited on for good by a second stop.
+      if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
       proc.once("exit", () => resolve());
       proc.kill("SIGTERM");
     });

@@ -2,10 +2,11 @@
 // every harvested Reward Tax kept apart, in the transaction that withdraws the tax (`burns.ts`), in an account of its
 // own the operations wallet holds. Once the coin has graduated and what is kept is worth a locked position of its own
 // (`LIQUIDITY_ADD_MIN_LAMPORTS`), one transaction sells part of the kept coins in the coin's pool for its Quote Asset,
-// deposits the pair and locks the LP tokens with Raydium's lock program, the operations wallet keeping the position's
-// Fee Key, as the Creator Earnings `liquidity` rule does (ADR 0011). Like every job transaction it is written down
-// before it is sent and settled by its signature, so a run that dies leaves it for the next run, which records what
-// landed; and the coins it adds are the account's own, so no run can ever add them twice.
+// deposits the pair and locks it for good, as the Creator Earnings `liquidity` rule does (ADR 0011): on LaunchLab as a
+// position of its own under Raydium's lock program, whose Fee Key the operations wallet keeps, and on Meteora into the
+// coin's one locked position (ADR 0031). Like every job transaction it is written down before it is sent and settled by
+// its signature, so a run that dies leaves it for the next run, which records what landed; and the coins it adds are
+// the account's own, so no run can ever add them twice.
 //
 // A Liquidity Launch (#215) is added the same way from the same account, which holds its whole tax instead of a share:
 // the engine withdraws that tax straight into it (`engine.ts`), and everything below serves both kinds of coin.
@@ -16,7 +17,7 @@ import { liquidityCoinAccount, rewardLiquidityQuoteAccount, signedTransaction, t
 import type { LaunchVenue } from "@launchpad/contract";
 import { jobTransactions, ledgerEntries, type Db } from "@launchpad/db";
 import type { Config } from "../env";
-import { valuer } from "../fees/value";
+import { worthAgainst } from "../fees/value";
 import { fetchRawTransaction, indexTransactions } from "../indexer";
 import { venueOf, type Venue } from "../venues";
 
@@ -24,6 +25,17 @@ const JOB = "reward-rounds";
 /** The purpose an addition is written down under, and the Ledger kind it is recorded as. */
 const KIND = "reward_liquidity";
 const POLL_MS = 400;
+
+/**
+ * Why what is kept is not added yet, by what it is worth against the minimum (`LIQUIDITY_ADD_MIN_LAMPORTS`). A Quote
+ * Asset the Quote Registry has no price for waits like one worth too little: the minimum is what keeps additions rare
+ * (ADR 0006), and it cannot be held against an amount nobody can value.
+ */
+const WAITS = {
+  enough: null,
+  "too-little": "waits until what is kept is worth a locked position of its own",
+  unpriced: "waits for a price of its Quote Asset: without one nobody can say whether what is kept is worth the minimum",
+} as const;
 
 /** A Reward Launch, or a Liquidity Launch (#215), as the addition needs it. */
 export type LiquidityCoin = { mint: string; symbol: string; decimals: number; pool: string; venue: LaunchVenue | null; quoteMint: string };
@@ -75,7 +87,7 @@ export async function addRewardLiquidity(
   // Whether the pool can take it, what it is worth there and the transaction that adds it are the venue's
   // (`Venue.planRewardLiquidity`); the minimum is ours, read only once the pool is there to price what is kept.
   const plan = await venue.planRewardLiquidity({ db, cfg, connection }, operations, coin, kept, async (quoteMint, amount) =>
-    (await valuer(db, cfg.liquidityAddMinLamports))(quoteMint, amount));
+    WAITS[(await worthAgainst(db, cfg.liquidityAddMinLamports))(quoteMint, amount)]);
   if ("waits" in plan) return { ...none, waits: plan.waits };
   const { position, plannedFrom } = plan;
   const tx = await signedTransaction(connection, operations, plan.instructions, plan.lookupTables, plan.signers);

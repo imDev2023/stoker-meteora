@@ -10,6 +10,7 @@ import {
 import { launchDrafts, type Db } from "@launchpad/db";
 import { airdropSource, claimForSending, needsScan, paymentStatus } from "../airdrop";
 import { airdropCreators, allowAirdropCreator, disallowAirdropCreator, mayAirdrop } from "../airdropAccess";
+import { checkCopies, firstCopy } from "../copies/check";
 import { quoteMarket, type AppEnv, type Config } from "../env";
 import { indexAccountHistory } from "../indexer";
 import {
@@ -57,7 +58,9 @@ async function draftOr404(db: Db, mint: string): Promise<LoadedDraft> {
 /**
  * Prepares a launch again, for the same coin address, with what the Creator first asked for: a retry after a failure or
  * an expired transaction. The same address means a retry can never create a second coin; if the first attempt did land
- * after all, this indexes it and answers 409.
+ * after all, this indexes it and answers 409. A draft holds no name, so a retry is held to Copy Protection as its first
+ * prepare was (ADR 0012, #40): if another wallet has launched the name, the ticker or the picture since, it is refused
+ * with the same 409 and the same words, until that coin's window has ended.
  */
 launchModeRoutes.post("/launches/:mint/prepare", async (c) => {
   const cfg = c.get("cfg");
@@ -70,6 +73,10 @@ launchModeRoutes.post("/launches/:mint/prepare", async (c) => {
     await indexAccountHistory(db, cfg, connection, pool, null);
     return c.json({ error: "This coin has already launched.", details: { mint: loaded.draft.mint } }, 409);
   }
+  // The picture's hash is the one its first prepare stored: null for a picture that could not be hashed, which is judged no copy.
+  const { name, symbol, imageHash, creator } = loaded.metadata;
+  const copy = firstCopy(await checkCopies(db, cfg, { name, symbol, imageHash, creator }));
+  if (copy) return c.json({ error: copy.reason, copy }, 409);
   const ctx = { db, cfg, connection };
   const modes = await resolveDraftModes(ctx, loaded).catch(refuseWith(409));
   return c.json(await buildLaunch(ctx, loaded, modes.quote, modes.firstBuy, modes.summary));

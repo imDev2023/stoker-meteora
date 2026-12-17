@@ -67,18 +67,8 @@ export type CoinKeys = { strict: string; loose: string; core: string };
 
 export const keysOf = (text: string): CoinKeys => ({ strict: strictKey(text), loose: looseKey(text), core: coreKey(text) });
 
-/** The shortest key that still means something: a one or two character ticker matches nothing but itself exactly. */
-export const MIN_CORE = 3;
 /** Near matches (one edit, a derivative word) count only from this many characters. */
 export const MIN_NEAR = 5;
-
-/** Whether `candidate` is the same coin as `protectedKeys` under any of the three keys. */
-export function sameAs(candidate: CoinKeys, protectedKeys: CoinKeys): boolean {
-  if (candidate.strict && candidate.strict === protectedKeys.strict) return true;
-  if (candidate.loose && candidate.loose === protectedKeys.loose) return true;
-  if (candidate.core.length >= MIN_CORE && candidate.core === protectedKeys.core) return true;
-  return false;
-}
 
 /** Whether `candidate` is one edit or one derivative word away from `protectedKeys`, both being long enough to tell. */
 export function nearTo(candidate: CoinKeys, protectedKeys: CoinKeys): boolean {
@@ -87,6 +77,33 @@ export function nearTo(candidate: CoinKeys, protectedKeys: CoinKeys): boolean {
   if (a.length >= MIN_NEAR && b.length >= MIN_NEAR && Math.abs(a.length - b.length) <= 1 && editDistance(a, b) === 1) return true;
   if (b.length >= 4 && stripAffixes(a, DERIVATIVE_AFFIXES, 4) === b && a !== b) return true;
   return false;
+}
+
+/** Every character a loose key can hold: the capitals, and the digits leetspeak does not read as a letter. */
+const LOOSE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ269";
+
+/**
+ * The core keys a coin can be stored under and be near `candidate`: the core of every loose key one edit from the
+ * candidate's, and of the candidate's own without its derivative words. A launched coin keeps its core key and not its
+ * loose one, so the check asks the index for these keys and holds each coin it finds to `nearTo` itself: every coin
+ * `nearTo` takes is stored under one of them, and not every coin stored under one is near. At most 58 keys a character.
+ */
+export function nearCoreKeys(candidate: CoinKeys): string[] {
+  const a = candidate.loose;
+  const loose = new Set<string>();
+  if (a.length >= MIN_NEAR) {
+    for (let i = 0; i <= a.length; i++) {
+      for (const ch of LOOSE_ALPHABET) {
+        loose.add(a.slice(0, i) + ch + a.slice(i));
+        if (i < a.length) loose.add(a.slice(0, i) + ch + a.slice(i + 1));
+      }
+      if (i < a.length && a.length > MIN_NEAR) loose.add(a.slice(0, i) + a.slice(i + 1));
+    }
+  }
+  const plain = stripAffixes(a, DERIVATIVE_AFFIXES, 4);
+  if (plain !== a) loose.add(plain);
+  // A loose key folds to itself, so its core is the key without its claim words, as `coreKey` leaves a coin's text.
+  return [...new Set([...loose].map((key) => stripAffixes(key, CLAIM_AFFIXES, 4)))];
 }
 
 /** Levenshtein distance, cut off at 2 since only 0 and 1 matter here. */
