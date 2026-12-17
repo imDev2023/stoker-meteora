@@ -15,7 +15,7 @@ On a deployment whose `LAUNCH_VENUE` is `meteora`, a Creator launches a standard
 - **Graduation.** The graduation watch is the keeper: on its next run it sends `create_locker` for a coin with a Creator Lock, then `migration_damm_v2` with the operations wallet, which pays the pool's rent, then `withdraw_leftover`. The whole graduated liquidity is one position, permanently locked, whose NFT the operations wallet holds. What Meteora kept of the raise is on the coin's Graduation (`graduation.venueKept`, `docs/features/reward-launch-meteora.md`). With the keeper switched off (`GRADUATION_KEEPER`, `docs/features/graduation.md`) it only says where the coin stands.
 - **The Indexer.** A launch, a curve trade and a Graduation on a config of the registry, and every swap in a graduated pool, are stored as LaunchLab's are, so the board, the coin endpoint, the trades and the candles answer for the coin like any other. Since issue #16 that holds however the transaction was sent and however it arrives: the Indexer's poll follows every config of the registry and every graduated pool (`docs/features/indexer.md`).
 
-A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Meteora's, and the quote and `GET /v1/platform` say so from the config.
+A trader pays 1.25%, on the curve and after Graduation, a fifth of it Meteora's, and the quote and `GET /v1/platform` say so from the config.
 
 What this first slice, the tracer bullet, does not do yet, each answered so that no job fails on a Meteora coin:
 
@@ -56,7 +56,7 @@ Agent's calls of issue #10, the owner's to overrule:
 | Setting | Where it is set | Value today | Who may change it |
 |---|---|---|---|
 | Whether new launches go to Meteora | The API's `LAUNCH_VENUE`, read in `apps/api/src/env.ts` | `launchlab` when unset; `meteora` on the tracer's test API | The owner, per deployment |
-| The fees a trader pays | Each coin's config on chain; see `docs/features/meteora-launch-configs.md` | 1.00% on the curve, 1.25% after Graduation | The owner, for configs made afterwards |
+| The fees a trader pays | Each coin's config on chain; see `docs/features/meteora-launch-configs.md` | 1.25% on the curve and after Graduation | The owner, for configs made afterwards |
 | Meteora's share of a fee | A constant of DBC, carried by the SDK (`curveFeeBps` in `packages/chain/src/meteora/fees.ts`); on a graduated pool, the pool's own account | A fifth | Meteora |
 | What a launch may ask for | `configOptions` in `apps/api/src/venues/meteora/configs.ts`, `launchConfig` in `apps/api/src/venues/meteora/launch.ts` | A standard coin, with or without a Creator Lock step, or a Reward Launch at a tax step | The slices that open the rest |
 | What a coin may be paired with, and at which Graduation Target | `apps/api/src/venues/meteora/quotes.ts` and `apps/api/src/venues/meteora/pairing.ts`; see `docs/features/quote-assets.md` and `docs/features/config-registry.md` | Every listed mint DBC takes, at its offered target | The owner |
@@ -146,3 +146,4 @@ Since #12: `tests/backend/src/meteora-fees.test.ts`, `tests/backend/src/meteora-
 - 2026-12-10, #12: the fees slice: claims, the locked position, the referral, the exact buy, the fee model.
 - 2026-12-10, issue #14: Reward Launches launch, a Reward Sale sells on the curve and in the pool, a pool quote names the tax it withholds, and a Graduation records what Meteora kept of the raise.
 - 2026-12-10, issue #11: a coin pairs with any priced Quote Asset DBC takes, a Token-2022 one included; a buy paid with SOL on the curve and in the pool; the `meteora-damm-v2` SOL route source.
+- 2026-12-17, issue #84: a curve trade pays 1.25%, as on LaunchLab, where the configs were first built at 1.00%.

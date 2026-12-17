@@ -202,7 +202,8 @@ These are this repository's own verdicts, from the spike in `spike/meteora-dbc-d
 
 - The venue: DBC for the curve and DAMM v2 after Graduation, built from Meteora's MIT SDKs and their IDLs; no program of our own and none of Meteora's source.
 - The launch shape is unchanged; on DBC it is a fixed-supply config with a one-point curve solved against DBC's rounding, and 79.31% holds to within the pool's rounding.
-- Fees (owner): traders pay 1.00% on the curve and 1.25% after Graduation as before; Meteora keeps 20% of each, so the platform collects 0.80% and 1.00%, and every share (the Creator Ladder's, the Budget Table's) is of what the platform collects.
+- Fees (owner, 2026-12-09, and the curve's figure on 2026-12-17, #84): traders pay 1.25%, before and after Graduation, as on LaunchLab; Meteora keeps 20%, so the platform collects 1.00%, and every share (the Creator Ladder's, the Budget Table's) is of what the platform collects.
+  ADR 0031 first wrote 1.00% for the curve, which is LaunchLab's Platform Fee alone and not what a trader pays there.
 - No opening fee on Solana (owner): the rule of 2026-10-26 stands, every config is flat, and ADR 0026 stays EVM alone.
 - The Creator Lock (owner): standard coins only, in steps of 5%, 10% or 20% for 7 or 30 days, a config each; a Reward or Stoke Launch has none, since DBC refuses a lock on a taxed config.
 - Taxed coins: the tax is fixed for good at launch, the platform's wallet harvests it, and the graduated pool is Compounding; Meteora keeps the tax rate's share of the raise at Graduation, which `/fees` says.

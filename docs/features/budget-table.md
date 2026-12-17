@@ -69,7 +69,7 @@ What a visitor sees:
 - What the Creators' share is comes from ADR 0009 and ADR 0015 (the Graduation Fee), and its size from the Creator Ladder (ADR 0020).
 - Per-chain rows on EVM chains: stoker#254 and ADR 0030.
 - Whether the "valued at the latest prices" rule and the single rounding were the owner's or the session's call is not stated in the ADR.
-- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the table is unchanged; the Platform Net it divides is a fifth smaller per trade, since Meteora keeps 20% of every trading fee (issue #12 of this repository).
+- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the table is unchanged; the Platform Net it divides comes from what is left after Meteora's 20% of every trading fee (issue #12 of this repository), 1.00% of a trade before and after Graduation since the curve fee is 1.25% (#84): the same as on LaunchLab's curve, and less than the about 1.16% LaunchLab's pools bring.
 
 ## Settings
 

@@ -44,7 +44,7 @@ On an EVM chain there is no Creator Forward: the Creator's share is a Credit the
 ### On Meteora (ADR 0031, #12)
 
 A Creator's share is a share of what the platform collects, and on Meteora the platform collects a fifth less than a trader paid.
-On the curve that is half of each trade's Platform Fee as the trade's own row carries it: four fifths of the curve's fee, so 0.40% of a trade at today's 1.00%.
+On the curve that is half of each trade's Platform Fee as the trade's own row carries it: four fifths of the curve's fee, so 0.50% of a trade at today's 1.25%, as on LaunchLab.
 After Graduation it is the coin's Creator Tier's share of every collection from the coin's locked position, recorded as `pool_fee`: half of 1.00% of a trade on the first tier, at today's 1.25% pool fee.
 A Graduation's surplus is the platform's alone.
 A curve trade's share becomes owed when a claim of that coin's own curve has landed in the trade's slot or later, where on LaunchLab it is any claim of the Quote Asset's vault.
@@ -244,3 +244,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #12: the share on Meteora, of what the platform collects: a curve trade's fee is collected by its own coin's claim (`Venue.curveClaims`), and `owedToCreators` is the one copy of what a Creator is owed.
 - 2026-12-10, #76: a forward the Creator's own account cannot take waits and no longer fails the job on every run; a forward is simulated before its row is written; the failures are the Reward Engine's list, moved to `apps/api/src/recipientFaults.ts` for both.
+- 2026-12-17, #84: the curve fee on Meteora is 1.25%, so a Creator's half is 0.50% of a curve trade, where the configs' first 1.00% gave 0.40%; no code of this feature changed.
