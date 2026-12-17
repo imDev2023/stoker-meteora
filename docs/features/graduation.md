@@ -16,6 +16,10 @@ What the operator can rely on, on Meteora (issue #16):
   The graduated liquidity is the platform's one locked position whoever sent it, since the config says whose it is.
 - The keeper has a switch, `GRADUATION_KEEPER`.
   Off, the watch sends nothing, still indexes a Graduation it finds on chain, and alerts the operator (`graduation_stuck`) once a sold-out curve has waited the configured time, in words that name the switch; the alert closes when the coin graduates.
+- The watch reads the chain's clock, never the server's: a curve's wait is the block time of the chain's current slot less `completedAt`, the block time of the buy that sold it out (issue #89).
+  On a real cluster the two clocks are a second or two apart and nothing changes; on a local chain the server's runs ahead, and would alert a curve the moment it sold out.
+  On a run in which the chain gives no block time no curve is overdue: the watch still graduates what it can, raises no alert, and says so in its log.
+  This holds on both venues.
 - One Graduation that fails (a node that refuses it, a blockhash that expires) never stops the others: the run graduates every other coin, alerts on that one once it has waited, and then fails as a whole so the operator hears of it.
 - The keeper's wallet is watched: while the operations wallet holds less than `KEEPER_MIN_LAMPORTS` one alert is open (`keeper_low`, subject `solana`), posted once, and it closes on the run that finds the wallet funded again.
 
@@ -106,7 +110,7 @@ This project has deployed nothing: the values under "Today" are what the reposit
 | The migration type and the creator fee's side | `LAUNCH_SHAPE.migrateType` and `LAUNCH_SHAPE.ammFeeOn` in `packages/chain/src/shape.ts`, pinned by the curve rules | 1 (CPMM), `QuoteToken` | A code change and new curve rules; see `docs/features/launch.md` |
 | The Raydium programs the API talks to | `LAUNCHLAB_PROGRAM`, `CPMM_PROGRAM` and `LOCK_PROGRAM` in `apps/api/wrangler.jsonc` | The devnet ids, which the local chain runs too | The owner, by a deploy |
 | The watch's schedule | `triggers.crons` in `apps/api/wrangler.jsonc` | `* * * * *`, every minute | The owner, by a deploy; `CRONS` in `apps/api/src/index.ts` must match |
-| How long a sold-out curve may wait before the alert | `GRADUATION_ALERT_AFTER_SECONDS` in `apps/api/wrangler.jsonc`; required, a whole number above zero | 300 (5 on a test stack, set in `tools/stack/src/index.ts`) | The owner, by a deploy |
+| How long a sold-out curve may wait before the alert, on the chain's clock | `GRADUATION_ALERT_AFTER_SECONDS` in `apps/api/wrangler.jsonc`; required, a whole number above zero | 300 (5 on a test stack, set in `tools/stack/src/index.ts`) | The owner, by a deploy |
 | How long after a Graduation the pool's history is read | `POOL_BACKFILL_SECONDS` in `apps/api/wrangler.jsonc`; required, a whole number above zero | 900 (8 on a test stack, set in `tools/stack/src/index.ts`) | The owner, by a deploy |
 | Transactions one run of the poll reads, the pool backfill's included | `POLL_TRANSACTIONS_PER_RUN` in `apps/api/src/poll.ts`; the Indexer's record | 150 | A code change |
 | Whether the watch sends Graduations itself on Meteora | `GRADUATION_KEEPER`, optional, `on` or `off` (`apps/api/src/env.ts`) | Unset, so on; off on the API `tests/backend/src/meteora-indexer.test.ts` starts | The operator, by a deploy |
@@ -136,6 +140,7 @@ On the chain, `packages/chain`:
 In the API, `apps/api`:
 
 - `apps/api/src/graduation.ts`: `watchGraduations` (the stuck alert, the missed migration, the pool backfill) and `notifyPending` (alerts to the log and the webhook).
+- `apps/api/src/chainClock.ts`: `chainNow`, the block time of the chain's current slot, which the watch counts a curve's wait on.
 - `apps/api/src/index.ts`: the `scheduled` handler runs job `graduation-watch` under its lease on the every-minute cron, then `notifyPending`; `GET /v1/operator/alerts`; `POST /v1/webhooks/helius` and the fast path `POST /v1/transactions/:signature`, both of which index a migration.
 - `apps/api/src/indexer.ts`: `indexGraduation` (the webhook's address first, then the `graduations` row, then the alert resolved), the first read of the new pool's history, `indexPoolTrade`, `indexAccountHistory`, and `completedAt` stamped on the curve by the buy that sells it out.
 - `apps/api/src/helius.ts`: `watchAddresses`, the one call to Helius's webhook API.
@@ -196,6 +201,10 @@ On Meteora:
 - "keeps operator alerts behind the operator token": 401 without it.
 - Its helper `poolOpen` holds the 409 "opens in a moment" until the pool's open time.
 
+`tests/backend/src/chain-clock.test.ts`, on an API whose chain is dated a minute behind the wall clock, twelve times the watch's threshold, with its keeper off:
+
+- "alerts a sold-out curve once it has waited the threshold by the chain's clock, not before, and not while the chain gives no time": no alert for a curve that has just sold out, none on a run in which the chain gives no block time although the threshold has passed, with the line in the log, and one on the next run.
+
 Other backend files:
 
 - `tests/backend/src/helius.test.ts`: the webhook gains a graduated pool when its Graduation is indexed, once, with its URL, types and auth header sent back unchanged, and never gains a quote mint.
@@ -231,7 +240,7 @@ The alert threshold or the backfill window:
 
 1. Change `GRADUATION_ALERT_AFTER_SECONDS` or `POOL_BACKFILL_SECONDS` in `apps/api/wrangler.jsonc`, in both blocks: the top-level `vars` and `env.devnet.vars`, since an environment inherits nothing.
 2. Update the copies that state the value in words: `docs/runbooks/mainnet.md` (its table of variables), `docs/agents/traps/api-jobs.md` ("900 in production, 8 on the test stack") and the comments in `tools/stack/src/index.ts` ("production uses 300", "production uses 900").
-3. The test stack's own values (5 and 8 seconds, `tools/stack/src/index.ts`) are separate on purpose; `tests/backend/src/graduation.test.ts` waits on them through `env()`, so it follows them.
+3. The test stack's own values (5 and 8 seconds, `tools/stack/src/index.ts`) are separate on purpose; `tests/backend/src/graduation.test.ts` waits on them through `env()`, so it follows them, and it waits the threshold out on the chain's clock (`chainTimePasses` in `tests/backend/src/client.ts`).
 4. The change takes effect at the next deploy, which is the owner's.
 
 The watch's schedule:
@@ -319,3 +328,4 @@ What the Meteora rebuild moves:
 - 2026-12-10, #14: `venue_kept` on the `graduations` row and `graduation.venueKept` on the coin's summary, what Meteora kept of the raise; null for every LaunchLab coin.
 - 2026-12-10, #39: `KEEPER_MIN_LAMPORTS` refused at the sweep's float has a test (`tests/backend/src/operator.test.ts`, "is refused when it is not under the sweep's float, which every sweep would leave the wallet short of"); what the figure pays for is measured in `docs/features/operator-view-jobs-and-alerts.md`.
 - 2026-12-17, #18: the site says a Meteora coin's Graduation in the venue's words (`graduating`, `tradingPaused` and `moving` in `apps/web/src/lib/venue.ts`), names its pool "Meteora pool", and shows what the venue kept of the raise on the coin's page (`venueKept`); `tests/ui/src/graduation.spec.ts` graduates through the graduation watch. The Graduation's `sender` is not shown.
+- 2026-12-17, #89: the watch counts a curve's wait on the chain's clock (`apps/api/src/chainClock.ts`), where it compared the curve's block time with the server's; found on a local Surfpool chain, whose clock had fallen further behind than the test stack's threshold.

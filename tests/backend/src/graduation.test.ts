@@ -14,7 +14,7 @@ import {
 import { CPSWAP_CONFIG, LOCAL_QUOTES, SOL_GLOBAL_CONFIG, localnetKeys, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { CandleList, CreatorEarnings, OperatorAlertList, TradeQuote } from "@launchpad/contract";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, launchedCoin, networkFee, platformInfo, prepared, quote, signAndSend,
+  SOL, chainTimePasses, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, launchedCoin, networkFee, platformInfo, prepared, quote, signAndSend,
   solOf, tokenBalance, trade, trades, confirmOutcome,
 } from "./client";
 
@@ -394,12 +394,16 @@ describe("trading after Graduation", () => {
 });
 
 describe("the graduation watch", () => {
+  /** Waits until a sold-out curve is past the watch's threshold, on the chain's clock, which the watch reads (stoker-meteora #89). */
+  const waitedLongEnough = async (mint: string) =>
+    chainTimePasses(Date.parse((await getLaunch(mint)).launch!.curve.completedAt!) + env().graduationAlertAfterSeconds * 1000);
+
   it("alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates", async () => {
     const { mint, pool: curve } = await soldOutCoin();
     await runScheduledJobs();
     expect((await alerts()).alerts.filter((a) => a.subject === mint)).toEqual([]);
 
-    await waitSeconds(env().graduationAlertAfterSeconds + 1);
+    await waitedLongEnough(mint);
     await runScheduledJobs();
     await runScheduledJobs();
     const raised = (await alerts()).alerts.filter((a) => a.subject === mint);
@@ -421,7 +425,7 @@ describe("the graduation watch", () => {
   it("indexes a migration the webhook missed instead of alerting", async () => {
     const { mint, pool: curve } = await soldOutCoin();
     const migration = await migrateCurve(connection(), curve);
-    await waitSeconds(env().graduationAlertAfterSeconds + 1);
+    await waitedLongEnough(mint);
     await runScheduledJobs();
     const launch = (await getLaunch(mint)).launch!;
     expect(launch.curve.status).toBe("graduated");

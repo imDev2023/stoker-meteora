@@ -1,6 +1,7 @@
 import { Connection, PublicKey, type Keypair } from "@solana/web3.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { curves, graduations, launches, operatorAlerts, type Db } from "@launchpad/db";
+import { chainNow } from "./chainClock";
 import type { Config } from "./env";
 import { fetchRawTransaction, indexTransactions } from "./indexer";
 import { JobFailure } from "./jobs";
@@ -27,12 +28,15 @@ const BACKFILL_SIGNATURES = 50;
  * alerting, the chain has the last word: if the curve did graduate, by our keeper or anyone's, and only the webhook
  * missed it, the Graduation is indexed instead.
  *
+ * How long a curve has waited is counted on the chain's own clock, which dated the buy that sold it out: the server's
+ * may be ahead of it by more than the threshold (#89). On a run in which the chain gives no time nothing is overdue:
+ * no alert is raised, and the log says so.
+ *
  * The same run reads the chain for what the webhook did not deliver (`pollChain`) and looks at the keeper's balance.
  * One coin or one account that fails never stops the others: the run does everything it can, and then fails as a whole
  * with what it did in its summary, so the operator hears of it.
  */
 export async function watchGraduations(db: Db, cfg: Config, operations: Keypair, now = new Date()): Promise<GraduationWatch> {
-  const cutoff = new Date(now.getTime() - cfg.graduationAlertAfterSeconds * 1000);
   const connection = new Connection(cfg.rpcUrl, "confirmed");
   const polled = await pollChain(db, cfg, connection, now);
   const failures = polled.unread.map((f) => `${f.address}: ${f.error}`);
@@ -44,8 +48,12 @@ export async function watchGraduations(db: Db, cfg: Config, operations: Keypair,
     .leftJoin(graduations, eq(graduations.mint, curves.mint))
     // Solana's coins alone (#252): an EVM chain's are its own jobs' (#254).
     .where(and(eq(launches.chain, "solana"), eq(curves.status, "graduating"), isNull(graduations.mint)));
+  const chainTime = soldOut.length ? await chainNow(connection) : null;
+  if (soldOut.length && !chainTime) console.error("the chain gives no block time: the graduation watch raises no alert for a sold-out curve on this run");
+  /** How long a curve has waited since the buy that sold it out, in milliseconds. */
+  const waited = (w: (typeof soldOut)[number]) => (chainTime ? chainTime.getTime() - (w.completedAt ?? w.updatedAt).getTime() : 0);
+  const overdue = (w: (typeof soldOut)[number]) => waited(w) >= cfg.graduationAlertAfterSeconds * 1000;
   // A venue whose Graduation is ours to send is asked at once; any other, and every alert, once the curve has waited.
-  const overdue = (w: (typeof soldOut)[number]) => (w.completedAt ?? w.updatedAt) < cutoff;
   const waiting = soldOut.filter((w) => venueOf(w.venue).sendsGraduation || overdue(w));
 
   const result: GraduationWatch = { recovered: [], alerted: [], ...polled, keeper: { lamports: "0", low: false } };
@@ -64,8 +72,7 @@ export async function watchGraduations(db: Db, cfg: Config, operations: Keypair,
       continue;
     }
     if (!overdue(w)) continue;
-    const since = w.completedAt ?? w.updatedAt;
-    const minutes = Math.max(1, Math.round((now.getTime() - since.getTime()) / 60_000));
+    const minutes = Math.max(1, Math.round(waited(w) / 60_000));
     const message = state.graduated
       ? `${w.symbol} (${w.mint}) migrated on-chain but its migration could not be found to index. Check the Indexer.`
       : `${w.symbol} (${w.mint}) sold out its curve ${minutes} min ago and ${state.stuck}`;

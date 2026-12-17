@@ -24,6 +24,21 @@ export async function onStack<T>(stack: StackEnv, work: () => Promise<T>): Promi
 }
 export const connection = () => new Connection(env().rpcUrl, "confirmed");
 
+/**
+ * The chain's clock, in milliseconds. It dates every launch, trade and sold-out curve, and on the local chain it falls
+ * further behind the wall clock for as long as the suite runs (stoker-meteora #89).
+ */
+export async function chainTime() {
+  const time = await connection().getBlockTime(await connection().getSlot("confirmed"));
+  if (time === null) throw new Error("the chain gives no block time");
+  return time * 1000;
+}
+
+/** Waits until the chain's clock has passed a moment it dated: a window's end, a threshold after a block. */
+export async function chainTimePasses(moment: number) {
+  while ((await chainTime()) <= moment) await new Promise((r) => setTimeout(r, 250));
+}
+
 /** A valid 1x1 PNG. */
 export const PNG = Uint8Array.from(
   Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8ffff3f0005fe02fea7d6a9840000000049454e44ae426082", "hex"),

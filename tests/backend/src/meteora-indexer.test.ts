@@ -23,7 +23,7 @@ import {
 } from "@launchpad/chain/meteora";
 import { CandleList, HolderList, LaunchTrust, MarkList, OperatorAlertList, SolanaIndexerReplay, TradeQuote, type TradeSide } from "@launchpad/contract";
 import {
-  SOL, coinsOf, confirmOutcome, connection, deliverWebhook, env, fundedWallet, getLaunch, listLaunches, networkFee, prepare, quote, rawTransaction, solOf,
+  SOL, chainTimePasses, coinsOf, confirmOutcome, connection, deliverWebhook, env, fundedWallet, getLaunch, listLaunches, networkFee, prepare, quote, rawTransaction, solOf,
   tokenBalance, trades, uniqueTag,
 } from "./client";
 import { startMeteoraApi, type MeteoraApi } from "./meteora";
@@ -387,7 +387,7 @@ describe("the Indexer on DBC and DAMM v2, with nothing sent through the API", ()
       const curve = decodeCurve((await connection().getAccountInfo(coin.keys.pool, "confirmed"))!.data);
       expect(graduationStep(curve)).toBe("migration");
 
-      await waitSeconds(ALERT_AFTER_SECONDS);
+      await chainTimePasses(Date.parse((await getLaunch(coin.mint)).launch!.curve.completedAt!) + ALERT_AFTER_SECONDS * 1000);
       expect((await watch()).alerted).toEqual([coin.mint]);
       await watch();
       const raised = (await alerts()).filter((a) => a.subject === coin.mint);

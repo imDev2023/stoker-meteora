@@ -2,7 +2,7 @@
 // chain, so a test can put a second API behind it and have that API meet what a chain does on a bad day and a local
 // chain never does by itself: a transaction that passed its simulation and then fails on chain, the market moving
 // between a transaction's signing and its landing, a pool its admin has paused, two transactions signed on one
-// blockhash. Everything it is not told to change goes to the chain untouched. The EVM side's twin is `startRpcStandIn`
+// blockhash, a clock behind the wall clock (#89). Everything it is not told to change goes to the chain untouched. The EVM side's twin is `startRpcStandIn`
 // in tools/stack.
 import { createServer } from "node:http";
 import { VersionedTransaction } from "@solana/web3.js";
@@ -33,6 +33,12 @@ export type SolanaRpcStandIn = {
   pinBlockhash: (on: boolean) => void;
   /** Accounts the API reads changed: an address, and what its data is answered as. The chain's own copy is untouched. */
   accounts: Map<string, (data: Buffer) => Buffer>;
+  /**
+   * The chain's clock, as `getBlockTime` and `getTransaction` date a block: `lagSeconds` earlier than the chain does, as
+   * Surfpool's falls behind the wall clock while it runs; and while `silent`, no block time at all, as a node asked for
+   * a slot it does not have yet answers. The clock the programs read stays the chain's.
+   */
+  clock: { lagSeconds: number; silent: boolean };
   /** Every transaction sent through, in order: the signature the chain answered with, and its static account keys. */
   sent: { signature: string | null; accounts: string[] }[];
   stop: () => Promise<void>;
@@ -65,6 +71,16 @@ export async function startSolanaRpcStandIn(upstream: string): Promise<SolanaRpc
     if (call.method === "getLatestBlockhash" && pinning) {
       if (pinned === null) pinned = (await forward(call)).result;
       return { jsonrpc: "2.0", id: call.id, result: pinned };
+    }
+    if (call.method === "getBlockTime") {
+      const res = await forward(call);
+      if (typeof res.result !== "number") return res;
+      return { ...res, result: standIn.clock.silent ? null : res.result - standIn.clock.lagSeconds };
+    }
+    if (call.method === "getTransaction") {
+      const res = await forward(call);
+      const tx = res.result as { blockTime?: number | null } | null | undefined;
+      return typeof tx?.blockTime === "number" ? { ...res, result: { ...tx, blockTime: tx.blockTime - standIn.clock.lagSeconds } } : res;
     }
     const res = await forward(call);
     if (standIn.accounts.size === 0 || !res.result) return res;
@@ -106,6 +122,7 @@ export async function startSolanaRpcStandIn(upstream: string): Promise<SolanaRpc
       pinned = null;
     },
     accounts: new Map(),
+    clock: { lagSeconds: 0, silent: false },
     sent: [],
     stop: () =>
       new Promise<void>((resolve) => {

@@ -41,6 +41,8 @@ export type MeteoraApi = {
    * turn, or `burn`, the Burn and the Flywheel, which has a Cron Trigger of its own.
    */
   job: (name: "fee-collector" | "creator-forward" | "rebates" | "burn", query?: string) => Promise<JobRun>;
+  /** What this API has logged so far. */
+  log: () => string;
   stop: () => Promise<void>;
 };
 
@@ -117,6 +119,7 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
         // A failed run answers 500 with the run's own record, which a test of a failure reads.
         return JobRun.parse(await res.json());
       },
+      log: api.log,
       stop: async () => {
         await sql.end();
         await api.stop();
