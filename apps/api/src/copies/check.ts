@@ -11,12 +11,12 @@
  * (`../evm/prepared.ts`): a coin sent straight to the factory costs cents, and protecting it would let anyone lock
  * names on every chain (#279). Such a coin is never an original, and is labelled when it copies one.
  */
-import { and, desc, eq, gt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Chain, CopyKind, CopyVerdict, ProtectedCoin } from "@launchpad/contract";
 import { launches, type Db } from "@launchpad/db";
 import type { Config } from "../env";
-import { COPY_DISTANCE, hashDistance } from "./imageHash";
-import { coreKey, keysOf, nearTo } from "./keys";
+import { COPY_DISTANCE } from "./imageHash";
+import { coreKey, keysOf, nearCoreKeys, nearTo, type CoinKeys } from "./keys";
 
 export type Candidate = {
   name?: string | null;
@@ -29,37 +29,54 @@ export type Candidate = {
 
 export type CopyVerdicts = { name: CopyVerdict | null; symbol: CopyVerdict | null; image: CopyVerdict | null };
 
-/** The launches inside their window at `now`, newest first, with everything the matcher reads. */
-type ProtectedRow = { mint: string; chain: string; name: string; symbol: string; nameKey: string; symbolKey: string; imageHash: string | null; creator: string; createdAt: Date };
+/** What a verdict says of the coin it found. */
+const PROTECTED = { mint: launches.mint, chain: launches.chain, name: launches.name, symbol: launches.symbol, createdAt: launches.createdAt };
+type ProtectedRow = { mint: string; chain: string; name: string; symbol: string; createdAt: Date };
 
-/** How many protected launches one check reads at most: well above a week of launches, and bounded if it is not. */
-const WINDOW_ROWS = 20_000;
+/** How many coins stored under a near key are read at a time, until one of them is near (`nearCoreKeys`). */
+const NEAR_PAGE = 200;
 
 /**
- * `window` false looks past the window at every earlier launch: what the Indexer labels a new coin with, since after the
- * window a copy is allowed but still worth a word ("same ticker as X, launched on ...").
+ * The verdict on each of a candidate's fields, each from the launches table's own indexes, so a check reads the coins
+ * that match and never a list of launches: there is no number of launches past which a copy goes unseen (#40).
+ *
+ * With the window (the default, what the check endpoint and both prepares ask) a verdict is about the coins inside
+ * their window at `now`, and names the newest of them: the one whose window ends last, which is when the name is free.
+ * `window` false looks past the window at every earlier launch, and names the oldest of them, the original: what the
+ * Indexer labels a new coin with, since after the window a copy is allowed but still worth a word ("same ticker as X,
+ * launched on ..."). A coin that copies a copy is so labelled a copy of the first coin, like the copy before it.
  */
 export async function checkCopies(
   db: Db, cfg: Pick<Config, "copyProtectionSeconds">, c: Candidate, now = new Date(), { window = true } = {},
 ): Promise<CopyVerdicts> {
-  const since = window ? new Date(now.getTime() - cfg.copyProtectionSeconds * 1000) : new Date(0);
-  const rows: ProtectedRow[] = await db
-    .select({
-      mint: launches.mint, chain: launches.chain, name: launches.name, symbol: launches.symbol, nameKey: launches.nameKey, symbolKey: launches.symbolKey,
-      imageHash: launches.imageHash, creator: launches.creator, createdAt: launches.createdAt,
-    })
-    .from(launches)
-    .where(
-      and(
-        gt(launches.createdAt, since),
-        // The protected coins: Solana's, and an EVM chain's that were launched through this API.
-        or(eq(launches.chain, "solana"), ne(launches.metadataUri, "")),
-        c.creator ? ne(launches.creator, c.creator) : undefined,
-        sql`${launches.createdAt} <= ${now.toISOString()}::timestamptz`,
-      ),
-    )
-    .orderBy(desc(launches.createdAt))
-    .limit(WINDOW_ROWS);
+  const inForce = and(
+    window ? gt(launches.createdAt, new Date(now.getTime() - cfg.copyProtectionSeconds * 1000)) : undefined,
+    sql`${launches.createdAt} <= ${now.toISOString()}::timestamptz`,
+    // The protected coins: Solana's, and an EVM chain's that were launched through this API.
+    or(eq(launches.chain, "solana"), ne(launches.metadataUri, "")),
+    c.creator ? ne(launches.creator, c.creator) : undefined,
+  );
+  // Two coins of one block share a time, so the address settles which comes first, the same way on every read.
+  const order = window ? [desc(launches.createdAt), desc(launches.mint)] : [asc(launches.createdAt), asc(launches.mint)];
+  /** The first protected coin `match` finds, in the order above; with `accept`, the first of them it takes. */
+  async function first(match: SQL | undefined, accept?: (r: ProtectedRow) => boolean): Promise<ProtectedRow | null> {
+    const found = () => db.select(PROTECTED).from(launches).where(and(inForce, match)).orderBy(...order);
+    if (!accept) return (await found().limit(1))[0] ?? null;
+    for (let offset = 0; ; offset += NEAR_PAGE) {
+      const rows = await found().limit(NEAR_PAGE).offset(offset);
+      const taken = rows.find(accept);
+      if (taken || rows.length < NEAR_PAGE) return taken ?? null;
+    }
+  }
+  /** A name's or a ticker's copy: the coin stored under the same core key, or failing one, a coin one edit or one derivative word away. */
+  async function ofText(text: string, key: typeof launches.nameKey | typeof launches.symbolKey, textOf: (r: ProtectedRow) => string) {
+    const keys: CoinKeys = keysOf(text);
+    const same = keys.core ? await first(eq(key, keys.core)) : null;
+    if (same) return { same, near: null };
+    const nearKeys = nearCoreKeys(keys);
+    return { same: null, near: nearKeys.length ? await first(inArray(key, nearKeys), (r) => nearTo(keys, keysOf(textOf(r)))) : null };
+  }
+
   const until = (r: ProtectedRow) => new Date(r.createdAt.getTime() + cfg.copyProtectionSeconds * 1000);
   const coin = (r: ProtectedRow): ProtectedCoin => ({
     mint: r.mint, chain: r.chain as Chain, symbol: r.symbol, name: r.name, launchedAt: r.createdAt.toISOString(), protectedUntil: until(r).toISOString(),
@@ -72,42 +89,31 @@ export async function checkCopies(
   const symbol = c.symbol?.trim() ? c.symbol.trim() : null;
   const name = c.name?.trim() ? c.name.trim() : null;
 
-  let symbolVerdict: CopyVerdict | null = null;
-  if (symbol !== null) {
-    const core = coreKey(symbol);
-    const keys = keysOf(symbol);
-    const same = core ? rows.find((r) => r.symbolKey === core) : undefined;
-    const near = same ? undefined : rows.find((r) => nearTo(keys, keysOf(r.symbol)));
-    symbolVerdict = same
-      ? taken("ticker", same, `${symbol.toUpperCase()} is taken: ${same.name} (${same.symbol}) ${dates(same)}.`)
-      : near
-        ? taken("near", near, `${symbol.toUpperCase()} is too close to ${near.symbol} (${near.name}), ${dates(near)}.`)
-        : free;
+  async function symbolVerdict(): Promise<CopyVerdict | null> {
+    if (symbol === null) return null;
+    const { same, near } = await ofText(symbol, launches.symbolKey, (r) => r.symbol);
+    if (same) return taken("ticker", same, `${symbol.toUpperCase()} is taken: ${same.name} (${same.symbol}) ${dates(same)}.`);
+    return near ? taken("near", near, `${symbol.toUpperCase()} is too close to ${near.symbol} (${near.name}), ${dates(near)}.`) : free;
   }
 
-  let nameVerdict: CopyVerdict | null = null;
-  if (name !== null) {
-    const core = coreKey(name);
-    const keys = keysOf(name);
-    const same = core ? rows.find((r) => r.nameKey === core) : undefined;
-    const near = same ? undefined : rows.find((r) => nearTo(keys, keysOf(r.name)));
-    nameVerdict = same
-      ? taken("name", same, `The name ${name} is taken: ${same.name} (${same.symbol}) ${dates(same)}.`)
-      : near
-        ? taken("near", near, `The name ${name} is too close to ${near.name} (${near.symbol}), ${dates(near)}.`)
-        : free;
+  async function nameVerdict(): Promise<CopyVerdict | null> {
+    if (name === null) return null;
+    const { same, near } = await ofText(name, launches.nameKey, (r) => r.name);
+    if (same) return taken("name", same, `The name ${name} is taken: ${same.name} (${same.symbol}) ${dates(same)}.`);
+    return near ? taken("near", near, `The name ${name} is too close to ${near.name} (${near.symbol}), ${dates(near)}.`) : free;
   }
 
-  let imageVerdict: CopyVerdict | null = null;
-  if (c.imageHash !== undefined) {
-    if (c.imageHash === null) imageVerdict = { status: "unchecked", kind: null, of: null, reason: null };
-    else {
-      const hash = c.imageHash;
-      const same = rows.find((r) => r.imageHash !== null && hashDistance(r.imageHash, hash) <= COPY_DISTANCE);
-      imageVerdict = same ? taken("image", same, `This image is ${same.symbol}'s (${same.name}), ${dates(same)}.`) : free;
-    }
+  async function imageVerdict(): Promise<CopyVerdict | null> {
+    if (c.imageHash === undefined) return null;
+    if (c.imageHash === null) return { status: "unchecked", kind: null, of: null, reason: null };
+    // The bits that differ between two hashes, counted by the database as `hashDistance` counts them: a hash is 16 hex digits.
+    const distance = sql`bit_count(('x' || ${launches.imageHash})::bit(64) # ('x' || ${c.imageHash}::text)::bit(64))`;
+    const same = await first(sql`${launches.imageHash} is not null and ${distance} <= ${COPY_DISTANCE}`);
+    return same ? taken("image", same, `This image is ${same.symbol}'s (${same.name}), ${dates(same)}.`) : free;
   }
-  return { name: nameVerdict, symbol: symbolVerdict, image: imageVerdict };
+
+  const [symbolFound, nameFound, imageFound] = await Promise.all([symbolVerdict(), nameVerdict(), imageVerdict()]);
+  return { name: nameFound, symbol: symbolFound, image: imageFound };
 }
 
 /** The first field found to be a copy, ticker first: what a prepare refuses with, and what the Indexer labels. */

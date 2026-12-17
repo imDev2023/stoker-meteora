@@ -10,15 +10,18 @@ import type { TokenListing } from "./pricing";
 
 /**
  * Stablecoins by mint address: a name or ticker proves nothing, since anyone can call a token "USD".
- * The fiat stablecoins among mainnet's GlobalConfigs (USDC, USDT, USD1, EURC; "DUSD" is a pump.fun coin), plus Circle's
- * devnet USDC. Jupiter's `stable` tag covers the same four on mainnet; the pins are the floor should a tag go missing.
+ * The fiat stablecoins among mainnet's GlobalConfigs (USDC, USDT, USD1, EURC; "DUSD" is a pump.fun coin), plus devnet's
+ * two USDCs: the one the devnet block of `wrangler.jsonc` prices (`QUOTE_PRICES_USD`), which has no tag there and was
+ * filed as a community token until #40, and Circle's own. Jupiter's `stable` tag covers the same four on mainnet; the
+ * pins are the floor should a tag go missing.
  */
 const STABLECOINS = new Set([
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
   "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB", // USD1
   "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC
-  "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", // devnet USDC
+  "USDCoctVLVnvTXBEuP9s8hntucdJokbo17RwHuNXemT", // devnet USDC, the one the devnet block prices
+  "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", // devnet USDC, Circle's
 ]);
 
 /**

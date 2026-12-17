@@ -34,7 +34,7 @@ What a harvested tax becomes is the same on both venues and stays in the records
   It is the part of the Graduation Target that did not reach the pool: Meteora's 0.2% of the graduated liquidity and, on a taxed coin, the tax rate's share of the rest.
   The pool's coins pay the coin's own tax on the way in, so the pool takes that much less Quote Asset beside them, and DBC books what is left as its own.
 - A coin with a tax launched on a tax-step config of ours without our API is a Reward Launch: it pays in the coin and burns and keeps nothing.
-- A Stoke Launch is refused on Meteora (422, in words) until the slice that adds a tax to a coin's one locked position (issue #15).
+- A Stoke Launch launches on Meteora since issue #15, on the same tax-step config, and a Reward Liquidity share is added to the coin's one locked position after Graduation (`docs/features/locked-liquidity-meteora.md`).
   A Reward Launch's Reward Liquidity share is collected into its own account as on any venue and waits there, with the reason in the job's summary, until that slice adds it.
 
 ## The rule it follows
@@ -53,7 +53,7 @@ Agent's calls of issue #14, made with the owner away, each the owner's to overru
 - The tax is recorded as final at launch on this venue, with the launch's own signature, since that is when it became so.
 - What Meteora kept is stored as the Quote Asset alone, read from the Graduation's own transaction.
   Meteora also keeps 0.2% of the pool's coins; the transaction tells that figure to a raw unit only, and it is not stored.
-- A Stoke Launch stays refused until issue #15, and a Reward Liquidity share is accepted and waits: the first is a launch type whose whole purpose would not work yet, the second an option whose coins are kept safe apart until it does.
+- Until issue #15 a Stoke Launch stayed refused and a Reward Liquidity share was accepted and waited: the first was a launch type whose whole purpose would not have worked yet, the second an option whose coins were kept safe apart until it did. Both are open since issue #15.
 
 ## Settings
 
@@ -74,7 +74,7 @@ Agent's calls of issue #14, made with the owner away, each the owner's to overru
 The venue's part is in `apps/api/src/venues/meteora`, behind the venue seam (`docs/features/venue-seam.md`); the Reward Engine itself names no venue.
 
 - `apps/api/src/venues/meteora/configs.ts`: `configOptions`, the one gate, turns a tax into a config's `taxBps`.
-- `apps/api/src/venues/meteora/launch.ts`: `launchConfig` refuses a Stoke Launch; `prepareLaunch` builds the Token-2022 launch; `quoteFirstBuy` prices a First Buy with the tax.
+- `apps/api/src/venues/meteora/launch.ts`: `launchConfig` names the tax step's config, for a Reward Launch and a Stoke Launch alike; `prepareLaunch` builds the Token-2022 launch; `quoteFirstBuy` prices a First Buy with the tax.
 - `apps/api/src/venues/meteora/market.ts`: `tradeMarket` quotes the tax on the curve and in the pool; `planSale` is a Reward Sale.
 - `apps/api/src/venues/meteora/tax.ts`: `lockTax` reads whether anyone can still change a coin's tax.
 - `apps/api/src/venues/meteora/decode.ts`: `decode` reads the tax step from the registry's config and works out `venueKept` at a Graduation.
@@ -96,7 +96,7 @@ The venue's part is in `apps/api/src/venues/meteora`, behind the venue seam (`do
 `tests/backend/src/meteora-reward.test.ts`, through an API that launches on Meteora:
 
 - "launches at %i bps on a config made on first use, and trades at the quote with the step's share withheld": each of the five steps; the config is the step's, a Token-2022 coin whose pool compounds; nobody holds the authority over the tax and the operations wallet withdraws it; a buy delivers the quoted coins with the step's share withheld on the wallet's account, a sell the quoted SOL with the step's share withheld on the curve's vault.
-- "keeps a Stoke Launch for the slice that adds its tax to the pool, and refuses a tax beside a Creator Lock": both refusals, a rate that is no step, and no config made for any of them.
+- "refuses a tax beside a Creator Lock and a rate that is no step, with no config made for either": both refusals, and no config made for either.
 - "records the tax as final from the launch, on the chain's own word".
 - "harvests the holders' accounts and the curve's vault in one transaction, burns its share there, and pays a round in the coin": the one transaction names all three accounts and leaves nothing withheld in them; the Reward Burn is in it and on the Ledger under its signature; the round pays the rest pro rata in the coin.
 - "harvests more accounts than one transaction holds in the fewest that do, the withdrawal and its burn in the last": forty-one accounts, two transactions.
@@ -126,7 +126,7 @@ Beside it:
 - Change who withdraws the tax, or let someone change it: both are written into a config when it is made, so only configs made after the deploy differ, at new addresses, and `readLaunchConfig` must read the new ones.
   A coin already launched keeps what its config said.
 - Change a Reward Sale's bound or slippage: the two constants of `docs/features/payout-asset.md`; the measure a bound is taken of on this venue is `planSale` in `apps/api/src/venues/meteora/market.ts`.
-- Open the Stoke Launch: issue #15 deletes the refusal in `launchConfig` in `apps/api/src/venues/meteora/launch.ts` once `planRewardLiquidity` adds a tax to the coin's locked position.
+- The Stoke Launch is open since issue #15: `planRewardLiquidity` in `apps/api/src/venues/meteora/liquidity.ts` adds a tax to the coin's locked position, and `launchConfig` in `apps/api/src/venues/meteora/launch.ts` refuses no launch type.
 - Record a tax as final at another moment: `taxFinalFrom` in `apps/api/src/venues/meteora/index.ts`.
 - Store what Meteora keeps of the coins too: `curveSent.base` on the decoded Graduation tells it to a raw unit; a column beside `venue_kept` and a field beside `venueKept` would carry it.
 - Switch Reward Launches off on this venue: refuse `rewardTaxBps` in `configOptions`; the engine keeps serving the coins that exist.

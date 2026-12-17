@@ -3,7 +3,7 @@
 // which searches the stand-in for twitterapi.io (never the real one) for the coins that traded lately, stores each post
 // once with its author's picture copied, tries a 429 again, and leaves the Ledger alone. Black box: the public API, the
 // operator API and the stand-in.
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { PublicKey } from "@solana/web3.js";
 import { avatarHues, MarkList, MARKS_PER_CANDLE, NotableWallet, NotableWalletList, type JobRun } from "@launchpad/contract";
 import { freePort, startApi } from "@launchpad/stack";
@@ -37,9 +37,45 @@ const searchesNaming = async (mint: string) => (await standIn("/stand-in/request
 const newestLedgerEntry = async () => JSON.stringify(((await (await fetch(`${env().apiUrl}/v1/ledger?limit=1`)).json()) as { entries: unknown[] }).entries[0] ?? null);
 
 const BUCKET_1M = 60;
+const DAY_MS = 86_400_000;
 const bucketOf = (iso: string, width: number) => Math.floor(Date.parse(iso) / 1000 / width) * width;
 
+/** How long the test of one coin's marks may take: its trades wait out a Snipe Window, a minute and more on a loaded machine. */
+const MARKS_TEST_MS = 240_000;
+/** A block's time can run a little behind the wall clock, so the wait ends this long after midnight. */
+const PAST_MIDNIGHT_MS = 5_000;
+
+/**
+ * How long to wait at `now` so that work of `needed` milliseconds falls in one UTC day: nothing while the day has that
+ * long left, otherwise until just past midnight.
+ */
+function waitForOneDay(now: number, needed: number) {
+  const left = DAY_MS - (now % DAY_MS);
+  return left > needed ? 0 : left + PAST_MIDNIGHT_MS;
+}
+
 describe("Marks on a coin's chart", () => {
+  it("waits for the next UTC day only when the day ends before a test of one day's candle could", () => {
+    const at = (clock: string) => Date.parse(`2026-12-10T${clock}Z`);
+    expect(waitForOneDay(at("00:00:00"), MARKS_TEST_MS)).toBe(0);
+    expect(waitForOneDay(at("12:00:00"), MARKS_TEST_MS)).toBe(0);
+    expect(waitForOneDay(at("23:55:59"), MARKS_TEST_MS)).toBe(0);
+    // From four minutes before midnight the test's trades could fall in two days: it starts in the next one.
+    expect(waitForOneDay(at("23:56:00"), MARKS_TEST_MS)).toBe(MARKS_TEST_MS + PAST_MIDNIGHT_MS);
+    expect(waitForOneDay(at("23:59:30"), MARKS_TEST_MS)).toBe(30_000 + PAST_MIDNIGHT_MS);
+    expect(waitForOneDay(at("23:59:59.999"), MARKS_TEST_MS)).toBe(1 + PAST_MIDNIGHT_MS);
+  });
+});
+
+describe("Marks on a coin's chart, one coin through a Snipe Window", () => {
+  // The test below ends on one day's candle, which every one of its trades must share (ten marks a candle, the key
+  // wallets first). Until #40 that part ran only when they happened to, so a run across midnight UTC skipped it and
+  // passed; now the test starts with the whole of its time left in the day, and the part runs at any hour. The wait is
+  // this hook's and not the test's, so the test's own limit still bounds its trades.
+  beforeAll(async () => {
+    await sleep(waitForOneDay(Date.now(), MARKS_TEST_MS));
+  }, MARKS_TEST_MS + 3 * PAST_MIDNIGHT_MS);
+
   it("marks the key wallets' trades by candle, wallet and side, every trade on request, and a notable wallet by its X account", async () => {
     const creator = await fundedWallet(10);
     const { prepared, signature } = await launch(creator, { firstBuy: SOL(0.1).toString() });
@@ -132,17 +168,19 @@ describe("Marks on a coin's chart", () => {
     expect((await marks(mint, { interval: "1m", from: "0", to: String(now), trades: "none" })).trades).toEqual([]);
 
     // On one day's candle every group shares a bar; a bar carries at most ten, the key wallets kept before the rest.
-    const days = new Set(all.map((t) => bucketOf(t.time, 86_400)));
-    if (days.size === 1) {
-      // Five more holders make twelve groups: the two without a role (f's) are the ones left off.
-      for (const extra of await Promise.all(Array.from({ length: 5 }, () => fundedWallet())))
-        await deliverWebhook([(await trade(extra, mint, "buy", SOL(0.01))).signature]);
-      const day = await marks(mint, { interval: "1d", from: "0", to: String(now + 86_400), trades: "all" });
-      expect(day.trades.length).toBe(MARKS_PER_CANDLE);
-      const kept = new Set(day.trades.map((m) => m.wallet));
-      for (const w of [kc, ka, kb, kg]) expect(kept.has(w)).toBe(true);
-      expect(kept.has(kf)).toBe(false);
-    }
+    // Five more holders make twelve groups: the two without a role (f's) are the ones left off.
+    const extras: string[] = [];
+    for (const extra of await Promise.all(Array.from({ length: 5 }, () => fundedWallet())))
+      extras.push((await trade(extra, mint, "buy", SOL(0.01))).signature);
+    await deliverWebhook(extras);
+    // Every trade of the test in one UTC day, which the wait before it is for.
+    expect(new Set((await trades(mint)).map((t) => bucketOf(t.time, 86_400))).size).toBe(1);
+    const day = await marks(mint, { interval: "1d", from: "0", to: String(now + 86_400), trades: "all" });
+    expect(day.trades.length).toBe(MARKS_PER_CANDLE);
+    expect(new Set(day.trades.map((m) => m.time)).size).toBe(1);
+    const kept = new Set(day.trades.map((m) => m.wallet));
+    for (const w of [kc, ka, kb, kg]) expect(kept.has(w)).toBe(true);
+    expect(kept.has(kf)).toBe(false);
 
     // The operator's list, and a removal, which takes the name and the picture off the marks.
     const listed = NotableWalletList.parse(await (await fetch(`${env().apiUrl}/v1/operator/notable-wallets`, { headers: operator() })).json());
@@ -151,8 +189,10 @@ describe("Marks on a coin's chart", () => {
     expect((await fetch(gMark.avatarUrl)).status).toBe(404);
     const after = await marks(mint, { interval: "1m", from: "0", to: String(now), trades: "all" });
     expect(after.trades.filter((m) => m.wallet === kg).every((m) => m.x === null && m.roles.length === 0)).toBe(true);
-  }, 240_000);
+  }, MARKS_TEST_MS);
+});
 
+describe("Marks on a coin's chart, refusals", () => {
   it("refuses a bad request, an unknown coin and an operator call without the token", async () => {
     const { prepared, signature } = await launch(await fundedWallet());
     await deliverWebhook([signature]);

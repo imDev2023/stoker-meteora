@@ -241,13 +241,10 @@ describe("a Reward Launch on Meteora", () => {
       expect(await withheldIn(coin.curveVault)).toBe(taxOn(selling, bps));
     }), 240_000);
 
-  onMeteora("keeps a Stoke Launch for the slice that adds its tax to the pool, and refuses a tax beside a Creator Lock", async () => {
+  onMeteora("refuses a tax beside a Creator Lock and a rate that is no step, with no config made for either", async () => {
     const creator = (await fundedWallet(1)).publicKey.toBase58();
     const configs = async () => (await api.sql<{ n: number }[]>`select count(*)::int as n from launch_configs`)[0]!.n;
     const before = await configs();
-    const stoke = await prepare({ creator, liquidityTax: "300" });
-    expect(stoke.status).toBe(422);
-    expect(((await stoke.json()) as { error: string }).error).toMatch(/Stoke Launches aren't open for new coins yet/);
     const locked = await prepare({ creator, rewardTax: "300", lockBps: "1000", lockCliffSeconds: String(7 * 86_400) });
     expect(locked.status).toBe(400);
     expect(((await locked.json()) as { error: string }).error).toMatch(/A coin with a tax can't have a Creator Lock/);
