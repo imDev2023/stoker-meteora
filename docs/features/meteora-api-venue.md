@@ -19,16 +19,21 @@ A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Met
 
 What this first slice, the tracer bullet, does not do yet, each answered so that no job fails on a Meteora coin:
 
-- A Stoke Launch is refused when a launch is prepared, in words for the Creator. A Creator Lock launches in its steps since issue #13 (`docs/features/creator-lock-meteora.md`), and a Reward Launch at every tax step since issue #14 (`docs/features/reward-launch-meteora.md`).
+- A Stoke Launch launches since issue #15, on its tax step's config, and every liquidity addition joins the coin's one locked position (`docs/features/locked-liquidity-meteora.md`). A Creator Lock launches in its steps since issue #13 (`docs/features/creator-lock-meteora.md`), and a Reward Launch at every tax step since issue #14 (`docs/features/reward-launch-meteora.md`).
 - A coin paired with an asset that charges a transfer fee: refused (`docs/features/quote-assets.md`).
 - The Fee Collector claims nothing on a Meteora coin, so nothing of its fees is on the Ledger and its Creator is owed nothing yet.
-- The Burn's and the Flywheel's buys and every liquidity addition skip a Meteora coin with the reason in the job's summary. A Creator Earnings Destination's buy is built since issue #12, and a Reward Sale sells since issue #14.
+- The Burn's and the Flywheel's buys skip a Meteora coin with the reason in the job's summary. A Creator Earnings Destination's buy is built since issue #12, a Reward Sale sells since issue #14, and the liquidity additions are built since issue #15.
 
 ### What the fees slice added (#12)
 
 The venue now does what follows a fee: it says which claims are due and builds them (`fees.ts`, with the coin's locked position in `position.ts`), reads a landed claim back for the Ledger, pays a referred curve trade's referrer through DBC's referral account, buys an exact number of coins for a `burn` Destination (`planExactBuy` in `market.ts`), and states the fee model with Meteora's shares (`platform.ts`).
 The records are [the Fee Collector](fee-collector.md), [the fee model](fee-model.md), [Creator Earnings](creator-earnings.md) and [referrals](referrals.md).
-Still answered "nothing to do yet" in `later.ts`: a buy paid with SOL and the liquidity additions.
+Still answered "nothing to do yet" in `later.ts`: the Burn's and the Flywheel's buy paid with SOL (issue #17).
+
+### What the liquidity slice added (#15)
+
+The venue adds to a graduated coin's one locked position and locks the addition in the same transaction (`liquidity.ts`): for a Creator Earnings Destination of `liquidity`, for a Reward Liquidity share and for a Stoke Launch's whole tax, which launches here from this slice on.
+The record is [Locked liquidity additions on Meteora](locked-liquidity-meteora.md).
 
 ## The rule it follows
 
@@ -81,6 +86,7 @@ It is the only folder of `apps/api` that imports `@launchpad/chain/meteora`; `es
 - `apps/api/src/venues/meteora/follow.ts`: the accounts the Indexer's poll follows for this venue, the registry's configs.
 - `apps/api/src/venues/meteora/platform.ts`: the fee figures and the venue's part of the Quote Registry.
 - `apps/api/src/venues/meteora/chain.ts`: the venue's reads of the chain, and the one sender of its own transactions.
+- `apps/api/src/venues/meteora/liquidity.ts`: the liquidity additions, each to the coin's one locked position (`docs/features/locked-liquidity-meteora.md`).
 - `apps/api/src/venues/meteora/later.ts`: what is not built yet, each method with the slice that replaces it.
 
 Behind it, `packages/chain/src/meteora/index.ts` is the pure venue (`docs/features/meteora-venue.md`).
