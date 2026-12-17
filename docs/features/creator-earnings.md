@@ -24,8 +24,17 @@ A Token-2022 Quote Asset's own transfer fee is withheld on the way, as on any tr
 For a token, only revenue is ever forwarded: the job pays out of the smaller of what the operations wallet holds and what the Ledger shows it holds as revenue, and reports a problem when that is less than what is owed.
 Each forward is one `creator_forwards` row written with its transaction's signature before the transaction is sent, so a run that dies or is retried never pays the same share twice.
 A landed forward becomes a Ledger entry of kind `creator_forward` (from the operations wallet to the Creator, no coin named) and its row is marked `paid`.
-A forward the node refuses is marked `failed`, one that never lands before its blockhash expires is marked `expired`, and either frees its amount for the next run.
-A forward that failed or expired, or a problem that stopped one being tried, fails the job with its summary, which raises the `job_failed` operator alert until a later run succeeds.
+Each forward's transaction is simulated before anything is written down: one that would fail is never sent and leaves no row.
+A forward that fails on chain or that the node refuses is marked `failed`, one that never lands before its blockhash expires is marked `expired`, and either frees its amount for the next run.
+A forward the Creator's own account cannot take waits (#76), as SOL under the rent minimum waits for an empty wallet.
+Three failures count as the Creator's own account's: the account at the Creator's address belongs to another key, its issuer froze it, or it takes no transfer without a memo.
+They are the Reward Engine's list, read by the same function (see [Reward Rounds](reward-rounds.md)).
+Nothing is sent or written for such a forward, the other Creators are paid in the same run, and the run succeeds as a job, run after run, for as long as the account stays as it is.
+The amount stays owed and stays in the operations wallet, since the sweep leaves what Creators are owed, and the first run after the account can take it pays it whole, once.
+The run's summary names it under `waiting`, with the reason; one that passed its simulation and failed on chain for the same cause is there too, with its transaction.
+The Creator is told nothing: `/creator` goes on showing the amount as still to be sent, and whether and where the Creator is told is the owner's to decide.
+A forward that would fail or failed for any other reason is ours or the network's (the operations wallet's balance, its own account frozen, a blockhash, a node): it fails the job, and the next run tries it again.
+A forward that failed or expired, one that would fail, or a problem that stopped one being tried, fails the job with its summary, which raises the `job_failed` operator alert until a later run succeeds.
 After the wallet forwards the same job applies every coin's Earnings Rule (see [Creator Earnings Destinations](creator-earnings-destinations.md)).
 Money owed to Creators is not the platform's revenue: the Fee Collector's sweep leaves it in the operations wallet, and the Budget Table's rows are shares of revenue without it.
 The Creator sees all of this on `/creator`, their own page: per Quote Asset what was earned, what a Graduation Fee kept, what was sent, what went to rules and what is still to be sent, per coin what it earned on each venue, and every payment with its transaction.
@@ -50,6 +59,9 @@ Everything after that is the same code on both venues: the forwards, the minimum
 - ADR 0020 (owner, 2026-11-10) amends it: the half is the Creator Ladder's first tier, and the pool share climbs.
 - ADR 0011 (owner, 2026-10-25) amends it: only the coins whose Destination is the wallet are paid by Creator Forwards.
 - ADR 0015 (owner, 2026-10-30): the Graduation Fee comes out of what the Creator is owed on that coin before it is forwarded.
+- #76 (the owner's triage, 2026-12-10): a forward the Creator's own account cannot take waits without failing the job, by the rule #62 made for a Reward Round's payout and from the same list of failures, never a copy of it.
+  That a forward is simulated before its row is written, and that one failing on chain for the same cause waits too, were the build's calls.
+  Whether the Creator is told, and where, is the owner's and not decided.
 - The settled line: `docs/agents/settled.md`, under "Fees and Creator Earnings", first bullet.
 - The fee-figure rule (owner, 2026-10-30): only `/fees` shows a percentage; `/creator` and the coin page say "half" in words.
 - On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the Creator Fee on-chain stays 0 and the share is forwarded off-chain as before, but every share of ADR 0009 is a share of what the platform collects after Meteora's 20% of each trading fee.
@@ -68,6 +80,7 @@ Everything after that is the same code on both venues: the forwards, the minimum
 | The job's lease | `LEASE_SECONDS` in `apps/api/src/jobs.ts` | `15 * 60` seconds | A code change |
 | The key that pays | Worker secret `OPERATIONS_KEY` (the operations wallet), read by `operationsKey` in `apps/api/src/env.ts` | A secret; never in the repository | The owner only |
 | The rent floor for a SOL payment | Read from the chain each run (`getMinimumBalanceForRentExemption(0)`) in `apps/api/src/fees/forward.ts` | 890,880 lamports per `docs/agents/traps/chain.md` | Solana |
+| The failures a forward waits for | `RECIPIENT_FAULTS` in `apps/api/src/recipientFaults.ts`, the only place they are named, and the Reward Engine's list too | Three, each the instruction that failed, its program's error code and a check of the two accounts: the associated token program's 0 on opening the Creator's account, which another key owns; the token program's 17 on the transfer, with our own account not frozen; Token-2022's 36 on the transfer, with the Creator's account asking for a memo | A deploy |
 | Poll interval while a forward lands | `POLL_MS` in `apps/api/src/fees/forward.ts` | `400` ms | A code change |
 | Forwards listed per request | `GET /v1/creators/:address/forwards` in `apps/api/src/routes/creatorEarnings.ts` | Default 50, from 1 to 100 | A code change |
 | The creator page's refresh | `REFRESH_MS` in `apps/web/src/components/CreatorDashboard.tsx` | `10_000` ms | A code change |
@@ -79,6 +92,7 @@ There is no mainnet environment in `apps/api/wrangler.jsonc` today: only the top
 
 - The owner of the arithmetic is `apps/api/src/fees/creatorShares.ts`: `creatorShares(db, scope)`, `creatorSharesByLaunch`, `collectedSharesByLaunch`, `withheldGraduationFees`, `committedForwards`, `creatorMoney`, `unforwarded`, `rulePots`, and the constants `CREATOR_SHARE_BPS`, `CREATOR_PAID_KINDS` and `creatorPaid`.
 - The owner of the payment is `apps/api/src/fees/forward.ts`: `forwardCreatorShares({ db, cfg, operations })` returning a `ForwardSummary`.
+- `apps/api/src/recipientFaults.ts`: `recipientFault`, which says whether a forward's failure is the Creator's own account's (#76); the forward asks it of a simulation's error and of a transaction's, and lists the forward under `waiting` in its `ForwardSummary` when it is.
 - `apps/api/src/fees/held.ts`: `revenueHeld(db, mints)`, the revenue the Ledger shows the operations wallet still holds per token.
 - `apps/api/src/fees/value.ts`: `valuer(db, minLamports)`, the minimum test at the Quote Registry's price.
 - `apps/api/src/fees/graduationFee.ts`: `withholdGraduationFees`, called first by the forward.
@@ -128,11 +142,20 @@ UI:
 - `/creator` is not in the sitemap and robots disallows it: `tests/ui/src/seo.spec.ts`, "the sitemap lists every section, coin and asset, the robots file names it, and the icons answer".
 - Pixel baselines of the page: `tests/ui/src/visual.spec.ts`, "creator earnings page, as its Creator" and "creator earnings page of a wallet that never launched".
 
-Not tested (searched `tests/backend/src` for `belowMinimum`, `rent`, `expired` and `unpriced` around the forward):
+A forward that cannot land (#76), `tests/backend/src/creator-forward-faults.test.ts`, on a stack of its own with an API behind the Solana RPC stand-in:
 
-- SOL owed to a wallet with no SOL waiting under the rent-exempt minimum: not tested for a Creator Forward (the Reward Round's analogue is, in `tests/backend/src/earnings-holders.test.ts`).
-- A Quote Asset with no price being paid whenever anything is owed: not tested.
-- A forward that fails on-chain or expires, a run that dies between the row and the send, and the re-send of a `failed` row with the same signature: not tested.
+- A Creator's USDC account handed to another key: the two other Creators are paid, that forward waits with nothing written, the job succeeds twice over with no `job_failed`, and after the account is handed back one run pays it once; each Creator holds what the Ledger says was sent, which is what it earned: "waits while the account at the Creator's address belongs to another key: the other Creators are paid, the job succeeds run after run, and the first run after the account is handed back pays it once".
+- An account frozen by its issuer, before the run (never sent) and between the signing and the landing (failed on chain, its row `failed`): "waits while the issuer has the Creator's account frozen, whether the forward is refused before it is sent or fails on chain, and is paid once after the thaw".
+- A Token-2022 account that asks for a memo: "waits while the Creator's account of a Token-2022 Quote Asset takes no transfer without a memo, and is paid once it takes one again".
+- SOL under the rent-exempt minimum owed to a wallet with no SOL: "in SOL waits while the wallet is empty and the amount is under an account's rent minimum, and is paid once the wallet holds SOL".
+- A failure that is ours, the operations wallet's own account frozen, which is the very error a frozen Creator's account gives: the job fails and raises its alert, whether the forward would fail or failed on chain, nothing waits, and the next run pays once: "fails the job, refused before it is sent or failed on chain, leaves the amount owed, and is paid once when the cause is mended".
+
+Not tested (searched `tests/backend/src` for `belowMinimum`, `expired` and `unpriced` around the forward):
+
+- A Quote Asset with no price being paid whenever anything is owed: not tested on LaunchLab (on Meteora it is, in `tests/backend/src/meteora-fees-quotes.test.ts`).
+- A forward that expires, a run that dies between the row and the send, and the re-send of a `failed` row with the same signature: not tested.
+- A forward the node's own preflight refuses after its simulation passed, the account changing in the moment between the two: not tested; it fails that run as before, and the next run's simulation reads the cause.
+- An account its mint opens frozen: not tested, the local chain has no such mint.
 - The `limit` query of the forwards list, and that `failed` and `expired` rows are hidden from it: not tested.
 - The order forwards are sent in (asset, then largest first): not tested.
 
@@ -157,6 +180,19 @@ Changing the half:
 Changing the on-chain split (Platform Fee, Creator Fee): the fee-change flow, the cold admin key and an announcement; `curveBps` and `poolBps` follow the chain, and a non-zero on-chain Creator Fee would need the claim flow ADR 0009 removed.
 
 Changing when it runs: the cron string is written in both `triggers` blocks of `apps/api/wrangler.jsonc` and in `CRONS` in `apps/api/src/index.ts`; the forward must stay after the Fee Collector in the same handler.
+
+Changing what happens to a forward that cannot land (#76): all of it is `sendAndRecord` in `apps/api/src/fees/forward.ts` and the function it asks, `recipientFault`.
+
+1. Make one more kind of failure wait, or stop one waiting: one entry of `RECIPIENT_FAULTS` in `apps/api/src/recipientFaults.ts`, with the check that tells the Creator's account from ours and a test in `tests/backend/src/creator-forward-faults.test.ts`.
+   The list is the Reward Engine's too, so the same entry sets a Reward Round's payout aside or stops doing so (see [Reward Rounds](reward-rounds.md)).
+   An error left off the list fails the job loudly, as before #76; one wrongly on it leaves a Creator unpaid with no alert.
+2. Tell the Creator: not built, and the owner's to decide.
+   The reason is in the job run's summary alone (`waiting`); nothing is written to `creator_forwards` for a forward that was never sent.
+   A place to keep it (a column or a table the page reads), the Creator's page as the API answers it (`CreatorEarnings` in `packages/contract/src/creatorEarnings.ts`) and a sentence on `/creator` are the change; the wording is the owner's.
+3. Tell the operator: a waiting forward raises no alert, by design, since a Creator can bring one about for a transaction's fee.
+   An alert of its own kind would be a new kind beside `job_failed` in `apps/api/src/jobs.ts`, and a row of the site's `/api` reference.
+4. Pay an account that asks for a memo: a memo instruction before the transfer in `creatorForwardInstructions` in `packages/chain/src/revenue.ts`; the failures are read by the position of the two instructions (`PAYMENT_STEPS` in `apps/api/src/recipientFaults.ts`), which would move with it.
+5. Give up on a forward after a time: not built; the amount is owed for as long as it takes, and the operations wallet keeps it.
 
 Switching it off: there is no switch.
 Removing the cron call stops payments while shares keep accruing; they are paid whole when it runs again.
@@ -207,3 +243,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-28: stoker#293 (for stoker#254, commit b855e65a): the EVM jobs; `creatorMoney` and `revenueHeld` scoped to Solana's Ledger.
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #12: the share on Meteora, of what the platform collects: a curve trade's fee is collected by its own coin's claim (`Venue.curveClaims`), and `owedToCreators` is the one copy of what a Creator is owed.
+- 2026-12-10, #76: a forward the Creator's own account cannot take waits and no longer fails the job on every run; a forward is simulated before its row is written; the failures are the Reward Engine's list, moved to `apps/api/src/recipientFaults.ts` for both.
