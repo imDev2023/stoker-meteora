@@ -8,17 +8,17 @@
 // ./tax. The config registry's slice (#11) pairs a coin with any mint the Quote Registry prices (./quotes, ./pairing)
 // and brings buys paid with SOL (./solRoute). The locked liquidity additions (#15) are in ./liquidity: a Creator Earnings
 // Destination of `liquidity`, a Reward Liquidity share and a Stoke Launch's whole tax each join the coin's one locked
-// position. What is left to the slices after them is in ./later.
+// position, and so does a budget the operator points at liquidity. The Burn's and the Flywheel's buy with SOL (#17) is
+// `planSolBuy` in ./market. Every method of the interface is built: nothing is left for a later slice.
 import type { Venue } from "../venue";
 import { creatorLock, creatorLockProblem, creatorLockSteps, prepareCreatorLockClaim, shortestLock } from "./creatorLock";
 import { decode } from "./decode";
 import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import { decodeRevenue, feeClaims } from "./fees";
-import { planSolBuy } from "./later";
 import { launchAddress, launchConfig, prepareLaunch, quoteFirstBuy } from "./launch";
 import { decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, readRewardLiquidity, recordPosition } from "./liquidity";
-import { graduatedPool, holderKinds, planExactBuy, planSale, tradeMarket } from "./market";
+import { graduatedPool, holderKinds, planExactBuy, planSale, planSolBuy, tradeMarket } from "./market";
 import { checkConfig, platformFees, prepareFeeChange, referralShare } from "./platform";
 import { launchBlocker, launchTerms, quoteAssets, syncLaunchRules } from "./quotes";
 import { solRoutes } from "./solRoute";

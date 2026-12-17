@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Chain } from "@launchpad/contract";
+import type { Chain, LaunchVenue } from "@launchpad/contract";
 import { chainFilter, chainIs } from "../chains/filter";
 import { PublicKey } from "@solana/web3.js";
 import { and, countDistinct, desc, eq, inArray, sql } from "drizzle-orm";
@@ -17,14 +17,23 @@ const ADDITION_KINDS = Object.values(LIQUIDITY_KIND);
 /** How many additions the page lists, newest first; the totals count every one. */
 const ADDITIONS_SHOWN = 100;
 
-/** The published rule, in words, as the destinations stand. */
-function ruleText(shares: { burnBps: number; flywheelBps: number }, topN: number, d: Destinations) {
+/**
+ * What an addition is on each venue, for the rule's words: a position of its own on LaunchLab, whose fees are the
+ * platform's alone, and on Meteora more of the coin's one locked position (ADR 0031), whose fees are the pool's.
+ */
+const POSITION_WORDS: Record<LaunchVenue, string> = {
+  launchlab: "each addition is a locked position whose fees the platform collects as revenue",
+  meteora: "each addition joins the coin's one locked position, locked for good in the same transaction",
+};
+
+/** The published rule, in words, as the destinations stand, for the venue new coins launch on. */
+function ruleText(shares: { burnBps: number; flywheelBps: number }, topN: number, d: Destinations, venue: LaunchVenue) {
   const burn = d.burn === "liquidity"
     ? "buys the Platform Token in its own pool and adds it, with as much SOL again, to that pool as liquidity locked for good"
     : "buys the Platform Token and burns it";
   const flywheel = d.flywheel === "liquidity" ? "each bought and added to its own pool as locked liquidity" : "each bought and burned";
   const added = d.burn === "liquidity" || d.flywheel === "liquidity"
-    ? " Liquidity is added only to pools paired with SOL, and each addition is a locked position whose fees the platform collects as revenue."
+    ? ` Liquidity is added only to pools paired with SOL, and ${POSITION_WORDS[venue]}.`
     : "";
   return `Every run, the Burn's share of what the platform keeps after the Creators' share, ${shares.burnBps / 100}% (valued in SOL at the latest prices), less what earlier runs spent, ${burn}; the Flywheel's share, ${shares.flywheelBps / 100}%, is split equally between the ${topN} graduated coins with the most trading volume over the last 24 hours, ${flywheel}. Coins without a SOL route are skipped and their share waits.${added} A changed share is announced ahead and applies only to what is collected after it takes effect.`;
 }
@@ -99,7 +108,7 @@ burnRoutes.get("/burns", async (c) => {
     // The shares are the Budget Table's rows in force (ADR 0019); each applies to what is collected while its version is.
     shares: { ...shares, flywheelTopN: cfg.flywheelTopN },
     destinations,
-    rule: ruleText(shares, cfg.flywheelTopN, destinations),
+    rule: ruleText(shares, cfg.flywheelTopN, destinations, cfg.launchVenue),
     budgets: elsewhere
       ? { revenueLamports: "0", burn: { spent: "0", available: "0" }, flywheel: { spent: "0", available: "0" } }
       : (({ revenueLamports, burn, flywheel }) => ({
