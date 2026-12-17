@@ -159,6 +159,9 @@ describe("the fee model the read API states for Meteora", () => {
       expect(p).toMatchObject({ platformFeeBps: curve.platform, creatorFeeBps: 0, poolCreatorFeeBps: pool.platform, poolCreatorFeeShareBps: 0, referralShareBps: curve.referral });
       expect(p.raydiumFee).toEqual({ curveBps: curve.venue, poolBps: pool.venue, poolLpShareBps: 0 });
       expect(p.creatorForward).toMatchObject({ curveBps: curve.platform / 2, poolBps: pool.platform / 2 });
+      // The curve's program, as the read API names it for anyone checking the site against the chain (stoker-meteora
+      // #18), is the one that owns this coin's curve.
+      expect(p.venuePrograms.curve).toBe((await connection().getAccountInfo(c.curve, "confirmed"))!.owner.toBase58());
 
       // What the program really took of the First Buy: the fee the config names, a fifth of it Meteora's.
       const [first] = decodeMeteoraTransaction(await rawTransaction(c.launched)).filter((e): e is MeteoraTrade => e.kind === "meteora_trade");
@@ -222,7 +225,10 @@ describe("the Fee Collector on Meteora", () => {
       // The whole liquidity is the platform's one locked position, so what the pool's positions can claim is all its
       // own: what the two trades paid them, less the raw unit a trade the pool's fee counter rounds away.
       const made = decodeMeteoraTransaction(await rawTransaction(graduation)).find((e): e is MeteoraGraduation => e.kind === "meteora_graduated")!;
-      const state = decodeGraduatedPool((await connection().getAccountInfo(pool, "confirmed"))!.data);
+      const poolAccount = (await connection().getAccountInfo(pool, "confirmed"))!;
+      // The pool's program, as the read API names it, is the one that owns the pool this coin graduated into.
+      expect((await platformInfo()).venuePrograms.pool).toBe(poolAccount.owner.toBase58());
+      const state = decodeGraduatedPool(poolAccount.data);
       const position = decodePosition((await connection().getAccountInfo(made.position, "confirmed"))!.data);
       const poolFees = big(positionFeesWaiting(state, position).quote);
       expect(traderPaid - poolFees).toBeGreaterThanOrEqual(0n);

@@ -49,6 +49,7 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
   One `curl 'localhost:<port>/__scheduled?cron=*/5+*+*+*+*'` fills its registry before anything can launch.
 - A sold-out curve is graduated by the graduation watch, the every-minute Cron Trigger: `curl 'localhost:<port>/__scheduled?cron=*+*+*+*+*'` runs it now.
   The operations wallet pays, so it needs SOL; the local chain's has it from bootstrap.
+- The UI suite's whole stack launches on Meteora since #18 (`launchVenue: "meteora"` of `startStack`, in `tests/ui/src/global-setup.ts`): its coins graduate when a test runs the graduation watch, and its pages are a Meteora deployment's.
 - In the backend suite, a file that launches on Meteora starts that API for itself with `startMeteoraApi()` (`tests/backend/src/meteora.ts`) and runs its steps inside `api.on(...)`, which points the helpers of `tests/backend/src/client.ts` at it.
   It takes settings of its own for that API: `startMeteoraApi({ CREATOR_LOCK_DAY_SECONDS: "6" })` makes a day of a Creator Lock's cliff last six seconds, so a seven-day lock is released 43 seconds after its curve sells out (#13).
   `startMeteoraApi({ GRADUATION_KEEPER: "off", INDEXER_POLL_SECONDS: "1" })` stops that API's keeper and brings its Indexer's poll round every second (#16).

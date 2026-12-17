@@ -48,8 +48,10 @@ export default async function Image({ params }: { params: Promise<{ mint: string
     ? `Reward Launch · ${launch.rewardTax.bps / 100}% of every trade to its holders`
     : launch.liquidityTax ? liquidityShareLine(launch.liquidityTax.bps) : null;
   const terms = launch.creatorLock;
+  // A Solana coin's lock counts from the buy that sells its curve out; an EVM coin, which has no curve, from its
+  // Graduation. Said in two words, so the pill stays on one line of the card as "after Graduation" does.
   const lock = terms
-    ? `Creator Lock · ${lockShare(terms.bps)} of the supply, for ${lockTime(terms.cliffSeconds + terms.unlockSeconds)} after Graduation`
+    ? `Creator Lock · ${lockShare(terms.bps)} of the supply, for ${lockTime(terms.cliffSeconds + terms.unlockSeconds)} after ${chainName ? "Graduation" : "sell-out"}`
     : null;
   const box = { width: 320, height: 320, borderRadius: 28, border: `1px solid ${CARD.line}`, flexShrink: 0 } as const;
   return new ImageResponse(

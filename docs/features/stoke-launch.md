@@ -87,7 +87,7 @@ The type has no module of its own: it is one branch of the Reward Engine and one
 ## How to change it
 
 - Rename the type: `LIQUIDITY_LAUNCH` in `apps/web/src/lib/liquidityLaunch.ts`, and the two entries of `CONTEXT.md`.
-  The name is not in that one file alone, and this is the hazard: `apps/web/src/app/(terminal)/fees/page.tsx` writes "Reward Tax and Stoke Tax" for the EVM fees row, and the UI suite keeps its own copy of the name, the tax's name and the line in `tests/ui/src/fixtures.ts`, which every spec reads.
+  Since #18 the name is in that one file alone: the EVM fees row of `apps/web/src/app/(terminal)/fees/page.tsx` reads the tax's name from it, and the UI suite's `LIQUIDITY_LAUNCH` in `tests/ui/src/fixtures.ts`, which every spec reads, is built from that file's own exports (the file imports nothing, so the suite may read it).
   No identifier, endpoint, column or Ledger kind says the name; the UI baselines that show it change with it.
   The API says "Liquidity Launch" and "a liquidity tax" in words a Creator can read (`apps/api/src/launch.ts`, and "not a Liquidity Launch" in `apps/api/src/routes/rewards.ts`), which a rename leaves behind: reword them with it.
 - Give the type rates of its own: today `liquidityTax` is parsed by `rewardTaxField` in `packages/contract/src/launchModes.ts`, the form offers `REWARD_TAX_RATES`, and the Indexer lists a taxed coin only at a rate in `REWARD_TAX_BPS` in `packages/chain/src/shape.ts`, whatever its kind; the two types move together until all three are split.

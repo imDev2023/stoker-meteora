@@ -242,3 +242,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the collector asks each venue for its claims (`docs/features/venue-seam.md`); the streams, the minimum, the turns and the Sweep are unchanged.
 - 2026-12-10, #12: the collector on Meteora: a curve's fees, a Graduation's surplus and the locked position's fees, claimed coin by coin from what the index and the Ledger say is due; `revenueHeld` is the one copy of the unswept sum.
+- 2026-12-17, #18: the Stats page says what the Sweep keeps behind (the float, what is owed to Creators and holders, the budgets' unspent rows) where it said "everything above" the float moves on, names a venue's two streams in its words, and shows the Fee Keys stream only where there is one.

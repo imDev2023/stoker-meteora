@@ -100,7 +100,7 @@ export function HeroPicker({ quotes }: { quotes: QuoteAsset[] }) {
           <input
             type="search"
             aria-label="Search Quote Assets"
-            placeholder={`Any of the ${launchable.length.toLocaleString("en-US")} assets Raydium quotes`}
+            placeholder={`Any of the ${launchable.length.toLocaleString("en-US")} listed assets`}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"

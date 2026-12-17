@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CoinRewards, PlatformInfo } from "@launchpad/contract";
 import { COIN_DECIMALS, explorerUrl, formatUnits, formatUtc } from "@/lib/format";
 import { burnShareTitle } from "@/lib/rewardBurn";
+import { aboutOnce } from "@/lib/schedule";
 import { DiamondHands } from "./DiamondHands";
 import styles from "./RewardsCard.module.css";
 
@@ -33,7 +34,7 @@ export function RewardsCard({ rewards, symbol, platform }: { rewards: CoinReward
         {sales ? (
           <>
             Every transfer of {symbol} withholds {rate}% for its holders. The tax is sold for {payout.symbol} in small slices, at most{" "}
-            {sales.maxReserveBps / 100}% of the coins in the market per run and about once every ten minutes, each sale with a{" "}
+            {sales.maxReserveBps / 100}% of the coins in the market per run and {aboutOnce(platform.schedule.rewardRoundsSeconds)}, each sale with a{" "}
             {sales.slippageBps / 100}% slippage limit. Each Reward Round pays what the sales brought in to every wallet holding at least the
             minimum, in {payout.symbol}.
           </>

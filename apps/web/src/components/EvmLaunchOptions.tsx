@@ -380,7 +380,7 @@ export function EvmLockChoice({ options: o, labelId }: { options: EvmLaunchOptio
         <p className={styles.hintError} role="alert">{o.lockProblem}</p>
       ) : o.lock ? (
         <p className={styles.hint}>
-          {`${lockSentence(o.lock)} The clock starts at Graduation, once the price has held the Graduation Target for one hour, so a coin that never graduates never unlocks.`}
+          {`${lockSentence(o.lock, "graduation")} The clock starts at Graduation, once the price has held the Graduation Target for one hour, so a coin that never graduates never unlocks.`}
         </p>
       ) : (
         <p className={styles.hint}>Fixed at launch: a lock can never be shortened or taken back.</p>

@@ -8,6 +8,7 @@ import { API_URL } from "@/lib/api";
 import { EXCLUDED_REGIONS, EXCLUDED_REGIONS_SHORT, RISK_SENTENCE } from "@/lib/legal";
 import { evmChainsOf } from "@/lib/chains";
 import { COMPACT_FOOTER_LINKS, CONTRACTS_LINK, FOOTER_GROUPS, type NavLink } from "@/lib/site";
+import { siteVenue } from "@/lib/venue";
 import { Address } from "./Address";
 import { useChains } from "./ChainsProvider";
 import { Mark } from "./Mark";
@@ -67,6 +68,8 @@ function Status({ cluster }: { cluster: PlatformInfo["cluster"] }) {
 export function SiteFooter({ platform }: { platform: PlatformInfo }) {
   const pathname = usePathname();
   const chains = useChains();
+  // The venue new coins launch on (ADR 0031): whose programs the site is an interface to, named with their addresses.
+  const venue = siteVenue(platform);
   // The contracts page is a page only where an EVM chain is shown: its link follows the API's there (#256).
   const withContracts = (links: readonly NavLink[]): readonly NavLink[] =>
     evmChainsOf(chains).length === 0 ? links : links.flatMap((l) => (l.href === "/api" ? [l, CONTRACTS_LINK] : [l]));
@@ -102,7 +105,7 @@ export function SiteFooter({ platform }: { platform: PlatformInfo }) {
             <Mark className={styles.mark} />
             Stoker
           </Link>
-          <p className={styles.tagline}>Launch a coin on Solana, paired with any asset Raydium quotes. Creators earn from every trade.</p>
+          <p className={styles.tagline}>Launch a coin on Solana, paired with any listed asset. Creators earn from every trade.</p>
           <SocialLinks />
           <Status cluster={platform.cluster} />
         </div>
@@ -122,18 +125,24 @@ export function SiteFooter({ platform }: { platform: PlatformInfo }) {
         </nav>
         {/* The addresses everything here is built on, for anyone who checks a site before trusting it with money. */}
         <dl className={`col-12 ${styles.chain}`}>
+          {venue.platformAccount && (
+            <div>
+              <dt>{venue.platformAccount}</dt>
+              <dd><Address value={platform.platformConfig} platform={platform} /></dd>
+            </div>
+          )}
           <div>
-            <dt>PlatformConfig</dt>
-            <dd><Address value={platform.platformConfig} platform={platform} /></dd>
+            <dt>{venue.curveProgram} program</dt>
+            <dd><Address value={platform.venuePrograms.curve} platform={platform} /></dd>
           </div>
           <div>
-            <dt>LaunchLab program</dt>
-            <dd><Address value={platform.launchlabProgram} platform={platform} /></dd>
+            <dt>{venue.poolProgram} program</dt>
+            <dd><Address value={platform.venuePrograms.pool} platform={platform} /></dd>
           </div>
         </dl>
         <div className={`col-12 ${styles.legal}`}>
           <p>
-            <strong>{RISK_SENTENCE}</strong> Stoker is an interface to Raydium&apos;s LaunchLab program on Solana and never holds your funds. Fees
+            <strong>{RISK_SENTENCE}</strong> {`Stoker is an interface to ${venue.name}'s programs on Solana and never holds your funds.`} Fees
             are set on-chain and shown on every page. The site is not available to people in {EXCLUDED_REGIONS}, and nothing on it is financial
             advice. <Link href="/risk">Read the risk disclosure</Link>.
           </p>

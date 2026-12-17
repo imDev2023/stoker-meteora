@@ -82,9 +82,17 @@ Behind it, `packages/chain/src/meteora/creatorLock.ts` is the pure half: `decode
 - `apps/api/src/index.ts`: `creatorLockSteps` on `GET /v1/platform`.
 - `packages/contract/src/index.ts`: `PlatformInfo.creatorLockSteps`; `packages/contract/src/creatorLock.ts`: `CreatorLockStatus` and the claim's two shapes; `packages/contract/src/launchModes.ts`: `lockBps`, `lockCliffSeconds` and `CreatorLockTerms`.
 
-The site's side (the form's steps, the coin page's mark and claim) is issue #18's.
+The site's side (#18):
+
+- `apps/web/src/lib/creatorLock.ts`: `LockSteps`, and `lockSizes` and `lockTimes`, which offer the venue's own steps where `GET /v1/platform` answers `creatorLockSteps`; `lockSentence` says a Solana lock's days "after the curve sells out" (`LockClock`), where an EVM chain's are "after Graduation".
+- `apps/web/src/components/LaunchOptions.tsx`: `useLaunchOptions` takes the steps, sends `lockBps` and `lockCliffSeconds` and never `lockUnlockSeconds`, and rules the lock out while a Reward Launch or a Stoke Launch is chosen (`lockRuledOut`); `LockChoice` then shows one plain sentence in place of the choice, and has no "Unlocks" row where locks come in steps.
+- `apps/web/src/components/CreatorLockCard.tsx`: `refusal` counts from the sell-out, so the card has three stages: before the sell-out, until the release, released.
+- `apps/web/src/components/TrustCard.tsx`: `lockFigure`, the fourth mark and its row, at the same stages.
 
 ## What guards it
+
+`tests/ui/src/creatorLock.spec.ts`, on the UI suite's stack, which launches on Meteora with a real day (#18): "a Creator locks part of the supply on the form, and the coin carries the lock on-chain, in the API and on its page" (the form offers exactly `creatorLockSteps` and no way to unlock gradually), "a Reward Launch and a Stoke Launch are told plainly that they have no Creator Lock, and launch without one", "the coin page's mark reads at each of the lock's three stages, and another wallet sees no claim", and "says when the lock is released, offers the claim once it is, and shows the chain's refusal while it is not".
+No UI run can wait seven days, so a released lock is shown the chain's own answer a week on, and the claim that lands on the chain is the backend file's.
 
 `tests/backend/src/meteora-lock.test.ts`, on an API of its own whose new launches go to Meteora and whose lock day lasts six seconds:
 
@@ -128,3 +136,4 @@ The site's side (the form's steps, the coin page's mark and claim) is issue #18'
 ## History
 
 - 2026-12-10, issue #13: built. The six steps launch through the API, the keeper makes the escrow, the read API and the claim reach the Locker.
+- 2026-12-17, #18: the launch form offers the steps from `creatorLockSteps` and tells a Reward Launch and a Stoke Launch they have no lock; the coin page and the Creator's card count from the sell-out.

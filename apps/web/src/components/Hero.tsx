@@ -24,7 +24,7 @@ export function Hero({ quotes, launches, variant, platform }: { quotes: QuoteAss
             No one picks your pair. <em className={`heat-text ${styles.heat}`}>You do.</em>
           </h1>
           <p className={`t-lede ${styles.lede}`}>
-            Launch a coin on Solana priced in SOL, a stablecoin, a tokenized stock or any of the {count} assets Raydium quotes.
+            Launch a coin on Solana priced in SOL, a stablecoin, a tokenized stock or any of the {count} assets listed here.
           </p>
           <div className={styles.actions}>
             <Link href={LAUNCH_LINK.href} className="button button-primary button-lg">{LAUNCH_LINK.label}</Link>

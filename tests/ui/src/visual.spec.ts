@@ -306,9 +306,9 @@ test("trade panel, buy and sell, quote and review", async ({ page, wallet }) => 
   await expect(panel).toHaveScreenshot("trade-sell-over-balance.png", { mask: tradedDynamic(page) });
 });
 
-test("trade panel after the curve sold out, while Raydium moves the coin to its pool", async ({ page }) => {
+test("trade panel after the curve sold out, while the coin moves to its pool", async ({ page }) => {
   await page.goto(`/coin/${await mintOf("Signal Fire")}`);
-  await expect(page.getByText(/Trading pauses while Raydium moves the coin to its pool/)).toBeVisible();
+  await expect(page.getByText(/Trading pauses while the coin moves to its Meteora pool/)).toBeVisible();
   await snap(page, "coin-sold-out.png", tradedDynamic);
 });
 
@@ -358,7 +358,7 @@ test("trade panel paying with SOL where there is no SOL route", async ({ page, w
 test("coin page after graduation", async ({ page }) => {
   await page.goto(`/coin/${await mintOf("Cap and Gown")}`);
   await expect(page.locator("article header img").first()).toHaveJSProperty("complete", true);
-  await expect(page.getByText("Graduated to its Raydium pool")).toBeVisible();
+  await expect(page.getByText("Graduated to its Meteora pool")).toBeVisible();
   await expect(page.getByText(/^Market cap [\d.,]+ \w+$/)).toBeVisible();
   // Its place on the Creator Ladder, in words (#188, ADR 0020): the first tier with its Active Days, and no figure.
   const earns = page.locator("[data-creator-tier]");
@@ -379,13 +379,13 @@ test("trade panel after graduation, with the pool's fees", async ({ page, wallet
   // The pointer rests on the preset it clicked, which draws its hover; park it so the shot is the same every run.
   await page.mouse.move(0, 0);
   // The quote carries one Fees line and the link to the Fees page (owner, 2026-10-30), no rates.
-  await expect(panel.getByText("Raydium's pool fees and the platform's")).toBeVisible();
+  await expect(panel.getByText("Meteora's pool fee and the platform's")).toBeVisible();
   await expect(panel).toHaveScreenshot("trade-pool-buy-quote.png", { mask: tradedDynamic(page) });
 
   await panel.getByRole("group", { name: "Buy or sell" }).getByRole("button", { name: "Sell" }).click();
   await panel.getByRole("button", { name: "50%", exact: true }).click();
   await page.mouse.move(0, 0);
-  await expect(panel.getByText("Raydium's pool fees and the platform's")).toBeVisible();
+  await expect(panel.getByText("Meteora's pool fee and the platform's")).toBeVisible();
   await expect(panel).toHaveScreenshot("trade-pool-sell-quote.png", { mask: tradedDynamic(page) });
   // Handed back, so the coin page's top holders look the same in every project whatever order they run in.
   await giveCoins(wallet.keypair, SEED_HOLDER.publicKey, mint, 1_000_000n * 1_000_000n);
@@ -649,6 +649,25 @@ test("launch form with the Creator's earnings pointed at liquidity", async ({ pa
   await previewPriced(page);
   await page.mouse.move(0, 0);
   await snap(page, "launch-earnings.png");
+  expect(wallet.requests).toHaveLength(0);
+});
+
+test("launch form with a Creator Lock, one of the venue's steps", async ({ page, wallet }) => {
+  await page.goto("/launch");
+  await connectOnForm(page);
+  await fillCoin(page, "Vault Door", "VALT");
+  // The Creator Lock on Meteora (stoker-meteora #18): the venue's own sizes and times and no way to unlock gradually,
+  // the sentence under them and in the summary, and what the lock does to the opening price.
+  await page.getByRole("radiogroup", { name: "Creator Lock" }).getByText("Lock coins for yourself").click();
+  await page.getByRole("group", { name: "Lock size" }).getByRole("button", { name: "10%", exact: true }).click();
+  await page.getByRole("group", { name: "Locked for" }).getByRole("button", { name: "7 days" }).click();
+  await expect(page.getByRole("group", { name: "Unlocks" })).toHaveCount(0);
+  await expect(summary(page)).toContainText("Creator Lock10% of the supply is locked for the Creator; all of it unlocks 7 days after the curve sells out.");
+  await expect(page.getByText(/so the curve opens about \d+% higher/)).toBeVisible();
+  await copyCheckSettled(page);
+  await previewPriced(page);
+  await page.mouse.move(0, 0);
+  await snap(page, "launch-lock.png");
   expect(wallet.requests).toHaveLength(0);
 });
 

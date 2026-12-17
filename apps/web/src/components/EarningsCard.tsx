@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CoinEarnings, CreatorBuyback, PlatformInfo } from "@launchpad/contract";
 import { DESTINATION_TAGS, type EarningsRule } from "@/lib/earnings";
 import { COIN_DECIMALS, explorerUrl, formatUnits, formatUtc, quoteTicker, SOL_DECIMALS } from "@/lib/format";
+import { aboutOnce } from "@/lib/schedule";
 import { Address } from "./Address";
 import { DiamondHands } from "./DiamondHands";
 import styles from "./EarningsCard.module.css";
@@ -9,11 +10,14 @@ import styles from "./EarningsCard.module.css";
 /** The rule's list, named for a screen reader. */
 const LIST: Record<EarningsRule, string> = { holders: "Earnings rounds", burn: "Buybacks", liquidity: "Liquidity additions" };
 
-/** A rule that has something waiting and has not run yet: what is missing, and when the platform's job next looks. */
-const NOT_YET: Record<EarningsRule, string> = {
-  holders: "No round yet. The platform's job runs about once an hour and opens the first once enough is waiting.",
-  burn: "No buyback yet. The platform's job runs about once an hour and buys once enough is waiting.",
-  liquidity: "Nothing added yet. The platform's job runs about once an hour and adds once enough is waiting.",
+/**
+ * A rule that has something waiting and has not run yet: what is missing, and when the platform's job next looks,
+ * which is how often its Cron Trigger fires (`runs`, "about once an hour", from `schedule` on `GET /v1/platform`).
+ */
+const NOT_YET: Record<EarningsRule, (runs: string) => string> = {
+  holders: (runs) => `No round yet. The platform's job runs ${runs} and opens the first once enough is waiting.`,
+  burn: (runs) => `No buyback yet. The platform's job runs ${runs} and buys once enough is waiting.`,
+  liquidity: (runs) => `Nothing added yet. The platform's job runs ${runs} and adds once enough is waiting.`,
 };
 
 /**
@@ -28,6 +32,8 @@ const NOT_YET: Record<EarningsRule, string> = {
 export function EarningsCard({ earnings, symbol, platform, weighted = false }: { earnings: CoinEarnings; symbol: string; platform: PlatformInfo; weighted?: boolean }) {
   const rule = earnings.destination;
   if (rule === "wallet") return null;
+  // How often the Fee Collector and the Creator Forward behind it run, as the deployment's schedule has it.
+  const runs = aboutOnce(platform.schedule.feeCollectorSeconds);
   const quote = quoteTicker(earnings.quote);
   const decimals = earnings.quote.decimals;
   const coins = (raw: string) => formatUnits(raw, COIN_DECIMALS, 0);
@@ -157,10 +163,10 @@ export function EarningsCard({ earnings, symbol, platform, weighted = false }: {
       {!ran && (
         <p className={styles.note} data-earnings-waiting>
           {earnings.collected === "0"
-            ? "Nothing has been collected for the Creator yet. The platform collects its fees about once an hour, and the Creator's share of them comes here."
+            ? `Nothing has been collected for the Creator yet. The platform collects its fees ${runs}, and the Creator's share of them comes here.`
             : earnings.waitsForGraduation
               ? `Nothing added yet: what has been collected waits for the pool ${symbol} gets when it graduates.`
-              : NOT_YET[rule]}
+              : NOT_YET[rule](runs)}
         </p>
       )}
       {rule === "holders" && weighted && <DiamondHands mint={earnings.mint} symbol={symbol} />}

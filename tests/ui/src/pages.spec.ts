@@ -1,6 +1,7 @@
 // The site's own pages for developers and for Curated (owner, 2026-10-25): the header's API link opens the reference
 // on the site, never the repository, and Curated is a section of its own.
-import { expect, expectNoHorizontalOverflow, test } from "./fixtures";
+import { PlatformInfo, REWARD_BURN_SHARES, REWARD_LIQUIDITY_SHARES } from "@launchpad/contract";
+import { expect, expectNoHorizontalOverflow, LIQUIDITY_LAUNCH, listLaunches, test } from "./fixtures";
 
 const main = (page: import("@playwright/test").Page) => page.getByRole("navigation", { name: "Main" });
 
@@ -27,6 +28,15 @@ test("the API page is the whole reference, answered live, and the header and foo
     await expect(page.getByRole("region", { name: "Reading, no key needed" }).getByText(field, { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("region", { name: "The operator's endpoints" })).toContainText("settles every Rebate Week that has ended");
   await expect(page.getByRole("navigation", { name: "On this page" }).getByRole("link")).toHaveText(["Quickstart", ...sections]);
+  // The venue's fields (stoker-meteora #18): the fee model in words no venue owns, the venue's programs, the Creator
+  // Lock's steps, the deployment's clocks, a coin's own venue and what the venue kept at its Graduation, and one
+  // coin's own Ledger.
+  for (const field of ["feeModel", "venuePrograms", "creatorLockSteps", "schedule", "venueKept"])
+    await expect(page.getByRole("region", { name: "Reading, no key needed" }).getByText(field, { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reading, no key needed" })).toContainText("GET /launches/:mint/ledger");
+  // A rate is the Fees page's alone (owner, 2026-10-30): the reference names the fields that carry one and states none (#45).
+  expect(await page.getByRole("main").innerText()).not.toMatch(/\d\s?%/);
+  await expect(page.getByRole("region", { name: "Referrals" })).toContainText("on Meteora the venue pays it out of its own part of the fee and the trader pays nothing more");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -116,41 +126,70 @@ test("on a phone the tab bar carries the launch with its name and the account sh
 
 // The Fees page (owner, 2026-10-30): the one place the site shows a fee figure, every one of them read from the API.
 test("the Fees page lists every fee from the platform facts, and the landing's footer leads to it", async ({ page, stack }) => {
-  const platform = (await (await fetch(`${stack.apiUrl}/v1/platform`)).json()) as {
-    platformFeeBps: number; poolCreatorFeeBps: number; poolCreatorFeeShareBps: number; referralShareBps: number; graduationFeeLamports: string;
-    raydiumFee: { curveBps: number; poolBps: number; poolLpShareBps: number };
-    creatorForward: { curveBps: number; ladder: { inForce: { tiers: { tier: number; activeDays: number; shareBps: number }[]; activeDayFloorBps: number }; upcoming: unknown[] } };
-    budgetTable: { inForce: { shares: Record<string, number> }; upcoming: unknown[] };
-  };
+  const platform = PlatformInfo.parse(await (await fetch(`${stack.apiUrl}/v1/platform`)).json());
+  const { feeModel: fm, schedule } = platform;
+  // The stack's new launches are on Meteora (ADR 0031), so these are its figures, read from the launch configs.
+  expect(fm.venue).toBe("meteora");
   await page.goto("/fees");
   await expect(page.getByRole("heading", { level: 1, name: "Fees" })).toBeVisible();
   const table = page.getByRole("region", { name: "Every fee" }).getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText(["Fee", "Who pays", "When", "In", "Who receives it"]);
   const rows = table.getByRole("rowgroup").last().getByRole("row");
-  // Thirteen with the Liquidity Launch's tax (#215), a row of its own under the Reward Tax.
-  await expect(rows).toHaveCount(13);
-  // The figures are the chain's, through the API: the Platform Fee, the pool creator fee, the referral share, the Graduation Fee.
-  await expect(rows.filter({ hasText: "Platform Fee on the curve" })).toContainText(`${platform.platformFeeBps / 100}% of every trade`);
-  await expect(rows.filter({ hasText: "Platform Fee on the curve" })).toContainText(`Half of it, ${platform.creatorForward.curveBps / 100}% of the trade`);
-  await expect(rows.filter({ hasText: "Pool creator fee" })).toContainText(`${platform.poolCreatorFeeBps / 100}% of every trade`);
-  await expect(rows.filter({ hasText: "Referral share" })).toContainText(`${platform.referralShareBps / 100}% of a referred trade`);
-  // The venue's own fee, on the curve and in the pool, and what of the pool's two fees it keeps: the three rows drawn
-  // from `raydiumFee`, which nothing read before (#45). Rounded as the page rounds, to a thousandth of a percent.
+  // Fourteen: creating a coin, the Graduation Fee, three on the curve, the referral, two in the pool, what Meteora
+  // keeps at a Graduation, the two taxes, buying with SOL, the Swap page and the network's own.
+  await expect(rows).toHaveCount(14);
+  await expect(rows.locator("th > span:first-child")).toHaveText([
+    "Creating a coin", "Graduation Fee", "Platform Fee on the curve", "Creator Fee on the curve", "Meteora’s curve fee", "Referral share",
+    "Platform Fee in the pool", "Meteora’s pool fee", "Meteora’s part at Graduation", "Reward Tax", LIQUIDITY_LAUNCH.tax,
+    "Buying with SOL a coin paired with another asset", "Swapping any Solana token on the Swap page", "Network fees and rent",
+  ]);
+  // Rounded as the page rounds, to a thousandth of a percent.
   const pct = (bps: number) => `${Number((bps / 100).toFixed(3))}%`;
-  await expect(rows.filter({ hasText: "Raydium’s curve fee" })).toContainText(`${pct(platform.raydiumFee.curveBps)} of every trade`);
-  await expect(rows.filter({ hasText: "Pool trade fee" })).toContainText(`${pct(platform.raydiumFee.poolBps)} of every trade`);
-  await expect(rows.filter({ hasText: "Pool trade fee" })).toContainText(
-    `${pct(platform.raydiumFee.poolLpShareBps)} of it (${pct((platform.raydiumFee.poolBps * platform.raydiumFee.poolLpShareBps) / 10_000)} of the trade)`,
-  );
-  await expect(rows.filter({ hasText: "Pool creator fee" })).toContainText(
-    `Raydium keeps ${pct(platform.poolCreatorFeeShareBps)} of the fee (${pct((platform.poolCreatorFeeBps * platform.poolCreatorFeeShareBps) / 10_000)} of the trade)`,
-  );
+  const row = (name: string) => rows.filter({ hasText: name });
+  // The curve: what the platform collects, what a trader pays in all, the Creator's half of the platform's part, the
+  // on-chain Creator Fee of nothing, and Meteora's own part as a share of the fee.
+  await expect(row("Platform Fee on the curve")).toContainText(`${pct(fm.curve.platformBps)} of every trade`);
+  await expect(row("Platform Fee on the curve")).toContainText(`which is ${pct(fm.curve.traderBps)} of the trade in all`);
+  await expect(row("Platform Fee on the curve")).toContainText(`Half of it, ${pct(platform.creatorForward.curveBps)} of the trade`);
+  await expect(row("Creator Fee on the curve")).toContainText(`${pct(fm.curve.creatorBps)} of every trade`);
+  await expect(row("Creator Fee on the curve")).toContainText("none on Stoker");
+  await expect(row("Meteora’s curve fee")).toContainText(`${pct(fm.curve.venueBps)} of every trade`);
+  await expect(row("Meteora’s curve fee")).toContainText(`${pct(fm.venueKeeps.feeShareBps!)} of it, kept by its Dynamic Bonding Curve program`);
+  expect(fm.curve.platformBps + fm.curve.venueBps).toBe(fm.curve.traderBps);
+  // The referral: Meteora gives it up out of its own part, so the trader pays nothing more.
+  expect(fm.referral.paidBy).toBe("venue");
+  await expect(row("Referral share")).toContainText(`${pct(fm.referral.bps)} of a referred trade`);
+  await expect(row("Referral share")).toContainText("out of Meteora's own part of the fee: the trader pays nothing more for it");
+  await expect(row("Referral share").getByRole("cell").first()).toHaveText("Meteora, out of its part of the fee");
+  // The pool: the same shape, the fee taken in the Quote Asset on a buy and on a sell (#45: a sell pays nothing in the coin).
+  await expect(row("Platform Fee in the pool")).toContainText(`${pct(fm.pool.platformBps)} of every trade`);
+  await expect(row("Platform Fee in the pool")).toContainText(`which is ${pct(fm.pool.traderBps)} of the trade in all`);
+  await expect(row("Platform Fee in the pool")).toContainText(`Half of it, ${pct(platform.creatorForward.poolBps)} of the trade`);
+  await expect(row("Platform Fee in the pool").getByRole("cell").nth(2)).toHaveText("The coin’s Quote Asset, on a buy and on a sell");
+  await expect(row("Meteora’s pool fee")).toContainText(`${pct(fm.pool.venueBps)} of every trade`);
+  await expect(row("Meteora’s pool fee")).toContainText("kept by its DAMM v2 program");
+  expect(fm.pool.platformBps + fm.pool.venueBps).toBe(fm.pool.traderBps);
+  // What Meteora keeps at a Graduation, beside its part of each trade (ADR 0031: the page says both).
+  await expect(row("Meteora’s part at Graduation")).toContainText(`${pct(fm.venueKeeps.graduationLiquidityBps)} of the liquidity that moves to the pool`);
+  await expect(row("Meteora’s part at Graduation")).toContainText(`Meteora keeps ${pct(fm.venueKeeps.graduationSurplusShareBps)}`);
+  expect(fm.venueKeeps.taxedRaiseShare).toBe(true);
+  await expect(row("Meteora’s part at Graduation")).toContainText(`On a Reward Launch or a ${LIQUIDITY_LAUNCH.name} it also keeps the tax rate's share of what the curve raised`);
+  // The taxes: the Reward Burn's steps and the Reward Liquidity's, each from its own list (#43), and the name of the
+  // Liquidity Launch's from the one place the suite says it.
+  const steps = (bps: readonly number[]) => bps.filter((b) => b > 0).map(pct).join(", ").replace(/, ([^,]+)$/, " or $1");
+  await expect(row("Reward Tax")).toContainText(`a Reward Burn at launch: ${steps(REWARD_BURN_SHARES)} of every harvested tax`);
+  await expect(row("Reward Tax")).toContainText(`a Reward Liquidity, ${steps(REWARD_LIQUIDITY_SHARES)} of it added to the coin's pool`);
+  await expect(row(`Only on a ${LIQUIDITY_LAUNCH.name}`)).toContainText("the pair is added to the pool's one locked position, which nobody can ever withdraw");
+  // Nothing on the page names the venue this one replaced.
+  await expect(page.getByRole("main")).not.toContainText(/Raydium|LaunchLab|CPMM|Fee Key/);
   await expect(rows.filter({ hasText: "Graduation Fee" })).toContainText(`${Number(platform.graduationFeeLamports) / 1e9} SOL's worth, once`);
   await expect(rows.filter({ hasText: "Creating a coin" })).toContainText("No platform fee");
   await expect(rows.filter({ hasText: "Swapping any Solana token" })).toContainText("0.5% of every swap");
   // Dated, and pointing at the announcements for changes.
   await expect(page.getByText(/^Figures as of /).locator("time")).toHaveCount(1);
   await expect(page.getByText(/^Figures as of /).getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/announcements");
+  // On Meteora a fee is each launch config's for good, so a change is for the coins launched after it.
+  await expect(page.getByText(/^Figures as of /)).toContainText("A coin keeps the fees of the launch config it was launched on for good.");
   // The Budget Table (#187, ADR 0019): how the platform's own share is divided, every row with its share from the API,
   // the trader programs present at nothing until they are built, and the shares summing to the whole.
   const shares = platform.budgetTable.inForce.shares;
@@ -175,8 +214,12 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   await expect(terms).toContainText("A rebate is paid in SOL and is never more than the row's own share of the fees the trader paid; a trade made while the row has no share earns none.");
   await expect(terms).toContainText(`once together they reach ${Number(rebates.program.minPayoutLamports) / 1e9} SOL`);
   await expect(terms.getByRole("link", { name: "Rewards page" })).toHaveAttribute("href", "/rewards#volume-rebates");
-  await expect(card).toContainText("The Fee Key's part of a pool trade");
-  await expect(card).toContainText("is the platform's alone");
+  // The clocks are the deployment's own (`schedule` on GET /v1/platform), never fixed words (#45): the Fee Collector's
+  // hour, and the lead a change is announced with, which is three seconds on this stack and a day deployed.
+  expect(schedule).toEqual({ feeChangeLeadSeconds: stack.feeChangeLeadSeconds, feeCollectorSeconds: 3600, rewardRoundsSeconds: 600 });
+  await expect(card).toContainText("within about an hour of collection");
+  await expect(card).toContainText("A change to this table is announced at least 3 seconds ahead under Announcements");
+  await expect(budget.filter({ hasText: "Treasury" })).toContainText("for the treasury every hour");
   await expect(card.getByRole("link", { name: "Announcements" })).toHaveAttribute("href", "/announcements");
   // The Creator Ladder (#188, ADR 0020): the three tiers with their shares from the API, the Active Days that reach
   // each, and what a pool trade then pays the Creator; the pool creator fee's row leads to it.
@@ -184,7 +227,8 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   const ladder = page.getByRole("region", { name: "What a Creator earns: the Creator Ladder" });
   const rungs = ladder.getByRole("list", { name: "The Creator's share by tier" }).getByRole("listitem");
   await expect(rungs).toHaveCount(3);
-  const ofPoolTrade = (shareBps: number) => pct((platform.poolCreatorFeeBps * (10_000 - platform.poolCreatorFeeShareBps) * shareBps) / 100_000_000);
+  // A tier's share of what the platform collects in the pool for Creators: the first tier's figure at the tier's own share.
+  const ofPoolTrade = (shareBps: number) => pct((fm.pool.platformBps * shareBps) / 10_000);
   for (const [i, name] of ["First tier", "Second tier", "Top tier"].entries()) {
     await expect(rungs.nth(i)).toContainText(name);
     await expect(rungs.nth(i)).toContainText(pct(tiers[i]!.shareBps));
@@ -194,7 +238,10 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   expect(tiers.map((t) => t.shareBps)).toEqual([5000, 6000, 7000]);
   await expect(ladder).toContainText(`at least ${pct(activeDayFloorBps)} of the coin's own Graduation Target`);
   await expect(ladder).toContainText("a tier, once reached, is never lost");
-  await expect(rows.filter({ hasText: "Pool creator fee" }).getByRole("link", { name: "Creator Ladder" })).toHaveAttribute("href", "#creator-ladder");
+  await expect(ladder).toContainText("A higher tier raises the Creator's share of what the platform collects in the pool from then on");
+  await expect(ladder).toContainText("A tier's share is of the Platform Fee the pool pays, after Meteora's part.");
+  await expect(ladder).toContainText("A change to the ladder is announced at least 3 seconds ahead under Announcements");
+  await expect(row("Platform Fee in the pool").getByRole("link", { name: "Creator Ladder" })).toHaveAttribute("href", "#creator-ladder");
   await expectNoHorizontalOverflow(page);
   // A change to the table or to the ladder is announced beside the fee changes; none has been.
   await page.goto("/announcements");
@@ -203,4 +250,64 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   // The landing's footer lists it with the legal pages.
   await page.goto("/");
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Fees" })).toHaveAttribute("href", "/fees");
+});
+
+// The site on Meteora (stoker-meteora #18, ADR 0031): a deployment whose coins live on Meteora says so wherever it
+// names a venue, and nowhere names the one it replaced.
+test("no page names Raydium, LaunchLab or CPMM where the coins live on Meteora, and the site says Meteora where it names a venue", async ({ page }) => {
+  const launches = await listLaunches();
+  expect(launches.length).toBeGreaterThan(0);
+  expect(new Set(launches.map((l) => l.venue))).toEqual(new Set(["meteora"]));
+  const live = launches.find((l) => l.curve.status === "live")!;
+  const graduated = launches.find((l) => l.curve.status === "graduated")!;
+  // Every page a visitor reaches without a wallet. The API reference is left out on purpose: it documents the API's
+  // own field names and both values of a coin's `venue`, which is a fact about the API and not about any coin here.
+  const paths = [
+    "/", "/coins", "/coins?view=cards", "/launch", "/fees", "/risk", "/terms", "/privacy", "/assets", "/assets/all", "/rewards", "/revenue", "/burns",
+    "/announcements", "/creator", "/swap", "/curated", `/coin/${live.mint}`, `/coin/${graduated.mint}`,
+  ];
+  for (const path of paths) {
+    await page.goto(path);
+    await expect(page.getByRole("contentinfo")).toBeVisible();
+    expect(await page.locator("body").innerText(), path).not.toMatch(/Raydium|LaunchLab|CPMM/);
+  }
+  // Where a venue is named it is Meteora: the landing's trust section and its footer, with the programs' addresses.
+  await page.goto("/");
+  await expect(page.getByRole("main")).toContainText("Every coin trades on Meteora's programs, with no program of our own in the way.");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toContainText("Stoker is an interface to Meteora's programs on Solana and never holds your funds.");
+  await expect(footer.getByText("Dynamic Bonding Curve program")).toBeVisible();
+  await expect(footer.getByText("DAMM v2 program")).toBeVisible();
+  await expect(footer.getByText("PlatformConfig")).toHaveCount(0);
+  // The graduated coin's own page names its pool, and what Meteora kept of its raise as an amount, never a rate.
+  await page.goto(`/coin/${graduated.mint}`);
+  await expect(page.getByRole("region", { name: "Graduation" }).getByRole("link", { name: "Meteora pool" })).toBeVisible();
+  await expect(page.locator("[data-venue-kept]")).toHaveText(/^Meteora kept [\d.,]+ \S+ of the raise at Graduation\. Every fee, explained$/);
+  // The file written for language models says the same.
+  const llms = await (await page.request.get("/llms.txt")).text();
+  expect(llms).toContain("built on Meteora");
+  expect(llms).not.toMatch(/Raydium|LaunchLab|CPMM/);
+});
+
+// The legal pages (owner, 2026-12-10, from #30): a rate is the Fees page's alone, so the risk disclosure and the terms
+// say what a fee is for and link there, and the three pages carry the date they last changed.
+test("the risk and terms pages state no rate and link to the Fees page, and the three legal pages carry one date", async ({ page }) => {
+  const dates: string[] = [];
+  for (const path of ["/risk", "/terms", "/privacy"]) {
+    await page.goto(path);
+    const main = page.getByRole("main");
+    const text = await main.innerText();
+    expect(text, `${path} states a percentage`).not.toMatch(/\d\s?%/);
+    expect(text, `${path} states a share`).not.toMatch(/\bhalf\b/i);
+    const dated = (await main.getByText(/^Last updated /).textContent())!;
+    expect(dated).toMatch(/^Last updated \d{1,2} [A-Z][a-z]+ \d{4}\.$/);
+    expect(dated).not.toBe("Last updated 29 October 2026.");
+    dates.push(dated);
+    if (path !== "/privacy") await expect(main.getByRole("link", { name: "Fees page" }).first()).toHaveAttribute("href", "/fees");
+  }
+  expect(new Set(dates).size).toBe(1);
+  // The risk disclosure says what each tax is for, and where its rates are.
+  await page.goto("/risk");
+  await expect(page.getByRole("main")).toContainText("What each tax is for, and the rates a creator can choose from, are on the Fees page.");
+  await expect(page.getByRole("main")).toContainText("A share of what the platform collects on a coin's trades is forwarded to its creator");
 });

@@ -1,7 +1,7 @@
 # The site's shell
 
 - In one line: What every page of `apps/web` shares before it draws its own content: the light-or-dark scheme and colour themes, the design lints, the share images, and what search engines and link previews read.
-- Venue: Any: no venue in its code; the site's description names Raydium
+- Venue: Any: no venue in its code; a venue's words are `apps/web/src/lib/venue.ts`'s (#18)
 
 The header's links, the landing, the board, the coin page, the charts, the welcome and the disclaimers have records of their own.
 
@@ -163,7 +163,7 @@ Search and link previews:
 | Site name | `SITE_NAME` in `apps/web/src/lib/meta.ts` | `Stoker` | the owner |
 | Home page title | `SITE_TITLE` in `apps/web/src/lib/meta.ts` | `Stoker`, a middle dot, then "Launch a coin on Solana priced in the asset you pick" | the owner |
 | Title template | `generateMetadata` in `apps/web/src/app/layout.tsx` | the page's own title, a middle dot, then `SITE_NAME` | a code change |
-| Default description | `SITE_DESCRIPTION` in `apps/web/src/lib/meta.ts` | the slogan, then the lede, which names Solana and "any asset Raydium quotes" | the owner (the slogan's words) |
+| Default description | `SITE_DESCRIPTION` in `apps/web/src/lib/meta.ts` | the slogan, then the lede, which names Solana and "any other listed asset" | the owner (the slogan's words) |
 | Meta description length | `clip` in `apps/web/src/lib/meta.ts` | 300 characters, cut at a word with an ellipsis | a code change |
 | Open Graph facts | `SHARED_OPEN_GRAPH` in `apps/web/src/lib/meta.ts` | `siteName` Stoker, `type` `website`, `locale` `en_US` | a code change |
 | X card | `TWITTER_CARD` in `apps/web/src/lib/meta.ts` | `summary_large_image`, site `@stokermarkets` (a placeholder) | the owner replaces the handle |
@@ -331,8 +331,8 @@ What else depends on this feature:
 
 What the Meteora rebuild will move, as far as this code shows:
 
-- The words that name Raydium or LaunchLab: `SITE_DESCRIPTION` and the site card's lede ("any asset Raydium quotes"), and `apps/web/public/llms.txt`, whose summary and "What can be verified" list describe LaunchLab, the CPMM pool, the PlatformConfig and Raydium's Fee Key.
-- `apps/web/public/llms.txt` names `https://github.com/imDev2023/stoker` as the public source.
+- The words that name a venue (#18): `SITE_DESCRIPTION` and the site card's lede name none ("any other listed asset"); `apps/web/public/llms.txt`, a static file that cannot read the API, says the site is built on Meteora, with the Dynamic Bonding Curve, DAMM v2 and the one locked position, and is edited by hand when the venue changes. Every other word of a venue is in [The site on Meteora](site-on-meteora.md).
+- `apps/web/public/llms.txt` names `https://github.com/imDev2023/stoker-meteora`, this repository, as the public source.
 - A change to the site card's lede re-shoots `share-site.png`; a change to `SITE_DESCRIPTION` is held by the regular expressions of `tests/ui/src/seo.spec.ts` only up to "Launch a coin on Solana".
 
 What cannot be changed:
@@ -360,3 +360,4 @@ What cannot be changed:
 - 2026-12-08, stoker#329: the sitemap and the breadcrumbs name `/assets/all` in place of `/assets`.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #33: `tokens.mjs` reads the stylesheet as the cascade resolves it, so `contrast.mjs` checks the same 39 lines in dark as in light and fails on a pair it cannot resolve (no colour moved); `card.mjs` holds `CARD` to Teal's dark block, and `ink2`, `ink3` and `line` take the block's values (the four card baselines re-shot); the sitemap lists `/api` once, and `/swap`, `/fees`, `/terms`, `/privacy` and `/risk` use `pageMeta`.
+- 2026-12-17, #18: the site's description, the site card's lede and `llms.txt` stop naming Raydium; the legal pages take one date from `LEGAL_UPDATED`; a venue's words moved to one module ([The site on Meteora](site-on-meteora.md)).

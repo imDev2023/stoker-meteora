@@ -27,7 +27,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(
 
 /**
  * The largest wallets' share, the curve's, the pool's and the Creator Lock's holdings aside: those are the coins nobody has
- * bought yet, the pool trades against, or LaunchLab still holds for the Creator.
+ * bought yet, the pool trades against, or the chain still holds for the Creator.
  */
 function topHoldersShare(holders: HolderList, n: number) {
   return holders.holders.filter((h) => h.kind !== "curve" && h.kind !== "pool" && h.kind !== "lock").slice(0, n).reduce((sum, h) => sum + h.share, 0);
@@ -49,7 +49,7 @@ function lockFigure({ terms, status }: LockFigures): { tone: Tone; short: string
   if (status === null) return { tone: "none", short: `${size} locked`, text: `${size} of the supply is locked for the Creator.`, detail: "Its schedule is not read from the chain yet." };
   const stage = lockStage(status);
   if (stage === "selling")
-    return { tone: "ok", short: `${size} locked`, text: lockSentence(terms), detail: "The clock starts when the curve sells out, so nothing unlocks while it sells." };
+    return { tone: "ok", short: `${size} locked`, text: lockSentence(terms), detail: "A coin that never sells out never unlocks." };
   if (stage === "cliff")
     return {
       tone: "ok",
@@ -64,7 +64,7 @@ function lockFigure({ terms, status }: LockFigures): { tone: Tone; short: string
       tone: "caution",
       short: `${left} locked`,
       text: <>{left} of the supply is still locked for the Creator, unlocking evenly until {when(status.unlockEndsAt!)}.</>,
-      detail: `The Creator's ${size} started to unlock after Graduation; what has unlocked they may claim and sell.`,
+      detail: `The Creator's ${size} has started to unlock; what has unlocked they may claim and sell.`,
     };
   }
   return { tone: "none", short: "Lock ended", text: <>The Creator&apos;s {size} has all unlocked, since {when(status.unlockEndsAt!)}.</> };
@@ -163,7 +163,7 @@ export function TrustCard({ trust, holders, lock = null, taxBps = 0, className =
     rows.push({ term: "Top 10 wallets", tone: share > 0.5 ? "caution" : "ok", text: `Hold ${percent(share)} of the supply.`, detail: "The curve's and the pool's coins aside." });
   }
 
-  // The Creator Lock: what LaunchLab holds for the Creator, and its schedule by the chain's clock.
+  // The Creator Lock: what the chain holds for the Creator, and its schedule by the chain's clock.
   if (lock) rows.push({ term: "Creator Lock", ...lockFigure(lock) });
 
   return (

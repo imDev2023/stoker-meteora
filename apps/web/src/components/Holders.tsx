@@ -7,8 +7,10 @@ import styles from "./Holders.module.css";
 /** How many holders the card lists; the API returns up to 20. */
 const SHOWN = 10;
 
-// After Graduation LaunchLab's vault holds only the Creator Lock's coins (ADR 0023), and the API names it `lock`.
-const LABELS: Partial<Record<HolderKind, string>> = { curve: "Curve", pool: "Raydium pool", lock: "Creator Lock" };
+// The venue's own accounts, named for what they hold: the curve's vault, the graduated pool's, and what holds a Creator
+// Lock's coins (ADR 0023; after Graduation LaunchLab's vault, or on Meteora the Locker's escrow, ADR 0031), which the
+// API names `lock`.
+const labels = (pool: string): Partial<Record<HolderKind, string>> => ({ curve: "Curve", pool: pool[0]!.toUpperCase() + pool.slice(1), lock: "Creator Lock" });
 
 /** Holders named next to their address: the Creator, and the platform's own wallets, which a Fee Key pays in the coin. */
 const BADGES: Partial<Record<HolderKind, string>> = { creator: "Creator", treasury: "Platform treasury", operations: "Platform operations" };
@@ -24,10 +26,12 @@ function creatorLine(h: HolderList) {
 
 /**
  * The coin's largest holders, read from the chain, and whether its Creator still holds. The curve (and after Graduation,
- * the Raydium pool) is named rather than linked: it holds the coins nobody has bought yet.
+ * the pool) is named rather than linked: it holds the coins nobody has bought yet.
  */
-export function Holders({ holders, platform, onRetry, snipers = new Set(), marketCapUsd = null, headingHidden = false }: {
+export function Holders({ holders, platform, pool, onRetry, snipers = new Set(), marketCapUsd = null, headingHidden = false }: {
   holders: HolderList | null;
+  /** The pool the coin graduates into, in its venue's words: "Meteora pool". */
+  pool: string;
   platform: { cluster: string; rpcUrl: string };
   /** Asks the chain again now, for the error state's button; the card retries on its own meanwhile. */
   onRetry?: () => void;
@@ -38,6 +42,7 @@ export function Holders({ holders, platform, onRetry, snipers = new Set(), marke
   /** When a tab names the panel: the heading stays as the region's name, unseen. */
   headingHidden?: boolean;
 }) {
+  const LABELS = labels(pool);
   return (
     <section className={`card ${styles.card}`} aria-labelledby="holders-title">
       <h2 id="holders-title" className={headingHidden ? "visually-hidden" : `t-h3 ${styles.title}`}>Top holders</h2>

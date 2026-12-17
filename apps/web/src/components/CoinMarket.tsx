@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirdropStatus, CreatorLockStatus, HolderList, LaunchSummary, LaunchTrust, PlatformInfo, QuoteAsset, Trade, TradeSide } from "@launchpad/contract";
 import { getCreatorLock, getHolders, getLaunch, getTrust, listTrades } from "@/lib/api";
-import { coinTaxBps } from "@/lib/coinTax";
+import { indexedTaxBps } from "@/lib/coinTax";
 import { quoteTicker } from "@/lib/format";
+import { venueOf } from "@/lib/venue";
 import { AirdropCard } from "./AirdropCard";
 import { Change } from "./Change";
 import { CoinChart, idle } from "./CoinChart";
@@ -58,7 +59,7 @@ const HOLDERS_REFRESH_MS = 12_000;
  * the coin's facts under it (owner, 2026-10-31: the About block sits under the trade panel, as the terminals place it;
  * `CoinFacts` and an Airdrop still to send are drawn here from data for the same reason the title row is),
  * all kept up to date from the indexed trades and the chain. After Graduation the same page trades in the coin's
- * Raydium pool. On a phone the columns stack and a Buy / Sell bar at the foot brings the trade panel up.
+ * pool. On a phone the columns stack and a Buy / Sell bar at the foot brings the trade panel up.
  */
 export function CoinMarket({
   initial, platform, quoteAsset, links, initialTrades, initialHolders, initialTrust, initialLock = null, renderedAt, referrer = null, airdrop = null,
@@ -169,7 +170,7 @@ export function CoinMarket({
           </button>
           {trustOpen && (
             <div id="trust-panel" className={styles.trustPanel}>
-              <TrustCard trust={trust} holders={holders} lock={lock} taxBps={coinTaxBps(launch)} />
+              <TrustCard trust={trust} holders={holders} lock={lock} taxBps={indexedTaxBps(launch)} />
             </div>
           )}
         </div>
@@ -205,9 +206,9 @@ export function CoinMarket({
             </div>
             <div className={styles.tabPanel} role="tabpanel">
               {tab === "trades" ? (
-                <TradeHistory trades={trades} symbol={launch.symbol} quote={launch.quote} platform={platform} now={now} graduation={launch.graduation} headingHidden />
+                <TradeHistory trades={trades} symbol={launch.symbol} quote={launch.quote} platform={platform} now={now} graduation={launch.graduation} pool={venueOf(launch).pool} headingHidden />
               ) : (
-                <Holders holders={holders} platform={platform} onRetry={() => void refreshHolders()} snipers={snipers} marketCapUsd={launch.market.marketCap?.usd ?? null} headingHidden />
+                <Holders holders={holders} platform={platform} pool={venueOf(launch).pool} onRetry={() => void refreshHolders()} snipers={snipers} marketCapUsd={launch.market.marketCap?.usd ?? null} headingHidden />
               )}
             </div>
           </div>

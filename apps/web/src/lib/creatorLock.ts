@@ -1,4 +1,4 @@
-import { CREATOR_LOCK_LIMITS, type CreatorLockStatus, type CreatorLockTerms } from "@launchpad/contract";
+import { CREATOR_LOCK_LIMITS, type CreatorLockStatus, type CreatorLockTerms, type PlatformInfo } from "@launchpad/contract";
 import { formatDuration } from "./format";
 
 /*
@@ -11,35 +11,46 @@ const DAY = 86_400;
 const YEAR = 365 * DAY;
 
 /**
- * The sizes the form offers, in basis points of the supply: steps of 5% up to a fifth, the largest ADR 0023 allows. A
- * Quote Asset whose cap falls between two steps offers the steps under it; one whose cap is under the first step offers
- * its cap alone; one with no room (0) offers none, and the form leaves the lock out.
+ * The locks a venue offers in steps and nothing between (`creatorLockSteps` on `GET /v1/platform`; a coin on Meteora,
+ * ADR 0031): the sizes, and how long after the curve sells out a lock is released, all at once. Null where a venue
+ * takes any lock within its limits (LaunchLab, and every EVM chain), and the form then offers its own steps, below.
+ */
+export type LockSteps = NonNullable<PlatformInfo["creatorLockSteps"]>;
+
+/**
+ * The sizes the form offers where the venue takes a range, in basis points of the supply: steps of 5% up to a fifth,
+ * the largest ADR 0023 allows. A Quote Asset whose cap falls between two steps offers the steps under it; one whose cap
+ * is under the first step offers its cap alone; one with no room (0) offers none, and the form leaves the lock out.
  */
 export const LOCK_SIZE_STEPS = [500, 1_000, 1_500, 2_000] as const;
 
-export function lockSizes(capBps: number): number[] {
+/** The sizes a launch may choose from: the venue's own steps where it has them, the form's otherwise, never above the pair's cap. */
+export function lockSizes(capBps: number, steps: LockSteps | null = null): number[] {
   const cap = Math.min(capBps, CREATOR_LOCK_LIMITS.maxBps);
   if (cap <= 0) return [];
-  const steps = LOCK_SIZE_STEPS.filter((bps) => bps <= cap);
-  return steps.length > 0 ? steps : [cap];
+  if (steps) return steps.sizesBps.filter((bps) => bps <= cap);
+  const offered = LOCK_SIZE_STEPS.filter((bps) => bps <= cap);
+  return offered.length > 0 ? offered : [cap];
 }
 
 /**
- * The lock times the form offers, from the curve selling out until every locked coin is free: 7 days and 30 days, as the
- * owner first asked ("can we start by giving options of 7 days, 30 days etc?"), 14 days added on their review of #213,
- * then 90 days, 180 days and a year.
+ * The lock times the form offers where the venue takes a range, from the curve selling out until every locked coin is
+ * free: 7 days and 30 days, as the owner first asked ("can we start by giving options of 7 days, 30 days etc?"), 14 days
+ * added on their review of #213, then 90 days, 180 days and a year.
  */
 export const LOCK_TIME_STEPS = [7 * DAY, 14 * DAY, 30 * DAY, 90 * DAY, 180 * DAY, YEAR] as const;
 
 /**
  * How the coins come free within the lock time, as the form offers it: all at once when it ends (a cliff), or gradually
- * after the first 7 days (a 7-day cliff, then LaunchLab's linear unlock until the time ends), as the owner asked on their
+ * after the first 7 days (a 7-day cliff, then a linear unlock until the time ends), as the owner asked on their
  * review of #213. Gradually needs a time past those 7 days, so it never offers the 7 days alone.
  */
 export type LockUnlock = "once" | "gradual";
 export const GRADUAL_AFTER_SECONDS = 7 * DAY;
 
-export function lockTimes(unlock: LockUnlock): number[] {
+/** The lock times a launch may choose from: the venue's own steps where it has them, each released all at once; the form's otherwise. */
+export function lockTimes(unlock: LockUnlock, steps: LockSteps | null = null): number[] {
+  if (steps) return steps.cliffSeconds;
   return LOCK_TIME_STEPS.filter((seconds) => unlock === "once" || seconds > GRADUAL_AFTER_SECONDS);
 }
 
@@ -59,16 +70,24 @@ export function lockTime(seconds: number) {
   return formatDuration(seconds * 1000);
 }
 
-/** How the coins come free once the curve sells out, said after "Nothing unlocks until ...": the schedule in words. */
-function schedule(terms: Pick<CreatorLockTerms, "cliffSeconds" | "unlockSeconds">) {
-  if (terms.unlockSeconds === 0) return `all of it unlocks ${lockTime(terms.cliffSeconds)} after Graduation`;
-  if (terms.cliffSeconds === 0) return `it unlocks evenly over the ${lockTime(terms.unlockSeconds)} after Graduation`;
-  return `nothing unlocks for ${lockTime(terms.cliffSeconds)} after Graduation, then a little more unlocks every day until ${lockTime(terms.cliffSeconds + terms.unlockSeconds)} after it`;
+/**
+ * What starts a lock's clock: on Solana the buy that sells the curve out, on LaunchLab and on Meteora alike, never the
+ * Graduation that follows it (ADR 0031's note of 2026-12-10); on an EVM chain, which has no curve, the Graduation itself.
+ */
+export type LockClock = "sellout" | "graduation";
+const CLOCK_WORDS: Record<LockClock, string> = { sellout: "the curve sells out", graduation: "Graduation" };
+
+/** How the coins come free once the clock starts: the schedule in words. */
+function schedule(terms: Pick<CreatorLockTerms, "cliffSeconds" | "unlockSeconds">, clock: LockClock) {
+  const from = `after ${CLOCK_WORDS[clock]}`;
+  if (terms.unlockSeconds === 0) return `all of it unlocks ${lockTime(terms.cliffSeconds)} ${from}`;
+  if (terms.cliffSeconds === 0) return `it unlocks evenly over the ${lockTime(terms.unlockSeconds)} ${from}`;
+  return `nothing unlocks for ${lockTime(terms.cliffSeconds)} ${from}, then a little more unlocks every day until ${lockTime(terms.cliffSeconds + terms.unlockSeconds)} after it`;
 }
 
-/** The lock in one sentence, as the launch summary and the coin page's card say it before the coin has sold out. */
-export function lockSentence(terms: Pick<CreatorLockTerms, "bps" | "cliffSeconds" | "unlockSeconds">) {
-  const rest = schedule(terms);
+/** The lock in one sentence, as the launch summary and the coin page's card say it before the clock has started. */
+export function lockSentence(terms: Pick<CreatorLockTerms, "bps" | "cliffSeconds" | "unlockSeconds">, clock: LockClock = "sellout") {
+  const rest = schedule(terms, clock);
   return `${lockShare(terms.bps)} of the supply is locked for the Creator; ${rest}.`;
 }
 
@@ -88,7 +107,7 @@ export function lockStage(status: Pick<CreatorLockStatus, "unlockStartsAt" | "un
 
 /**
  * The share of the supply still locked: the lock less what has unlocked, by the Creator's share where the launch gave
- * one, or by the clock where it gave none (the coins then stay in LaunchLab's vault, unlocked or not).
+ * one, or by the clock where it gave none (the coins then stay in the curve's vault, unlocked or not).
  */
 export function lockedShareBps(status: CreatorLockStatus): number {
   const { terms } = status;

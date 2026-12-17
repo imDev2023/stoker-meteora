@@ -1,5 +1,6 @@
 import type { LaunchSummary } from "@launchpad/contract";
 import { explorerUrl, formatUnits, quoteTicker } from "@/lib/format";
+import { venueOf } from "@/lib/venue";
 import styles from "./CurveProgress.module.css";
 
 /**
@@ -8,6 +9,7 @@ import styles from "./CurveProgress.module.css";
  */
 export function CurveProgress({ launch, platform }: { launch: LaunchSummary; platform: { cluster: string; rpcUrl: string } }) {
   const quote = quoteTicker(launch.quote);
+  const venue = venueOf(launch);
   const decimals = launch.quote.decimals;
   const raised = BigInt(launch.curve.raised);
   const target = BigInt(launch.graduationTarget);
@@ -30,15 +32,15 @@ export function CurveProgress({ launch, platform }: { launch: LaunchSummary; pla
           {status === "live" && (
             <>
               <span className="mono">{formatUnits(raised.toString(), decimals)}</span> of <span className="mono">{formatUnits(launch.graduationTarget, decimals)}</span> {quote} raised;{" "}
-              {formatUnits(left.toString(), decimals)} {quote} more and the coin moves to a Raydium pool.
+              {formatUnits(left.toString(), decimals)} {quote} more and the coin moves to a {venue.pool}.
             </>
           )}
-          {status === "graduating" && "The curve sold out. Raydium is moving the coin to its own pool, which takes a few seconds."}
+          {status === "graduating" && venue.graduating}
           {status === "graduated" && launch.graduation && (
             <>
               The coin moved to its own{" "}
               <a href={explorerUrl("address", launch.graduation.pool, platform)} target="_blank" rel="noreferrer">
-                Raydium pool
+                {venue.pool}
               </a>{" "}
               and trades there now.
             </>

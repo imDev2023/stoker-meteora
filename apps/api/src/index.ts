@@ -43,6 +43,7 @@ import { evmTradeRoutes } from "./evm/tradeRoutes";
 import { arweaveUrl, metadataDocument, signedItems, signMetadataItems, uploadMetadata } from "./metadata";
 import { refreshQuoteRegistry } from "./quotes/registry";
 import { newLaunchVenue } from "./venues";
+import { cronEverySeconds } from "./schedule";
 import { lockRewardTaxes } from "./rewardTax";
 import { creatorEarningsRoutes } from "./routes/creatorEarnings";
 import { quotes } from "./routes/quotes";
@@ -114,12 +115,15 @@ app.get("/v1/platform", async (c) => {
   // The fees as the chain has them, so a fee change (#22) shows everywhere at once.
   const fees = await platformFees(c.get("db"), cfg);
   const [budgetTable, ladder] = await Promise.all([publishedBudgetTable(c.get("db")), publishedLadder(c.get("db"))]);
+  // The programs of the venue new coins launch on, beside its fees.
+  const programs = newLaunchVenue(cfg).programs(cfg);
   const info: PlatformInfo = {
     cluster: cfg.cluster,
     // The browser's RPC, never the Worker's own (which carries its provider key on mainnet).
     rpcUrl: cfg.publicRpcUrl,
     launchlabProgram: cfg.launchlab.toBase58(),
     platformConfig: cfg.platformConfig.toBase58(),
+    venuePrograms: { curve: programs.curve.toBase58(), pool: programs.pool.toBase58() },
     graduationTargetLamports: cfg.graduationTargetLamports.toString(),
     graduationFeeLamports: cfg.graduationFeeLamports.toString(),
     // The Creator Locks a new launch may ask for, where the venue new launches use offers steps (Meteora, ADR 0031).
@@ -142,6 +146,11 @@ app.get("/v1/platform", async (c) => {
     budgetTable,
     referralShareBps: fees.referralBps,
     feeModel: feeModel(cfg.launchVenue, fees),
+    schedule: {
+      feeChangeLeadSeconds: cfg.feeChangeLeadSeconds,
+      feeCollectorSeconds: cronEverySeconds(CRONS.feeCollector),
+      rewardRoundsSeconds: cronEverySeconds(CRONS.rewardRounds),
+    },
     solRoute: cfg.solRoute?.source ?? null,
     solRouteToleranceBps: ROUTE_TOLERANCE_BPS,
     // Each EVM chain's figures, read from its contracts (#256); none where this API reads no EVM chain.
