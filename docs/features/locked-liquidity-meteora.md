@@ -13,7 +13,7 @@ A coin launched on LaunchLab keeps the additions those records describe, a locke
   Every addition goes into that position: a coin never has a second one.
 - An addition is one transaction, signed by the operations wallet alone: a swap in the coin's own pool for the side the addition lacks, `add_liquidity` to the position, and `permanent_lock_position` of exactly the liquidity just added.
   Either all of it lands or none of it, so nothing of the platform's is ever unlocked between two transactions.
-- Nobody can take liquidity out again, the platform's own wallet included: DAMM v2 refuses `remove_liquidity` and `remove_all_liquidity` on a position whose liquidity is permanently locked.
+- Nobody can take liquidity out again, the platform's own wallet included: DAMM v2 refuses `remove_liquidity` and `remove_all_liquidity` on a position whose liquidity is permanently locked, each with its error `InsufficientLiquidity` (6023).
 - Three rules add, each from money that is the coin's own and never the platform's revenue:
   - A Stoke Launch's whole tax, which the Reward Engine withdraws straight into an account kept for the pool.
     A Stoke Launch launches on Meteora since issue #15, on the config of its tax step, the same config a Reward Launch of that step uses.
@@ -97,7 +97,7 @@ Behind it, `packages/chain/src/meteora/liquidity.ts` is the pure half: `planAddi
 
 - "launches on its tax step's config, the one a Reward Launch of that step uses, and keeps its whole harvest for the pool before Graduation": a Stoke Launch launches, its harvest is kept whole, and the addition waits for Graduation.
 - "adds the kept tax to the coin's one locked position once it has graduated, in one transaction that sells about half and locks what it adds": the addition is the plan made from the pool as the test read it, to the raw unit; the position's and the pool's permanently locked liquidity rise by exactly the planned liquidity with nothing left unlocked; the sale's floor is the published slippage under its quote; the leftovers stay in the two accounts; the tax of the sale and the deposit is on the pool's vault; the three Ledger entries are exact and nothing else is booked on the transaction.
-- "gives nothing back: the platform's own wallet cannot take a unit of liquidity out of the position": DAMM v2 refuses both withdrawals, signed by the operations wallet.
+- "gives nothing back: the platform's own wallet cannot take a unit of liquidity out of the position": DAMM v2 refuses both withdrawals, signed by the operations wallet, with `InsufficientLiquidity`; the same check follows the Reward Liquidity's addition and each Destination's.
 - "adds what an addition left while it is worth the minimum, waits once it is worth less, and goes on when a harvest brings more": the minimum, by name.
 - "keeps its share of every harvest apart before Graduation, and adds it to the coin's one locked position after, selling for USDC in the coin's own pool": a Reward Liquidity share on a pool paired with USDC, to the raw unit, with the Quote Asset's Ledger entry in USDC and the holders' round opened on the rest.
 - "waits while the Quote Registry has no price for USDC, however much is kept, and adds once it has one again": no price, no addition.
@@ -138,4 +138,4 @@ LaunchLab's additions keep their own tests: `tests/backend/src/reward-liquidity.
 
 ## History
 
-- 2026-12-10, issue #15: built. The three rules add to the one position on Meteora, a Stoke Launch launches there, and an addition whose Quote Asset has no price waits on every venue.
+- 2026-12-17, issue #15: built. The three rules add to the one position on Meteora, a Stoke Launch launches there, and an addition whose Quote Asset has no price waits on every venue.

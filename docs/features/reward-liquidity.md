@@ -121,4 +121,4 @@ The keep is in `apps/api/src/rewards/burns.ts`: `withdrawAndBurn` with `keep`, a
 - 2026-11-24, PR stoker#268: on EVM chains the share becomes Support Liquidity from the first trade (stoker#245, ADR 0025).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: the addition is planned and read back by the coin's venue (`docs/features/venue-seam.md`); what is kept, added and recorded is unchanged.
-- 2026-12-10, #15: on Meteora the addition joins the coin's one locked position (`docs/features/locked-liquidity-meteora.md`); on every venue what is kept waits while its Quote Asset has no price.
+- 2026-12-17, #15: on Meteora the addition joins the coin's one locked position (`docs/features/locked-liquidity-meteora.md`); on every venue what is kept waits while its Quote Asset has no price.

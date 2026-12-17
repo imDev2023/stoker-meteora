@@ -108,4 +108,4 @@ The type has no module of its own: it is one branch of the Reward Engine and one
 - 2026-11-17, PR stoker#225: a taxed coin's trade result and First Buy name the wallet's amounts, for this type too (stoker#221).
 - 2026-11-24, PR stoker#268: the Stoke Tax on EVM chains, through the Tax Vault (stoker#245).
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
-- 2026-12-10, #15: a Stoke Launch launches on Meteora, and its tax joins the coin's one locked position.
+- 2026-12-17, #15: a Stoke Launch launches on Meteora, and its tax joins the coin's one locked position.

@@ -274,4 +274,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: a Destination's buy and its liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); every rule, pot and record is unchanged.
 - 2026-12-10, #12: pots on Meteora, and the burn rule's exact buy on DBC and DAMM v2; the liquidity rule waits for #15.
-- 2026-12-10, #15: the liquidity rule on Meteora adds to the coin's one locked position (`docs/features/locked-liquidity-meteora.md`); on every venue a `liquidity` pot with no price of its Quote Asset waits.
+- 2026-12-17, #15: the liquidity rule on Meteora adds to the coin's one locked position (`docs/features/locked-liquidity-meteora.md`); on every venue a `liquidity` pot with no price of its Quote Asset waits.

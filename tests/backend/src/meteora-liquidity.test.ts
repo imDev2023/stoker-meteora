@@ -208,8 +208,8 @@ const u64 = (n: bigint) => {
 const u128 = (n: bigint) => Buffer.concat([u64(n & ((1n << 64n) - 1n)), u64(n >> 64n)]);
 /** DAMM v2's own two ways of taking liquidity out of a position, by their Anchor discriminators (the IDL the SDK ships). */
 const REMOVE = { liquidity: Buffer.from([80, 85, 209, 72, 24, 206, 177, 108]), all: Buffer.from([10, 51, 61, 35, 112, 105, 24, 85]) };
-/** DAMM v2's `InsufficientLiquidity` (6023) and `AmountIsZero` (6006): what it answers a withdrawal of liquidity a position does not have free. */
-const REFUSALS = [6023, 6006];
+/** DAMM v2's `InsufficientLiquidity`: what it answers a withdrawal from a position that has no liquidity free, of one unit or of all of it. */
+const INSUFFICIENT_LIQUIDITY = 6023;
 
 /**
  * The platform's own wallet, which holds the position, asks DAMM v2 for liquidity back, a single unit of it and then
@@ -239,7 +239,7 @@ async function expectNothingRemovable(coin: Coin, g: Graduated, coinProgram: Pub
     // The third instruction is the withdrawal, and it is the program's own refusal, not a malformed call.
     const [index, reason] = outcome.err?.InstructionError ?? [];
     expect([name, index], JSON.stringify(outcome.err)).toEqual([name, 2]);
-    expect(REFUSALS, `${name}: ${JSON.stringify(reason)}`).toContain((reason as { Custom?: number }).Custom);
+    expect((reason as { Custom?: number }).Custom, `${name}: ${JSON.stringify(reason)}`).toBe(INSUFFICIENT_LIQUIDITY);
   }
   expect(await standing(g)).toEqual(before);
   expect([await heldAt(coins), await heldAt(quote)]).toEqual([0n, 0n]);
