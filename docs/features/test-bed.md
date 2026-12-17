@@ -14,6 +14,7 @@ Nobody outside the project sees it; a developer, an agent session and CI rely on
   The four programs are LaunchLab (`DRay6f...`), CPMM (`DRaycp...`), the LP lock (`DRay25...`) and Metaplex Token Metadata (`metaqb...`); each file's name is the program id it is loaded at.
 - Two runtimes play it (`localnetRuntime` in `tools/localnet/src/index.ts`): `solana-test-validator` when it is on `PATH`, otherwise Surfpool (`@solana/surfpool` 1.6.0) embedded in the test process, offline, a block every 400 ms.
   `LOCALNET_RUNTIME` forces one; any other value throws.
+  Where the validator is only the default and does not run one of Meteora's programs as devnet deploys it, the chain starts on Surfpool instead and says so in one line (#82, `docs/features/local-chain-meteora-programs.md`).
 - The validator takes a block of ports derived from its RPC port (RPC, the websocket one above, the faucet 1,000 above, gossip 2,000 above, thirty more above that) and is ready only when the chain answering is this validator (its identity is compared), so two chains never share or kill each other.
   Without a chosen port it picks a free block between 20,000 and 39,950.
   Surfpool picks its own ports, so the chain is reached through two forwarded ports side by side (web3.js expects the websocket one above the RPC): a free pair, or a chosen port and the one above it, refused before anything starts when either is taken (since #34; before it any chosen port was refused).
@@ -153,7 +154,7 @@ Whether the owner chose black-box testing over HTTP and the chain is not establi
 | Crank interval | `startCrank` | 3 s, a failing curve retried after up to 60 s | A session |
 | Start waits | `startTestValidator`, `startSurfpool` | 60 s for the validator, 30 s for Surfpool | A session |
 | `SURFPOOL_START_TRIES`, `SURFPOOL_START_PAUSE_MS` | `tools/localnet/src/index.ts` | 5 tries of Surfpool's start when it loses a port, 200 ms apart | A session; the tests import both |
-| `LOCALNET_RUNTIME` | Environment | Unset locally (validator when installed), `surfpool` in CI | Whoever runs it |
+| `LOCALNET_RUNTIME` | Environment | Unset locally (validator when installed and it runs Meteora's programs, else Surfpool), `surfpool` in CI | Whoever runs it |
 | `RPC_PORT`, `GRADUATION_TARGET_SOL`, `LOCALNET_QUOTES`, `CRANK` | Environment, read by `tools/localnet/src/cli.ts` | 8899, 85, `mainnet`, on (`off` leaves curves graduating) | Whoever runs it |
 
 ### The throwaway stack
@@ -369,5 +370,6 @@ Dates and titles are from `git log` on `tools/localnet`, `tools/stack` and the w
 - 2026-12-10, issue #13: `startMeteoraApi` takes settings of its own for its API, and `tests/backend/src/meteora-lock.test.ts` uses them to shorten a Creator Lock's day.
 - 2026-12-10, #61: Surfpool's start is made again when it loses one of its two ports ("Address already in use", seen once in CI); the start that never returns when the port is lost earlier is #68, open.
 - 2026-12-10, #39: the stack gives its API a limiter's salt; `tests/backend/src/database.ts` (`ownDatabase`) makes a test a database of its own on the stack's server, for what must not reach the suite's (a Ledger entry nothing can take back, a migration as another role).
+- 2026-12-17, #82: a chain on the default validator that does not run one of Meteora's programs starts on Surfpool instead; `Localnet` says which runtime it is on.
 - 2026-12-10, #11: the local chain plants Meteora's token badges and seeds DAMM v2 pools of SOL against USDC and JTO; the Jupiter stand-in answers `/tokens/v2/tag?query=verified`; a stack sets `QUOTE_PRICE_MAX_AGE_SECONDS` to a day; `tests/backend/src/priceStandIn.ts`.
 - 2026-12-17, issue #18: `startStack` takes `launchVenue`, and the UI suite's stack launches on Meteora; `graduate` in the UI fixtures runs the graduation watch; `swapThroughMeteoraSolRoute` in `tools/localnet/src/routes.ts` moves a DAMM v2 SOL route's price; the seed sells its sold-out coin after the watch's one run, so it stays graduating for the shots. `startLocalnet` falls back to Surfpool where the validator cannot run a program (#82).

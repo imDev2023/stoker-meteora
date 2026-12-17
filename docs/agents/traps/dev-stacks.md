@@ -35,4 +35,7 @@ The text is the original's, one sentence a line.
   The cache holds one version and every start refreshes it, so another worktree's older cache is no way back.
 - The scratchpad is swept: after a week's pause the session's top-level scratch files were gone (scripts, a stack's `stack.json`) while its folders stayed, and a stack kept up over the pause was still running with nothing left to find it by.
   Keep a kept stack's stop file and its script where they can be made again from the conversation, stop a kept stack before leaving it, and look for its processes by the worktree's path (`ps -axo pid,etime,command`, the URL column masked) when a session comes back.
+- Surfpool's chain clock falls behind the wall clock as the chain runs: each slot adds 400 ms of chain time and on the loaded Mac a slot takes about 408 ms, so a suite's chain is tens of seconds behind by its end (#89, 2026-12-17).
+  Anything that compares a block time with the wall clock can fail on the Mac only: `graduation.test.ts`'s stuck-curve alert is raised the moment a curve sells out.
+  Surfpool's `timeTravelToTimestamp` is no cure: it winds the slot back.
 - A lane's worktree is Orca's: `orca worktree rm` on another session's worktree is refused to an agent even when its PR has merged and nothing in it can be lost (2026-11-27), so a landed lane's worktree goes to the owner as one `!` line, after the check of the global rule (its status clean, the pushed tip's content all in `origin/main`; the lane's own HEAD is stale when the main session pushed fixes to its branch).
