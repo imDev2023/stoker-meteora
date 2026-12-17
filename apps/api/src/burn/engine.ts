@@ -15,7 +15,9 @@ import { JobFailure } from "../jobs";
 import type { SolRoutes } from "../solRoutes";
 import { budgets, type Budgets, type RowBudget } from "../fees/budget";
 import { recordBurn } from "./decode";
-import { addLiquidity, budgetDestinations, landed, type Destinations } from "./liquidity";
+import { LIQUIDITY_KIND } from "./kinds";
+import { addLiquidity, budgetDestinations, recordAddition, type BuyingBudget, type Destinations } from "./liquidity";
+import { sendWritten, settleSpends, type SettledSpend, type WrittenSpend } from "./sent";
 import { venueOf } from "../venues";
 
 export type BurnDeps = { db: Db; cfg: Config; operations: Keypair; routes: SolRoutes | null };
@@ -34,6 +36,8 @@ export function budgetsView(b: Budgets): BudgetsView {
 
 export type BurnSummary = {
   platformToken: string | null;
+  /** Transactions an earlier run sent and did not see through, as this run settled them before it read a budget. */
+  settled: SettledSpend[];
   /** Where each budget's buys went this run. */
   destinations: Destinations;
   budgets: BudgetsView;
@@ -83,19 +87,42 @@ export async function flywheelPicks(db: Db, n: number) {
   return rows;
 }
 
-/** One run: burn the Platform Token with the burn budget, then run the Flywheel with its budget. */
+/** The budget a written-down transaction spent from, by the Ledger kind it is recorded under. */
+const budgetOf = (purpose: WrittenSpend["purpose"]): BuyingBudget => (purpose === "burn" || purpose === LIQUIDITY_KIND.burn ? "burn" : "flywheel");
+
+/** Puts a landed transaction of an earlier run on the Ledger, as the run that sent it would have. */
+async function recordSpend(db: Db, cfg: Config, ops: PublicKey, spend: WrittenSpend) {
+  const mint = new PublicKey(spend.subject);
+  if (spend.purpose === "burn" || spend.purpose === "flywheel") return void (await recordBurn(db, cfg, spend.signature, spend.purpose, mint, ops));
+  if (!spend.detail) throw new Error(`the liquidity addition ${spend.signature} was written down without its pool and position`);
+  await recordAddition(db, cfg, spend.signature, budgetOf(spend.purpose), mint, spend.detail, ops);
+}
+
+/**
+ * One run: settle what an earlier run left in flight, then burn the Platform Token with the burn budget, then run the
+ * Flywheel with its budget. A budget one of whose transactions may still land is left alone this run: what that
+ * transaction spent is not on the Ledger yet, so the row's remainder cannot be told.
+ */
 export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promise<BurnSummary> {
   const connection = new Connection(cfg.rpcUrl, "confirmed");
   const token = await platformToken(db);
+  const earlier = await settleSpends(db, connection, (spend) => recordSpend(db, cfg, operations.publicKey, spend));
   const [before, destinations] = await Promise.all([budgets(db), budgetDestinations(db)]);
   const summary: BurnSummary = {
-    platformToken: token?.toBase58() ?? null, destinations, budgets: budgetsView(before), burned: null, added: null, flywheel: [], skipped: [], problems: [],
+    platformToken: token?.toBase58() ?? null, settled: earlier.settled, destinations, budgets: budgetsView(before), burned: null, added: null, flywheel: [], skipped: [],
+    problems: earlier.problems,
+  };
+  const waits = (budget: BuyingBudget) => {
+    const inFlight = earlier.inFlight.filter((s) => budgetOf(s.purpose) === budget);
+    for (const s of inFlight)
+      summary.skipped.push({ mint: s.subject, reason: `the ${budget === "burn" ? "Burn" : "Flywheel"} waits: its transaction ${s.signature} of an earlier run may still land` });
+    return inFlight.length > 0;
   };
   // Below the minimum a buy isn't worth its network fee, and an addition, a position of its own with its rent and its
   // collections, not worth keeping; the budget waits and grows.
   const minSpend = (budget: keyof Destinations) =>
     destinations[budget] === "liquidity" && cfg.liquidityAddMinLamports > cfg.burnMinSpendLamports ? cfg.liquidityAddMinLamports : cfg.burnMinSpendLamports;
-  if (token && before.rows.burn.available >= minSpend("burn")) {
+  if (token && before.rows.burn.available >= minSpend("burn") && !waits("burn")) {
     try {
       if (destinations.burn === "liquidity") {
         const done = await addLiquidity(db, cfg, connection, operations, token, before.rows.burn.available, "burn");
@@ -103,15 +130,16 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
         else summary.added = done;
       } else {
         const done = await buyAndBurn(db, cfg, connection, operations, routes, token, before.rows.burn.available, "burn");
-        summary.burned = done ?? null;
-        if (!done) summary.skipped.push({ mint: token.toBase58(), reason: "no SOL route to the Platform Token" });
+        if (done && "skipped" in done) summary.skipped.push({ mint: token.toBase58(), reason: `the Platform Token: ${done.skipped}` });
+        else if (done) summary.burned = done;
+        else summary.skipped.push({ mint: token.toBase58(), reason: "no SOL route to the Platform Token" });
       }
     } catch (e) {
       summary.problems.push(`burn: ${(e as Error).message}`);
     }
   }
   const picks = await flywheelPicks(db, cfg.flywheelTopN);
-  if (picks.length && before.rows.flywheel.available >= minSpend("flywheel")) {
+  if (picks.length && before.rows.flywheel.available >= minSpend("flywheel") && !waits("flywheel")) {
     const each = before.rows.flywheel.available / BigInt(picks.length);
     for (const pick of picks) {
       if (each < minSpend("flywheel")) {
@@ -125,7 +153,8 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
           else summary.flywheel.push({ mint: pick.mint, signature: done.signature, lamports: done.lamports, amount: done.amount, destination: "liquidity" });
         } else {
           const done = await buyAndBurn(db, cfg, connection, operations, routes, new PublicKey(pick.mint), each, "flywheel");
-          if (done) summary.flywheel.push({ mint: pick.mint, ...done, destination: "burn" });
+          if (done && "skipped" in done) summary.skipped.push({ mint: pick.mint, reason: `${pick.symbol}: ${done.skipped}` });
+          else if (done) summary.flywheel.push({ mint: pick.mint, ...done, destination: "burn" });
           else summary.skipped.push({ mint: pick.mint, reason: `no SOL route to ${pick.symbol}` });
         }
       } catch (e) {
@@ -141,16 +170,18 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
 /**
  * Buys a coin with at most `lamports` of SOL and burns every coin bought, in one transaction: the swap buys an exact
  * number of coins (what the budget buys at the current price, less the slippage allowance), so the burn knows what to
- * burn, and SOL the swap doesn't need goes back to the wallet. Returns null when there is no route to the coin.
+ * burn, and SOL the swap doesn't need goes back to the wallet. Where the coin is bought is its venue's to say
+ * (`Venue.planSolBuy`): LaunchLab in the graduated pool alone, Meteora on the curve before Graduation too. Answers the
+ * venue's reason when it cannot buy the coin right now, or null from a venue that only says there is no route.
  */
 async function buyAndBurn(
   db: Db, cfg: Config, connection: Connection, operations: Keypair, routes: SolRoutes | null, mint: PublicKey, lamports: bigint, kind: "burn" | "flywheel",
 ) {
   const ops = operations.publicKey;
   const [launch] = await db.select({ pool: launches.pool, venue: launches.venue }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
-  // Always in the coin's own graduated pool, as its venue builds the buy (`Venue.planSolBuy`); null when there is no way.
+  // Always in the coin's own market, as its venue builds the buy (`Venue.planSolBuy`).
   const swap = launch ? await venueOf(launch.venue).planSolBuy({ db, cfg, connection }, routes, { mint: mint.toBase58(), pool: launch.pool }, ops, lamports, SLIPPAGE_BPS) : null;
-  if (!swap) return null;
+  if (!swap || "skipped" in swap) return swap;
   const { amount, decimals, tokenProgram, build } = swap;
   const account = getAssociatedTokenAddressSync(mint, ops, false, tokenProgram);
   const s: SolSwap = await build(ops, account);
@@ -171,9 +202,9 @@ async function buyAndBurn(
     ...s.cleanup,
   ];
   const tx = await signedTransaction(connection, operations, instructions, s.lookupTables.length ? await lookupTables(connection, s.lookupTables) : []);
-  await connection.sendRawTransaction(tx.serialized, { preflightCommitment: "confirmed" });
-  await landed(connection, tx, `${kind} of ${mint.toBase58()}`);
-  const recorded = await recordBurn(db, cfg, tx.signature, kind, mint, ops);
+  // Written down before it is sent, and on the Ledger before its row is closed (stoker-meteora #31, `./sent`).
+  const recorded = await sendWritten(db, connection, tx, { purpose: kind, subject: mint.toBase58(), detail: null }, `${kind} of ${mint.toBase58()}`, () =>
+    recordBurn(db, cfg, tx.signature, kind, mint, ops));
   return { signature: tx.signature, lamports: recorded.lamports.toString(), amount: recorded.amount.toString() };
 }
 

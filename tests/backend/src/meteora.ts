@@ -9,8 +9,8 @@
 // files that assert those figures to the lamport would fail by the order they ran in. A wallet of its own, because it
 // pays for every config and every Graduation here, with no entry on the suite's Ledger, out of a balance other files
 // add up. A treasury of its own, so its sweeps never move the one the suite's files add up either. The Fee Collector,
-// the Creator Forward and the rebates tell venues apart since #12; the Burn and the Flywheel do with #17, and the
-// shared database is then a choice.
+// the Creator Forward and the rebates tell venues apart since #12, and the Burn and the Flywheel buy a coin where its
+// own venue says since #17; the database stays its own for the Quote Registry's rows and the figures other files assert.
 import { Connection, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from "@solana/web3.js";
 import postgres from "postgres";
 import { JobRun } from "@launchpad/contract";
@@ -37,9 +37,10 @@ export type MeteoraApi = {
   treasury: Keypair;
   /**
    * Runs one of this API's jobs once, through the operator's endpoint, and answers the run as the operator sees it,
-   * failed or not: `fee-collector`, `creator-forward` or `rebates`, each of which the Fee Collector's Cron Trigger runs in turn.
+   * failed or not: `fee-collector`, `creator-forward` or `rebates`, each of which the Fee Collector's Cron Trigger runs in
+   * turn, or `burn`, the Burn and the Flywheel, which has a Cron Trigger of its own.
    */
-  job: (name: "fee-collector" | "creator-forward" | "rebates", query?: string) => Promise<JobRun>;
+  job: (name: "fee-collector" | "creator-forward" | "rebates" | "burn", query?: string) => Promise<JobRun>;
   stop: () => Promise<void>;
 };
 
