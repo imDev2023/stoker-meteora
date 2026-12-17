@@ -652,6 +652,25 @@ test("launch form with the Creator's earnings pointed at liquidity", async ({ pa
   expect(wallet.requests).toHaveLength(0);
 });
 
+test("launch form with a Creator Lock, one of the venue's steps", async ({ page, wallet }) => {
+  await page.goto("/launch");
+  await connectOnForm(page);
+  await fillCoin(page, "Vault Door", "VALT");
+  // The Creator Lock on Meteora (stoker-meteora #18): the venue's own sizes and times and no way to unlock gradually,
+  // the sentence under them and in the summary, and what the lock does to the opening price.
+  await page.getByRole("radiogroup", { name: "Creator Lock" }).getByText("Lock coins for yourself").click();
+  await page.getByRole("group", { name: "Lock size" }).getByRole("button", { name: "10%", exact: true }).click();
+  await page.getByRole("group", { name: "Locked for" }).getByRole("button", { name: "7 days" }).click();
+  await expect(page.getByRole("group", { name: "Unlocks" })).toHaveCount(0);
+  await expect(summary(page)).toContainText("Creator Lock10% of the supply is locked for the Creator; all of it unlocks 7 days after the curve sells out.");
+  await expect(page.getByText(/so the curve opens about \d+% higher/)).toBeVisible();
+  await copyCheckSettled(page);
+  await previewPriced(page);
+  await page.mouse.move(0, 0);
+  await snap(page, "launch-lock.png");
+  expect(wallet.requests).toHaveLength(0);
+});
+
 test("launch form with a mistake in the airdrop list", async ({ page, wallet }) => {
   await allowAirdrops(wallet.keypair.publicKey);
   await launchFormWithOptions(page, `${OPTION_WALLETS[0]}, 250000000\n${OPTION_WALLETS[0]}, 500000000`);

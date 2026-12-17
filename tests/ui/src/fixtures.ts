@@ -14,6 +14,7 @@ import {
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import { swapThroughMeteoraSolRoute } from "@launchpad/localnet/routes";
 import { FEE_COLLECTOR_CRON, GRADUATION_WATCH_CRON, type StackEnv } from "@launchpad/stack";
+import { LIQUIDITY_LAUNCH as SITE_LIQUIDITY_LAUNCH, liquidityLine } from "../../../apps/web/src/lib/liquidityLaunch";
 import { installTestWallet, type TestWallet } from "./wallet";
 
 export { expect };
@@ -33,15 +34,15 @@ export const DISCLAIMER_KEY = "launchpad.disclaimer.v1";
 export const SCHEME_COOKIE = "scheme";
 
 /**
- * The Liquidity Launch as the site names it (#215; `LIQUIDITY_LAUNCH` and `liquidityLine` in
- * apps/web/src/lib/liquidityLaunch.ts): its name, its tax's name, and the line that goes with them wherever the type is
- * offered or shown, about the coin or about one coin by its ticker. The name is the owner's to overrule, so the suite
- * says it here once, as the site says it there once, and every spec reads it from here.
+ * The Liquidity Launch as the site names it (#215): its name, its tax's name, and the line that goes with them wherever
+ * the type is offered or shown, about the coin or about one coin by its ticker. The name is the owner's to overrule and
+ * lives in one file, apps/web/src/lib/liquidityLaunch.ts (ADR 0006's fourth amendment), which imports nothing: the suite
+ * reads it from there, so a new name is one edit (until stoker-meteora #18 the suite kept a copy of its own, #43).
  */
 export const LIQUIDITY_LAUNCH = {
-  name: "Stoke Launch",
-  tax: "Stoke Tax",
-  line: (symbol?: string) => `The whole tax is added to ${symbol ? `${symbol}'s` : "the coin's"} pool as locked liquidity, and holders are paid nothing from it.`,
+  name: SITE_LIQUIDITY_LAUNCH.name,
+  tax: SITE_LIQUIDITY_LAUNCH.tax,
+  line: (symbol?: string) => (symbol ? liquidityLine(symbol) : SITE_LIQUIDITY_LAUNCH.line),
 } as const;
 
 /** Clears the acceptance on the open page, as a visitor who cleared the site's data: the next launch or trade asks again. */

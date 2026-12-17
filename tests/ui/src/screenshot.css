@@ -52,6 +52,12 @@ dl[aria-labelledby="swept-title"] dd {
   width: 13ch;
 }
 
+/* The Fees page's "Figures as of ..." sits inside a sentence too: at the line's whole width the mask took a line of its
+   own and broke the sentence in two in every fees shot. */
+[data-dated] time {
+  width: 26ch;
+}
+
 /* The coin page's Copy Protection end sits inside a sentence too ("Until Nov 7, 2026, 5:47 AM UTC: nobody else..."). */
 [data-until] time {
   width: 26ch;

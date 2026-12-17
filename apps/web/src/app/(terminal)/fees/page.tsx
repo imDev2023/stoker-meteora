@@ -463,7 +463,7 @@ export default async function FeesPage() {
         on a coin&apos;s trades is its Creator&apos;s, more once the coin has graduated and keeps trading, and every payment is on the public{" "}
         <Link href="/revenue">Ledger</Link>.
       </p>
-      <p className={styles.dated}>
+      <p className={styles.dated} data-dated="">
         Figures as of <time dateTime={now}>{formatUtc(now)}</time>. {fees.change}
       </p>
 
