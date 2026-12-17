@@ -1,10 +1,16 @@
-// The Creator Lock on the site (ADR 0023, #211): a Creator locks part of the supply on the launch form, every visitor
-// sees it as the coin page's fourth trust mark at each stage, the Creator's own wallet claims what has unlocked after
-// Graduation, and the board's card carries a badge for a coin with a lock and for no other.
+// The Creator Lock on the site, on Meteora (ADR 0023, ADR 0031, #211, stoker-meteora #18): a Creator locks one of the
+// venue's steps of the supply on the launch form, a Reward Launch and a Stoke Launch are told plainly they have none,
+// every visitor sees a lock as the coin page's fourth trust mark at each of its three stages (before the curve sells
+// out, until its release, released), the Creator's own wallet is shown its claim, and the board's card carries a badge
+// for a coin with a lock and for no other.
+//
+// A lock here is released 7 or 30 days after its curve sells out, which no run can wait for: a released lock is shown
+// the chain's own answer a week on, and the claim that lands on the chain is `tests/backend/src/meteora-lock.test.ts`,
+// on an API whose lock day is seconds long.
 import type { Page } from "@playwright/test";
 import { LAMPORTS_PER_SOL, type Keypair } from "@solana/web3.js";
-import { CreatorLockStatus, PreparedLaunch } from "@launchpad/contract";
-import { coinBalance, expect, fundedKeypair, graduate, launchViaApi, listLaunches, stackEnv, test, tradeViaApi } from "./fixtures";
+import { CreatorLockStatus, PlatformInfo, PreparedLaunch } from "@launchpad/contract";
+import { expect, fundedKeypair, graduate, launchViaApi, LIQUIDITY_LAUNCH, listLaunches, stackEnv, test, tradeViaApi } from "./fixtures";
 import { connectWallet, fillForm, formAlert, signButton, summary } from "./launchPage";
 import { connectTestWallet, installTestWallet } from "./wallet";
 
@@ -30,7 +36,7 @@ function nextPrepare(page: Page) {
     .then(async (r) => ({ body: r.request().postData() ?? "", ok: r.ok(), json: (await r.json()) as unknown }));
 }
 
-/** Sells a curve out with one buy from a trader of its own, then plays Raydium's crank. */
+/** Sells a curve out with one buy from a trader of its own, then has the graduation watch graduate it. */
 async function sellOutAndGraduate(mint: string) {
   await tradeViaApi(await fundedKeypair(5), mint, "buy", BigInt(2 * LAMPORTS_PER_SOL));
   await graduate(mint);
@@ -52,20 +58,23 @@ test("a Creator locks part of the supply on the form, and the coin carries the l
   await expect(page.getByRole("group", { name: "Lock size" })).toHaveCount(0);
   await expect(summary(page)).not.toContainText("Creator Lock");
 
-  // On, the steps start at the smallest size and the 30 days the owner named beside 7 days, all unlocking at once.
+  // On, the form offers the venue's own steps and nothing between (`creatorLockSteps` on GET /v1/platform), starting
+  // at the smallest size and the longest time, each released all at once, so there is no choice of how it unlocks.
+  const steps = PlatformInfo.parse(await (await fetch(`${stackEnv().apiUrl}/v1/platform`)).json()).creatorLockSteps;
+  expect(steps).toEqual({ sizesBps: [500, 1_000, 2_000], cliffSeconds: [7 * DAY, 30 * DAY] });
   await lockChoice(page).getByText("Lock coins for yourself").click();
   const sizes = page.getByRole("group", { name: "Lock size" });
   const times = page.getByRole("group", { name: "Locked for" });
-  await expect(sizes.getByRole("button")).toHaveText(["5%", "10%", "15%", "20%"]);
-  await expect(times.getByRole("button")).toHaveText(["7 days", "14 days", "30 days", "90 days", "180 days", "1 year"]);
-  await expect(page.getByRole("group", { name: "Unlocks" }).getByRole("button", { name: "All at once" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sizes.getByRole("button")).toHaveText(["5%", "10%", "20%"]);
+  await expect(times.getByRole("button")).toHaveText(["7 days", "30 days"]);
+  await expect(page.getByRole("group", { name: "Unlocks" })).toHaveCount(0);
   await expect(sizes.getByRole("button", { name: "5%", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(times.getByRole("button", { name: "30 days" })).toHaveAttribute("aria-pressed", "true");
   await sizes.getByRole("button", { name: "10%", exact: true }).click();
   await times.getByRole("button", { name: "7 days" }).click();
 
   // The summary says the lock in one sentence, and the form what it does to the opening price, from two launch quotes.
-  await expect(summary(page)).toContainText("Creator Lock10% of the supply is locked for the Creator; all of it unlocks 7 days after Graduation.");
+  await expect(summary(page)).toContainText("Creator Lock10% of the supply is locked for the Creator; all of it unlocks 7 days after the curve sells out.");
   await expect(page.getByText(/the same raise buys fewer VLTK, so the curve opens about \d+% higher\. The price at graduation is the same\./)).toBeVisible();
 
   const prepared = nextPrepare(page);
@@ -86,48 +95,59 @@ test("a Creator locks part of the supply on the form, and the coin carries the l
   // Its page: the fourth mark, and its row in the card, in the words before the curve sells out.
   await expect(marks(page)).toContainText("10% locked");
   await openTrust(page);
-  await expect(trustPanel(page)).toContainText("10% of the supply is locked for the Creator; all of it unlocks 7 days after Graduation.");
-  await expect(trustPanel(page)).toContainText("The clock starts when the curve sells out");
-  // The Creator sees their claim waiting for Graduation.
-  await expect(claimCard(page)).toContainText("You can claim once VLTK has graduated. Nothing unlocks for 7 days after that.");
+  await expect(trustPanel(page)).toContainText("10% of the supply is locked for the Creator; all of it unlocks 7 days after the curve sells out.");
+  await expect(trustPanel(page)).toContainText("A coin that never sells out never unlocks.");
+  // The Creator sees their claim waiting for the sell-out, which is what starts the lock's clock.
+  await expect(claimCard(page)).toContainText("The clock starts when VLTK's curve sells out. Nothing unlocks for 7 days after that.");
   await expect(claimCard(page).getByRole("button", { name: "Claim VLTK" })).toBeDisabled();
 });
 
-test("a Creator's lock unlocks gradually after its first 7 days, a 7-day cliff and then LaunchLab's linear unlock", async ({ page, wallet }) => {
+test("a Reward Launch and a Stoke Launch are told plainly that they have no Creator Lock, and launch without one", async ({ page, wallet }) => {
   expect(wallet.requests).toHaveLength(0);
   await page.goto("/launch");
   await connectWallet(page);
-  await fillForm(page, { name: "Steady Drip", symbol: "DRIP" });
+  await fillForm(page, { name: "Taxed Not Locked", symbol: "TXNL" });
+  const type = page.getByRole("radiogroup", { name: "Launch type" });
+  const section = page.getByRole("region", { name: "Creator Lock" });
+
+  // A standard coin with a lock chosen: the summary carries it.
   await lockChoice(page).getByText("Lock coins for yourself").click();
-  const times = page.getByRole("group", { name: "Locked for" });
-  const unlocks = page.getByRole("group", { name: "Unlocks" });
-  await page.getByRole("group", { name: "Lock size" }).getByRole("button", { name: "15%", exact: true }).click();
-  await times.getByRole("button", { name: "7 days" }).click();
+  await page.getByRole("group", { name: "Lock size" }).getByRole("button", { name: "10%", exact: true }).click();
+  await expect(summary(page)).toContainText("Creator Lock10% of the supply is locked for the Creator");
 
-  // Gradually needs time past its first 7 days: the 7 days alone go, and a lock set to them moves to 14 days.
-  await unlocks.getByRole("button", { name: "Gradually after 7 days" }).click();
-  await expect(times.getByRole("button")).toHaveText(["14 days", "30 days", "90 days", "180 days", "1 year"]);
-  await expect(times.getByRole("button", { name: "14 days" })).toHaveAttribute("aria-pressed", "true");
-  await times.getByRole("button", { name: "30 days" }).click();
-  const sentence = "15% of the supply is locked for the Creator; nothing unlocks for 7 days after Graduation, then a little more unlocks every day until 30 days after it.";
-  await expect(summary(page)).toContainText(`Creator Lock${sentence}`);
-  await expect(lockChoice(page).locator("xpath=..")).toContainText(sentence);
+  // A Reward Launch: the choice gives way to one plain sentence, and the summary's row goes with it.
+  await type.getByText("Reward Launch, paid in the coin").click();
+  await expect(section).toContainText("A Reward Launch has no Creator Lock: a coin with a tax can't hold coins back for its Creator. Choose Standard to lock coins for yourself.");
+  await expect(lockChoice(page)).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Lock size" })).toHaveCount(0);
+  await expect(summary(page)).not.toContainText("Creator Lock");
 
+  // A Stoke Launch says the same in its own name.
+  await type.getByText(LIQUIDITY_LAUNCH.name).click();
+  await expect(section).toContainText(`A ${LIQUIDITY_LAUNCH.name} has no Creator Lock: a coin with a tax can't hold coins back for its Creator.`);
+  await expect(summary(page)).not.toContainText("Creator Lock");
+
+  // Back on Standard the lock the Creator had chosen is there again, as they left it.
+  await type.getByText("Standard", { exact: true }).click();
+  await expect(lockChoice(page).getByRole("radio", { name: /^Lock coins for yourself/ })).toBeChecked();
+  await expect(page.getByRole("group", { name: "Lock size" }).getByRole("button", { name: "10%", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(summary(page)).toContainText("Creator Lock10% of the supply is locked for the Creator");
+
+  // Launched as a Reward Launch, it carries no lock: none is sent, none is on the chain, and its page has three marks.
+  await type.getByText("Reward Launch, paid in the coin").click();
   const prepared = nextPrepare(page);
   await signButton(page).click();
   const answer = await prepared;
   expect(answer.ok).toBe(true);
-  expect(answer.body).toMatch(/name="lockCliffSeconds"\r\n\r\n604800\r\n/);
-  expect(answer.body).toMatch(/name="lockUnlockSeconds"\r\n\r\n1987200\r\n/);
+  expect(answer.body).toMatch(/name="rewardTax"\r\n\r\n100\r\n/);
+  expect(answer.body).not.toContain('name="lockBps"');
+  expect(answer.body).not.toContain('name="lockCliffSeconds"');
   const launch = PreparedLaunch.parse(answer.json);
   await page.waitForURL(`**/coin/${launch.mint}`);
-
-  // On-chain and in the listing: the 7-day cliff, then 23 days of unlocking, 30 days in all.
-  const terms = { bps: 1_500, amount: "150000000000000000", cliffSeconds: 7 * DAY, unlockSeconds: 23 * DAY };
-  expect((await listLaunches()).find((l) => l.mint === launch.mint)?.creatorLock).toEqual(terms);
-  expect(await lockOf(launch.mint)).toMatchObject({ terms, curve: "live", unlockStartsAt: null });
-  await openTrust(page);
-  await expect(trustPanel(page)).toContainText(sentence);
+  expect((await listLaunches()).find((l) => l.mint === launch.mint)).toMatchObject({ venue: "meteora", creatorLock: null, rewardTax: { bps: 100 } });
+  expect(await lockOf(launch.mint)).toBeNull();
+  await expect(marks(page)).not.toContainText("locked");
+  await expect(claimCard(page)).toHaveCount(0);
 });
 
 test("a coin launched from the form without a lock has none on-chain, and its page shows three marks and no claim", async ({ page, wallet }) => {
@@ -168,70 +188,90 @@ test.describe("a lock the API refuses", () => {
   });
 });
 
-test("the coin page's mark reads at each stage of the lock, and another wallet sees no claim", async ({ page }) => {
-  const creator = await fundedKeypair(5);
-  // A cliff of seven days: locked from launch, through the sell-out and the cliff.
-  const cliff = await launchViaApi(creator, { name: "Long Winter", symbol: "LWNT", lockBps: "1500", lockCliffSeconds: String(7 * DAY) });
-  // No cliff and a week's unlock: unlocking from the sell-out.
-  const linear = await launchViaApi(creator, { name: "Slow Thaw", symbol: "THAW", lockBps: "1000", lockUnlockSeconds: String(7 * DAY) });
-
-  // Before the sell-out.
-  await page.goto(`/coin/${cliff}`);
-  await expect(marks(page)).toContainText("15% locked");
-  await openTrust(page);
-  await expect(trustPanel(page)).toContainText("15% of the supply is locked for the Creator; all of it unlocks 7 days after Graduation.");
-  await expect(claimCard(page)).toHaveCount(0);
-
-  // During the cliff, dated.
-  await sellOutAndGraduate(cliff);
-  await page.reload();
-  await expect(marks(page)).toContainText("15% locked");
-  await openTrust(page);
-  await expect(trustPanel(page)).toContainText(/15% of the supply is locked for the Creator until \w{3} \d{1,2}, \d{4}, .+ UTC\./);
-  await expect(trustPanel(page)).toContainText("Then all of it unlocks at once.");
-  await expect(trustPanel(page).locator("time")).toHaveCount(1);
-
-  // While it unlocks: what is still locked (a hair under the whole lock a moment after the sell-out, said to two decimals).
-  await sellOutAndGraduate(linear);
-  await page.goto(`/coin/${linear}`);
-  await expect(marks(page)).toContainText(/\b\d(\.\d+)?% locked/);
-  await expect(claimCard(page)).toHaveCount(0);
-  await openTrust(page);
-  await expect(trustPanel(page)).toContainText(/still locked for the Creator, unlocking evenly until \w{3} \d{1,2}, \d{4}/);
-
-  // Once all of it has unlocked, by the chain's clock: a week can't pass in a test, so the page's next read is answered
-  // with the chain's own answer a week on.
-  await page.route(`**/v1/launches/${linear}/lock`, async (route) => {
+/** The page's next reads of a coin's lock, answered with the chain's own answer a moment after the lock's release: every coin unlocked and claimable. */
+async function released(page: Page, mint: string) {
+  await page.route(`**/v1/launches/${mint}/lock`, async (route) => {
     const response = await route.fetch();
     const real = CreatorLockStatus.parse(await response.json());
-    const json = { ...real, asOf: new Date(Date.parse(real.unlockEndsAt!) + 1_000).toISOString(), creatorShare: { ...real.creatorShare!, unlocked: real.terms.amount } };
+    const json = {
+      ...real, asOf: new Date(Date.parse(real.unlockEndsAt!) + 1_000).toISOString(),
+      creatorShare: { ...real.creatorShare!, unlocked: real.terms.amount, claimable: real.terms.amount },
+    };
     await route.fulfill({ response, json });
   });
+}
+
+test("the coin page's mark reads at each of the lock's three stages, and another wallet sees no claim", async ({ page }) => {
+  const creator = await fundedKeypair(5);
+  const mint = await launchViaApi(creator, { name: "Long Winter", symbol: "LWNT", lockBps: "2000", lockCliffSeconds: String(7 * DAY) });
+
+  // Before the sell-out: the clock has not started.
+  await page.goto(`/coin/${mint}`);
+  await expect(marks(page)).toContainText("20% locked");
+  await openTrust(page);
+  await expect(trustPanel(page)).toContainText("20% of the supply is locked for the Creator; all of it unlocks 7 days after the curve sells out.");
+  await expect(claimCard(page)).toHaveCount(0);
+
+  // Until the release, dated from the buy that sold the curve out: one moment for the whole lock, so the chain's two
+  // dates are the same and the page never speaks of unlocking evenly.
+  await sellOutAndGraduate(mint);
+  const lock = (await lockOf(mint))!;
+  expect(lock).toMatchObject({ curve: "graduated", terms: { bps: 2_000, cliffSeconds: 7 * DAY, unlockSeconds: 0 } });
+  expect(lock.unlockStartsAt).not.toBeNull();
+  expect(lock.unlockEndsAt).toBe(lock.unlockStartsAt);
+  await page.reload();
+  await expect(marks(page)).toContainText("20% locked");
+  await openTrust(page);
+  await expect(trustPanel(page)).toContainText(/20% of the supply is locked for the Creator until \w{3} \d{1,2}, \d{4}, .+ UTC\./);
+  await expect(trustPanel(page)).toContainText("Then all of it unlocks at once.");
+  await expect(trustPanel(page)).not.toContainText("evenly");
+  await expect(trustPanel(page).locator("time")).toHaveCount(1);
+  // The holder list names what holds the locked coins after Graduation: the Locker's escrow, as "Creator Lock".
   await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Holders" }).click();
+  await expect(page.getByRole("region", { name: "Top holders" })).toContainText("Creator Lock");
+
+  // Released: a week can't pass in a test, so the page's next read is answered with the chain's own answer a week on.
+  await released(page, mint);
   await expect(marks(page)).toContainText("Lock ended", { timeout: 30_000 });
   await openTrust(page);
-  await expect(trustPanel(page)).toContainText(/The Creator's 10% has all unlocked, since \w{3} \d{1,2}, \d{4}/);
+  await expect(trustPanel(page)).toContainText(/The Creator's 20% has all unlocked, since \w{3} \d{1,2}, \d{4}/);
+  await expect(claimCard(page)).toHaveCount(0);
 });
 
-test("the Creator's wallet claims what has unlocked after Graduation", async ({ page }) => {
-  const creator: Keypair = await fundedKeypair(5);
-  const mint = await launchViaApi(creator, { name: "First Thaw", symbol: "FTHW", lockBps: "1000", lockUnlockSeconds: String(7 * DAY) });
-  await sellOutAndGraduate(mint);
-  const wallet = await installTestWallet(page, creator);
-  await page.goto(`/coin/${mint}`);
-  await connectTestWallet(page, page.getByRole("main").getByRole("button", { name: "Connect wallet" }));
+test.describe("the Creator's own card", () => {
+  // The chain refuses a claim before the release, which is this test's last step: the browser logs the API's 409.
+  test.use({ expectedHttpErrors: [/\/v1\/launches\/[^/]+\/lock\/claim$/] });
 
-  const card = claimCard(page);
-  await expect(card).toContainText(/You can claim [\d,]+ FTHW now\./);
-  await expect(card).toContainText("0 of 100,000,000,000 claimed");
-  const before = await coinBalance(creator, mint);
-  await card.getByRole("button", { name: "Claim FTHW" }).click();
-  await expect(card.getByRole("status")).toHaveText(/^Claimed [\d,]+ FTHW to your wallet\.$/);
-  expect(wallet.requests).toHaveLength(1);
-  expect(await coinBalance(creator, mint)).toBeGreaterThan(before);
-  const after = await lockOf(mint);
-  expect(BigInt(after!.creatorShare!.claimed)).toBeGreaterThan(0n);
-  await expect(card).not.toContainText("0 of 100,000,000,000 claimed");
+  test("says when the lock is released, offers the claim once it is, and shows the chain's refusal while it is not", async ({ page }) => {
+    const creator: Keypair = await fundedKeypair(5);
+    const mint = await launchViaApi(creator, { name: "First Thaw", symbol: "FTHW", lockBps: "1000", lockCliffSeconds: String(7 * DAY) });
+    await sellOutAndGraduate(mint);
+    const wallet = await installTestWallet(page, creator);
+    await page.goto(`/coin/${mint}`);
+    await connectTestWallet(page, page.getByRole("main").getByRole("button", { name: "Connect wallet" }));
+
+    // Until the release the card dates it and the claim waits.
+    const card = claimCard(page);
+    await expect(card).toContainText("0 of 100,000,000,000 claimed");
+    await expect(card).toContainText("Nothing to claim right now.");
+    await expect(card).toContainText(/Nothing unlocks until \w{3} \d{1,2}, \d{4}, .+ UTC\./);
+    await expect(card.getByRole("button", { name: "Claim FTHW" })).toBeDisabled();
+
+    // Shown the chain's answer a week on, the card offers the whole lock.
+    await released(page, mint);
+    await expect(card).toContainText("You can claim 100,000,000,000 FTHW now.", { timeout: 30_000 });
+    const claim = card.getByRole("button", { name: "Claim FTHW" });
+    await expect(claim).toBeEnabled();
+
+    // The claim goes to the API, which reads the real chain, where the lock is not released yet: it refuses with the
+    // reason, the card says it, and the wallet was never asked to sign.
+    const asked = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/v1/launches/${mint}/lock/claim`);
+    await claim.click();
+    expect((await asked).status()).toBe(409);
+    await expect(card.getByRole("alert")).toContainText(/unlock/i);
+    expect(wallet.requests).toHaveLength(0);
+  });
 });
 
 test("the board's card and the share card carry a badge for a coin with a lock and for no other", async ({ page, stack }) => {

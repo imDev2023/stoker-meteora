@@ -47,9 +47,9 @@ export const SEEDED: LaunchFields[] = [
   },
 ];
 
-/** A coin Raydium moved into its pool, which has traded there since; its Creator's earnings are added to that pool as locked liquidity. */
+/** A coin that graduated into its pool, which has traded there since; its Creator's earnings are added to that pool as locked liquidity. */
 const GRADUATED: LaunchFields = {
-  name: EARNINGS_COINS.liquidity, symbol: "GOWN", description: "Graduated, and trading in its Raydium pool.", earningsDestination: "liquidity",
+  name: EARNINGS_COINS.liquidity, symbol: "GOWN", description: "Graduated, and trading in its Meteora pool.", earningsDestination: "liquidity",
 };
 
 /** Trades on the first seeded coin, so its page has a chart, a history and a price. Fixed amounts keep prices fixed. */
@@ -78,13 +78,11 @@ setup("seed the board", async () => {
   for (const coin of SEEDED) mints.set(coin.name, await launchViaApi(creator, coin));
   const trader = await fundedKeypair(5);
   for (const t of TRADES) await tradeViaApi(trader, mints.get("Harbor Lights")!, t.side, t.amount);
-  // Signal Fire sells out its curve (the local Graduation Target is 1 SOL), so a closed trade panel is on show too.
-  await tradeViaApi(trader, mints.get("Signal Fire")!, "buy", BigInt(2 * LAMPORTS_PER_SOL));
   // Dollar Paired is bought in USDC, so a non-SOL coin page has a trade and the Creator earns USDC too.
   await fundQuote(trader.publicKey, "USDC", 30_000_000n);
   await tradeViaApi(trader, mints.get("Dollar Paired")!, "buy", 30_000_000n);
 
-  // Cap and Gown sells out, Raydium's crank (played by the local migrate wallet) moves it to its pool, and it trades there.
+  // Cap and Gown sells out, the graduation watch moves it to its pool as the platform's keeper, and it trades there.
   // Its trader is fixed, so a visual test can hand the test wallet some of its coins without moving the pool.
   const graduated = await launchViaApi(creator, GRADUATED);
   const holder = await fundedKeypair(5, SEED_HOLDER);
@@ -93,8 +91,13 @@ setup("seed the board", async () => {
   await tradeViaApi(holder, graduated, "buy", BigInt(0.5 * LAMPORTS_PER_SOL));
   await tradeViaApi(holder, graduated, "sell", (await coinBalance(holder, graduated)) / 4n);
 
-  // The Fee Collector's hourly run takes in the platform's revenue: the Platform Fee of every curve so far, and Cap and
-  // Gown's pool fee and Fee Key LP fees, so the revenue page shows every stream. The Creator Forward then sends each
+  // Signal Fire sells out its curve (the local Graduation Target is 1 SOL), so a closed trade panel is on show too. It
+  // sells out only now, after the watch's one run of the seed: the watch graduates every sold-out curve it finds, and
+  // no cron fires by itself on the stack, so the coin stays graduating until a flow next runs the watch, after the shots.
+  await tradeViaApi(trader, mints.get("Signal Fire")!, "buy", BigInt(2 * LAMPORTS_PER_SOL));
+
+  // The Fee Collector's hourly run takes in the platform's revenue: the Platform Fee of every curve so far, and what Cap
+  // and Gown's one locked position collected in its pool, so the revenue page shows both streams. The Creator Forward then sends each
   // Creator their share, so the creator page has a payment from the platform in SOL, and applies the rule of the three
   // coins whose earnings go elsewhere (ADR 0011, `EARNINGS_COINS`): it buys Harbor Lights back on its curve and burns
   // it, buys Cap and Gown in its pool and adds the pair as locked liquidity, and opens a round that pays Dollar Paired's

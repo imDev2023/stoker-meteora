@@ -261,7 +261,7 @@ test("the directory groups every Quote Asset by kind, and a chip or a search nar
   await expect(stock.getByText("Not launchable")).toHaveCount(0);
   // Six assets fit one page of fifty, so there is no pager; the rule for getting listed closes the page.
   await expect(page.getByRole("navigation", { name: "Pages of assets" })).toHaveCount(0);
-  await expect(assets.getByText("Not quoted yet?")).toBeVisible();
+  await expect(assets.getByText("Not listed yet?")).toBeVisible();
   // Nothing on the page warns: an issuer's powers are on the asset's own page.
   await expect(assets.getByText("Can freeze wallets")).toHaveCount(0);
   await expect(assets.getByText("Not on the verified list")).toHaveCount(0);

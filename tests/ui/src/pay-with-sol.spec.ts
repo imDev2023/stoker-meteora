@@ -76,7 +76,7 @@ test("a trader holding only SOL buys a JTO-paired coin, and ends up with the coi
   await expect(panel(page).getByText("Creator fee")).toHaveCount(0);
   await expect(
     panel(page).getByText(
-      "Swapped through Raydium CPMM. The swap may deliver up to 0.3% less JTO than the price gives now, so the buy spends only what is sure to arrive and the rest stays in your wallet as JTO.",
+      "Swapped through Meteora DAMM v2. The swap may deliver up to 0.3% less JTO than the price gives now, so the buy spends only what is sure to arrive and the rest stays in your wallet as JTO.",
       { exact: true },
     ),
   ).toBeVisible();

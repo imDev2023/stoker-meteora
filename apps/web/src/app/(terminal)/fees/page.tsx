@@ -100,7 +100,7 @@ function meteoraFees(platform: PlatformInfo, venue: VenueWords): VenueFees {
         pays: "The trader",
         when: "Every trade while the coin is on its curve",
         asset: "The coin’s Quote Asset",
-        receives: "The Creator, by the curve itself",
+        receives: curve.creatorBps === 0 ? "Nobody, while it is zero" : "The Creator, paid by the curve itself",
       },
       {
         fee: `${venue.name}’s curve fee`,
