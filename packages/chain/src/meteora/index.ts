@@ -26,6 +26,10 @@ export {
   addLiquidityIx, claimPositionFeeIx, graduatedPoolKeys, lockedLiquidityInstructions, permanentLockIx, poolBuyExactOutIx, poolSwapIx,
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
+export {
+  decodeLockedAddition, planAdditionWithCoins, planAdditionWithQuote, poolAfterSwap,
+  type AdditionWithCoins, type AdditionWithQuote, type CoinAdditionRequest, type DepositSide, type LockedAddition, type QuoteAdditionRequest,
+} from "./liquidity";
 export { isTokenBadge, quoteMintStanding, tokenBadgeData, type QuoteMintStanding } from "./quoteMint";
 export { openRoutePool, routePoolAccounts, routePoolAddress } from "./routePool";
 export { curveCoinReserve, curveCoinsSold, curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";

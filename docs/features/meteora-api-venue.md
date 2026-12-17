@@ -19,16 +19,21 @@ A trader pays 1.00% on the curve and 1.25% after Graduation, a fifth of each Met
 
 What this first slice, the tracer bullet, does not do yet, each answered so that no job fails on a Meteora coin:
 
-- A Stoke Launch is refused when a launch is prepared, in words for the Creator. A Creator Lock launches in its steps since issue #13 (`docs/features/creator-lock-meteora.md`), and a Reward Launch at every tax step since issue #14 (`docs/features/reward-launch-meteora.md`).
+- A Stoke Launch launches since issue #15, on its tax step's config, and every liquidity addition joins the coin's one locked position (`docs/features/locked-liquidity-meteora.md`). A Creator Lock launches in its steps since issue #13 (`docs/features/creator-lock-meteora.md`), and a Reward Launch at every tax step since issue #14 (`docs/features/reward-launch-meteora.md`).
 - A coin paired with an asset that charges a transfer fee: refused (`docs/features/quote-assets.md`).
 - The Fee Collector claims nothing on a Meteora coin, so nothing of its fees is on the Ledger and its Creator is owed nothing yet.
-- Every liquidity addition skips a Meteora coin with the reason in the job's summary. A Creator Earnings Destination's buy is built since issue #12, a Reward Sale sells since issue #14, and the Burn's and the Flywheel's buys are built since issue #17 (`planSolBuy` in `market.ts`; [the Burn and the Flywheel](burn-and-flywheel.md)).
+- A Creator Earnings Destination's buy is built since issue #12, a Reward Sale sells since issue #14, the liquidity additions are built since issue #15, and the Burn's and the Flywheel's buys since issue #17 (`planSolBuy` in `market.ts`; [the Burn and the Flywheel](burn-and-flywheel.md)).
 
 ### What the fees slice added (#12)
 
 The venue now does what follows a fee: it says which claims are due and builds them (`fees.ts`, with the coin's locked position in `position.ts`), reads a landed claim back for the Ledger, pays a referred curve trade's referrer through DBC's referral account, buys an exact number of coins for a `burn` Destination (`planExactBuy` in `market.ts`), and states the fee model with Meteora's shares (`platform.ts`).
 The records are [the Fee Collector](fee-collector.md), [the fee model](fee-model.md), [Creator Earnings](creator-earnings.md) and [referrals](referrals.md).
-Still answered "nothing to do yet" in `later.ts`: the liquidity additions.
+Nothing is answered "nothing to do yet" any more: the liquidity additions (issue #15) and the Burn's and the Flywheel's buy paid with SOL (issue #17) were the last, and the file that held such answers is gone.
+
+### What the liquidity slice added (#15)
+
+The venue adds to a graduated coin's one locked position and locks the addition in the same transaction (`liquidity.ts`): for a Creator Earnings Destination of `liquidity`, for a Reward Liquidity share and for a Stoke Launch's whole tax, which launches here from this slice on.
+The record is [Locked liquidity additions on Meteora](locked-liquidity-meteora.md).
 
 ## The rule it follows
 
@@ -81,7 +86,7 @@ It is the only folder of `apps/api` that imports `@launchpad/chain/meteora`; `es
 - `apps/api/src/venues/meteora/follow.ts`: the accounts the Indexer's poll follows for this venue, the registry's configs.
 - `apps/api/src/venues/meteora/platform.ts`: the fee figures and the venue's part of the Quote Registry.
 - `apps/api/src/venues/meteora/chain.ts`: the venue's reads of the chain, and the one sender of its own transactions.
-- `apps/api/src/venues/meteora/later.ts`: what is not built yet, each method with the slice that replaces it.
+- `apps/api/src/venues/meteora/liquidity.ts`: the liquidity additions, each to the coin's one locked position (`docs/features/locked-liquidity-meteora.md`).
 
 Behind it, `packages/chain/src/meteora/index.ts` is the pure venue (`docs/features/meteora-venue.md`).
 Nothing outside the folder knows the venue: the prepare endpoints, `apps/api/src/routes/trades.ts`, `apps/api/src/indexer.ts` and `apps/api/src/graduation.ts` reach it through `Venue`.
@@ -114,7 +119,7 @@ Since #12: `apps/api/src/venues/meteora/fees.ts` and `apps/api/src/venues/meteor
 `tests/backend/src/meteora-lock.test.ts`: a coin with each Creator Lock step graduated by the watch, `create_locker` first.
 `tests/backend/src/meteora-reward.test.ts`: a Reward Launch at each tax step, its harvest, its rounds and its Graduation (`docs/features/reward-launch-meteora.md`).
 
-Not tested: the keeper racing another keeper; a Graduation whose leftover fails; a routed buy that completes a curve, and one that names a referrer; a Creator Lock on a coin paired with another asset than SOL; the Fee Collector, the Creator's earnings and a Reward Round on a coin paired with another asset than SOL (their own files launch against SOL); a routed buy through Jupiter on a Meteora coin; a Quote Asset that starts charging a transfer fee after a coin on it graduated (a curve quote allows for the fee, a pool quote does not); anything of `apps/api/src/venues/meteora/later.ts` beyond its type.
+Not tested: the keeper racing another keeper; a Graduation whose leftover fails; a routed buy that completes a curve, and one that names a referrer; a Creator Lock on a coin paired with another asset than SOL; the Fee Collector, the Creator's earnings and a Reward Round on a coin paired with another asset than SOL (their own files launch against SOL); a routed buy through Jupiter on a Meteora coin; a Quote Asset that starts charging a transfer fee after a coin on it graduated (a curve quote allows for the fee, a pool quote does not).
 Measured on the Mac's local validator, which meters above devnet (`UNITS_REPORT`, 2026-12-10): a curve trade used 50,044 to 72,253 units of its 200,000, a swap on the graduated pool 32,140 to 37,084, the launch 114,336 of 400,000, the launch with a First Buy 185,959 of 600,000, `migration_damm_v2` 167,349 of 600,000 and `withdraw_leftover` 57,795 of 200,000.
 The launch with a First Buy, the longest name and the longest ticker is 1,099 bytes of the 1,232 a transaction may take, through the Platform Lookup Table.
 Not measured: the same on Surfpool, the runtime whose metering is devnet's.
@@ -124,7 +129,7 @@ Since #12: `tests/backend/src/meteora-fees.test.ts`, `tests/backend/src/meteora-
 ## How to change it
 
 - Make Meteora the venue of new launches: set `LAUNCH_VENUE` to `meteora`. A coin and a draft keep the venue they were made on.
-- Build what is in `apps/api/src/venues/meteora/later.ts`: replace the method there with its real one in a file beside it, delete its lines, and give it a backend test on a Meteora coin. A job that runs over every coin then starts acting on Meteora coins, so check what its own tests assert.
+- Add a method to the venue: declare it on `Venue` in `apps/api/src/venues/venue.ts`, build it in a file of this folder, and give it a backend test on a Meteora coin. A job that runs over every coin then acts on Meteora coins too, so check what its own tests assert.
 - Open a launch option: `docs/features/config-registry.md`. Offer or stop offering a Quote Asset: `docs/features/quote-assets.md`.
 - Route buys paid with SOL elsewhere: `SOL_ROUTE_SOURCE`. A new source of pools is another venue's `solRoutes`, or a third value handled in `solRoutes` of `apps/api/src/env.ts`; the routed buy itself is `routedBuy` in `apps/api/src/venues/meteora/market.ts` and takes any source's swap.
 - Change a fee: `docs/features/meteora-launch-configs.md`; a quote and `GET /v1/platform` follow the configs on chain.
