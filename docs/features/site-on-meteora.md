@@ -15,7 +15,8 @@ Copy that needs no venue names none: the hero, the footer's tagline, the board's
 The module also holds the few facts of a venue's programs a page has to know to say what a trade did, none of them a fee figure.
 A Meteora pool of ours takes every fee in the Quote Asset, on a buy and on a sell, so the trade panel's one Fees line names no coins on a sell there (`poolSellFeeIn`); a Raydium pool takes its own fee from the coins sold.
 A program's own "slippage exceeded" code tells a failed trade's reason (`slippageCodes`): 6002 on DBC and on DAMM v2, 6004 on LaunchLab and 6005 on CPMM.
-A Meteora coin's tax is final from its launch, so the coin's facts link "launched with nobody able to change it" to the launch transaction where a LaunchLab coin says its authority was given up after Graduation.
+A Meteora coin's tax is final from its launch, so the coin's facts say "Fixed for good: launched with nobody able to change it" at once and link the words to the launch transaction once the API has recorded it, where a LaunchLab coin says LaunchLab holds the authority until Graduation and then that it was given up.
+The coin amount of an indexed curve trade is the wallet's on Meteora and the curve's own on LaunchLab (`curveAmounts`), so a taxed Meteora coin's First Buy share is shown as indexed and a LaunchLab coin's with its tax taken off (`indexedTaxBps` in `apps/web/src/lib/coinTax.ts`).
 The stats page shows a Fee Keys stream only where the venue has Fee Keys or something was once collected through one, so a deployment on Meteora alone shows no column of zeros.
 
 The footer names the venue's own programs with their addresses, for anyone who checks a site before trusting it with money: "Dynamic Bonding Curve program" and "DAMM v2 program" on Meteora, and the PlatformConfig with LaunchLab's and CPMM's on LaunchLab.
@@ -73,6 +74,8 @@ The file written for language models, `apps/web/public/llms.txt`, says the site 
 - `tests/backend/src/meteora-fees.test.ts`, "the fee model the read API states for Meteora", and `tests/backend/src/graduation.test.ts`, "shows a sold-out Launch as graduating, then graduated once Raydium's migrate wallet moves it to its pool": `venuePrograms` are the owners of a coin's curve and of its pool, on each venue.
 - `tests/backend/src/budget-table.test.ts`, "are published with the platform's facts: the lead a change is announced with, and each job's period as its Cron Trigger has it".
 - `tests/ui/src/flows.spec.ts`, "no DEX's SDK, no Anchor and no chain package ships to the browser": no program id of either venue is in the site's scripts.
+- `tests/ui/src/taxedCoins.spec.ts`, "the About's First Buy on a Reward Launch is the share the launch summary promised": a taxed Meteora coin's tax is not taken off its indexed First Buy a second time.
+- `tests/ui/src/liquidityLaunch.spec.ts`, "a Creator launches a Liquidity Launch on the form, which sends its tax alone, and the coin's page says the tax goes to the pool": the tax is said to be fixed from the launch before the API has recorded it.
 - Not tested: the LaunchLab entry of `VENUES` on a page, since the UI suite's stack launches on Meteora; the backend suite still holds the API's LaunchLab path, and the entry leaves with it (#19).
 
 ## How to change it
