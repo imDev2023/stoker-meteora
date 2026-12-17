@@ -246,8 +246,9 @@ test("the directory groups every Quote Asset by kind, and a chip or a search nar
   const assets = page.getByRole("region", { name: "All assets" });
   await expect(page.getByRole("heading", { level: 1, name: "All assets" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Assets" })).toHaveAttribute("aria-current", "page");
-  // The six local assets; BULLWHALE has no price, so it can't be launched against.
-  await expect(assets.getByText("6 assets, 5 launchable")).toBeVisible();
+  // The six local assets; BULLWHALE has no price and TAXQ charges a fee on transfers, which Meteora's curve does not
+  // take without its approval (#71), so neither can be launched against.
+  await expect(assets.getByText("6 assets, 4 launchable")).toBeVisible();
   // Grouped in the site's order, each group with its count; a kind nothing is quoted in has no group.
   await expect(assets.getByRole("heading", { level: 2 })).toHaveText(["Solana 1", "Currencies 1", "Stocks 1", "DeFi 1", "Memes 1", "Community 1"]);
   const stock = assets.getByRole("list", { name: "Stocks assets" }).getByRole("listitem");
@@ -257,11 +258,11 @@ test("the directory groups every Quote Asset by kind, and a chip or a search nar
   await expect(stock).toContainText("$180.00");
   // The Graduation Target in the stock, at 150 USD a SOL and 180 USD a share.
   await expect(stock).toContainText(/[\d.,]+ NVDAx/);
-  // The rule ("5 launchable") is in the count line; only the exception is tagged (#135).
+  // The rule ("4 launchable") is in the count line; only the exception is tagged (#135).
   await expect(stock.getByText("Not launchable")).toHaveCount(0);
   // Six assets fit one page of fifty, so there is no pager; the rule for getting listed closes the page.
   await expect(page.getByRole("navigation", { name: "Pages of assets" })).toHaveCount(0);
-  await expect(assets.getByText("Not quoted yet?")).toBeVisible();
+  await expect(assets.getByText("Not listed yet?")).toBeVisible();
   // Nothing on the page warns: an issuer's powers are on the asset's own page.
   await expect(assets.getByText("Can freeze wallets")).toHaveCount(0);
   await expect(assets.getByText("Not on the verified list")).toHaveCount(0);

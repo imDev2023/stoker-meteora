@@ -3,6 +3,8 @@ import Link from "next/link";
 import type { BurnsPage, HolderList, LaunchSummary, LedgerPage, PlatformInfo, QuoteAsset, Revenue, RevenueAsset } from "@launchpad/contract";
 import { formatAmount, formatPriceCompact, formatUnits, formatUtc, formatUtcDay, quoteTicker, SOL_DECIMALS } from "@/lib/format";
 import { formatSol } from "@/lib/landing";
+import { every, withinAbout } from "@/lib/schedule";
+import { siteVenue } from "@/lib/venue";
 import { annualizedRevenue, AVERAGE_DAYS, cumulativeBurns, dailyBurns, dayRevenueSol, platformTokenBurns, solUsd } from "@/lib/stats";
 import { BuybackCalculator } from "./BuybackCalculator";
 import { BuybackChart } from "./BuybackChart";
@@ -47,6 +49,11 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
   const daily = burned ? dailyBurns(burned.events).map((d) => ({ day: d.day, sol: Number(d.lamports) / 1e9 })) : [];
   const marketCapSol = token?.launch.market.marketCap?.sol ?? null;
   const swept = revenue?.totals.filter((t) => t.swept !== "0") ?? [];
+  // The venue new coins launch on (ADR 0031): where its two streams come from. A Fee Key is a stream of its own only
+  // where the venue has one, or where something was once collected through one, so a deployment on Meteora alone shows
+  // no column of zeros.
+  const venue = siteVenue(platform);
+  const feeKeys = venue.feeKeys || (revenue?.totals.some((t) => t.feeKey !== "0") ?? false);
   const liquidity = burns?.liquidity ?? null;
   const toLiquidity = burns ? (["burn", "flywheel"] as const).filter((b) => burns.destinations[b] === "liquidity") : [];
 
@@ -260,7 +267,7 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
         {!revenue ? (
           <p className={styles.muted}>Not available right now.</p>
         ) : revenue.totals.length === 0 ? (
-          <EmptyState title="Revenue starts with the first trade">No revenue collected yet. The Fee Collector runs every hour, and each collection shows up here with its transaction.</EmptyState>
+          <EmptyState title="Revenue starts with the first trade">{`No revenue collected yet. The Fee Collector runs ${every(platform.schedule.feeCollectorSeconds)}, and each collection shows up here with its transaction.`}</EmptyState>
         ) : (
           <ul className={styles.totals}>
             {revenue.totals.map((t) => (
@@ -277,7 +284,7 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
                 <dl className={styles.streams}>
                   <div><dt>Curves</dt><dd className="mono">{total(t.platformFee, t.asset)}</dd></div>
                   <div><dt>Pools</dt><dd className="mono">{total(t.poolFee, t.asset)}</dd></div>
-                  <div><dt>Fee Keys</dt><dd className="mono">{total(t.feeKey, t.asset)}</dd></div>
+                  {feeKeys && <div><dt>Fee Keys</dt><dd className="mono">{total(t.feeKey, t.asset)}</dd></div>}
                 </dl>
                 {(t.creatorForwarded !== "0" || t.creatorPending !== "0" || t.graduationFee !== "0") && (
                   <dl className={`${styles.streams} ${styles.creators}`}>
@@ -305,7 +312,7 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
                     <th scope="col">Asset</th>
                     <th scope="col" className={`${styles.num} ${styles.wide}`}>Curves</th>
                     <th scope="col" className={`${styles.num} ${styles.wide}`}>Pools</th>
-                    <th scope="col" className={`${styles.num} ${styles.wide}`}>Fee Keys</th>
+                    {feeKeys && <th scope="col" className={`${styles.num} ${styles.wide}`}>Fee Keys</th>}
                     <th scope="col" className={styles.num}>Total</th>
                   </tr>
                 </thead>
@@ -322,7 +329,7 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
                           <td className={styles.ticker}>{quoteTicker(a.asset)}</td>
                           <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.platformFee, a.asset)}</td>
                           <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.poolFee, a.asset)}</td>
-                          <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.feeKey, a.asset)}</td>
+                          {feeKeys && <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.feeKey, a.asset)}</td>}
                           <td className={`mono ${styles.num}`}>{total(a.total, a.asset)}</td>
                         </tr>
                       ))}
@@ -339,9 +346,9 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
           <section className={`card ${styles.rule}`} aria-labelledby="streams-title">
             <h2 id="streams-title" className={`t-h3 ${styles.cardTitle}`}>Where revenue comes from</h2>
             <dl className={styles.explain}>
-              <div><dt>Curves</dt><dd>The Platform Fee of every trade on a coin&apos;s curve, claimed from LaunchLab&apos;s vault.</dd></div>
-              <div><dt>Pools</dt><dd>After graduation, the creator fee of every trade in the coin&apos;s Raydium pool, which the platform collects as the pool&apos;s creator.</dd></div>
-              <div><dt>Fee Keys</dt><dd>The trading fees earned by each graduated pool&apos;s locked liquidity, in both of its tokens.</dd></div>
+              <div><dt>Curves</dt><dd>{venue.revenue.curves}</dd></div>
+              <div><dt>Pools</dt><dd>{venue.revenue.pools}</dd></div>
+              {feeKeys && <div><dt>Fee Keys</dt><dd>The trading fees earned by each graduated pool&apos;s locked liquidity, in both of its tokens.</dd></div>}
               <div><dt>Graduation Fees</dt><dd>What the platform keeps of a Creator&apos;s share once their coin graduates, recorded against the graduation.</dd></div>
             </dl>
             <p className={styles.muted}>Every rate is on the <Link href="/fees">Fees page</Link>, read from the chain.</p>
@@ -350,7 +357,7 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
           <section className={`card ${styles.card}`} aria-labelledby="wallets-title">
             <h2 id="wallets-title" className={`t-h3 ${styles.cardTitle}`}>Where it goes</h2>
             <p className={styles.muted}>
-              Half or more of what the curves and pools bring in is the Creators&apos;, sent to each Creator&apos;s wallet within the hour of being collected,
+              Half or more of what the curves and pools bring in is the Creators&apos;, sent to each Creator&apos;s wallet {withinAbout(platform.schedule.feeCollectorSeconds)} of being collected,
               or to the coin&apos;s holders, a buyback and burn, or its liquidity where the Creator pointed it there at launch; it never goes to the
               treasury.
             </p>
@@ -393,8 +400,10 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
             )}
             {revenue && (
               <p className={styles.muted}>
-                Fees are collected into the operations wallet every hour. Once it holds more than {sol(revenue.sweepThresholdLamports)} SOL, everything
-                above {sol(revenue.sweepFloatLamports)} SOL moves on to the treasury, and every other token moves on whole, so the hot wallet never holds much.
+                Fees are collected into the operations wallet {every(platform.schedule.feeCollectorSeconds)}. It keeps {sol(revenue.sweepFloatLamports)} SOL to work with, what it
+                owes Creators and holders, and what the Burn, the Flywheel and the trader programs have still to spend. Once it holds{" "}
+                {sol(revenue.sweepThresholdLamports)} SOL more than that, the rest moves on to the treasury, with the platform&apos;s own part of every
+                other token, so the hot wallet never holds much.
               </p>
             )}
             <p className={styles.muted}>

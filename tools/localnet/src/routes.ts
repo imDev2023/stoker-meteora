@@ -10,7 +10,7 @@ import BN from "bn.js";
 import {
   cpmmCoder, cpmmPdas, loadPool, programsFor, sortMints, swapBaseInputIx, temporaryTokenAccount, WSOL_MINT,
 } from "@launchpad/chain";
-import { meteoraPdas, openRoutePool, routePoolAccounts, routePoolAddress } from "@launchpad/chain/meteora";
+import { meteoraPdas, openRoutePool, poolSwapIx, routePoolAccounts, routePoolAddress } from "@launchpad/chain/meteora";
 import { LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, METEORA_PROGRAMS, ROUTE_POOL_CONFIG, airdrop, ensureLookupTable, localnetKeys, mintLocalQuote, send } from "./index";
 
 /**
@@ -169,6 +169,29 @@ export async function createSolRoutes(connection: Connection): Promise<SolRoutes
     pools: Object.fromEntries(created.map((c) => [c.route.quote.toBase58(), c.pool.toBase58()])),
     ready: ensureLookupTable(connection, operations, addresses),
   };
+}
+
+/**
+ * The same on Meteora (stoker-meteora #18): someone else swaps `lamports` of SOL for the Quote Asset in the DAMM v2
+ * route pool of the pair, which makes the asset dearer in SOL for the next buyer of a coin that launched on Meteora.
+ */
+export async function swapThroughMeteoraSolRoute(connection: Connection, trader: Keypair, quoteMint: PublicKey, lamports: bigint) {
+  const pool = routePoolAddress(quoteMint);
+  if (!(await connection.getAccountInfo(pool, "confirmed"))) throw new Error(`no Meteora SOL route pool for ${quoteMint.toBase58()}`);
+  const amountIn = new BN(lamports.toString());
+  const wsol = await temporaryTokenAccount(connection, { owner: trader.publicKey, mint: WSOL_MINT, tokenProgram: TOKEN_PROGRAM_ID, lamports: amountIn });
+  const out = getAssociatedTokenAddressSync(quoteMint, trader.publicKey);
+  await send(connection, [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }),
+    ...wsol.open,
+    createAssociatedTokenAccountIdempotentInstruction(trader.publicKey, out, trader.publicKey, quoteMint),
+    // The pool's token A is the Quote Asset and its token B is SOL (`openRoutePool`).
+    poolSwapIx(
+      { pool, baseMint: quoteMint, quoteMint: WSOL_MINT, baseTokenProgram: TOKEN_PROGRAM_ID, quoteTokenProgram: TOKEN_PROGRAM_ID },
+      { trader: trader.publicKey, inputTokenAccount: wsol.address, outputTokenAccount: out, amountIn, minimumAmountOut: new BN(0) },
+    ),
+    wsol.close,
+  ], [trader]);
 }
 
 /** The DAMM v2 route pools' fee, 0.25%: what a real route through a deep pool costs, as the CPMM pools above charge. */

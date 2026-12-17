@@ -11,6 +11,7 @@ import { isSol, multiplierWords, quotePriceShown, quoteTicker } from "@/lib/form
 import { breadcrumbList, pageMeta } from "@/lib/meta";
 import { siteOrigin } from "@/lib/origin";
 import { visitorChains } from "@/lib/visitorChains";
+import { siteVenue } from "@/lib/venue";
 import { Address } from "@/components/Address";
 import { CoinTable } from "@/components/CoinTable";
 import { CopyButton } from "@/components/CopyButton";
@@ -95,6 +96,8 @@ export default async function AssetPage({ params }: Props) {
     listLaunchQuotes(chains),
   ]);
   const ticker = quoteTicker(quote);
+  // The venue new coins launch on (ADR 0031): a coin launched against this asset now is paired with it there.
+  const venue = siteVenue(platform);
   const origin = await siteOrigin();
   const coins = inUse.quotes.find((q) => q.mint === mint)?.launches ?? 0;
   const target = graduationInWords(quote);
@@ -187,9 +190,9 @@ export default async function AssetPage({ params }: Props) {
           <dt>Referral share</dt>
           <dd>
             {quote.referralShare.allowed ? (
-              <>Allowed: a referred curve trade pays its referrer a share on-chain, at the rate on the <Link href="/fees">Fees page</Link></>
+              <>{venue.asset.referral}<Link href="/fees">Fees page</Link></>
             ) : (
-              "None: this asset's Raydium config allows no share fee"
+              venue.asset.noReferral
             )}
           </dd>
         </div>
@@ -200,7 +203,7 @@ export default async function AssetPage({ params }: Props) {
             <span className={styles.aside}>{quote.decimals} decimals</span>
           </dd>
         </div>
-        {[["Mint", quote.mint] as const, ...(quote.globalConfig ? [["Raydium GlobalConfig", quote.globalConfig] as const] : [])].map(([label, value]) => (
+        {[["Mint", quote.mint] as const, ...(quote.globalConfig ? [[venue.asset.config, quote.globalConfig] as const] : [])].map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>

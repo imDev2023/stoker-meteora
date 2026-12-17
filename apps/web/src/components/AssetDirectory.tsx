@@ -33,7 +33,13 @@ const distinctName = (q: QuoteAsset) => (q.name && q.name.toLowerCase() !== q.sy
  * never the rule. The query lives in the page's URL, so a group or a page can be linked to. Nothing here is a
  * warning: what an asset's issuer can do is on the asset's own page.
  */
-export function AssetDirectory({ quotes, inUse, initialQuery }: { quotes: QuoteAsset[]; inUse: LaunchQuote[]; initialQuery: AssetsQuery }) {
+export function AssetDirectory({ quotes, inUse, initialQuery, listing }: {
+  quotes: QuoteAsset[];
+  inUse: LaunchQuote[];
+  initialQuery: AssetsQuery;
+  /** How an asset comes to be listed, in the words of the venue new coins launch on (`listing` in src/lib/venue.ts). */
+  listing: string;
+}) {
   const [query, setQuery] = useState(initialQuery);
   const coins = useMemo(() => new Map(inUse.map((q) => [q.mint, q])), [inUse]);
   const counts = useMemo(() => new Map(PAIRED_CHIPS.map((c) => [c, quotes.filter((q) => inChip(q, c)).length])), [quotes]);
@@ -100,7 +106,7 @@ export function AssetDirectory({ quotes, inUse, initialQuery }: { quotes: QuoteA
           {quotes.length.toLocaleString("en-US")} assets, {launchable.toLocaleString("en-US")} launchable
         </span>
       </div>
-      <p className={styles.lead}>Every asset a coin can be priced in, as Raydium quotes it, read from the chain every five minutes and grouped by what it is.</p>
+      <p className={styles.lead}>Every asset a coin can be priced in, read again every five minutes and grouped by what it is.</p>
       <div className={styles.toolbar}>
         <label className={`input ${styles.search}`}>
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
@@ -164,8 +170,7 @@ export function AssetDirectory({ quotes, inUse, initialQuery }: { quotes: QuoteA
       )}
       {/* How an asset gets here, for whoever looks for one that isn't: the rule, and whose it is. */}
       <p className={styles.criteria}>
-        <strong>Not quoted yet?</strong> A coin can be paired with an asset once Raydium has created a LaunchLab GlobalConfig for it and the registry reads a
-        reliable price for it. Only Raydium creates one, so the request goes to Raydium; every asset it quotes appears here at the next refresh.
+        <strong>Not listed yet?</strong> {listing}
       </p>
     </section>
   );

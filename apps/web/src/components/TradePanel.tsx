@@ -10,6 +10,7 @@ import type {
 import { getQuote, prepareTrade, reportTransaction } from "@/lib/api";
 import { landedError as landedErrorOf } from "@/lib/transactions";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
+import { venueOf, type VenueWords } from "@/lib/venue";
 import { COIN_DECIMALS, explorerUrl, formatUnits, isSol, parseUnits, quoteTicker, SOL_DECIMALS } from "@/lib/format";
 import { Disclaimer, hasAcceptedDisclaimer } from "./Disclaimer";
 import { Price } from "./Price";
@@ -82,8 +83,10 @@ export function TradePanel({
   const paysSol = side === "buy" && canPayWithSol && payWith === "sol";
   const payDecimals = side === "buy" ? (paysSol ? SOL_DECIMALS : quoteDecimals) : COIN_DECIMALS;
   const getDecimals = side === "buy" ? COIN_DECIMALS : quoteDecimals;
-  // After Graduation the coin trades in its Raydium pool; the API routes quotes and trades there by itself.
+  // After Graduation the coin trades in its venue's pool; the API routes quotes and trades there by itself.
   const venue: TradeVenue = launch.curve.status === "graduated" ? "pool" : "curve";
+  // The venue the coin launched on (ADR 0031): whose pool that is, and what its programs take a fee in.
+  const words = venueOf(launch);
   const paySymbol = side === "buy" ? (paysSol ? "SOL" : quoteSymbol) : launch.symbol;
   const getSymbol = side === "buy" ? launch.symbol : quoteSymbol;
   const amount = parseUnits(amountText, payDecimals);
@@ -215,7 +218,7 @@ export function TradePanel({
       });
       if (sim.value.err) {
         const text = `${JSON.stringify(sim.value.err)} ${(sim.value.logs ?? []).join(" ")}`;
-        throw new Error(simulationError(text, prepared, solPair || prepared.quote.route ? null : quoteSymbol, quoteSymbol));
+        throw new Error(simulationError(text, prepared, solPair || prepared.quote.route ? null : quoteSymbol, quoteSymbol, words.slippageCodes));
       }
       const before = BigInt(await connection.getBalance(publicKey, "confirmed"));
       // The simulated balance already has the network fee taken off.
@@ -247,7 +250,7 @@ export function TradePanel({
       // Only the node refusing it says the trade never went out; anything else may have reached the chain.
       setError(
         e instanceof SendTransactionError
-          ? unsentError(`${e.message} ${(e.logs ?? []).join(" ")}`, r.prepared, quoteSymbol)
+          ? unsentError(`${e.message} ${(e.logs ?? []).join(" ")}`, r.prepared, quoteSymbol, words.slippageCodes)
           : "We couldn't tell whether the trade was sent. Check your wallet's recent activity before trying again.",
       );
       void refreshBalances();
@@ -265,7 +268,7 @@ export function TradePanel({
       confirmedSlot = result.context.slot;
       void refreshBalances(confirmedSlot);
       if (result.value.err) {
-        setError(landedError(JSON.stringify(result.value.err), r.prepared, quoteSymbol));
+        setError(landedError(JSON.stringify(result.value.err), r.prepared, quoteSymbol, words.slippageCodes));
       } else {
         await reportTransaction(signature);
         // The fill can differ from the quote when others trade first, so report what the chain actually did: the coins
@@ -279,7 +282,7 @@ export function TradePanel({
       const landed = landedErrorOf(e);
       if (landed) {
         // It had already landed and failed when the confirmation looked: nothing moved but the network fee.
-        setError(landedError(landed, r.prepared, quoteSymbol));
+        setError(landedError(landed, r.prepared, quoteSymbol, words.slippageCodes));
       } else {
         // Sent, but its confirmation could not be followed: it may well have landed, so it is never called untraded.
         setDone({ side: r.prepared.quote.side, coins: null, signature, unconfirmed: true });
@@ -326,7 +329,7 @@ export function TradePanel({
         <h2 id="trade-title" className={`t-h3 ${styles.title}`}>Trade</h2>
         {confirmation}
         <p className={styles.closed}>
-          Trading pauses while Raydium moves the coin to its pool, and opens here again in a few seconds.
+          {words.tradingPaused}
         </p>
       </section>
     );
@@ -337,11 +340,11 @@ export function TradePanel({
   const route = shown?.route ?? null;
   const moved = shown ? ((shown.priceAfter - shown.priceBefore) / shown.priceBefore) * 100 : 0;
   // One "Fees" line in the asset paid (owner, 2026-10-30: no rates anywhere but the Fees page): the platform's and
-  // Raydium's fees and any referral fee in the Quote Asset, plus the Quote Asset's own transfer fee where its issuer
-  // takes one; in the pool a sell pays the pool's own fee in the coins going in, and a Reward Launch withholds its
-  // Reward Tax in the coin, as a Liquidity Launch (#215) does its own tax; a buy paid with SOL pays the swap's own fee
-  // in SOL in front.
-  const poolFeeInCoins = shown?.venue === "pool" && shown.side === "sell";
+  // the venue's fees and any referral fee in the Quote Asset, plus the Quote Asset's own transfer fee where its issuer
+  // takes one; in a Raydium pool a sell pays the pool's own fee in the coins going in, where a Meteora pool takes every
+  // fee in the Quote Asset; a Reward Launch withholds its Reward Tax in the coin, as a Liquidity Launch (#215) does its
+  // own tax; a buy paid with SOL pays the swap's own fee in SOL in front.
+  const poolFeeInCoins = shown?.venue === "pool" && shown.side === "sell" && words.poolSellFeeIn === "coin";
   const quoteFees = shown
     ? BigInt(shown.fees.platform) + BigInt(shown.fees.creator) + (poolFeeInCoins ? 0n : BigInt(shown.fees.raydium)) + BigInt(shown.referral?.fee ?? "0") +
       BigInt(shown.transferFees.quote)
@@ -426,7 +429,7 @@ export function TradePanel({
                     ? `Paid in SOL, swapped for ${quoteSymbol} in the same trade.`
                     : `Paid in ${quoteSymbol}, fees included.`
                   : venue === "pool"
-                    ? "The coins you sell go to the coin's Raydium pool."
+                    ? `The coins you sell go to the coin's ${words.pool}.`
                     : "The coins you sell go back to the curve."}
           </p>
           <div className={styles.presets}>
@@ -524,13 +527,13 @@ export function TradePanel({
                 </dd>
               </div>
               <div className={styles.fee}>
-                <dt>{shown.venue === "pool" ? "Raydium's pool fees and the platform's" : "Raydium's fee and the Platform Fee"}{shown.referral?.applies ? ", the referral share" : ""}{shown.transferFees.base !== "0" ? `, ${launch.symbol}'s ${launch.liquidityTax ? LIQUIDITY_LAUNCH.tax : "reward tax"}` : ""}{shown.transferFees.quote !== "0" ? `, ${quoteSymbol}'s transfer fee` : ""}</dt>
+                <dt>{words.feeLine[shown.venue]}{shown.referral?.applies && shown.referral.fee !== "0" ? ", the referral share" : ""}{shown.transferFees.base !== "0" ? `, ${launch.symbol}'s ${launch.liquidityTax ? LIQUIDITY_LAUNCH.tax : "reward tax"}` : ""}{shown.transferFees.quote !== "0" ? `, ${quoteSymbol}'s transfer fee` : ""}</dt>
                 <dd><Link href="/fees" className={styles.feeLink}>Every fee, explained</Link></dd>
               </div>
             </dl>
           ) : (
             <p className={styles.quoteHint}>
-              {venue === "pool" && "This coin trades in its Raydium pool now. "}
+              {venue === "pool" && `This coin trades in its ${words.pool} now. `}
               Enter an amount to see what you get and every fee you pay.
             </p>
           )}
@@ -692,31 +695,32 @@ function buyPresets(launch: LaunchSummary, platform: PlatformInfo) {
   );
 }
 
-// ExceededSlippage of LaunchLab (the curve), of Raydium's CPMM (the pool after Graduation, and the local SOL route), of
-// Meteora's DAMM v2 (the local SOL route of a deployment on Meteora) and Jupiter's SlippageToleranceExceeded, as a
-// transaction error and as the RPC's preflight log writes them.
-const SLIPPAGE_CODES: Record<TradeVenue | SolRouteSource, number> = { curve: 6004, pool: 6005, "raydium-cpmm": 6005, "meteora-damm-v2": 6002, jupiter: 6001 };
+// A SOL route's own "slippage exceeded" code, as a transaction error and as the RPC's preflight log write it: Raydium's
+// CPMM, Meteora's DAMM v2 and Jupiter's SlippageToleranceExceeded. The coin's own trade fails with its venue's code, on
+// the curve or in the pool (`slippageCodes` in src/lib/venue.ts).
+const ROUTE_SLIPPAGE_CODES: Record<SolRouteSource, number> = { "raydium-cpmm": 6005, "meteora-damm-v2": 6002, jupiter: 6001 };
+type SlippageCodes = VenueWords["slippageCodes"];
 const hasCode = (text: string, code: number) => text.includes(`"Custom":${code}`) || text.includes(`0x${code.toString(16)}`);
 
 /**
  * Which step of the trade failed, from a transaction error (`"InstructionError":[3,…]`) or the RPC's preflight message
  * ("Error processing Instruction 3: …"), and whether it failed on its slippage limit.
  */
-function failure(text: string, prepared: PreparedTrade): { step: TradeStep | null; slippage: boolean } {
+function failure(text: string, prepared: PreparedTrade, codes: SlippageCodes): { step: TradeStep | null; slippage: boolean } {
   const match = /"InstructionError":\[(\d+)|Instruction (\d+)/.exec(text);
   const index = match ? Number(match[1] ?? match[2]) : null;
   const step = index === null ? null : (prepared.steps[index] ?? null);
   const { venue, route } = prepared.quote;
   const slippage =
     step === "route" && route
-      ? hasCode(text, SLIPPAGE_CODES[route.source]) || /SlippageToleranceExceeded/.test(text)
-      : (step === null || step === "trade") && hasCode(text, SLIPPAGE_CODES[venue]);
+      ? hasCode(text, ROUTE_SLIPPAGE_CODES[route.source]) || /SlippageToleranceExceeded/.test(text)
+      : (step === null || step === "trade") && hasCode(text, codes[venue]);
   return { step, slippage };
 }
 
 /** A trade that landed but failed: nothing moved except the network fee. */
-function landedError(text: string, prepared: PreparedTrade, quoteSymbol: string) {
-  const f = failure(text, prepared);
+function landedError(text: string, prepared: PreparedTrade, quoteSymbol: string, codes: SlippageCodes) {
+  const f = failure(text, prepared, codes);
   if (f.step === "route")
     return f.slippage
       ? `SOL bought less ${quoteSymbol} than the swap allows before the trade landed, so nothing was swapped or traded and only the network fee was charged. Try again.`
@@ -727,8 +731,8 @@ function landedError(text: string, prepared: PreparedTrade, quoteSymbol: string)
 }
 
 /** A trade the RPC refused to send after its own simulation: nothing moved and nothing was charged. */
-function unsentError(text: string, prepared: PreparedTrade, quoteSymbol: string) {
-  const f = failure(text, prepared);
+function unsentError(text: string, prepared: PreparedTrade, quoteSymbol: string, codes: SlippageCodes) {
+  const f = failure(text, prepared, codes);
   if (f.step === "route")
     return f.slippage
       ? `SOL buys less ${quoteSymbol} now than the swap allows, so nothing was sent, swapped or charged. Check the new quote and try again.`
@@ -742,7 +746,7 @@ function unsentError(text: string, prepared: PreparedTrade, quoteSymbol: string)
  * Turns a failed simulation into something the trader can act on. `payingQuote` is the Quote Asset's ticker when the
  * trade spends a Quote Asset other than SOL from the wallet.
  */
-function simulationError(text: string, prepared: PreparedTrade, payingQuote: string | null, quoteSymbol: string) {
+function simulationError(text: string, prepared: PreparedTrade, payingQuote: string | null, quoteSymbol: string, codes: SlippageCodes) {
   if (payingQuote && /insufficient funds|"Custom":1\b/.test(text) && !/insufficient lamports|InsufficientFundsForRent/.test(text))
     return `Your wallet doesn't have enough ${payingQuote} for this trade. Lower the amount or add ${payingQuote}.`;
   if (/insufficient (lamports|funds)|InsufficientFundsForRent|"Custom":1\b/.test(text))
@@ -750,7 +754,7 @@ function simulationError(text: string, prepared: PreparedTrade, payingQuote: str
       ? "Your wallet doesn't have enough SOL for this trade's network fees. Add SOL and try again."
       : "Your wallet doesn't have enough to cover this trade and its network fees. Lower the amount or add SOL.";
   if (/AccountNotFound/.test(text)) return "Your wallet has no SOL yet. Add SOL and try again.";
-  const f = failure(text, prepared);
+  const f = failure(text, prepared, codes);
   if (f.step === "route")
     return f.slippage
       ? `SOL buys less ${quoteSymbol} now than the swap allows. Check the new quote and try again.`

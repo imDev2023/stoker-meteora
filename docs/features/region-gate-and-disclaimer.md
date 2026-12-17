@@ -1,7 +1,7 @@
 # The Region gate and the disclaimer
 
 - In one line: The site is open in every country, says plainly whom it is not for, and one table can remove one feature from one country when someone asks.
-- Venue: Any: no venue in its code; the legal pages' copy names Raydium
+- Venue: Any: no venue in its code; the legal pages name the venue new coins launch on, from the API
 
 ## What it does
 
@@ -215,7 +215,9 @@ Things to know before relying on it:
 
 What depends on this feature: the Chart Marks (ADR 0018) read the gate; every page carries the footer; the launch forms and trade panels of both chain families wait on the acceptance; the UI suite's fixture depends on the key; `/privacy` describes both the stored acknowledgement and the country read.
 
-What the Meteora rebuild will move: nothing in the gate or in `apps/web/src/lib/legal.ts` names LaunchLab, but the copy beside the notice does, in `apps/web/src/components/SiteFooter.tsx` ("an interface to Raydium's LaunchLab program on Solana", the PlatformConfig and LaunchLab program addresses), `apps/web/src/app/(terminal)/risk/page.tsx` ("Raydium moves the coin into a liquidity pool", "another asset Raydium quotes", "Raydium's programs") and `apps/web/src/app/(terminal)/terms/page.tsx` ("Raydium's LaunchLab and CPMM programs").
+What the Meteora rebuild moved (#18): nothing in the gate or in the regions named in `apps/web/src/lib/legal.ts` changed, and the copy beside the notice names the venue new coins launch on, read from the API through `siteVenue` in `apps/web/src/lib/venue.ts`: the footer's "an interface to Meteora's programs on Solana" with the two programs' addresses, and the risk and terms pages.
+Those two pages state no rate any more (the owner's criterion of 2026-12-10 on #18): each says what a fee is for and links to the Fees page.
+The three legal pages carry one date, `LEGAL_UPDATED` in `apps/web/src/lib/legal.ts`, moved whenever the text of any of them is; the pages are still drafts the owner approves before the site opens.
 
 What cannot be changed: nothing here is on a chain.
 An acceptance already recorded in a browser stays until the key changes or the visitor clears it; the owner's rule (nothing withheld upfront, a notice and never a block) is settled and is not a code decision.
@@ -232,3 +234,4 @@ An acceptance already recorded in a browser stays until the key changes or the v
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #33 (owner's verdicts of the same day on #30): Switzerland is on the one list every visitor reads, `EXCLUDED_REGIONS` with `EXCLUDED_REGIONS_SHORT` beside it, and `excludedRegions`, `excludedRegionsShort` and `welcomeLines` are gone; the one-row footer says `RISK_SENTENCE`; the unused `Gated` is removed.
 - 2026-12-10, #34: the API's CORS rule allows `PUT`, so the operator view's save passes a browser's preflight, and `regionGates` reads a stored value that is not JSON as empty; two tests in `tests/backend/src/region.test.ts`.
+- 2026-12-17, #18: the risk and terms pages state no rate and name the venue from the API; `LEGAL_UPDATED` dates the three legal pages.

@@ -10,7 +10,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, createMint, getAssociatedTokenAddressSync, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
 import { WSOL_MINT } from "@launchpad/chain";
 import { decodeCurveConfig, graduationStep, decodeCurve, meteoraPdas, readLaunchConfig } from "@launchpad/chain/meteora";
-import { LedgerPage, OperatorAlertList, OperatorLaunchConfigList, PlatformInfo, PreparedTrade, TradeQuote, type QuoteAsset } from "@launchpad/contract";
+import { FirstBuyQuote, LedgerPage, OperatorAlertList, OperatorLaunchConfigList, PlatformInfo, PreparedTrade, TradeQuote, type QuoteAsset } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import {
   SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listQuotes, networkFee, prepare, prepareTrade, quote, signAndSend, solOf, tokenBalance,
@@ -194,8 +194,21 @@ describe("Quote Assets on Meteora", () => {
         const sell = await traded(a, trader, coin.mint, "sell", buy.coins / 2n);
         expect(sell.coins).toBe(-(buy.coins / 2n));
         expect(sell.quote).toBeGreaterThan(0n);
-        // A second coin on the same key reuses the config.
-        await launched(a);
+        // A second coin on the same key reuses the config. Its Creator buys first, in the asset, at the launch quote:
+        // the quote a launch form asks for before anything is prepared, which answered 500 for a Token-2022 asset
+        // until the venue handed the curve's arithmetic the asset's own mint (found by the UI suite, #18).
+        const firstBuy = target / 20n;
+        const asked = await fetch(`${env().apiUrl}/v1/launch-quote?${new URLSearchParams({ quoteMint: a.mint.toBase58(), firstBuy: firstBuy.toString() })}`);
+        expect(asked.status, await asked.clone().text()).toBe(200);
+        const promised = FirstBuyQuote.parse(await asked.json()).firstBuy;
+        expect(promised).toMatchObject({ venue: "curve", side: "buy", amountIn: firstBuy.toString(), completesCurve: false });
+        const second = await fundedWallet();
+        await a.give(second.publicKey, firstBuy);
+        const bought = await launch(second, { quoteMint: a.mint.toBase58(), firstBuy: firstBuy.toString() });
+        expect(await (await deliverWebhook([bought.signature])).json()).toMatchObject({ launched: 1, traded: 1 });
+        expect(bought.prepared.firstBuy).toEqual(promised);
+        expect(await coinsOf(bought.prepared.mint, second)).toBe(BigInt(promised.amountOut));
+        expect(await held(a, second.publicKey)).toBe(0n);
         expect(await registry(a.mint)).toHaveLength(1);
 
         const graduated = await graduate(a, trader, coin);

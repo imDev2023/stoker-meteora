@@ -13,7 +13,7 @@ import styles from "./TradeHistory.module.css";
  * Stock Token's amounts and prices are shown through its multiplier in force (#256); every other asset's as they are.
  */
 export function TradeHistory({
-  trades, symbol, quote, platform, now, graduation, headingHidden = false, coinDecimals = COIN_DECIMALS,
+  trades, symbol, quote, platform, now, graduation, pool = "pool", headingHidden = false, coinDecimals = COIN_DECIMALS,
 }: {
   trades: Trade[];
   symbol: string;
@@ -21,6 +21,8 @@ export function TradeHistory({
   platform: ExplorerTarget;
   now: number;
   graduation: Graduation | null;
+  /** The pool a graduated coin moved to, in its venue's words ("Meteora pool"), for the line that marks the move. */
+  pool?: string;
   /** The coin's decimals: Solana's launch shape unless the coin's chain says otherwise. */
   coinDecimals?: number;
   /** When a tab names the panel: the heading stays as the region's name, unseen. */
@@ -52,7 +54,7 @@ export function TradeHistory({
                   <tr className={styles.milestone}>
                     <td colSpan={6}>
                       <a href={explorerUrl("tx", graduation.signature, platform)} target="_blank" rel="noreferrer">
-                        Graduated to its Raydium pool
+                        Graduated to its {pool}
                       </a>
                     </td>
                   </tr>

@@ -58,6 +58,7 @@ Agent's calls, issue #8, 2026-12-10, the owner's to overrule:
 `tests/backend/src/meteora-programs.test.ts`, on the suite's own stack, on whichever runtime the suite runs (`solana-test-validator` on the Mac, Surfpool in CI):
 
 - The three programs are executable, the migration config is DAMM v2's, and the pool authority holds SOL.
+- "really runs each of them: an empty instruction is refused by the program itself, never by a runtime that cannot run it": the chain the suite is on runs all three (#82).
 - One `create_config2`, the spike's standard config replayed from `tests/backend/src/fixtures/dbc-standard-config.json`, creates a config whose 1,048 bytes equal what devnet's DBC stored for the same instruction, the launch shape's figures among them.
 - Against a stand-in for devnet's RPC: a cold cache fetches all three, a second start downloads none, a redeployed program is fetched again alone, and a dead RPC falls back to the cache with a line that says so.
 - A chain starts on the warm cache with devnet out of reach.
@@ -71,6 +72,10 @@ Not tested here: a launch, a trade and a Graduation on these programs, which the
 ## How to change it
 
 - Devnet redeploys a program: nothing to do, the next start fetches it and says so.
+  Devnet's programs can move ahead of an installed validator: on 2026-12-17 DAMM v2 had been redeployed as SBPF v3 (slot 533619916), which `solana-test-validator` 2.2.20 loads and then refuses to run ("Program is not deployed", #82).
+  `startLocalnet` in `tools/localnet/src/index.ts` asks each program one empty instruction once the validator is up (`programsNotRun`); where one will not run and the validator was only the default runtime, the chain starts on Surfpool, which is pinned with the repository and runs them, and says so in one line.
+  With `LOCALNET_RUNTIME=solana-test-validator` the start fails with the reason instead; a newer Agave on the machine brings the validator back.
+  A chain says which runtime it is really on (`runtime` on `Localnet`).
   If the suite then fails, the program changed under the code: read Meteora's changelog, move the SDK and the code, and record the fixture of `tests/backend/src/meteora-programs.test.ts` again if DBC now stores a config differently.
   There is no going back to the old program: the cache holds one version.
 - Another program or account: add it to `tools/localnet/meteora.json`.
@@ -91,3 +96,4 @@ What depends on it: every backend and UI test of a coin on DBC or DAMM v2, and t
   Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), which settles the spike's open question; the cache is kept because it is what lets a chain start with devnet out of reach.
 - 2026-12-10, issue #35: CI's five shares each fetch the programs; still no cache in CI, which stays the owner's call.
 - 2026-12-10, #11: the chain also plants Meteora's token badge for its stock token (`tokenBadgeFixtures` in `tools/localnet/src/meteora.ts`, an account of the chain's own making, never a byte of a program), and seeds DAMM v2 pools for buys paid with SOL (`docs/features/test-bed.md`).
+- 2026-12-17, #82 (found on #18): devnet's DAMM v2 became SBPF v3 and the Mac's validator could not run it; `startLocalnet` checks that each program runs and falls back to Surfpool where the validator was the default.

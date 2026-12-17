@@ -139,6 +139,13 @@ export type StackOptions = {
    * list every Quote Asset, stay as they are.
    */
   unluckyQuote?: boolean;
+  /**
+   * The venue the stack's API prepares new launches on (`LAUNCH_VENUE`, ADR 0031); LaunchLab unless set, as a deployment
+   * with no setting is. With "meteora" the API's buys paid with SOL go through the chain's DAMM v2 pools of SOL, since a
+   * Meteora coin's SOL route is Meteora's. The UI suite asks for it (stoker-meteora #18); a backend file that launches on
+   * Meteora starts a second API instead (`startMeteoraApi`), on a database of its own.
+   */
+  launchVenue?: "launchlab" | "meteora";
   /** Settings of the EVM deployment beside its addresses (#302), such as the Keeper's limit of Tax Vault coins a run. */
   evmDeployment?: { maxVaultCoins?: number };
   web?: boolean;
@@ -558,8 +565,9 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       ANON_PREPARE_RATE_LIMIT_PER_MINUTE: "1000000",
       // The limiter hashes each caller's address with a secret, and the API refuses to start without one (stoker-meteora #39).
       ANON_RATE_LIMIT_SALT: randomBytes(32).toString("hex"),
-      SOL_ROUTE_SOURCE: "raydium-cpmm",
-      SOL_ROUTE_POOLS: JSON.stringify(solRoutes.pools),
+      ...(opts.launchVenue === "meteora"
+        ? { LAUNCH_VENUE: "meteora", SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(meteoraSolRoutes.pools) }
+        : { SOL_ROUTE_SOURCE: "raydium-cpmm", SOL_ROUTE_POOLS: JSON.stringify(solRoutes.pools) }),
       // A stack refreshes the Quote Registry when a test asks, never on a clock, so no stored price goes stale under a
       // suite; the file that tests the limit starts an API with a short one.
       QUOTE_PRICE_MAX_AGE_SECONDS: "86400",

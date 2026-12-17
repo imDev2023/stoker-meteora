@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { pageMeta } from "@/lib/meta";
-import { listEvmQuoteAssets, listLaunchQuotes, listQuotes } from "@/lib/api";
+import { getPlatform, listEvmQuoteAssets, listLaunchQuotes, listQuotes } from "@/lib/api";
 import { ASSETS_DIRECTORY, assetsQueryFrom } from "@/lib/assets";
 import { visitorChains } from "@/lib/visitorChains";
 import { evmChainsOf } from "@/lib/chains";
+import { siteVenue } from "@/lib/venue";
 import { AssetDirectory } from "@/components/AssetDirectory";
 import { EvmAssetList } from "@/components/EvmAssetList";
 
@@ -22,15 +23,16 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
  */
 export default async function AssetDirectoryPage({ searchParams }: Props) {
   const chains = await visitorChains();
-  const [query, { quotes }, { quotes: inUse }, evmLists] = await Promise.all([
+  const [query, platform, { quotes }, { quotes: inUse }, evmLists] = await Promise.all([
     searchParams.then(assetsQueryFrom),
+    getPlatform(),
     listQuotes(),
     listLaunchQuotes(chains),
     Promise.all(evmChainsOf(chains).map((chain) => listEvmQuoteAssets(chain).catch(() => null))),
   ]);
   return (
     <>
-      <AssetDirectory quotes={quotes} inUse={inUse} initialQuery={query} />
+      <AssetDirectory quotes={quotes} inUse={inUse} initialQuery={query} listing={siteVenue(platform).listing} />
       {evmLists.map((list) => list && <EvmAssetList key={list.chain} list={list} inUse={inUse} />)}
     </>
   );

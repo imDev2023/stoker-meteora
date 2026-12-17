@@ -3,6 +3,7 @@ import type { LaunchSummary } from "@launchpad/contract";
 import { formatMarketValue } from "@/lib/board";
 import { isEvm } from "@/lib/chains";
 import { quoteTicker } from "@/lib/format";
+import { VENUES } from "@/lib/venue";
 import { CoinCard, type CoinCardData } from "./CoinCard";
 import styles from "./Trending.module.css";
 
@@ -24,6 +25,7 @@ function cardOf(launch: LaunchSummary): CoinCardData {
     change24h: launch.market.change24h,
     progress: progressOf(launch),
     curve: launch.curve.status,
+    ...(launch.venue ? { pool: VENUES[launch.venue].pool } : {}),
     volume: formatMarketValue(launch.market.volume24h, launch.quote),
     rewardTaxBps: launch.rewardTax?.bps ?? null,
     rewardBurnBps: launch.rewardTax?.burnBps ?? 0,

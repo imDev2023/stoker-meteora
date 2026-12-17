@@ -57,10 +57,10 @@ test("a trader buys, then sells half, and sees both in the history and the chart
   await expect(panel(page).getByLabel("You pay")).toHaveValue("0.1");
   await expect(panel(page).getByText("You get about")).toBeVisible();
   await expect(panel(page).getByText("Fees", { exact: true })).toBeVisible();
-  await expect(panel(page).getByText("Raydium's fee and the Platform Fee")).toBeVisible();
+  await expect(panel(page).getByText("Meteora's fee and the Platform Fee")).toBeVisible();
   await expect(panel(page).getByRole("link", { name: "Every fee, explained" })).toHaveAttribute("href", "/fees");
   const quote = panel(page).locator("dl").filter({ hasText: "You get about" });
-  for (const row of ["Platform fee", "Raydium 0."]) await expect(quote).not.toContainText(row);
+  for (const row of ["Platform fee", "Meteora 0.", "Meteora keeps"]) await expect(quote).not.toContainText(row);
   // The chain pays no Creator Fee on our platform (ADR 0009): no row for one.
   await expect(panel(page).getByText("Creator fee")).toHaveCount(0);
   // The welcome recorded the acceptance for every test; a browser without the record meets the trade disclaimer here.
@@ -249,7 +249,7 @@ test("a buy that takes the rest of the curve costs only what is left and closes 
   await review(page).getByRole("button", { name: "Sign and buy" }).click();
 
   await expect(panel(page).getByRole("status")).toContainText(/^Bought [\d,]+ SOLD\./);
-  await expect(panel(page).getByText(/Trading pauses while Raydium moves the coin to its pool/)).toBeVisible();
+  await expect(panel(page).getByText(/Trading pauses while the coin moves to its Meteora pool/)).toBeVisible();
   await expect(panel(page).getByRole("button", { name: /^Review/ })).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   expect(wallet.requests).toHaveLength(1);

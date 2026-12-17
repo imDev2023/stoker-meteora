@@ -14,7 +14,7 @@ import {
 import { CPSWAP_CONFIG, LOCAL_QUOTES, SOL_GLOBAL_CONFIG, localnetKeys, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { CandleList, CreatorEarnings, OperatorAlertList, TradeQuote } from "@launchpad/contract";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, launchedCoin, networkFee, prepared, quote, signAndSend,
+  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, launchedCoin, networkFee, platformInfo, prepared, quote, signAndSend,
   solOf, tokenBalance, trade, trades, confirmOutcome,
 } from "./client";
 
@@ -125,6 +125,13 @@ describe("Graduation", () => {
     // creator fee is platform revenue (ADR 0001).
     const [mintA] = sortMints(new PublicKey(mint), WSOL_MINT);
     const p = await cpmmPool(migration.pool);
+    // The venue's programs, as the read API names them for anyone checking the site against the chain (stoker-meteora
+    // #18): LaunchLab owns the curve and Raydium's CPMM the pool.
+    const named = (await platformInfo()).venuePrograms;
+    expect(named).toEqual({
+      curve: (await connection().getAccountInfo(curve, "confirmed"))!.owner.toBase58(),
+      pool: (await connection().getAccountInfo(migration.pool, "confirmed"))!.owner.toBase58(),
+    });
     expect(p.token_0_mint.equals(mintA)).toBe(true);
     expect(p.pool_creator.toBase58()).toBe(env().platform.operationsWallet);
     expect(

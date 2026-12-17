@@ -1,6 +1,6 @@
 import {
   API_KEY_HEADER, AirdropStatus, CreatorLockStatus, PreparedCreatorLockClaim, ApiError, ApiKeyList, BudgetsPage, BurnsPage, CandleList, CoinEarnings, CoinLiquidityTax, CoinRewards, CopyCheck, CreatorEarnings, CreatorForwardList, CreatorLadderPage, FeeAnnouncement, FeeAnnouncementList, FirstBuyQuote, LaunchPermissions,
-  HolderList, LaunchTrust, IssuedApiKey, MarkList, LaunchList, LaunchQuoteList, LaunchSummary, LedgerPage, OperatorAlertList, OperatorOverview, PlatformInfo, PlatformStats, PreparedAirdrop,
+  HolderList, LaunchTrust, IssuedApiKey, MarkList, LaunchList, LaunchQuoteList, LaunchSummary, LedgerPage, OperatorAlertList, OperatorLaunchConfigList, OperatorOverview, PlatformInfo, PlatformStats, PreparedAirdrop,
   PreparedFeeChange, PreparedLaunch, PreparedTrade, QuoteAsset, QuoteAssetList, Revenue, RewardRoundDetail, RewardRulesPage, TradeList,
   RebatesPage, Region, RegionGatesView, TradeQuote, WalletHolding, WalletRebates, WalletRewards,
   ChainList, EvmChainContracts, EvmContractsList, EvmCreatorEarnings, EvmCreatorLockStatus, EvmGraduationHold, EvmOutsideTrading, EvmQuoteAsset, EvmQuoteAssetList,
@@ -454,6 +454,11 @@ const operator = (token: string, body?: unknown, method = body === undefined ? "
 
 export async function getOperatorOverview(token: string) {
   return read(await apiFetch(`${API_URL}/v1/operator/overview`, operator(token)), OperatorOverview);
+}
+
+/** Every launch config the platform has made (stoker-meteora #11), newest first; none on a venue whose configs are not its own. */
+export async function listOperatorConfigs(token: string) {
+  return read(await apiFetch(`${API_URL}/v1/operator/configs`, operator(token)), OperatorLaunchConfigList);
 }
 
 export async function listOperatorAlerts(token: string) {

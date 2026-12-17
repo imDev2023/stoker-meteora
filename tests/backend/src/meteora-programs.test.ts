@@ -44,6 +44,22 @@ describe("Meteora's programs on the local chain", () => {
     expect(poolAuthority?.lamports).toBeGreaterThanOrEqual(10 * LAMPORTS_PER_SOL);
   });
 
+  it("really runs each of them: an empty instruction is refused by the program itself, never by a runtime that cannot run it", async () => {
+    // A validator loads any program file and says nothing of one it cannot run until something calls it: devnet's DAMM
+    // v2 of 2026-12 is built for a newer SBPF version than Agave 2.2 runs, and every call of it answered "Program is
+    // not deployed" (#82). `startLocalnet` asks each program this at its start and, where the validator was only the
+    // default, starts the chain on Surfpool instead; so on whichever runtime this suite's chain is on, each one runs.
+    const payer = await fundedWallet(1);
+    for (const [name, programId] of Object.entries(METEORA_PROGRAMS)) {
+      const tx = new Transaction().add(new TransactionInstruction({ programId, keys: [], data: Buffer.alloc(0) }));
+      tx.feePayer = payer.publicKey;
+      const { value } = await connection().simulateTransaction(tx, [payer]);
+      expect(value.err, name).not.toBeNull();
+      expect(JSON.stringify(value.err), name).not.toContain("UnsupportedProgramId");
+      expect((value.logs ?? []).join("\n"), name).not.toContain("Program is not deployed");
+    }
+  });
+
   it("creates the spike's standard config with one `create_config2`, and DBC stores what devnet's DBC stored for it", async () => {
     const conn = connection();
     const payer = await fundedWallet(1);

@@ -9,7 +9,7 @@ export const SITE_TITLE = "Stoker · Launch a coin on Solana priced in the asset
 
 /** What search results and share previews say of a page that has no description of its own: the slogan and the lede. */
 export const SITE_DESCRIPTION =
-  "No one picks your pair. You do. Launch a coin on Solana priced in SOL, a stablecoin, a tokenized stock or any asset Raydium quotes; creators earn from every trade.";
+  "No one picks your pair. You do. Launch a coin on Solana priced in SOL, a stablecoin, a tokenized stock or any other listed asset; creators earn from every trade.";
 
 /**
  * The Open Graph facts every page shares. Next replaces a nested metadata field whole when a page sets it, so a page's

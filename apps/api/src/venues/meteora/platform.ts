@@ -3,7 +3,7 @@
 import { HTTPException } from "hono/http-exception";
 import { PublicKey } from "@solana/web3.js";
 import { WSOL_MINT } from "@launchpad/chain";
-import { curveFeeBps, graduatedPoolFeeBps, METEORA_SHARES } from "@launchpad/chain/meteora";
+import { curveFeeBps, graduatedPoolFeeBps, METEORA, METEORA_SHARES } from "@launchpad/chain/meteora";
 import type { Config } from "../../env";
 import type { PlatformFees, VenueContext } from "../venue";
 import { loadConfig } from "./chain";
@@ -11,6 +11,9 @@ import { builtConfig, configDay, findConfig } from "./configs";
 
 /** Nothing of this venue's settings can contradict another: it has none of its own. */
 export function checkConfig() {}
+
+/** The Dynamic Bonding Curve for the curve and DAMM v2 for the pool: the same two ids on every cluster. */
+export const programs = () => ({ curve: METEORA.dbc, pool: METEORA.dammV2 });
 
 /** The key of the config a standard coin paired with SOL launches on, at the deployment's Graduation Target. */
 const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg.graduationTargetLamports.toString()), options: {}, ...configDay(cfg) });

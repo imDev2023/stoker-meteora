@@ -38,7 +38,7 @@ function lockFigure({ terms, status }: EvmLockFigures): { tone: Tone; short: str
   if (status === null) return { tone: "none", short: `${size} locked`, text: `${size} of the supply is locked for the Creator.`, detail: "Its schedule is not read from the chain yet." };
   const stage = lockStage(status);
   if (stage === "selling")
-    return { tone: "ok", short: `${size} locked`, text: lockSentence(terms), detail: "The clock starts at Graduation, so nothing is released before it." };
+    return { tone: "ok", short: `${size} locked`, text: lockSentence(terms, "graduation"), detail: "The clock starts at Graduation, so nothing is released before it." };
   if (stage === "cliff")
     return {
       tone: "ok",

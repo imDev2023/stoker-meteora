@@ -93,7 +93,7 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
   - what each side holds: the rule refuses a lock above the cap and a cliff past four years; the rule cannot refuse a sum that does not add up or a lock under seven days, and the decoder does; LaunchLab refuses a schedule without a lock;
   - the claim: the clock starts at the sell-out, the coins stay in LaunchLab's vault through Graduation, and the Creator is paid what has unlocked; a Creator whose account has an unlucky address is paid; a Reward Launch's tax is withheld on a claim;
   - the API: the four refusals at prepare with their words; the lock built and listed, and a retry of the landed coin answering 409; 404 without a lock; a claim refused while the cliff runs, before Graduation and for a wallet with no share; the vault out of the holder count, the trust figures, the holder list's people, the Holding Check and the Reward Round.
-- `tests/ui/src/creatorLock.spec.ts`: a lock from the form on chain, in the API and on the page; the gradual unlock as a 7-day cliff and a linear unlock; no lock without the choice; a refused lock stopped before the wallet signs; the mark at each stage and no claim for another wallet; the Creator's claim after Graduation; the badges.
+- `tests/ui/src/creatorLock.spec.ts`, on a stack that launches on Meteora since #18 ([The Creator Lock on Meteora](creator-lock-meteora.md)): a lock from the form on chain, in the API and on the page; no lock on a taxed coin; no lock without the choice; a refused lock stopped before the wallet signs; the mark at each stage and no claim for another wallet; the Creator's own card; the badges. The form's own range (`LOCK_SIZE_STEPS`, `LOCK_TIME_STEPS`, the gradual unlock) is LaunchLab's and the EVM form's, and no UI test draws LaunchLab's any more.
 - The API's refusal of a claim when nothing new has unlocked since the last claim: tested on a Meteora coin (`tests/backend/src/meteora-lock.test.ts`), through the same endpoint; not on a LaunchLab coin.
 - A retry that rebuilds a draft's lock before the coin has landed: tested on Meteora in the same file, through the same route; not on LaunchLab.
 - A Stoke Launch with a lock: not tested on LaunchLab, where nothing refuses it; on Meteora it is refused, in a test.
@@ -118,7 +118,7 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
 - Offer other sizes or lock times on the form: the three constants in `apps/web/src/lib/creatorLock.ts`; the API already accepts anything within the limits.
   The EVM launch form reads the same steps (`apps/web/src/components/EvmLaunchOptions.tsx`).
   Two things do not follow the constants: the button's words "Gradually after 7 days", written out in both forms, and the starting lock time, an index into the list in both, so a step added before it moves the default without a word.
-  `tests/ui/src/creatorLock.spec.ts` asserts both lists and the 30-day start.
+  `tests/ui/src/creatorLock.spec.ts` asserted both lists and the 30-day start until #18 moved the UI suite's stack to Meteora, whose steps it asserts now.
 - Hold the API to the form's steps: a check in the venue's `creatorLockProblem`, which `checkCreatorLock` asks; the Indexer would still list a coin with any size up to the cap that was sent straight to the chain, by the session's call.
 - Switch the lock off for new coins: there is no switch.
   The Quote Registry writes each rule with what `creatorLockCapBps` answers, so `CREATOR_LOCK.maxBps` at 0 pins every rule to no lock on the next refresh and makes every cap 0; the form then leaves the section out and prepare refuses.
@@ -142,3 +142,4 @@ The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `un
 - 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #21: the lock's check, its read and its claim are reached through the venue seam (`docs/features/venue-seam.md`); nothing about a lock changed.
 - 2026-12-10, #13: the Creator Lock on Meteora, a record of its own (`docs/features/creator-lock-meteora.md`). Here: the venue's check takes the settings and the coin's tax, `GET /v1/platform` answers `creatorLockSteps` (null on LaunchLab), and `CONTEXT.md` names the sell-out as the moment the clock starts.
+- 2026-12-17, #18: `lockSentence` says a Solana lock's days "after the curve sells out", the chain's own clock, and "after Graduation" on an EVM chain alone; the form's range is used where a venue offers no steps.

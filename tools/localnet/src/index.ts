@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AddressLookupTableProgram, ComputeBudgetProgram, Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, sendAndConfirmTransaction,
-  SystemProgram, Transaction, TransactionMessage, VersionedTransaction, type TransactionInstruction,
+  SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction,
 } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createInitializeMetadataPointerInstruction,
@@ -21,7 +21,7 @@ import {
   createPlatformConfigIx, launchlabCoder, launchlabPdas, METADATA_PROGRAM, metadataPda, platformLookupAddresses, prepareMigration, programsFor,
   sharedMigrationAccounts, updatePlatformConfigIx, WSOL_MINT,
 } from "@launchpad/chain";
-import { meteoraPrograms, type MeteoraPrograms, type MeteoraSource } from "./meteora";
+import { METEORA_CLUSTER, meteoraPrograms, type MeteoraPrograms, type MeteoraSource } from "./meteora";
 
 export {
   DAMM_V2_MIGRATION_CONFIG, DBC_POOL_AUTHORITY, METEORA_CLUSTER, METEORA_PROGRAMS, meteoraPrograms, type MeteoraProgram, type MeteoraPrograms, type MeteoraSource,
@@ -451,7 +451,13 @@ async function ensureTaxedQuote(connection: Connection) {
   );
 }
 
-export type Localnet = { rpcUrl: string; connection: Connection; stop: () => Promise<void> };
+export type Localnet = {
+  rpcUrl: string;
+  connection: Connection;
+  /** The runtime the chain is really on: the one asked for, or Surfpool where the validator could not run a program (`startLocalnet`). */
+  runtime: LocalnetRuntime;
+  stop: () => Promise<void>;
+};
 
 /**
  * Every port a validator binds, derived from its RPC port so each chain gets its own block: RPC and its websocket,
@@ -591,8 +597,46 @@ export async function startLocalnet(opts: LocalnetOptions = {}): Promise<Localne
   const unluckyQuote = opts.unluckyQuote ?? false;
   const runtime = localnetRuntime();
   const meteora = await meteoraPrograms(opts.meteora);
-  if (runtime !== "surfpool") return startTestValidator(set, meteora, { ...opts, unluckyQuote });
-  return startSurfpool(set, meteora, { ...opts, unluckyQuote });
+  if (runtime === "surfpool") return startSurfpool(set, meteora, { ...opts, unluckyQuote });
+  try {
+    return await startTestValidator(set, meteora, { ...opts, unluckyQuote });
+  } catch (e) {
+    // Devnet's programs move ahead of an installed validator (#82: DAMM v2 redeployed as SBPF v3, which Agave 2.2's
+    // validator loads and then refuses to run). A chain that cannot run a program is no chain for this code, so where
+    // the validator was only the default it gives way to Surfpool, which is pinned with the repository and runs them;
+    // where it was asked for by name the start fails with the reason.
+    if (!(e instanceof ProgramsNotRun)) throw e;
+    if (process.env.LOCALNET_RUNTIME === "solana-test-validator")
+      throw new ProgramsNotRun(`${e.message}: install a newer Agave, or leave LOCALNET_RUNTIME unset (or name surfpool) to run the chain on Surfpool`, { cause: e });
+    (opts.meteora?.log ?? console.log)(`local chain: ${e.message}; starting on Surfpool instead (a newer Agave brings the validator back)`);
+    return startSurfpool(set, meteora, { ...opts, unluckyQuote });
+  }
+}
+
+/** The validator on the PATH started, and does not run some of Meteora's programs as devnet now deploys them. */
+export class ProgramsNotRun extends Error {}
+
+/**
+ * The Meteora programs a chain loaded and will not run: each is sent one empty instruction in a simulation, which a
+ * program that runs refuses in its own words and one the runtime cannot run fails before a line of it executes
+ * ("Program is not deployed", `UnsupportedProgramId`). A program is asked twice, a second apart, before it is named,
+ * since a chain a moment old can answer the same of a program it is still making visible.
+ */
+async function programsNotRun(connection: Connection, payer: PublicKey, meteora: MeteoraPrograms): Promise<string[]> {
+  const refused = async (programId: string) => {
+    const message = new TransactionMessage({
+      payerKey: payer, recentBlockhash: PublicKey.default.toBase58(), instructions: [new TransactionInstruction({ programId: new PublicKey(programId), keys: [], data: Buffer.alloc(0) })],
+    }).compileToV0Message();
+    const { value } = await connection.simulateTransaction(new VersionedTransaction(message), { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" });
+    return JSON.stringify(value.err ?? "").includes("UnsupportedProgramId") || (value.logs ?? []).some((line) => line.includes("Program is not deployed"));
+  };
+  const names: string[] = [];
+  for (const program of meteora.programs) {
+    if (!(await refused(program.programId))) continue;
+    await new Promise((r) => setTimeout(r, 1_000));
+    if (await refused(program.programId)) names.push(program.name);
+  }
+  return names;
 }
 
 /** Every program the chain runs, by address: Raydium's and Metaplex's from the fixtures, Meteora's from the cache. */
@@ -688,7 +732,7 @@ async function startSurfpool(
       if (Date.now() > deadline) throw new Error("Surfpool did not start producing blocks within 30 s");
       await new Promise((r) => setTimeout(r, 100));
     }
-    return { rpcUrl, connection, stop };
+    return { rpcUrl, connection, runtime: "surfpool", stop };
   } catch (e) {
     await stop();
     throw e;
@@ -764,19 +808,23 @@ async function startTestValidator(set: QuoteSet, meteora: MeteoraPrograms, opts:
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  return {
-    rpcUrl,
-    connection,
-    stop: async () => {
-      await new Promise<void>((resolve) => {
-        if (proc.exitCode !== null) return resolve();
-        proc.once("exit", () => resolve());
-        proc.kill("SIGTERM");
-      });
-      // A chain on picked ports is throwaway; one on a chosen port keeps its ledger for inspection.
-      if (opts.rpcPort === undefined) rmSync(dir, { recursive: true, force: true });
-    },
+  const stop = async () => {
+    await new Promise<void>((resolve) => {
+      if (proc.exitCode !== null) return resolve();
+      proc.once("exit", () => resolve());
+      proc.kill("SIGTERM");
+    });
+    // A chain on picked ports is throwaway; one on a chosen port keeps its ledger for inspection.
+    if (opts.rpcPort === undefined) rmSync(dir, { recursive: true, force: true });
   };
+  // The validator loads any program file it is given and says nothing of one it cannot run until something calls it.
+  const identity = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(identityFile, "utf8")))).publicKey;
+  const unrun = await programsNotRun(connection, identity, meteora);
+  if (unrun.length > 0) {
+    await stop();
+    throw new ProgramsNotRun(`the solana-test-validator on the PATH does not run ${unrun.join(" and ")} as ${METEORA_CLUSTER.name} now deploys ${unrun.length === 1 ? "it" : "them"}`);
+  }
+  return { rpcUrl, connection, runtime: "solana-test-validator", stop };
 }
 
 export async function send(connection: Connection, ixs: TransactionInstruction[], signers: Keypair[]) {

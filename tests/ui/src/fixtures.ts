@@ -11,9 +11,10 @@ import {
   CoinEarnings, JobRun, LaunchList, PlatformInfo, PreparedAirdrop, PreparedLaunch, PreparedTrade, RebatesPage, RewardRoundDetail, RewardRuleVersion, RewardRulesPage,
   WalletHolding, WalletRebates, type BudgetShares, type HoldingWeightStep, type TradeSide,
 } from "@launchpad/contract";
-import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
-import { swapThroughSolRoute } from "@launchpad/localnet/routes";
-import { FEE_COLLECTOR_CRON, type StackEnv } from "@launchpad/stack";
+import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
+import { swapThroughMeteoraSolRoute } from "@launchpad/localnet/routes";
+import { FEE_COLLECTOR_CRON, GRADUATION_WATCH_CRON, type StackEnv } from "@launchpad/stack";
+import { LIQUIDITY_LAUNCH as SITE_LIQUIDITY_LAUNCH, liquidityLine } from "../../../apps/web/src/lib/liquidityLaunch";
 import { installTestWallet, type TestWallet } from "./wallet";
 
 export { expect };
@@ -33,15 +34,15 @@ export const DISCLAIMER_KEY = "launchpad.disclaimer.v1";
 export const SCHEME_COOKIE = "scheme";
 
 /**
- * The Liquidity Launch as the site names it (#215; `LIQUIDITY_LAUNCH` and `liquidityLine` in
- * apps/web/src/lib/liquidityLaunch.ts): its name, its tax's name, and the line that goes with them wherever the type is
- * offered or shown, about the coin or about one coin by its ticker. The name is the owner's to overrule, so the suite
- * says it here once, as the site says it there once, and every spec reads it from here.
+ * The Liquidity Launch as the site names it (#215): its name, its tax's name, and the line that goes with them wherever
+ * the type is offered or shown, about the coin or about one coin by its ticker. The name is the owner's to overrule and
+ * lives in one file, apps/web/src/lib/liquidityLaunch.ts (ADR 0006's fourth amendment), which imports nothing: the suite
+ * reads it from there, so a new name is one edit (until stoker-meteora #18 the suite kept a copy of its own, #43).
  */
 export const LIQUIDITY_LAUNCH = {
-  name: "Stoke Launch",
-  tax: "Stoke Tax",
-  line: (symbol?: string) => `The whole tax is added to ${symbol ? `${symbol}'s` : "the coin's"} pool as locked liquidity, and holders are paid nothing from it.`,
+  name: SITE_LIQUIDITY_LAUNCH.name,
+  tax: SITE_LIQUIDITY_LAUNCH.tax,
+  line: (symbol?: string) => (symbol ? liquidityLine(symbol) : SITE_LIQUIDITY_LAUNCH.line),
 } as const;
 
 /** Clears the acceptance on the open page, as a visitor who cleared the site's data: the next launch or trade asks again. */
@@ -208,18 +209,19 @@ export async function coinBalance(owner: Keypair | PublicKey, mint: string) {
 }
 
 /**
- * Plays Raydium's crank: migrates a sold-out curve into its CPMM pool with the local chain's migrate wallet, reports the
- * migration, and waits until the pool accepts trades (a migrated pool opens a second later by the chain's clock).
+ * Graduates a sold-out curve as the platform does (ADR 0031): runs the graduation watch, the every-minute Cron Trigger,
+ * whose keeper moves the coin into its DAMM v2 pool and indexes the Graduation itself, and waits until the pool quotes
+ * a trade. Answers the Graduation's transaction.
  */
 export async function graduate(mint: string) {
-  const [launch] = (await listLaunches()).filter((l) => l.mint === mint);
-  if (!launch) throw new Error(`no launch ${mint}`);
-  const { signature } = await migrateCurve(connection(), new PublicKey(launch.pool));
-  const reported = await fetch(`${stackEnv().apiUrl}/v1/transactions/${signature}`, { method: "POST" });
-  if (!reported.ok) throw new Error(`reporting the migration failed: ${reported.status} ${await reported.text()}`);
+  const { apiUrl } = stackEnv();
+  const watched = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(GRADUATION_WATCH_CRON)}`);
+  if (!watched.ok) throw new Error(`the graduation watch failed: ${watched.status} ${await watched.text()}`);
   for (let i = 0; i < 40; i++) {
-    const res = await fetch(`${stackEnv().apiUrl}/v1/launches/${mint}/quote?side=buy&amount=1000000`);
-    if (res.ok) return signature;
+    const [launch] = (await listLaunches()).filter((l) => l.mint === mint);
+    if (!launch) throw new Error(`no launch ${mint}`);
+    const res = launch.graduation ? await fetch(`${apiUrl}/v1/launches/${mint}/quote?side=buy&amount=1000000`) : null;
+    if (launch.graduation && res?.ok) return launch.graduation.signature;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`the pool of ${mint} never opened`);
@@ -244,12 +246,12 @@ export async function fundQuote(owner: PublicKey, quote: Exclude<keyof typeof QU
 }
 
 /**
- * Someone else swaps `lamports` of SOL for a Quote Asset in the local chain's SOL route pool for it, which makes the
- * Quote Asset dearer in SOL for a buy paid with SOL.
+ * Someone else swaps `lamports` of SOL for a Quote Asset in the local chain's SOL route pool for it, the DAMM v2 pool
+ * a buy paid with SOL goes through on this stack, which makes the Quote Asset dearer in SOL for such a buy.
  */
 export async function moveSolRoute(quote: "USDC" | "JTO", lamports: bigint) {
   const whale = await fundedKeypair(Number(lamports / BigInt(LAMPORTS_PER_SOL)) + 2);
-  await swapThroughSolRoute(connection(), whale, QUOTES[quote], lamports);
+  await swapThroughMeteoraSolRoute(connection(), whale, QUOTES[quote], lamports);
 }
 
 /**

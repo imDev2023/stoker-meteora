@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { PublicKey } from "@solana/web3.js";
 import { BUDGET_ROWS, BudgetsPage, BudgetTableVersion, BurnsPage, PlatformInfo, SPENDING_ROWS, type BudgetRow, type BudgetShares } from "@launchpad/contract";
+import { FEE_COLLECTOR_CRON, REWARD_ROUNDS_CRON } from "@launchpad/stack";
 import { connection, deliverWebhook, env, fundedWallet, launchedCoin, SOL, trade } from "./client";
 
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
@@ -53,6 +54,19 @@ async function collectRevenue() {
   await deliverWebhook([(await trade(trader, coin.mint, "buy", SOL(0.4))).signature]);
   await runCollector();
 }
+
+describe("the deployment's clocks", () => {
+  it("are published with the platform's facts: the lead a change is announced with, and each job's period as its Cron Trigger has it", async () => {
+    const { schedule } = PlatformInfo.parse(await (await api("/v1/platform")).json());
+    // The lead is the setting the stack started the API with, which the operator's routes hold a change to.
+    expect(schedule.feeChangeLeadSeconds).toBe(env().feeChangeLeadSeconds);
+    // The periods are worked out from the expressions the Worker is triggered by, the stack's own constants (which the
+    // lint holds to wrangler.jsonc): the Fee Collector once an hour, the Reward Engine every ten minutes.
+    expect(FEE_COLLECTOR_CRON).toBe("15 * * * *");
+    expect(REWARD_ROUNDS_CRON).toBe("*/10 * * * *");
+    expect(schedule).toMatchObject({ feeCollectorSeconds: 3600, rewardRoundsSeconds: 600 });
+  });
+});
 
 describe("the Budget Table", () => {
   it("publishes the version in force: six rows summing to 100%, the trader programs waiting at nothing", async () => {

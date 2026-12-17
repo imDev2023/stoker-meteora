@@ -94,8 +94,6 @@ export function useCopyCheck({ name, symbol, image, creator, chain = null, descr
 
   return {
     pending,
-    /** The window every launch gets, once the API has said; null before the first answer. */
-    protectionSeconds: result?.protectionSeconds ?? null,
     name: field("name"),
     symbol: field("symbol"),
     image: field("image"),
@@ -113,14 +111,4 @@ function describe(field: CopyField, verdict: CopyVerdict | null): string {
   if (verdict.kind === "near") return `Too close to ${of.symbol} (${of.name}), protected until ${until}`;
   if (field === "image") return `A copy of ${of.symbol}'s image, protected until ${until}`;
   return `Taken by ${of.name} (${of.symbol}) until ${until}`;
-}
-
-/** The window as words in its natural unit: "7 days" deployed, "45 seconds" on a test stack, never "0 days". */
-export function windowWords(seconds: number): string {
-  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  if (seconds >= 86_400 && seconds % 86_400 === 0) return unit(seconds / 86_400, "day");
-  if (seconds >= 3_600 && seconds % 3_600 === 0) return unit(seconds / 3_600, "hour");
-  if (seconds >= 60 && seconds % 60 === 0) return unit(seconds / 60, "minute");
-  if (seconds >= 86_400) return unit(Math.round(seconds / 8_640) / 10, "day");
-  return unit(seconds, "second");
 }

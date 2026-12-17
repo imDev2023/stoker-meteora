@@ -201,8 +201,11 @@
   font-weight: 600;
 }
 
+/* The name takes its own width and no more, so the "Not launchable" tag of a named asset follows the name as it follows
+   a bare ticker: grown to fill the cell, it pushed the tag to the column's far edge (seen once an asset with a name
+   could be unlaunchable, a fee-bearing one on Meteora, #18). */
 .name {
-  flex: 1 1 120px;
+  flex: 0 1 auto;
   min-width: 0;
   color: var(--ink-3);
   white-space: normal;

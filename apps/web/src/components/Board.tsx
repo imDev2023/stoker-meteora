@@ -177,7 +177,7 @@ export function Board({
 
   const body = nothingLaunched ? (
     <EmptyState title="Be the first to stoke a coin" action={<Link href="/launch" className="button button-primary">Stoke a coin</Link>}>
-      Nothing has launched yet. Pair a coin with any asset Raydium quotes and open the board.
+      Nothing has launched yet. Pair a coin with any listed asset and open the board.
     </EmptyState>
   ) : launches.length === 0 ? (
     <EmptyState

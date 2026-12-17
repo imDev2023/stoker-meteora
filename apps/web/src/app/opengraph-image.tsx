@@ -24,7 +24,7 @@ export default async function Image() {
             <span style={{ backgroundImage: `linear-gradient(90deg, ${CARD.heatLow}, ${CARD.heatHigh})`, backgroundClip: "text", color: "transparent" }}>You do.</span>
           </div>
           <div style={{ display: "flex", marginTop: 28, fontSize: 28, lineHeight: 1.35, color: CARD.ink2 }}>
-            Launch a coin on Solana priced in SOL, a stablecoin, a tokenized stock or any asset Raydium quotes. Creators earn half of what the platform collects on their coin.
+            Launch a coin on Solana priced in SOL, a stablecoin, a tokenized stock or any other listed asset. Creators earn half of what the platform collects on their coin.
           </div>
         </div>
       </ShareFrame>

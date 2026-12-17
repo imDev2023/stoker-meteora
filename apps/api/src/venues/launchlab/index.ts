@@ -8,7 +8,7 @@ import { decodeRevenue, feeClaims, recordPosition } from "./fees";
 import { creatorLockProblem, creatorLockSteps, launchAddress, launchBlocker, launchConfig, launchTerms, prepareLaunch, quoteFirstBuy, shortestLock } from "./launch";
 import { decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, readRewardLiquidity } from "./liquidity";
 import { graduate, graduatedPool, holderKinds, planExactBuy, planSale, planSolBuy, tradeMarket } from "./market";
-import { checkConfig, platformFees, prepareFeeChange } from "./platform";
+import { checkConfig, platformFees, prepareFeeChange, programs } from "./platform";
 import { quoteAssets, syncLaunchRules } from "./quotes";
 import { referralShare } from "./rates";
 import { solRoutes } from "./solRoute";
@@ -17,6 +17,7 @@ import { lockTax } from "./tax";
 export const launchlab: Venue = {
   name: "launchlab",
   checkConfig,
+  programs,
   solRouteSource: "raydium-cpmm",
   solRoutes,
   platformFees,

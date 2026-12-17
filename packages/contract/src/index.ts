@@ -364,6 +364,12 @@ export const PlatformInfo = z.object({
   /** Raydium's LaunchLab program on this cluster, for anyone building a transaction without our API. */
   launchlabProgram: base58,
   platformConfig: base58,
+  /**
+   * The programs of the venue new coins launch on (`feeModel.venue`), for anyone who checks the site against the chain:
+   * `curve` is where a coin's curve lives and `pool` where it trades after Graduation. On Meteora, the Dynamic Bonding
+   * Curve and DAMM v2 (ADR 0031); on LaunchLab, `launchlabProgram` and Raydium's CPMM.
+   */
+  venuePrograms: z.object({ curve: base58, pool: base58 }),
   /** Every Launch's Graduation Target is worth this much SOL, in lamports, at the moment it launches. */
   graduationTargetLamports: z.string(),
   /**
@@ -430,6 +436,14 @@ export const PlatformInfo = z.object({
    * above carry each venue's figures under LaunchLab's names; this is what a new reader should use.
    */
   feeModel: FeeModel,
+  /**
+   * The deployment's clocks, in seconds, so a page says "every hour" or "a day ahead" from the settings and never as
+   * fixed words: how long before it applies a change to the fees, the Creator Ladder or the Budget Table is announced
+   * (`feeChangeLeadSeconds`), how often the Fee Collector runs, with the Creator Forward and the Volume Rebates behind
+   * it (`feeCollectorSeconds`), and how often the Reward Engine runs (`rewardRoundsSeconds`); the last two are their
+   * Cron Triggers' own periods.
+   */
+  schedule: z.object({ feeChangeLeadSeconds: z.number().int(), feeCollectorSeconds: z.number().int(), rewardRoundsSeconds: z.number().int() }),
   /** Where buys paid with SOL on a Launch paired with anything else get their Quote Asset; null when this deployment has no route. */
   solRoute: SolRouteSource.nullable(),
   /** How much less of the Quote Asset than the price gives such a swap may deliver before the buy fails, in basis points: the route's slippage limit, fixed. */

@@ -35,6 +35,8 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
 - When devnet redeploys a program nothing is to be done by hand: the next start of any chain fetches it.
   If a suite fails right after such a line, the program changed under the code, on devnet as on the local chain: read Meteora's changelog and the knowledge base, move the SDK and the code, and if DBC now stores a config differently record `tests/backend/src/fixtures/dbc-standard-config.json` again from a config made on the new program.
   The cache holds one version, so the old program cannot be brought back; CI has no cache at all, and each of its five shares fetches on every run.
+- Devnet's programs can move ahead of the validator a machine has (#82, 2026-12-17: DAMM v2 redeployed as SBPF v3, which `solana-test-validator` 2.2.20 loads and will not run).
+  A chain started without `LOCALNET_RUNTIME` finds that out at its start and runs on Surfpool instead, saying so in one line; with `LOCALNET_RUNTIME=solana-test-validator` it fails with the reason, and a newer Agave brings the validator back.
 - The programs run the same on both runtimes: the spike's whole flow (46 transactions: configs, launches, trades, the tax, `create_locker`, `migration_damm_v2`, additions to a locked position) passed on `solana-test-validator` and on Surfpool on 2026-12-10 (#8).
   Surfpool can also take a program as bytes in memory (`deploy` with `soBytes`), so it needs no file at all; the cache is kept because it is what starts a chain offline.
 
@@ -47,6 +49,7 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
   One `curl 'localhost:<port>/__scheduled?cron=*/5+*+*+*+*'` fills its registry before anything can launch.
 - A sold-out curve is graduated by the graduation watch, the every-minute Cron Trigger: `curl 'localhost:<port>/__scheduled?cron=*+*+*+*+*'` runs it now.
   The operations wallet pays, so it needs SOL; the local chain's has it from bootstrap.
+- The UI suite's whole stack launches on Meteora since #18 (`launchVenue: "meteora"` of `startStack`, in `tests/ui/src/global-setup.ts`): its coins graduate when a test runs the graduation watch, and its pages are a Meteora deployment's.
 - In the backend suite, a file that launches on Meteora starts that API for itself with `startMeteoraApi()` (`tests/backend/src/meteora.ts`) and runs its steps inside `api.on(...)`, which points the helpers of `tests/backend/src/client.ts` at it.
   It takes settings of its own for that API: `startMeteoraApi({ CREATOR_LOCK_DAY_SECONDS: "6" })` makes a day of a Creator Lock's cliff last six seconds, so a seven-day lock is released 43 seconds after its curve sells out (#13).
   `startMeteoraApi({ GRADUATION_KEEPER: "off", INDEXER_POLL_SECONDS: "1" })` stops that API's keeper and brings its Indexer's poll round every second (#16).

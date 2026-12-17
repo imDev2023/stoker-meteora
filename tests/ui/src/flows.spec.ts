@@ -194,7 +194,7 @@ test("a Creator's earnings are their own page, offered once they have launched, 
   expect(wallet.requests).toHaveLength(0);
 });
 
-test("no Raydium SDK or program code ships to the browser", async ({ page, wallet }) => {
+test("no DEX's SDK, no Anchor and no chain package ships to the browser", async ({ page, wallet }) => {
   const scripts: { url: string; body: string }[] = [];
   page.on("response", async (res) => {
     if (res.request().resourceType() === "script") scripts.push({ url: res.url(), body: await res.text().catch(() => "") });
@@ -213,11 +213,20 @@ test("no Raydium SDK or program code ships to the browser", async ({ page, walle
   const forbidden = [
     /@raydium-io/,
     /raydium-sdk/i,
+    // Meteora's SDKs (ADR 0031): the Dynamic Bonding Curve's, DAMM v2's and the Locker's are the API's alone.
+    /@meteora-ag/,
+    /dynamic-bonding-curve-sdk/i,
+    /cp-amm-sdk/i,
+    /met-lock-sdk/i,
     /@launchpad\/chain/,
     /@coral-xyz\/anchor/,
-    // LaunchLab program ids (devnet, mainnet): only the API may know them.
+    // Program ids, which only the API may know and the page is told at run time (`venuePrograms`): LaunchLab's (devnet,
+    // mainnet), and Meteora's Dynamic Bonding Curve, DAMM v2 and Locker, the same on every cluster.
     /DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6/,
     /LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj/,
+    /dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN/,
+    /cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG/,
+    /LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn/,
   ];
   const hits = scripts.flatMap((s) => forbidden.filter((re) => re.test(s.body)).map((re) => `${re} in ${s.url}`));
   expect(hits).toEqual([]);

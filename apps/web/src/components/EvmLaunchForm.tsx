@@ -488,7 +488,7 @@ function Summary({ options, o, ticker, symbol, preview, step, failed, error, exp
         {o.lock && (
           <div>
             <dt>Creator Lock</dt>
-            <dd className={styles.factWords}>{lockSentence(o.lock)}</dd>
+            <dd className={styles.factWords}>{lockSentence(o.lock, "graduation")}</dd>
           </div>
         )}
         {firstBuy && quote && ticker && (

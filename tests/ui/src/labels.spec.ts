@@ -3,7 +3,7 @@
 // (assets.spec.ts). The launch form carries none (owner, 2026-10-25: its "Further information" disclosure was removed).
 // Labels inform; none stops a launch or a trade.
 import type { Page } from "@playwright/test";
-import { expect, fundedKeypair, launchViaApi, QUOTES, test } from "./fixtures";
+import { coinImage, expect, fundedKeypair, launchViaApi, QUOTES, test } from "./fixtures";
 import { chooseQuote, connectWallet, openPicker, pairRows, signButton } from "./launchPage";
 
 const group = (page: Page) => page.getByRole("radiogroup", { name: "Pair with" });
@@ -37,23 +37,45 @@ test("the chooser names each Quote Asset's kind and never a label, and choosing 
   expect(wallet.requests).toHaveLength(0);
 });
 
-test("a coin page shows what is known about its Quote Asset, and a SOL-paired coin page shows nothing of the kind", async ({ page }) => {
+test("a coin page shows what is known about its Quote Asset, and a SOL-paired coin page shows nothing of the kind", async ({ page, stack }) => {
   const creator = await fundedKeypair();
-  const taxed = await launchViaApi(creator, { name: "Taxed Pair", symbol: "TXP", quote: "TAXQ" });
-  await page.goto(`/coin/${taxed}`);
-  const section = page.getByRole("region", { name: "Paired with TAXQ" });
-  await expect(section).toContainText("Every trade of TXP is paid in TAXQ.");
-  const labels = section.getByRole("list", { name: "TAXQ risk labels" }).getByRole("listitem");
-  await expect(labels).toHaveCount(3);
-  await expect(labels.nth(0)).toContainText("Not on the verified list");
-  await expect(labels.nth(0)).toContainText("From the local token list");
-  await expect(labels.nth(1)).toContainText("Low liquidity");
-  await expect(labels.nth(2)).toContainText("1% transfer fee");
-  await expect(labels.nth(2)).toContainText("The issuer withholds 1% of every transfer of TAXQ");
-  await expect(labels.nth(2)).toContainText("Read from the mint on-chain");
+  // A tokenized stock, whose issuer holds every power a Token-2022 mint can give: Meteora takes it by its token badge.
+  const stock = await launchViaApi(creator, { name: "Stock Pair", symbol: "STKP", quote: "NVDAx" });
+  await page.goto(`/coin/${stock}`);
+  const section = page.getByRole("region", { name: "Paired with NVDAx" });
+  await expect(section).toContainText("Every trade of STKP is paid in NVDAx.");
+  const labels = section.getByRole("list", { name: "NVDAx risk labels" }).getByRole("listitem");
+  await expect(labels).toHaveCount(6);
+  await expect(labels.nth(0)).toContainText("Can freeze wallets");
+  await expect(labels.nth(0)).toContainText("can freeze any wallet's NVDAx");
+  await expect(labels.nth(0)).toContainText("Read from the mint on-chain");
+  await expect(labels.nth(1)).toContainText("Issuer can move tokens");
+  await expect(labels.nth(2)).toContainText("Can pause transfers");
   // The ticker in the heading is the way to the asset's page (owner, 2026-10-31: no "Everything about" link).
-  await expect(section.getByRole("heading", { level: 2 }).getByRole("link", { name: "TAXQ" })).toHaveAttribute("href", `/assets/${QUOTES.TAXQ.toBase58()}`);
-  await expect(page.getByRole("region", { name: "TAXQ", exact: true }).getByRole("heading", { level: 2 }).getByRole("link", { name: "TAXQ" })).toHaveAttribute("href", `/assets/${QUOTES.TAXQ.toBase58()}`);
+  await expect(section.getByRole("heading", { level: 2 }).getByRole("link", { name: "NVDAx" })).toHaveAttribute("href", `/assets/${QUOTES.NVDAx.toBase58()}`);
+  await expect(page.getByRole("region", { name: "NVDAx", exact: true }).getByRole("heading", { level: 2 }).getByRole("link", { name: "NVDAx" })).toHaveAttribute("href", `/assets/${QUOTES.NVDAx.toBase58()}`);
+
+  // An asset that charges a fee on transfers is listed and cannot be paired on Meteora (#71): the API refuses a launch
+  // against it in words, so no coin's page ever carries its labels, and its own page does.
+  const form = new FormData();
+  form.set("creator", creator.publicKey.toBase58());
+  form.set("quoteMint", QUOTES.TAXQ.toBase58());
+  form.set("name", "Taxed Pair");
+  form.set("symbol", "TXP");
+  form.set("image", new Blob([new Uint8Array(coinImage("TXP"))], { type: "image/png" }), "coin.png");
+  const refused = await fetch(`${stack.apiUrl}/v1/launches/prepare`, { method: "POST", body: form });
+  expect(refused.status).toBe(422);
+  expect(((await refused.json()) as { error: string }).error).toMatch(/^TAXQ is a Token-2022 asset whose features Meteora has to approve/);
+  await page.goto(`/assets/${QUOTES.TAXQ.toBase58()}`);
+  const own = page.getByRole("list", { name: "TAXQ risk labels" }).getByRole("listitem");
+  await expect(own).toHaveCount(3);
+  await expect(own.nth(0)).toContainText("Not on the verified list");
+  await expect(own.nth(0)).toContainText("From the local token list");
+  await expect(own.nth(1)).toContainText("Low liquidity");
+  await expect(own.nth(2)).toContainText("1% transfer fee");
+  await expect(own.nth(2)).toContainText("The issuer withholds 1% of every transfer of TAXQ");
+  await expect(own.nth(2)).toContainText("Read from the mint on-chain");
+  await expect(page.getByRole("main")).toContainText("TAXQ is a Token-2022 asset whose features Meteora has to approve before a coin can be paired with it, and it hasn't yet.");
 
   const plain = await launchViaApi(creator, { name: "Plain Pair", symbol: "PLN" });
   await page.goto(`/coin/${plain}`);

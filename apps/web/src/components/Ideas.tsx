@@ -3,6 +3,7 @@ import type { PlatformInfo, QuoteAsset } from "@launchpad/contract";
 import { ASSETS_DIRECTORY } from "@/lib/assets";
 import { quoteTicker } from "@/lib/format";
 import { cycleQuotes, quoteKind } from "@/lib/landing";
+import { siteVenue } from "@/lib/venue";
 import { PairMark } from "./PairMark";
 import { QuoteLogo } from "./QuoteLogo";
 import styles from "./Ideas.module.css";
@@ -15,7 +16,9 @@ const EXAMPLE_COIN = "STOKER";
  * trust layer. The text sits in six columns and the visual in six, sides alternating; on a phone the text comes first.
  * The cut is said as a share, never a rate: the Fees page is the one place a fee figure is shown (owner, 2026-10-30).
  */
-export function Ideas({ quotes }: { platform: PlatformInfo; quotes: QuoteAsset[] }) {
+export function Ideas({ platform, quotes }: { platform: PlatformInfo; quotes: QuoteAsset[] }) {
+  // The venue new coins launch on (ADR 0031): whose programs the trust section names.
+  const venue = siteVenue(platform);
   const count = quotes.length.toLocaleString("en-US");
   const examples = cycleQuotes(quotes).slice(0, 3);
   return (
@@ -24,7 +27,7 @@ export function Ideas({ quotes }: { platform: PlatformInfo; quotes: QuoteAsset[]
         <div className={`col-6 ${styles.text}`}>
           <h2 id="idea-pair" className={`t-h2 ${styles.title}`}>Paired with the asset you choose</h2>
           <p className={`t-body ${styles.body}`}>
-            A coin trades in the asset its Creator picked: SOL, a stablecoin, a tokenized stock or any of the {count} assets Raydium quotes. Its price, its Graduation Target and every trade are in that asset, and nothing else.
+            A coin trades in the asset its Creator picked: SOL, a stablecoin, a tokenized stock or any of the {count} assets listed here. Its price, its Graduation Target and every trade are in that asset, and nothing else.
           </p>
           <Link href={ASSETS_DIRECTORY} className={styles.link}>All {count} assets, grouped <span aria-hidden>→</span></Link>
         </div>
@@ -64,15 +67,15 @@ export function Ideas({ quotes }: { platform: PlatformInfo; quotes: QuoteAsset[]
         <div className={`col-6 ${styles.text}`}>
           <h2 id="idea-trust" className={`t-h2 ${styles.title}`}>Nothing to take on faith</h2>
           <p className={`t-body ${styles.body}`}>
-            Every coin trades on Raydium&apos;s LaunchLab, with no program of our own in the way. The site builds each transaction and your wallet signs it. What the platform collects, sweeps, pays and burns is on a ledger anyone can read, through an API anyone can call.
+            {venue.trust.sentence} The site builds each transaction and your wallet signs it. What the platform collects, sweeps, pays and burns is on a ledger anyone can read, through an API anyone can call.
           </p>
           <Link href="/api" className={styles.link}>The API, documented <span aria-hidden>→</span></Link>
         </div>
         <div className={`col-6 ${styles.visual}`}>
           <ul className={styles.facts} aria-label="What you can check">
             <li className={`card ${styles.fact}`}>
-              <span className={styles.factTitle}>Raydium LaunchLab</span>
-              <span className={styles.factText}>The curve, the pool and the Graduation are Raydium&apos;s programs.</span>
+              <span className={styles.factTitle}>{venue.trust.title}</span>
+              <span className={styles.factText}>{venue.trust.line}</span>
             </li>
             <li className={`card ${styles.fact}`}>
               <span className={styles.factTitle}>Your wallet signs</span>

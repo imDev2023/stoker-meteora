@@ -136,3 +136,4 @@ Beside it:
 ## History
 
 - 2026-12-10, issue #14: Reward Launches on Meteora. The tax steps open in the config registry, a Reward Sale on DBC and DAMM v2, `taxFinalFrom` and Meteora's own `lockTax`, `venueKept` with migration 0043, a pool quote that names its tax, and the Reward Engine's harvest in the fewest transactions the chain allows.
+- 2026-12-17, #18: the coin's page says a Meteora coin's tax is "launched with nobody able to change it", linked to the launch transaction `locked` names, and shows `graduation.venueKept` as an amount; the Fees page states that Meteora also keeps the tax rate's share of a taxed coin's raise.

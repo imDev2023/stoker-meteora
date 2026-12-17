@@ -142,7 +142,8 @@ test("a Creator launches a Liquidity Launch on the form, which sends its tax alo
   await expect(taxFact.locator("dt")).toHaveText(TAX);
   await expect(taxFact).toContainText("3% of every transfer, all of it added to its pool");
   await expect(taxFact).toContainText(`${line("WELL")} It waits until WELL graduates.`);
-  await expect(taxFact).toContainText("Fixed: LaunchLab holds the tax authority until graduation");
+  // Fixed from the launch itself on Meteora, said at once; the words link to the launch once the API has recorded it.
+  await expect(taxFact).toContainText("Fixed for good: launched with nobody able to change it");
   await expect(page.getByText("Reward tax", { exact: true })).toHaveCount(0);
 
   // The card in the Holder Rewards card's place: the line, what waits (the First Buy's tax, as the API reads it from
