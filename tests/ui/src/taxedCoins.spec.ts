@@ -6,7 +6,6 @@
 // takes two lines keeps its lines level with the cards beside it. And a sell preset never reads a balance from before
 // the trade that has just landed.
 import type { Page } from "@playwright/test";
-import { Connection } from "@solana/web3.js";
 import { TradeList } from "@launchpad/contract";
 import {
   coinBalance, expect, expectHydrated, expectNoHorizontalOverflow, fundedKeypair, launchViaApi, LIQUIDITY_LAUNCH, SCHEME_COOKIE, stackEnv, test, tradeViaApi,
@@ -133,7 +132,7 @@ const cardLines = (page: Page) =>
   );
 
 test("a board card whose tag takes two lines keeps its lines level with the cards beside it", async ({ page, context, baseURL }) => {
-  // Three coins that one search finds, the middle one a Reward Launch with both shares, whose tag is the longest there is.
+  // Three coins that one search finds, one of them a Reward Launch with both shares, whose tag is the longest there is.
   const creator = await fundedKeypair();
   await launchViaApi(creator, { name: "Levelrow One", symbol: "LVLA" });
   await launchViaApi(creator, { name: "Levelrow Two", symbol: "LVLB", rewardTax: "500", rewardBurn: "2500", rewardLiquidity: "2500" });
@@ -210,13 +209,13 @@ test("a sell preset pressed as soon as a trade's result shows reads the balance 
   await expect(panel(page).getByText("You get about")).toBeVisible();
   await panel(page).getByRole("button", { name: "Review sell" }).click();
   expect(last).not.toBeNull();
-  stale = last;
-  // The stale answer is from a slot before the trade's, as a lagging node's is. On Surfpool, where the Mac's chain runs
-  // when the validator cannot run Meteora's programs, a transaction executes in the slot that is open as it arrives, so
-  // one signed within the same 400 ms as that read would land in the read's own slot: wait for the chain to move on.
-  const readAt = (stale as { context: { slot: number } }).context.slot;
-  const chain = new Connection(stackEnv().rpcUrl, "confirmed");
-  await expect.poll(() => chain.getSlot("confirmed"), { intervals: [100] }).toBeGreaterThan(readAt);
+  // The stale answer is the wallet as it stood before the trade, from a node a minute behind: 150 slots. The slot has to
+  // be plainly old, since the panel tells a stale answer by its slot against the trade's confirmation, and the two
+  // runtimes number a confirmation differently: the validator at the chain's own slot, Surfpool (where the Mac's chain
+  // runs when the validator cannot run Meteora's programs) about thirty slots behind it, measured on 2026-12-17. An
+  // answer only a slot or two old would pass for fresh on Surfpool, which no real cluster's node would let it.
+  const read = last as { context: { slot: number } };
+  stale = { ...read, context: { ...read.context, slot: read.context.slot - 150 } };
   lagging = 2;
   await review(page).getByRole("button", { name: "Sign and sell" }).click();
   await expect(panel(page).getByRole("status")).toHaveText(/^Sold [\d,]+ FRSH\. View transaction$/);

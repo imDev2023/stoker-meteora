@@ -92,7 +92,7 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
                     </a>
                   </span>
                 ) : (
-                  venue.tax.open && <span>{venue.tax.open}</span>
+                  <span>{venue.tax.open}</span>
                 )}
               </dd>
             </div>
@@ -112,7 +112,7 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
                     </a>
                   </span>
                 ) : (
-                  venue.tax.open && <span>{venue.tax.open}</span>
+                  <span>{venue.tax.open}</span>
                 )}
               </dd>
             </div>

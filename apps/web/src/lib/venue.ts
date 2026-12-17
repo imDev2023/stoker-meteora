@@ -61,9 +61,9 @@ export type VenueWords = {
   slippageCodes: { curve: number; pool: number };
   /**
    * A taxed coin's tax, where the coin's facts say nobody can change it: the words that link to the transaction that
-   * made it final (`fixed`), and what is said until then (`open`), null where a tax is final from the launch itself.
+   * made it final (`fixed`), and what is said until the API has that transaction on record (`open`).
    */
-  tax: { fixed: string; open: string | null };
+  tax: { fixed: string; open: string };
 };
 
 export const VENUES: Record<LaunchVenue, VenueWords> = {
@@ -103,7 +103,9 @@ export const VENUES: Record<LaunchVenue, VenueWords> = {
     addition: "Each addition joins the one position locked for good in the coin's own pool, whose trading fees the platform collects as revenue.",
     // DBC's and DAMM v2's ExceededSlippage.
     slippageCodes: { curve: 6002, pool: 6002 },
-    tax: { fixed: "launched with nobody able to change it", open: null },
+    // Final from the launch itself (ADR 0031): the page says so at once, and links the words to the launch once the
+    // API has recorded it, which its job does on a later run.
+    tax: { fixed: "launched with nobody able to change it", open: "Fixed for good: launched with nobody able to change it" },
   },
   launchlab: {
     name: "Raydium",
