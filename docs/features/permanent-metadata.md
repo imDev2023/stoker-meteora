@@ -112,6 +112,8 @@ What uses it:
 Tables (`packages/db/src/schema.ts`):
 
 - `launch_metadata`: one row per prepared coin, keyed by `id` (the coin's address), with `chain`, `creator`, `name`, `symbol`, `description`, `image_key`, `image_content_type`, the seven link columns, `image_hash` (Copy Protection's) and `created_at`.
+  `image_key` and `image_content_type` are the prepare's own note of where it put the picture in the bucket and the type it sniffed from the bytes: a record for whoever reads the table, since no code reads either (#40).
+  The image route finds the object by the coin's address and takes the type the bucket stored with it, so the two columns can never disagree with what is served, and neither can be dropped or left unwritten without a migration (both are `not null`).
 - `metadata_uploads`: one row per item, keyed by `mint` and `item` (`image` or `metadata`), with `arweave_id`, `storage_key`, `bytes`, `status` (`signed` or `uploaded`), `winc`, `lamports`, Turbo's `receipt`, `signed_at` and `uploaded_at` (migration `packages/db/migrations/0014_metadata_uploads.sql`).
 - `arweave_top_ups`: one row per transfer, written before it is sent, with `status` (`sent`, `credited` or `failed`), `winc`, `last_valid_block_height` and `error`.
 - `ledger_entries`: the `arweave_top_up` and `metadata_upload` entries.
@@ -168,6 +170,7 @@ Read `docs/agents/traps/api-jobs.md` first (the Ledger's event indexes, Turbo's 
 - The schedule: the cron string lives in `apps/api/wrangler.jsonc` (once at the top and once more for devnet) and again as `CRONS.graduationWatch` in `apps/api/src/index.ts`, which a Cron Trigger's own string is compared with, so the three must match or the job stops running.
   The tests hold more copies: `GRADUATION_WATCH_CRON` in `tools/stack/src/index.ts`, and the string itself in `tests/backend/src/graduation.test.ts` and `tests/backend/src/reward-launch.test.ts`.
 - The R2 key of a coin's image is written three times as a literal (`apps/api/src/index.ts` twice, `apps/api/src/evm/launch.ts` once), and `launch_metadata.image_key` stores it but nothing reads the column: the image route builds the key from the address again.
+  A change of the key's form must change all three and leaves `image_key` true only for the coins prepared after it (see the table's note under "Where the code lives").
   The image's address `<PUBLIC_API_URL>/metadata/<mint>/image` is built in five places (the four route files above and `GET /metadata/:file`); change them together.
 - The cache header is the same literal on both routes; a document or image is served as immutable for a year, so a change to what a route answers does not reach a browser that already holds it.
 - The stand-in's prices: `tests/backend/src/arweave.test.ts` keeps its own copies of the three figures of `tools/stack/src/turbo.ts` and fails when they part.
@@ -200,3 +203,4 @@ Each updates this record when it lands.
 - 2026-12-04, stoker#315 (PR stoker#319): the operator's counts fixed to count each coin's own uploads.
 - 2026-12-09, #4: this repository's devnet bucket is `stoker-meteora-metadata-devnet`, never stoker's.
 - 2026-12-10, #22: this record written, as the product stands.
+- 2026-12-10, #40: `launch_metadata.image_key` and `image_content_type` said for what they are, a written note nothing reads; no code and no column changed.

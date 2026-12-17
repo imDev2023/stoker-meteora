@@ -562,14 +562,14 @@ export function config(env: Bindings): Config {
       : LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS,
     graduationFeeLamports: env.GRADUATION_FEE_LAMPORTS ? lamports(env.GRADUATION_FEE_LAMPORTS, "GRADUATION_FEE_LAMPORTS") : GRADUATION_FEE_DEFAULT_LAMPORTS,
     rewardRulesLeadSeconds: env.REWARD_RULES_LEAD_SECONDS ? seconds(env.REWARD_RULES_LEAD_SECONDS, "REWARD_RULES_LEAD_SECONDS") : REWARD_RULES_LEAD_DEFAULT_SECONDS,
-    flywheelTopN: env.FLYWHEEL_TOP_N ? seconds(env.FLYWHEEL_TOP_N, "FLYWHEEL_TOP_N") : 10,
+    flywheelTopN: env.FLYWHEEL_TOP_N ? count(env.FLYWHEEL_TOP_N, "FLYWHEEL_TOP_N") : 10,
     burnMinSpendLamports: env.BURN_MIN_SPEND_LAMPORTS ? lamports(env.BURN_MIN_SPEND_LAMPORTS, "BURN_MIN_SPEND_LAMPORTS") : BURN_MIN_SPEND_DEFAULT_LAMPORTS,
     referralShareBps: bps(env.REFERRAL_SHARE_BPS, "REFERRAL_SHARE_BPS", 50),
     anonRateLimitPerMinute: perMinute(env.ANON_RATE_LIMIT_PER_MINUTE, "ANON_RATE_LIMIT_PER_MINUTE", 300),
     anonPrepareRateLimitPerMinute: perMinute(env.ANON_PREPARE_RATE_LIMIT_PER_MINUTE, "ANON_PREPARE_RATE_LIMIT_PER_MINUTE", 25),
     anonRateLimitSalt: anonRateLimitSalt(env.ANON_RATE_LIMIT_SALT),
     feeChangeLeadSeconds: env.FEE_CHANGE_LEAD_SECONDS ? seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") : FEE_CHANGE_LEAD_DEFAULT_SECONDS,
-    quoteRuleWritesMax: env.QUOTE_RULE_WRITES_MAX ? seconds(env.QUOTE_RULE_WRITES_MAX, "QUOTE_RULE_WRITES_MAX") : QUOTE_RULE_WRITES_DEFAULT,
+    quoteRuleWritesMax: env.QUOTE_RULE_WRITES_MAX ? count(env.QUOTE_RULE_WRITES_MAX, "QUOTE_RULE_WRITES_MAX") : QUOTE_RULE_WRITES_DEFAULT,
     quotePriceMaxAgeSeconds: env.QUOTE_PRICE_MAX_AGE_SECONDS
       ? seconds(env.QUOTE_PRICE_MAX_AGE_SECONDS, "QUOTE_PRICE_MAX_AGE_SECONDS")
       : QUOTE_PRICE_MAX_AGE_DEFAULT_SECONDS,
@@ -656,5 +656,12 @@ function slots(raw: string, name: string) {
 function seconds(raw: string, name: string) {
   const n = Number(raw);
   if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a whole number of seconds above zero (got ${raw})`);
+  return n;
+}
+
+/** A setting that counts things (rule writes a run, coins the Flywheel ranks): refused in those words, never as seconds (#40). */
+function count(raw: string, name: string) {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a whole number above zero (got ${raw})`);
   return n;
 }
