@@ -33,4 +33,7 @@ The text is the original's, one sentence a line.
   The ELF header says which: the four bytes at offset 0x30 of the `.so` in `tools/localnet/.cache/meteora` are 3 for such a program and 0 for the others.
   Since #82 `startLocalnet` finds this out itself and starts the chain on Surfpool with one line (`local chain: the solana-test-validator on the PATH does not run DAMM v2 as devnet now deploys it; starting on Surfpool instead`); on a branch cut before that, `LOCALNET_RUNTIME=surfpool` in front of the suite is the way through.
   The cache holds one version and every start refreshes it, so another worktree's older cache is no way back.
+- Surfpool's chain clock falls behind the wall clock as the chain runs: each slot adds 400 ms of chain time and on the loaded Mac a slot takes about 408 ms, so a suite's chain is tens of seconds behind by its end (#89, 2026-12-17).
+  Anything that compares a block time with the wall clock can fail on the Mac only: `graduation.test.ts`'s stuck-curve alert is raised the moment a curve sells out.
+  Surfpool's `timeTravelToTimestamp` is no cure: it winds the slot back.
 - A lane's worktree is Orca's: `orca worktree rm` on another session's worktree is refused to an agent even when its PR has merged and nothing in it can be lost (2026-11-27), so a landed lane's worktree goes to the owner as one `!` line, after the check of the global rule (its status clean, the pushed tip's content all in `origin/main`; the lane's own HEAD is stale when the main session pushed fixes to its branch).
