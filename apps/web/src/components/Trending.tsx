@@ -2,17 +2,11 @@ import Link from "next/link";
 import type { LaunchSummary } from "@launchpad/contract";
 import { formatMarketValue } from "@/lib/board";
 import { isEvm } from "@/lib/chains";
+import { progressOf } from "@/lib/curveProgress";
 import { quoteTicker } from "@/lib/format";
 import { VENUES } from "@/lib/venue";
 import { CoinCard, type CoinCardData } from "./CoinCard";
 import styles from "./Trending.module.css";
-
-/** How far the curve is toward its Graduation Target, as a whole percentage; a sold-out curve is done. */
-function progressOf(launch: LaunchSummary) {
-  if (launch.curve.status !== "live") return 100;
-  const target = BigInt(launch.graduationTarget);
-  return target === 0n ? 0 : Math.min(100, Number((BigInt(launch.curve.raised) * 1000n) / target) / 10);
-}
 
 /** A launch in the card's terms. */
 function cardOf(launch: LaunchSummary): CoinCardData {

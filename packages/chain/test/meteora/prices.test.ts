@@ -8,7 +8,7 @@ import { decodeMeteoraTransaction, type MeteoraGraduation, type MeteoraPoolSwap,
 import { curveCoinReserve, curveCoinsSold, curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "../../src/meteora/prices";
 import { quoteFirstBuy } from "../../src/meteora/quotes";
 import type { DevnetTransaction } from "../fixtures/transactions";
-import { devnetTransaction } from "./helpers";
+import { atSpikeCurveFee, devnetTransaction } from "./helpers";
 
 const event = <T>(name: DevnetTransaction) => decodeMeteoraTransaction(devnetTransaction(name))[0] as T;
 const n = (v: { toString(): string }) => BigInt(v.toString());
@@ -128,12 +128,17 @@ describe("a graduated pool before a swap", () => {
 describe("a First Buy on a config that is not on chain yet", () => {
   it("is quoted from what the config will be: the spike's first buy, to the raw unit", () => {
     const landed = event<MeteoraTrade>("standard-buy");
-    const q = quoteFirstBuy(buildConfig({ target: 200_000_000n }), { amountIn: new BN(20_000_000), slippageBps: 0, currentPoint: new BN(devnetTransaction("standard-buy").blockTime!) });
+    const trade = { amountIn: new BN(20_000_000), slippageBps: 0, currentPoint: new BN(devnetTransaction("standard-buy").blockTime!) };
+    const q = quoteFirstBuy(atSpikeCurveFee(buildConfig({ target: 200_000_000n })), trade);
     expect(n(q.amountOut)).toBe(n(landed.amountOut));
     expect(n(q.amountIn)).toBe(20_000_000n);
     expect(n(q.fees.trading) + n(q.fees.protocol)).toBe(200_000n);
     expect(n(q.nextSqrtPrice)).toBe(n(landed.nextSqrtPrice));
     expect(q.completes).toBe(false);
+    // On a config of ours the same buy pays 1.25%, a fifth of it Meteora's, and the rest buys fewer coins.
+    const ours = quoteFirstBuy(buildConfig({ target: 200_000_000n }), trade);
+    expect([n(ours.fees.trading), n(ours.fees.protocol)]).toEqual([200_000n, 50_000n]);
+    expect(n(ours.amountOut)).toBeLessThan(n(q.amountOut));
   });
 
   it("takes a taxed coin's tax off the coins, from the config's own rate", () => {

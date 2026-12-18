@@ -4,12 +4,12 @@ import type { CSSProperties } from "react";
 import { formatDelta, formatMarketValue, kindOf, tintOf } from "@/lib/board";
 import { CHAIN_NAMES, isEvm } from "@/lib/chains";
 import { lockShare } from "@/lib/creatorLock";
+import { progressOf, progressFigure } from "@/lib/curveProgress";
 import { quoteTicker } from "@/lib/format";
 import { LIQUIDITY_LAUNCH, liquidityTaxBadge } from "@/lib/liquidityLaunch";
 import { rewardSharesTail } from "@/lib/rewardBurn";
 import { CoinActions, type ExplorerCluster } from "./CoinActions";
 import { CoinImage } from "./CoinImage";
-import { progressOf } from "./CoinRow";
 import { PairMark } from "./PairMark";
 import { Price } from "./Price";
 import { QuoteLogo } from "./QuoteLogo";
@@ -50,7 +50,7 @@ function CurveState({ launch }: { launch: LaunchSummary }) {
       <span className={styles.track} aria-hidden>
         {pct > 0 && <span className={styles.fill} style={{ width: `${pct}%` }} />}
       </span>
-      <span className={styles.pct}>{pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}%</span>
+      <span className={styles.pct}>{progressFigure(pct)}%</span>
     </span>
   );
 }

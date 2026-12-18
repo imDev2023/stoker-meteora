@@ -109,7 +109,9 @@ describe("a config's Creator Lock", () => {
   it("reads back as its step only in the days of the deployment that made it", async () => {
     // Devnet's config of the spike has a seven-day cliff, but took its lock out of the pool's coins, not out of the sale:
     // it is no config of ours, in anybody's days.
+    // (Nor is its curve fee ours, 1.00% where ours is 1.25%, so it is read at our fee.)
     const spike = decodeCurveConfig((await account(LOCKED.config)).data);
+    spike.poolFees.baseFee.cliffFeeNumerator = buildConfig({ target: 85_000_000_000n }).params.poolFees.baseFee.cliffFeeNumerator;
     expect(readLaunchConfig(spike)).toBeNull();
     const built = buildConfig({ target: 85_000_000_000n, creatorLock: { shareBps: 1_000, cliffDays: 30 }, lockDaySeconds: 5 });
     expect(built.params.lockedVesting.cliffDurationFromMigrationTime.toNumber()).toBe(150);

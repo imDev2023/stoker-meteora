@@ -4,9 +4,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, PublicKey, type AccountMeta, type Transaction, type TransactionInstruction } from "@solana/web3.js";
+import BN from "bn.js";
 import bs58 from "bs58";
 import { expect } from "vitest";
 import type { RawTransaction } from "../../src/decode";
+import type { BuiltConfig } from "../../src/meteora/config";
 import { DEVNET_TRANSACTIONS, MAINNET_TRANSACTIONS, type DevnetTransaction, type MainnetTransaction } from "../fixtures/transactions";
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
@@ -16,6 +18,19 @@ export function devnetTransaction(name: DevnetTransaction): RawTransaction {
   const raw = JSON.parse(readFileSync(resolve(FIXTURES, "devnet", `${name}.json`), "utf8")) as RawTransaction;
   if (raw.transaction.signatures[0] !== DEVNET_TRANSACTIONS[name]) throw new Error(`the fixture ${name} is not the transaction its name stands for`);
   return raw;
+}
+
+/**
+ * The curve fee the spike's standard configs carry, 1.00% of DBC's denominator of 1e9: they were made before the
+ * owner's verdict of 1.25% (#84), and a config never changes, so the recorded trades paid this and not our fee.
+ */
+export const SPIKE_CURVE_FEE = new BN(10_000_000);
+
+/** A config of ours with the spike's curve fee in place of our own, to be held to what devnet recorded of the spike's. */
+export function atSpikeCurveFee(built: BuiltConfig): BuiltConfig {
+  const { params } = built;
+  const baseFee = { ...params.poolFees.baseFee, cliffFeeNumerator: SPIKE_CURVE_FEE };
+  return { ...built, params: { ...params, poolFees: { ...params.poolFees, baseFee } } };
 }
 
 /** A mainnet transaction of a router or of version 1, as the RPC returned it, with the version the RPC gave it. */

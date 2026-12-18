@@ -170,11 +170,29 @@ describe("the fee model the read API states for Meteora", () => {
       expect(big(first!.fees.protocol)).toBe((paid * BigInt(METEORA_SHARES.feeShareBps)) / 10_000n);
       expect(big(first!.fees.trading)).toBe(BigInt(c.firstBuy!.fees.platform));
     }), 180_000);
+
+  it("charges a trader 1.25% of a curve buy, as on LaunchLab, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)", () =>
+    api.on(async () => {
+      const c = await coin();
+      const buyer = await fundedWallet(5);
+      const amount = SOL(0.4);
+      const done = await traded(buyer, c.mint, "buy", amount);
+      // Read from the curve's own account after the buy, with no figure of ours in between: what stayed out of the
+      // reserve is the fee the trader was charged, and the fee claimer's part of it is what the platform can claim.
+      const { curve, config } = await curveOnChain(c.curve);
+      const charged = amount - big(curve.poolState.quoteReserve);
+      expect(charged).toBe((amount * 125n) / 10_000n);
+      expect(big(curveClaimsWaiting(curve, config).fees.quote)).toBe((amount * 100n) / 10_000n);
+      expect(big(curve.poolState.protocolQuoteFee)).toBe((amount * 25n) / 10_000n);
+      expect(done.quote.feeBps).toEqual({ raydium: 25, platform: 100, creator: 0 });
+      // And as the read API states it for everyone (`/fees` draws these).
+      expect((await platformInfo()).feeModel.curve).toEqual({ traderBps: 125, venueBps: 25, platformBps: 100, creatorBps: 0 });
+    }), 180_000);
 });
 
 describe("the Fee Collector on Meteora", () => {
   // One coin's fees through its life, in order: each test starts where the one before left it.
-  const life = { mint: "", curve: new PublicKey(WSOL), pool: new PublicKey(WSOL), graduation: "", curveFees: 0n, poolFees: 0n, venueFees: 0n };
+  const life = { mint: "", curve: new PublicKey(WSOL), pool: new PublicKey(WSOL), graduation: "", curveFees: 0n, poolFees: 0n, trades: [] as Pick<TradeQuote, "fees">[] };
   let trader: Keypair;
 
   it("claims a curve's trading fees from the coin's own curve: on the Ledger under the coin, in plain SOL, four fifths of what its trades paid", () =>
@@ -213,7 +231,7 @@ describe("the Fee Collector on Meteora", () => {
       // A second run finds nothing to claim: what the index knows was paid has been claimed.
       const again = await collect();
       expect(again.sent.filter((s) => s.purpose !== "sweep")).toEqual([]);
-      Object.assign(life, { mint: c.mint, curve: c.curve, curveFees: fees, venueFees: venueFee(buy.quote) + venueFee(sell.quote) });
+      Object.assign(life, { mint: c.mint, curve: c.curve, curveFees: fees, trades: [buy.quote, sell.quote] });
     }), 180_000);
 
   it("claims the last of the curve's fees and the locked position's fees after Graduation, and the Ledger sums to what the trades paid less Meteora's fifth", () =>
@@ -244,7 +262,7 @@ describe("the Fee Collector on Meteora", () => {
       expect((await entriesOf(positionClaim.signature))[0]).toMatchObject({
         kind: "pool_fee", amount: poolFees.toString(), source: pool.toBase58(), destination: ops().toBase58(), asset: { mint: WSOL }, launch: { mint: life.mint },
       });
-      Object.assign(life, { pool, graduation, curveFees: life.curveFees + platformFee(buyout.quote), poolFees, venueFees: life.venueFees + venueFee(buyout.quote) + venueFee(poolBuy.quote) + venueFee(poolSell.quote) });
+      Object.assign(life, { pool, graduation, curveFees: life.curveFees + platformFee(buyout.quote), poolFees, trades: [...life.trades, buyout.quote, poolBuy.quote, poolSell.quote] });
 
       // The coin's revenue on the Ledger: every fee its trades paid, less the fifth of each that is Meteora's. (Its
       // Graduation Fee is on the Ledger too, withheld from its Creator's share: no money of its own, and not counted.)
@@ -252,11 +270,13 @@ describe("the Fee Collector on Meteora", () => {
       expect(mine.map((e) => e.kind).sort()).toEqual(["platform_fee", "platform_fee", "pool_fee"]);
       const collected = sum(mine.map((e) => BigInt(e.amount)));
       expect(collected).toBe(life.curveFees + life.poolFees);
-      const paid = collected + life.venueFees;
-      // Each trade's fifth is rounded Meteora's way and the pool's counter rounds down, so the Ledger holds four fifths
-      // of the whole to within a raw unit or two a trade.
-      expect(paid - collected).toBeGreaterThanOrEqual((paid * BigInt(METEORA_SHARES.feeShareBps)) / 10_000n);
-      expect(paid - collected).toBeLessThanOrEqual((paid * BigInt(METEORA_SHARES.feeShareBps)) / 10_000n + 7n);
+      // Meteora's fifth is rounded down on each trade by itself, so the odd raw unit is the platform's, trade by trade.
+      const paid = (q: Pick<TradeQuote, "fees">) => platformFee(q) + venueFee(q);
+      expect(life.trades).toHaveLength(5);
+      for (const q of life.trades) expect(venueFee(q)).toBe((paid(q) * BigInt(METEORA_SHARES.feeShareBps)) / 10_000n);
+      // And the Ledger holds the rest to the raw unit, but for what the pool's own counter rounded away (two at most, above).
+      const roundedAway = traderPaid - poolFees;
+      expect(collected).toBe(sum(life.trades.map(paid)) - sum(life.trades.map(venueFee)) - roundedAway);
       // What the pool really took of a trade is what the quote said: a fifth of the fee Meteora's, the rest the position's.
       const swap = decodeMeteoraTransaction(await rawTransaction(poolBuy.signature)).find((e): e is MeteoraPoolSwap => e.kind === "meteora_pool_swap")!;
       expect(big(swap.fees.claiming)).toBe(platformFee(poolBuy.quote));

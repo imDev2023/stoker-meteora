@@ -163,6 +163,7 @@ In the contract, `packages/contract/src/trades.ts`: `Graduation`, `CurveProgress
 On the site, `apps/web`:
 
 - `apps/web/src/components/CurveProgress.tsx`: the bar and the three states.
+- `apps/web/src/lib/curveProgress.ts`: how far a curve is and how the percentage is written, for the coin's page, the board, the landing and the launch form's preview alike; `tests/ui/src/visual.spec.ts`, "a live coin is as far along its curve on the landing as on its own page", holds two of them together.
 - `apps/web/src/components/TradePanel.tsx`: the pause while graduating, the completing buy's note and the pool's wording.
 - `apps/web/src/components/TradeHistory.tsx`: the "Graduated to its Raydium pool" row.
 - `apps/web/src/components/CoinFacts.tsx`: the pool, the Graduation transaction and the liquidity's state.
@@ -329,3 +330,4 @@ What the Meteora rebuild moves:
 - 2026-12-10, #39: `KEEPER_MIN_LAMPORTS` refused at the sweep's float has a test (`tests/backend/src/operator.test.ts`, "is refused when it is not under the sweep's float, which every sweep would leave the wallet short of"); what the figure pays for is measured in `docs/features/operator-view-jobs-and-alerts.md`.
 - 2026-12-17, #18: the site says a Meteora coin's Graduation in the venue's words (`graduating`, `tradingPaused` and `moving` in `apps/web/src/lib/venue.ts`), names its pool "Meteora pool", and shows what the venue kept of the raise on the coin's page (`venueKept`); `tests/ui/src/graduation.spec.ts` graduates through the graduation watch. The Graduation's `sender` is not shown.
 - 2026-12-17, #89: the watch counts a curve's wait on the chain's clock (`apps/api/src/chainClock.ts`), where it compared the curve's block time with the server's; found on a local Surfpool chain, whose clock had fallen further behind than the test stack's threshold.
+- 2026-12-17, #84: one module works out a curve's progress for every page; the landing and the launch form's preview had cut the figure where the others round it.

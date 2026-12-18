@@ -30,7 +30,7 @@ The API names the same `REFERRAL_SHARE_BPS` there unless the caller passes `refe
 
 ### On Meteora (ADR 0031, #12)
 
-DBC pays a referrer itself: a trade that names a referral account pays into it a fifth of Meteora's own part of the fee, which is 0.04% of a trade at today's 1.00% curve fee.
+DBC pays a referrer itself: a trade that names a referral account pays into it a fifth of Meteora's own part of the fee, which is 0.05% of a trade at today's 1.25% curve fee.
 It comes out of Meteora's part, so the trader pays exactly what an unreferred trade pays, receives the same coins, and the platform collects the same; that is all the chain allows, and there is no rate of ours to set.
 The account is the referrer's own account of the Quote Asset, opened by the trader when the referrer has none, as on LaunchLab: a referrer paid in SOL gets it wrapped there, theirs to unwrap.
 A buy and a sell both pay it, on every Quote Asset.
@@ -162,3 +162,4 @@ On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`, "a referred trade
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #21: the share's rule and the trade's referral moved behind the venue seam (`docs/features/venue-seam.md`); nothing a referrer or a trader sees changed.
 - 2026-12-10, #12: referrals on Meteora: DBC's own referral account, a fifth of Meteora's part of a curve trade's fee, stated from the chain.
+- 2026-12-17, #84: the curve fee on Meteora is 1.25%, so a referrer's part is 0.05% of a trade, where it was 0.04%.

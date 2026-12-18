@@ -76,7 +76,7 @@ The product's verdicts stand; a verdict about LaunchLab's own mechanics (GlobalC
 Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they win over a LaunchLab verdict):
 
 - The venue is DBC, graduating into DAMM v2, from Meteora's MIT SDKs; the launch shape is unchanged.
-- Traders pay 1.00% and 1.25% as before; Meteora keeps 20%, so the platform collects 0.80% and 1.00%; no opening fee.
+- Traders pay 1.25%, before and after Graduation, as on LaunchLab; Meteora keeps 20%, so the platform collects 1.00%; no opening fee.
 - The Creator Lock: standard coins only, in steps (5%, 10%, 20%; 7 or 30 days), a config each; none on taxed coins.
 - Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
 - Configs are lazy, never closed or changed; a stale target is a new config; anyone may launch on ours.

@@ -36,7 +36,7 @@ Which mints can be paired at all (DBC's rule for Token-2022 mints and Meteora's 
 
 Agent's calls of issue #10, made with the owner away, each the owner's to overrule:
 
-- A config's address is derived from the operations wallet's own key, the Quote Asset and the config's whole content, where DBC would take any new key. That is what makes creation safe to run twice, and it means a change to what a config is made with (a fee, the shape) gives a new address by itself.
+- A config's address is derived from the operations wallet's own key, the Quote Asset and the config's whole content, where DBC would take any new key. That is what makes creation safe to run twice, and it means a change to what a config is made with (a fee, the shape) gives a new address by itself, though not a new registry row (see "How to change it").
 - A coin is the platform's when its config is in the registry, never because a config names our wallet as its fee claimer: anyone can create such a config, with any curve, and its coins are not on the launch shape.
 - A config found on chain at the derived address, made by the same wallet through another database, is adopted after every field is checked (`readLaunchConfig`, the Quote Asset, the fee claimer, the leftover receiver).
 - Every one of the builder's twelve option sets is open at the registry's one gate (`configOptions`): the Creator Lock's steps since #13, the five tax steps since #14. A tax step's config is the same for a Reward Launch and a Stoke Launch, and which of the two a coin is stays the Launch's own record; a Stoke Launch launches on it since #15.
@@ -56,7 +56,7 @@ Agent's calls of issue #11, the same way:
 
 | Setting | Where it is set | Value today | Who may change it |
 |---|---|---|---|
-| What a config is made with (the launch shape, the fees, the lock's and the tax's steps) | `buildConfig` in `packages/chain/src/meteora/config.ts`; see `docs/features/meteora-launch-configs.md` | The launch shape; 1.00% on the curve, 1.25% after Graduation | The owner; it reaches configs made afterwards only |
+| What a config is made with (the launch shape, the fees, the lock's and the tax's steps) | `buildConfig` in `packages/chain/src/meteora/config.ts`; see `docs/features/meteora-launch-configs.md` | The launch shape; 1.25% on the curve and after Graduation | The owner; it reaches configs made afterwards only |
 | Which launch options a launch may ask for | `configOptions` in `apps/api/src/venues/meteora/configs.ts` | A standard coin, one with a Creator Lock step, or one with a tax step | The owner, by a deploy |
 | The length of a day of a Creator Lock's cliff | `configDay` in `apps/api/src/venues/meteora/configs.ts`, part of every `ConfigKey`; see `docs/features/creator-lock-meteora.md` | 86,400 | Only a test stack, by `CREATOR_LOCK_DAY_SECONDS` |
 | The registry's band: how far the target at the latest price may stand from an asset's offered target | `TARGET_BAND_BPS` in `apps/api/src/venues/meteora/quotes.ts` | 500 basis points, 5% either side | The owner, by a change to the constant; the next refresh and the next launch follow it |
@@ -115,7 +115,7 @@ For the same reason every config of the registry is one of the Indexer's followe
 - Change the band: `TARGET_BAND_BPS`. Narrower keeps a coin's target closer to the deployment's in SOL and makes a new config more often; wider the reverse. No config is closed by it, and nothing is paid until a launch asks.
 - Offer another Quote Asset, or stop offering one: `docs/features/quote-assets.md`. The registry takes any mint.
 - Change the Graduation Target in SOL: change `GRADUATION_TARGET_LAMPORTS`. SOL's offered target follows at the next refresh, and every other asset's once the new figure is outside its band, which any real change is.
-- Change a fee or the shape: change what `buildConfig` writes (`docs/features/meteora-launch-configs.md`). The derived address changes with it, so new launches get new configs and nothing collides with the old ones.
+- Change a fee or the shape: change what `buildConfig` writes (`docs/features/meteora-launch-configs.md`). The derived address changes with it, so a config made afterwards never collides with an old one. But the registry's key holds neither the fee nor the shape, so a pairing that already has a row keeps launching on its old config until its target moves (#90): settle that before changing either on a live chain.
 - Change the operations wallet: its configs are other configs. The old wallet stays the fee claimer of every config it made, for good, so its key must be kept for their claims.
 - Stop offering a config by hand: there is no switch. A config stops being offered when its asset's offered target moves, and anyone can still launch on it by calling DBC; such a coin is indexed as the platform's while the row is there.
 - Book something else beside a config's cost: `ensureConfig` writes the one entry; the Ledger's readers pick kinds by name, so a `launch_config` entry enters no total and no budget.
@@ -129,3 +129,4 @@ For the same reason every config of the registry is one of the Indexer's followe
 - 2026-12-10, issue #16: every config of the registry is followed by the Indexer's poll.
 - 2026-12-10, issue #14: the five tax steps are open, a config each on first use, for Reward Launches; a Stoke Launch waits for #15.
 - 2026-12-10, issue #11: every priced Quote Asset, one offered target per asset with a 5% band, a new config for the next launch once the price has left it, the cost on the Ledger (`launch_config`), and the operator's list (`GET /v1/operator/configs`). Migration `0044`.
+- 2026-12-17, issue #84: configs are made at a 1.25% curve fee. None existed on a live chain, so none was left behind; that a fee is not part of the registry's key was found then (#90).

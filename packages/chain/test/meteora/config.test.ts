@@ -16,7 +16,7 @@ import { METEORA } from "../../src/meteora/programs";
 import { decodeCurveConfig } from "../../src/meteora/state";
 import { REWARD_TAX_BPS } from "../../src/shape";
 import { SIMULATED_TARGETS } from "../fixtures/simulated";
-import { devnetTransaction, expectLanded, landedFor, landedKey, recordedConnection } from "./helpers";
+import { atSpikeCurveFee, devnetTransaction, expectLanded, landedFor, landedKey, recordedConnection, SPIKE_CURVE_FEE } from "./helpers";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const platform = new PublicKey("FAvoMQT2JXoeos64VUpJEHUG1yoJqfn6gsJgADZcDJ7W");
@@ -69,12 +69,12 @@ describe("a config for each launch option", () => {
     }
   }
 
-  it("carries the fees of ADR 0031: 1% flat on the curve, 1.25% on the graduated pool, nothing to the Creator on chain", () => {
-    expect(METEORA_FEES).toEqual({ curveBps: 100, graduatedPoolBps: 125, compoundingBps: 0, creatorTradingFeePercentage: 0 });
+  it("carries the fees of ADR 0031: 1.25% flat on the curve and on the graduated pool, nothing to the Creator on chain", () => {
+    expect(METEORA_FEES).toEqual({ curveBps: 125, graduatedPoolBps: 125, compoundingBps: 0, creatorTradingFeePercentage: 0 });
     for (const options of LAUNCH_OPTIONS) {
       const { params } = buildConfig({ target: 85_000_000_000n, ...options });
-      // 1% of DBC's fee denominator of 1e9, with no scheduler behind it.
-      expect(params.poolFees.baseFee.cliffFeeNumerator.toString()).toBe("10000000");
+      // 1.25% of DBC's fee denominator of 1e9, with no scheduler behind it.
+      expect(params.poolFees.baseFee.cliffFeeNumerator.toString()).toBe("12500000");
       expect(params.poolFees.baseFee.firstFactor).toBe(0);
       expect(params.poolFees.baseFee.secondFactor.isZero() && params.poolFees.baseFee.thirdFactor.isZero()).toBe(true);
       expect(params.poolFees.dynamicFee).toBeNull();
@@ -107,10 +107,11 @@ describe("a config for each launch option", () => {
     expect(v.cliffDurationFromMigrationTime.toNumber()).toBe(30 * 86_400);
   });
 
-  it("builds the instruction devnet took for the spike's two standard configs, account for account and byte for byte", () => {
+  it("builds the instruction devnet took for the spike's two standard configs, account for account and byte for byte but for the curve's fee", () => {
     for (const [name, target] of [["standard-config", 200_000_000n], ["standard-config-85", 85_000_000_000n]] as const) {
       const landed = landedFor(devnetTransaction(name), METEORA.dbc)[0]!;
-      const ix = createConfigIx(buildConfig({ target }), {
+      // The spike made its configs at 1.00% on the curve, before the owner's verdict of 1.25% (#84): the one difference.
+      const ix = createConfigIx(atSpikeCurveFee(buildConfig({ target })), {
         config: landedKey(landed, 0),
         feeClaimer: landedKey(landed, 1),
         leftoverReceiver: landedKey(landed, 2),
@@ -163,10 +164,20 @@ describe("reading a config on chain back", () => {
   };
   const connection = recordedConnection("config");
   const stored = async (address: string) => decodeCurveConfig((await connection.getAccountInfo(new PublicKey(address)))!.data);
+  /** One of the spike's configs at the curve fee ours carry, so a refusal below is for the field the test names and not for the fee. */
+  const atOurFee = async (address: string) => {
+    const config = await stored(address);
+    const cliffFeeNumerator = buildConfig({ target: 85_000_000_000n }).params.poolFees.baseFee.cliffFeeNumerator;
+    return { ...config, poolFees: { ...config.poolFees, baseFee: { ...config.poolFees.baseFee, cliffFeeNumerator } } };
+  };
 
-  it("knows the spike's two standard configs as ours", async () => {
-    expect(readLaunchConfig(await stored(SPIKE.standard))).toEqual({ target: 200_000_000n, options: {} });
-    expect(readLaunchConfig(await stored(SPIKE.standard85))).toEqual({ target: 85_000_000_000n, options: {} });
+  it("knows the spike's two standard configs as ours but for their curve fee: one made at 1.00% is none of ours", async () => {
+    for (const [address, target] of [[SPIKE.standard, 200_000_000n], [SPIKE.standard85, 85_000_000_000n]] as const) {
+      const config = await stored(address);
+      expect(config.poolFees.baseFee.cliffFeeNumerator.toString()).toBe(SPIKE_CURVE_FEE.toString());
+      expect(readLaunchConfig(config)).toBeNull();
+      expect(readLaunchConfig(await atOurFee(address))).toEqual({ target, options: {} });
+    }
   });
 
   it("does not take a config with an opening fee for one of ours (ADR 0031: no fee scheduler)", async () => {
@@ -176,13 +187,14 @@ describe("reading a config on chain back", () => {
   });
 
   it("does not take a config whose lock came out of the pool's coins for one of ours", async () => {
-    const config = await stored(SPIKE.lockedOutOfThePool);
+    const config = await atOurFee(SPIKE.lockedOutOfThePool);
     expect(config.lockedVestingConfig.cliffUnlockAmount.toString()).toBe("99999999999999999");
     expect(readLaunchConfig(config)).toBeNull();
   });
 
   it("does not take a config that differs from ours in one field for one of ours", async () => {
-    const ours = await stored(SPIKE.standard85);
+    const ours = await atOurFee(SPIKE.standard85);
+    expect(readLaunchConfig(ours)).not.toBeNull();
     expect(readLaunchConfig({ ...ours, migratedPoolFeeBps: 25 })).toBeNull();
     expect(readLaunchConfig({ ...ours, creatorTradingFeePercentage: 50 })).toBeNull();
     expect(readLaunchConfig({ ...ours, partnerPermanentLockedLiquidityPercentage: 50, partnerLiquidityPercentage: 50 })).toBeNull();

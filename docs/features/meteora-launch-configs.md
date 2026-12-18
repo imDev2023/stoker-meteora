@@ -19,16 +19,16 @@ A Reward Launch and a Stoke Launch share the tax steps; which of the two a coin 
 
 ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`, owner, 2026-12-09) for the venue, the fees, the Creator Lock's steps and the taxed coin's Compounding pool.
 ADR 0005 for the launch shape and ADR 0023 for the Creator Lock coming out of the curve's sale, never out of the pool's share.
-The owner's decisions: traders pay 1.00% on the curve and 1.25% after Graduation; no opening fee, so no fee scheduler; no Creator Lock on a taxed coin.
+The owner's decisions: traders pay 1.25%, on the curve and after Graduation (2026-12-17, #84); no opening fee, so no fee scheduler; no Creator Lock on a taxed coin.
 Agent calls, the owner's to overrule: the lock's steps (ADR 0031), that a tax step outside 1% to 5% is refused by the builder, and that `readLaunchConfig` takes a config for ours only when every field that decides a coin's launch, trades and Graduation equals what `buildConfig` writes (issue #9).
 
 One finding of issue #9 that the spike's own devnet config does not show: the spike took its Creator Lock out of the pool's coins (the pool kept 10.69% of the supply), which is not what ADR 0023 says.
-The builder takes the lock out of the sale, and devnet's deployed program accepts that too: all 36 configs (the twelve options at three targets) were simulated against it on 2026-12-10 with nothing sent, and it stored exactly what the solver computed (`packages/chain/test/fixtures/devnet-simulated/configs.json`).
+The builder takes the lock out of the sale, and devnet's deployed program accepts that too: all 36 configs (the twelve options at three targets) were simulated against it with nothing sent, on 2026-12-10 and again on 2026-12-17 at the 1.25% curve fee, and it stored exactly what the solver computed (`packages/chain/test/fixtures/devnet-simulated/configs.json`).
 
 ## Settings
 
 - The launch shape: `LAUNCH_SHAPE` in `packages/chain/src/shape.ts` (supply 10^18 raw units, sale 793.1 x 10^15, 6 decimals), shared with the LaunchLab code until it leaves.
-- The fees: `METEORA_FEES` in `packages/chain/src/meteora/config.ts`: `curveBps` 100, `graduatedPoolBps` 125, `compoundingBps` 0, `creatorTradingFeePercentage` 0.
+- The fees: `METEORA_FEES` in `packages/chain/src/meteora/config.ts`: `curveBps` 125, `graduatedPoolBps` 125, `compoundingBps` 0, `creatorTradingFeePercentage` 0.
   This constant is read when a config is created and nowhere else; every fee shown to a visitor is read back from a config on chain.
 - The Creator Lock's steps: `CREATOR_LOCK_STEPS` in `packages/chain/src/meteora/config.ts`: shares of 500, 1,000 and 2,000 basis points, cliffs of 7 and 30 days.
 - The length of a day of a lock's cliff: `LOCK_DAY_SECONDS` in the same file, 86,400, unless a caller passes `lockDaySeconds` to `buildConfig` and `readLaunchConfig`, which the API does where its `CREATOR_LOCK_DAY_SECONDS` is set; only a test stack sets it, and mainnet refuses it.
@@ -51,13 +51,14 @@ Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`do
 - `packages/chain/test/meteora/shape.test.ts`: the solver gives what devnet stored for the spike's configs at 0.2 and 85 SOL, standard, locked and taxed; a Creator Lock leaves the pool's coins and the Graduation price untouched; only a few raw units are ever left over.
 - `packages/chain/test/meteora/creatorLock.test.ts`: a config's lock read back for every step, and a shorter day shortening the cliff and nothing else of the config.
 - `tests/backend/src/meteora-lock.test.ts`: every lock step's config created by the API on the local chain, launched on and graduated, the escrow holding the step's coins.
-- `packages/chain/test/meteora/config.test.ts`: every launch option at three targets passes the SDK's `validateConfigParameters`, was accepted by devnet's program in simulation, stored what the solver computed and reads back as the options it was built from; a tax with a Creator Lock and a tax without Compounding are refused by name; the fee figures; the instruction equals the one devnet took for the spike's two standard configs, byte for byte; a config with an opening fee, or one field off, is not taken for ours.
+- `packages/chain/test/meteora/config.test.ts`: every launch option at three targets passes the SDK's `validateConfigParameters`, was accepted by devnet's program in simulation, stored what the solver computed and reads back as the options it was built from; a tax with a Creator Lock and a tax without Compounding are refused by name; the fee figures; the instruction equals the one devnet took for the spike's two standard configs, byte for byte but for the curve fee, which the spike set at 1.00%; a config with an opening fee, or one field off, is not taken for ours.
 - `tests/backend/src/meteora-tracer.test.ts`: a standard config created by the API on the local chain and launched on, reading back as the options it was built from; and a taxed config created and launched on straight from the builder.
 - `tests/backend/src/meteora-reward.test.ts`: each tax step's config created by the API and launched on, reading back as the step, with the tax's two authorities as the mint has them.
 
 ## How to change it
 
-- A fee: change `METEORA_FEES`, and the test "carries the fees of ADR 0031".
+- A fee: change `METEORA_FEES`, and the test "carries the fees of ADR 0031"; `docs/features/fee-model.md` lists the rest.
+  Rerun `packages/chain/test/fixtures/simulate-configs.ts`, whose recorded answers the tests read back against today's constant.
   New configs carry the new fee; every config already on chain keeps its own for good, and so does every coin launched on it.
   `readLaunchConfig` compares against today's constant, so a registry must keep knowing the configs it made at the old fee (by address), or the old figure must be accepted there on purpose.
 - A Creator Lock step: add it to `CREATOR_LOCK_STEPS`; `LAUNCH_OPTIONS` and the tests follow, and each new step is a new config per Quote Asset.
@@ -74,3 +75,4 @@ Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`do
 - 2026-12-10, issue #10: the config registry calls it; a standard config is made on first use through the API.
 - 2026-12-10, issue #13: the lock steps' configs are made through the API; the length of a lock's day is an argument of the builder and the reader.
 - 2026-12-10, issue #14: the tax steps' configs are made through the API, for Reward Launches.
+- 2026-12-17, issue #84: the curve fee is 1.25%, and devnet's answers are recorded again at it.

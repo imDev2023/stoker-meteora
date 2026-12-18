@@ -134,13 +134,19 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-/** A transaction that never was, as a job wrote it down before a send that never reached the chain: a signature nothing has, long past its last block. */
-export function neverLanded() {
-  let n = BigInt(`0x${Buffer.from(crypto.getRandomValues(new Uint8Array(64))).toString("hex")}`);
-  let signature = "";
-  for (; n > 0n; n /= 58n) signature = BASE58[Number(n % 58n)] + signature;
-  return { signature, lastValidBlockHeight: 1 };
+/**
+ * A signature no transaction has: 64 bytes of chance, in base58 as the chain writes one, where each leading zero byte
+ * is a "1" of its own. Dropping those makes one signature in 256 a byte short, which a node refuses as invalid.
+ */
+export function unknownSignature() {
+  const bytes = crypto.getRandomValues(new Uint8Array(64));
+  let out = "";
+  for (let n = BigInt(`0x${Buffer.from(bytes).toString("hex")}`); n > 0n; n /= 58n) out = BASE58[Number(n % 58n)] + out;
+  return "1".repeat(bytes.findIndex((b) => b !== 0)) + out;
 }
+
+/** A transaction that never was, as a job wrote it down before a send that never reached the chain: a signature nothing has, long past its last block. */
+export const neverLanded = () => ({ signature: unknownSignature(), lastValidBlockHeight: 1 });
 
 /** A transaction that landed and failed on the chain: a transfer of more SOL than its fresh payer holds, sent without a preflight. */
 export async function failedOnChain() {

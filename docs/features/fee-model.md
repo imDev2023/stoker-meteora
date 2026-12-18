@@ -27,22 +27,24 @@ A chain that cannot be read is listed with `figures: null` and the page shows it
 ### On Meteora (ADR 0031, #12)
 
 A coin on Meteora pays one fee on its curve, the flat rate its DBC config carries, taken in the Quote Asset inside the trade.
-The configs are built with 1.00% today, and DBC divides it itself: a fifth is Meteora's and four fifths are the platform's, which is the Platform Fee there, 0.80% of the trade.
+The configs are built with 1.25% (the owner's verdict of 2026-12-17, #84), and DBC divides it itself: a fifth is Meteora's, 0.25% of the trade, and four fifths are the platform's, which is the Platform Fee there, 1.00% of the trade.
+So a trader pays 1.25%, before and after Graduation, as on LaunchLab, and the platform collects 1.00% on both.
 Nothing is paid to the Creator on chain: the config's `creator_trading_fee_percentage` is 0, as LaunchLab's Creator Fee is.
 After Graduation the coin trades in a DAMM v2 pool whose fee is the config's too, 1.25%, a fifth of it Meteora's.
 The rest, 1.00% of the trade, is what the pool's positions can claim, and the pool's whole liquidity is one locked position the platform holds, so the platform collects it.
 There is no second stream after Graduation: what LaunchLab splits into a pool creator fee and a Fee Key's LP fees is one claim here.
 Meteora keeps three more things, none of them a trade's fee: 0.2% of the liquidity a Graduation moves into the pool (both sides), a fifth of what a curve raised above its Graduation Target (a raw unit of rounding on our configs), and on a taxed coin the tax rate's share of the raise, because the coins sent to the pool pay the coin's own tax and the Quote Asset left unpaired stays with the program.
 A referred curve trade pays its referrer out of Meteora's part, never on top (see [Referrals](referrals.md)).
-`GET /v1/platform` states all of it twice: under the contract's oldest names, which each venue fills with its own figures (`platformFeeBps` 80, `raydiumFee.curveBps` 20, `poolCreatorFeeBps` 100, `raydiumFee.poolBps` 25 on Meteora), and as `feeModel`, in words no venue owns: what a trader pays, the venue's part and the platform's for the curve and for the pool, the referral and who gives it up, and what the venue keeps beside its part of each trade.
+`GET /v1/platform` states all of it twice: under the contract's oldest names, which each venue fills with its own figures (`platformFeeBps` 100, `raydiumFee.curveBps` 25, `poolCreatorFeeBps` 100, `raydiumFee.poolBps` 25 on Meteora), and as `feeModel`, in words no venue owns: what a trader pays, the venue's part and the platform's for the curve and for the pool, the referral and who gives it up, and what the venue keeps beside its part of each trade.
 The figures are those of the venue new coins launch on (`LAUNCH_VENUE`); a coin that launched on the other venue keeps that venue's fees, and its own trade quotes state them.
 The Fees page draws a Meteora deployment's rows from `feeModel` alone (#18): the Platform Fee on the curve with what a trader pays in all, the on-chain Creator Fee of nothing, Meteora's curve fee as its share of the fee, the referral Meteora pays out of its own part, the Platform Fee in the pool and Meteora's pool fee, each taken in the Quote Asset on a buy and on a sell, and a row for what Meteora keeps at a Graduation.
 The rows a trade pays are one function for each venue (`meteoraFees` and `launchlabFees`, chosen by `VENUE_FEES` in `apps/web/src/app/(terminal)/fees/page.tsx`), with the lines of the Creator Ladder and of the platform's share that name a venue's own fees; everything else on the page is shared.
 On Meteora the page says a coin keeps the fees of the launch config it launched on for good and a change applies to the coins launched after it, where on LaunchLab the admin changes every live curve at once.
 The Reward Liquidity's steps are read from their own list (`REWARD_LIQUIDITY_SHARES`), the Burn's and the Flywheel's rows follow the operator's budget destination (`destinations` on `GET /v1/burns`), and "every hour" and "at least a day ahead" come from the deployment's clocks (`schedule` on `GET /v1/platform`, [The site on Meteora](site-on-meteora.md)).
 
-Open for the owner (asked on #12 and on the map): a curve trade on LaunchLab costs a trader 1.25%, not the 1.00% ADR 0031 names as "the same".
-The configs keep the 1.00% that ADR 0031's figures give until the owner says which was meant; nothing in this record's code depends on the figure, which is one constant (see "How to change it").
+ADR 0031 first gave 1.00% for the curve, and the configs were built at it until #84; a dated note under its status says which figure holds.
+No config had been made on a live chain by then, so nothing was migrated.
+One made at the old figure would have needed a new config beside it, since a config is never changed, and the coins launched on it would have kept its 1.00% for good.
 
 ## The rule it follows
 
@@ -90,7 +92,7 @@ On Meteora:
 
 | Setting | Home | Value today | Who changes it |
 | --- | --- | --- | --- |
-| A trader's fee on the curve | `METEORA_FEES.curveBps` in `packages/chain/src/meteora/config.ts`, written into every config `buildConfig` makes; read back from the config's account (`poolFees.baseFee.cliffFeeNumerator`) | `100` (1.00%) | A code change; a new config for every pairing follows by itself, and coins already launched keep the fee of their config for good |
+| A trader's fee on the curve | `METEORA_FEES.curveBps` in `packages/chain/src/meteora/config.ts`, written into every config `buildConfig` makes; read back from the config's account (`poolFees.baseFee.cliffFeeNumerator`) | `125` (1.25%) | A code change, for configs made after it (see "How to change it"); coins already launched keep the fee of their config for good |
 | A trader's fee after Graduation | `METEORA_FEES.graduatedPoolBps` in the same file, the config's `migratedPoolFeeBps` | `125` (1.25%) | The same |
 | The Creator Fee on chain | `METEORA_FEES.creatorTradingFeePercentage` in the same file | `0` | The same; ADR 0009 says it stays 0 |
 | Meteora's shares | `METEORA_SHARES` in `packages/chain/src/meteora/fees.ts`, from the constants the DBC SDK carries (`PROTOCOL_FEE_PERCENT`, `HOST_FEE_PERCENT`, `PROTOCOL_LIQUIDITY_MIGRATION_FEE_BPS`, `PARTNER_AND_CREATOR_SURPLUS_SHARE`); a graduated pool's own share is in its account (`poolFees.protocolFeePercent`) | A fifth of every fee, a fifth of that to a referrer, 0.2% of the graduated liquidity, a fifth of a surplus | Meteora, by a program upgrade; an SDK update then carries the new figure |
@@ -144,6 +146,7 @@ On Meteora (#12):
 - The Swap page's fee actually charged by Jupiter's widget: not tested (the UI test only expects the literal "0.5% of every swap").
 
 On Meteora (#12), `tests/backend/src/meteora-fees.test.ts`, "the fee model the read API states for Meteora": `feeModel` and the oldest names equal the figures of the config account on the chain and the SDK's constants, the parts add up to what a trader pays, and the First Buy's own event shows the program took exactly that fee with a fifth of it Meteora's.
+The same file's "charges a trader 1.25% of a curve buy, as on LaunchLab, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)" reads both from the curve's own account after a buy: what stayed out of the reserve, and what the fee claimer can claim.
 The same file's Graduation test holds a pool trade's two parts to the quote and the pool account's `protocolFeePercent` to the stated share, and its surplus test holds the platform's part of a surplus to the SDK's own figure.
 `tests/backend/src/meteora-tracer.test.ts` holds a curve trade's and a pool trade's fee to the quote, to the lamport.
 Not tested: the 0.2% of the graduated liquidity and the taxed coin's share of the raise are stated from the SDK's constant and the spike's devnet measurement (`spike/meteora-dbc-devnet/README.md`), and no test reads them back from a Graduation; #14 graduates the first taxed coin through the API.
@@ -183,9 +186,10 @@ The Fees page's rows on a Meteora deployment are held by the UI test above since
 On Meteora:
 
 - The curve's or the pool's fee: change `METEORA_FEES` in `packages/chain/src/meteora/config.ts` and nothing else.
-  A config's address is derived from its content, so every pairing gets a new config on its next launch and the old ones stay on chain; a coin already launched keeps its config's fee for good, and nothing can change it.
-  No test names the rate: the Meteora files read it from the config or from `GET /v1/platform`, except `tests/backend/src/meteora-tracer.test.ts`, which states 80, 20, 100 and 25 once each and must be edited with it.
-  This is the whole of the change the owner's open question on #12 may ask for (1.25% on the curve in place of 1.00%).
+  It reaches the configs made after it: a config on chain is never changed, so a coin already launched keeps its config's fee for good.
+  A pairing that already has a config in the database does not get a new one by itself: the registry's key holds the Quote Asset, the options and the target and not the fee, so the next launch would go on the old config (#90, to be settled before a fee is ever changed on a live chain).
+  The tests that name the rate, and change with it: `tests/backend/src/meteora-tracer.test.ts` (the venue's and the platform's part, and a sell's whole fee), `tests/backend/src/meteora-fees.test.ts`, "charges a trader 1.25% of a curve buy, as on LaunchLab, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)", and `packages/chain/test/meteora/config.test.ts`; every other Meteora file reads it from the config or from `GET /v1/platform`.
+  Then run `packages/chain/test/fixtures/simulate-configs.ts` again, so the recorded answers of devnet's program are for the new configs, and shoot the UI baselines again: `/fees` shows the figure, and every price, chart and position after a trade moves with it.
 - Meteora's own shares cannot be changed by us; if Meteora changes one, the SDK update that carries it changes `METEORA_SHARES`, and the fee tests fail until the figures agree with what the programs pay.
 - A reader of the API should take `feeModel`; the site's Meteora rows read nothing else since #18, and the oldest names stay for its LaunchLab rows until LaunchLab leaves (#19).
 
@@ -210,7 +214,7 @@ On Meteora:
 
 This record changed none of them, and each is named on issue #23 of this repository.
 
-- ADR 0031 says "A trader pays 1.00% on the curve and 1.25% after Graduation, as on stoker"; in this code a curve trade pays 1.25% in all (Raydium's 0.25% beside the 1.00% Platform Fee), so 1.00% is what the platform collects on the curve, not what the trader pays.
+- ADR 0031's "Fees" says "A trader pays 1.00% on the curve and 1.25% after Graduation, as on stoker", where a curve trade on stoker pays 1.25% in all; the owner settled it at 1.25% on 2026-12-17, the configs carry that since #84, and a dated note under the ADR's status says so.
 - `docs/adr/0027-evm-fees.md` says "On Solana a trader pays 1.00% before Graduation and 1.25% after"; the code and `tests/backend/src/trade.test.ts`, "charges exactly the fees shown before signing: 0.25% to Raydium, and the Platform Fee and Creator Fee the chain has" (`toBe(125)`), make it 1.25% on the curve too (1.00% is the Platform Fee alone), as ADR 0009 says.
 - `docs/adr/0009-creator-earnings-off-chain.md` (Consequences) says the pool figure is "0.125% on the local chain, 0.5% on mainnet", and a dated note under its status (2026-12-10, issue #53 of this repository) corrects it: the local chain has carried the 1% config since 2026-10-25, and the exact figure with it is 0.475%.
 - `docs/agents/traps/api-jobs.md`, under "The Ledger, the fees and the Burn", the bullet that starts "What a Creator earns after Graduation", said `creatorForward.poolBps` "is half the creator fee of the CPMM config"; corrected on 2026-12-10 (issue #53 of this repository), it says what the code does, which takes half of the fee less Raydium's share (`poolBps` of `creatorForward` in the `/v1/platform` route of `apps/api/src/index.ts`).
@@ -238,3 +242,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10, #21: the fees are read from the chain through the venue (`docs/features/venue-seam.md`) and the API's rate conversions live in one file; every figure is unchanged.
 - 2026-12-10, #12: the fee model on Meteora: the venue's figures under the oldest names, `feeModel` on `GET /v1/platform` with Meteora's shares, six more stored figures, and a test that holds them to the config and to what the programs took.
 - 2026-12-17, #18: the Fees page's rows by venue from `feeModel`, with Meteora's part of each fee, the referral it pays itself and what it keeps at a Graduation; `/risk`, `/terms` and `/api` state no rate; `poolBpsAt` reads `creatorForward` alone.
+- 2026-12-17, #84: the curve fee on Meteora is 1.25%, the owner's verdict: a trader pays what they pay on LaunchLab and the platform collects 1.00%; devnet's program was asked again about all 36 configs (simulated, nothing sent) and takes them.
