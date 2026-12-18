@@ -118,5 +118,9 @@ The text is the original's, one sentence a line.
 - A trade's quote on the panel always holds a percentage, the price's move ("+64.0%"), so "the quote shows no rate" is asserted by the fee rows' names, never by the absence of a percent sign.
 - Fee figures a flow writes out are the venue's: a curve trade pays 1.25% on both venues since #84, but on Meteora a pool trade pays every fee in the Quote Asset and a referred trade pays the trader nothing more, so a figure copied from a LaunchLab run can be wrong.
   Read the rates from `feeModel` on `GET /v1/platform`, or the amounts from the prepared trade.
+- A filtered run with `--update-snapshots` can write a wrong baseline: it reaches the launch form within the seeded coins' 45 seconds of Copy Protection, so `launch-filled-stock.png` came out with the name "Taken" where the whole run has it "Free" (#84).
+  Look at each file it wrote, put back what the change does not explain, and let the whole, plain run decide.
+- By the landing's specs the flows have graduated every coin the landing shows, so a test that needs a live coin there belongs in `visual.spec.ts`, on the seeded board (#84).
+- `{x}%` in JSX is two pieces of text and `` {`${x}%`} `` is one, and a browser may place the words after them a fraction of a pixel apart: a refactor that merges the two moves baselines for nothing (#84).
 - To look at pages or run one spec without the two minutes of a stack's start, keep a stack up from a throwaway script outside the repository that calls `startStack({ web: true, launchVenue: "meteora", ... })`, writes its `env` to a file and waits for a stop file, and run Playwright through a throwaway config in `tests/ui` that reads that file into `LAUNCHPAD_STACK` and drops `globalSetup` (`--output` elsewhere, never committed).
   Such a stack is not a suite, but it is a chain, an API and a `next dev`: stop it before a real run.

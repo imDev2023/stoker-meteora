@@ -8,7 +8,6 @@
 // graduates the coin and when an account is read again. A trade that reaches the programs through a router, and a
 // version 1 transaction, cannot be made on the local chain: `packages/chain/test/meteora/decode.test.ts` holds the
 // decoder to mainnet's own.
-import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionMessage, VersionedTransaction, type TransactionInstruction,
@@ -26,7 +25,7 @@ import {
   SOL, coinsOf, confirmOutcome, connection, deliverWebhook, env, fundedWallet, getLaunch, listLaunches, networkFee, prepare, quote, rawTransaction, solOf,
   tokenBalance, trades, uniqueTag,
 } from "./client";
-import { startMeteoraApi, type MeteoraApi } from "./meteora";
+import { startMeteoraApi, unknownSignature, type MeteoraApi } from "./meteora";
 
 const WSOL = WSOL_MINT.toBase58();
 const big = (v: { toString(): string }) => BigInt(v.toString());
@@ -73,15 +72,6 @@ async function send(payer: Keypair, instructions: TransactionInstruction[], sign
 
 const units = (n: number) => ComputeBudgetProgram.setComputeUnitLimit({ units: n });
 
-/** A signature no transaction has: 64 bytes of chance, in base58 as the chain writes one. */
-function unknownSignature() {
-  const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const bytes = randomBytes(64);
-  let n = BigInt(`0x${bytes.toString("hex")}`);
-  let out = "";
-  for (; n > 0n; n /= 58n) out = ALPHABET[Number(n % 58n)] + out;
-  return "1".repeat(bytes.findIndex((b) => b !== 0)) + out;
-}
 const versionOf = async (signature: string) => ((await rawTransaction(signature)) as RawTransaction & { version: Version | 1 }).version;
 
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" });
