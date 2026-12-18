@@ -4,8 +4,7 @@
 node_modules/
 .DS_Store
 
-# Large research artefacts (program binaries, raw dumps)
-research/onchain/programs/*.so
+# Large research dumps
 research/**/*.gz
 .firecrawl/
 

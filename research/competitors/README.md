@@ -1,7 +1,7 @@
 # Launchpad competitors
 
 Snapshot taken 2026-09-26.
-Sources: DefiLlama fees API (`llama_revenue.json`, `llama_fees.json`), and a full scan of every Raydium LaunchLab pool on mainnet via Helius (`launchlab_platforms.py`, `launchlab_platforms.json`, `launchlab_quote_mix.json`).
+Sources: DefiLlama fees API (`llama_revenue.json`, `llama_fees.json`), and a full scan of every Raydium LaunchLab pool on mainnet via Helius, whose script and data are in `imDev2023/stoker` under `research/competitors/` (they left this repository with LaunchLab, #19).
 
 ## Revenue across all launchpads (DefiLlama, 179 tracked)
 

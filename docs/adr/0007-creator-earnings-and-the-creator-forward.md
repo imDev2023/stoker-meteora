@@ -11,7 +11,7 @@ A trader still pays 1.25% on the curve, the same as at StonkFun.
 
 On the curve the PlatformConfig sets `fee_rate` 7500 and `creator_fee_rate` 2500 (LaunchLab's 1e6 denominator): 0.25% to Raydium, 0.75% Platform Fee, 0.25% Creator Fee.
 The Creator Fee is paid by the chain into the Creator's vault and claimed by the Creator, exactly as before.
-StonkFun's on-chain split is 1.00% to the platform and 0% to the creator (`research/onchain/README.md`), so our Creators keep a share nobody can withhold.
+StonkFun's on-chain split is 1.00% to the platform and 0% to the creator (`research/onchain/README.md` in `imDev2023/stoker`), so our Creators keep a share nobody can withhold.
 
 After Graduation nothing changes on-chain from ADR 0001: the platform is every pool's creator (`platform_cp_creator`), collects the pool's creator fee (1% with the CPMM config the runbook picks) and holds every Fee Key.
 Each pool's fee owner is fixed at migration, so this cannot be changed later for a coin that has graduated.

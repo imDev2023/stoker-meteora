@@ -14,7 +14,7 @@ The failures are the ones a Reward Round's payout is set aside for (ADR 0006's n
 Whether the Creator is told, and where, is not decided.
 
 ADR 0007 split the curve's 1.00% between a 0.75% Platform Fee and a 0.25% on-chain Creator Fee, and topped the Creator up to about 0.5% by forwarding a match of that fee out of the Platform Fee; after Graduation it forwarded half of the pool creator fee.
-StonkFun sets `fee_rate` 10000 and `creator_fee_rate` 0 and pays its creators about 0.5% off-chain (`research/onchain/README.md`).
+StonkFun sets `fee_rate` 10000 and `creator_fee_rate` 0 and pays its creators about 0.5% off-chain (`research/onchain/README.md` in `imDev2023/stoker`).
 The owner's reasoning: StonkFun chose that split with its numbers in front of it, there must be a reason, and matching it keeps the two platforms comparable trade for trade.
 A trader still pays 1.25% on the curve, the same as at StonkFun.
 
