@@ -22,9 +22,9 @@ const solStandard = (cfg: Config) => ({ quoteMint: WSOL_MINT, target: BigInt(cfg
  * The fees as the chain has them: what the platform collects of a curve trade and of a graduated pool's trade, and
  * Meteora's own part of each, which a trader pays on top, under the contract's oldest names. They are read from the
  * config the next standard coin paired with SOL launches on (`nextConfig`), once it exists; until a launch makes it, the
- * first one ever or the first since a fee changed, from what it will be made with, which is the same figures. Meteora's shares are DBC's own constants, as its SDK carries
- * them (`METEORA_SHARES`): no account holds them, and `tests/backend/src/meteora-fees.test.ts` holds each to what the
- * programs really pay.
+ * first one ever or the first since a fee changed, from what it will be made with, which is the same figures. Meteora's
+ * shares are DBC's own constants, as its SDK carries them (`METEORA_SHARES`): no account holds them, and
+ * `tests/backend/src/meteora-fees.test.ts` holds each to what the programs really pay.
  */
 export async function platformFees({ cfg, connection }: VenueContext, operations: Keypair): Promise<PlatformFees> {
   const next = nextConfig(operations, solStandard(cfg));
@@ -61,7 +61,8 @@ export function prepareFeeChange(): Promise<never> {
 
 /**
  * What a referred curve trade pays its referrer, whatever the Quote Asset: DBC's own share of the fee the configs new
- * launches use carry (what `nextConfig` is made with, whoever's wallet makes it), out of Meteora's part (`market.ts`). A coin on an older config is quoted its own config's figure.
+ * launches use carry (what `nextConfig` is made with, whoever's wallet makes it), out of Meteora's part (`market.ts`). A
+ * coin on an older config is quoted its own config's figure.
  */
 export const referralShare = (cfg: Config) => ({
   allowed: true,
