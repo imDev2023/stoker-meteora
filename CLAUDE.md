@@ -113,7 +113,7 @@ Rewards and budgets:
 
 Platform, keys and policy:
 
-- The keys (owner, 2026-10-06): four file keypairs whose addresses start with `Stoke`; launches are open to anyone; the Platform Token uses the chosen-mint-key path (#75).
+- The keys (owner, 2026-10-06): three file keypairs (operations, treasury, the Platform Token's mint) whose addresses start with `Stoke`; launches are open to anyone; the Platform Token uses the chosen-mint-key path (#75).
 - The region gate (ADR 0014): nothing is withheld upfront; a feature leaves one country only by an operator's row, on request.
 - The disclaimer: US, UK, Canada, Switzerland, sanctioned countries (`EXCLUDED_REGIONS`); the welcome blocks nothing.
 - Chart marks (ADR 0018, #160): the trade marks are live; the mentions stay built but off.

@@ -1,6 +1,8 @@
 # Price-banded curve rules, managed by the hot operations wallet
 
 Status: accepted by the owner on 2026-10-04 (#23), after the devnet rehearsal ran on it; amended 2026-10-24 (owner): a band moves at 5% of drift, not 2.5%; amended 2026-11-07 (#166, owner's ask of 2026-11-02): the shape the rules pin is 1T coins.
+Superseded by ADR 0031 on 2026-12-09: there are no curve rules, and a launch config pins the shape and an exact Graduation Target.
+What lives on is the launch shape (1 trillion coins, 79.31% sold, `LAUNCH_SHAPE` in `packages/chain/src/shape.ts`), and the 5% of drift, past which a Quote Asset's offered Graduation Target moves and the next launch makes a new config (`docs/features/config-registry.md`).
 
 A Graduation Target is fixed at launch as 85 SOL-equivalent in the Quote Asset's raw units, so for anything but SOL it depends on a price the chain cannot see.
 LaunchLab curve rules compare launch parameters with constants, so an exact on-chain pin of `TotalFundRaisingB` only works for SOL.

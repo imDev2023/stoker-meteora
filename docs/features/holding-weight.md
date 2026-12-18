@@ -1,7 +1,7 @@
 # Holding Weight (Diamond Hands)
 
 - In one line: In a Reward Round a coin kept longer counts for more, coin by coin; holders see the rule as Diamond Hands.
-- Venue: None of its own: it reads balances from the chain, for coins launched on LaunchLab
+- Venue: Any: it reads the balances of a coin's accounts from the chain, so it names no venue
 
 Holders see the rule under the name Diamond Hands; the term in the rules, the API, the code and `CONTEXT.md` is Holding Weight.
 
@@ -39,7 +39,7 @@ Holders see the rule under the name Diamond Hands; the term in the rules, the AP
 - ADR 0022, accepted by the owner on 2026-11-12 (stoker#199) with seven answers: each coin's own age; 1.5 times from 7 days and twice from 30; a sell takes the newest coins first; coins moved between wallets arrive as new; every round is weighed; the treasury counts once; holders see "Diamond Hands".
 - It amends ADR 0006 (payouts are no longer plainly pro rata) and ADR 0011 (Holder Dividends follow the same rule).
 - Three calls the session made, the owner's to overrule: balances are looked at once a day and not at every run; a wallet under the minimum holding keeps its coins' ages; a version carries at most six steps and none above five times.
-- `docs/runbooks/mainnet.md`, section 18: the operator's announcement that puts the first weights in force.
+- `docs/runbooks/mainnet.md`, under "18. The Holding Weight (operator)": the operator's announcement that puts the first weights in force.
 
 ## Settings
 
@@ -86,7 +86,7 @@ Its interface is `reconcileLots`, `lotWeightBps`, `weightedHolding` and `roundPa
   - "pays a Reward Launch's tax by Weighted Holding: a long holder more per coin than a new one, the treasury once, each payout from the round's own page";
   - "weighs a coin's Creator Earnings round the same way, counting coins bought since the last check once and taking coins sold since off the newest lot";
   - "is plainly pro rata again, to the unit, whatever the lots say", under a version without steps.
-- `tests/backend/src/creator-lock.test.ts`: LaunchLab's vault is left out of the Holding Check.
+- The curve's vault and a Creator Lock's escrow left out of the Holding Check, as `walletBalances` leaves out every program's account: not tested by name.
 - `tests/backend/src/liquidity-launch.test.ts`: a Stoke Launch is never checked.
 - `tests/backend/src/evm-rewards.test.ts`: an EVM chain's checks and weighed rounds, where the stack has a fork.
 - `tests/ui/src/rewardsWeight.spec.ts`: the Rewards page says nothing until a version with steps is announced, then shows the steps and what a holder must know; a holder's own lots on a coin's card; a round's page with each payout's weight.
@@ -102,9 +102,9 @@ Its interface is `reconcileLots`, `lotWeightBps`, `weightedHolding` and `roundPa
   The empty list ends the rule, so a later change of the minimum or the threshold must repeat the steps.
   Lots are never merged, so a version may add a longer step and find the ages it needs.
 - Allow heavier, more or longer steps: the three limits in `packages/contract/src/rewards.ts`.
-  `docs/runbooks/mainnet.md` (section 18) and ADR 0022 state the limits in words and need the same edit.
+  `docs/runbooks/mainnet.md` (under "18. The Holding Weight (operator)") and ADR 0022 state the limits in words and need the same edit.
 - Check more coins a run: `HOLDING_CHECKS_PER_RUN`; each check is one read of every account of a coin.
-  The 25 is written again as `CHECKS_PER_RUN` in `apps/api/src/chains/evm/holdings.ts` ("as on Solana"), and in words in `docs/runbooks/mainnet.md` (section 18) and ADR 0022.
+  The 25 is written again as `CHECKS_PER_RUN` in `apps/api/src/chains/evm/holdings.ts` ("as on Solana"), and in words in `docs/runbooks/mainnet.md` (under "18. The Holding Weight (operator)") and ADR 0022.
 - Check more often than daily (the session's call): the day's length is the unit of `afterDays` as well as the check's period, so a shorter day changes what every step means.
   The two would have to be split first, in `holdingDay` and `lotWeightBps`.
 - Leave the treasury out of the flat rule, or add a second flat wallet: `flatWallet` in `snapshotRound` takes one address; the holdings read repeats the rule (`flat` in `apps/api/src/routes/rewards.ts`), a second copy of "the treasury counts once" that must change with it; and an EVM chain's round passes none (`apps/api/src/chains/evm/rounds.ts`).
@@ -121,5 +121,4 @@ Its interface is `reconcileLots`, `lotWeightBps`, `weightedHolding` and `roundPa
 - 2026-11-12, PR stoker#202: the Holding Check, Holding Lots, the weighed snapshot for both sources of round, the holdings read, and Diamond Hands on the site; migration `0029` (stoker#199, ADR 0022).
 - 2026-11-16, PR stoker#219: a Stoke Launch is never checked (stoker#215).
 - 2026-11-29, PR stoker#301: an EVM chain's checks write the same lots through `writeLotChanges` (stoker#255).
-- 2026-12-10, #24: this record, as the product stands; the rule reads balances from the chain and is not LaunchLab's.
 - 2026-12-10, #52: tests for the bound of 25 Holding Checks a run and their order, and for mainnet refusing another Holding Day.

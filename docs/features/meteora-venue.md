@@ -9,7 +9,7 @@ It is everything the API needs to put a coin on Meteora and follow it there, as 
 A coin launches on the Dynamic Bonding Curve (DBC), trades on its curve, graduates into a DAMM v2 pool and trades on there.
 
 - Instructions, one builder each: a config, a launch with an optional First Buy, a curve trade, Graduation's three steps (`create_locker`, `migration_damm_v2`, `withdraw_leftover`), the platform's fee claim and surplus on a curve, a swap on the graduated pool, an addition to the platform's locked position with the lock that follows it, the position's fee claim, and the Creator's claim of a Creator Lock from the Locker's escrow.
-- A Creator Lock's escrow decoded, with what has unlocked of it at any moment as the Locker counts it (`docs/features/creator-lock-meteora.md`).
+- A Creator Lock's escrow decoded, with what has unlocked of it at any moment as the Locker counts it (`docs/features/creator-lock.md`).
 - Quotes in the wallet's figures: what leaves the trader's account and what reaches it, a taxed coin's transfer fee already counted and named, on the curve and in the pool, with the slippage floor the program checks.
 - A buy is always a partial fill, so the buy that completes a curve is charged only for the coins the curve has left.
 - A decoder that turns a confirmed transaction into the records the Indexer stores: a launch, a curve trade, a Graduation, a pool swap. A trade carries what the curve had raised and what its coin vault held before it, and a swap the pool's reserves before it, which neither program's event says.
@@ -27,7 +27,7 @@ The operator can rely on every instruction being the one Meteora's own SDK would
 ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`, owner, 2026-12-09): the venue, built from Meteora's MIT SDKs and the IDLs they ship, with nothing of the programs' source copied in.
 ADR 0003: instructions are built server-side only, so `apps/web` may import neither the SDKs nor this module.
 The settled rule on slippage: a floor is set on the figure that reaches the wallet.
-Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial fill, not only the last one; the venue is a subpath (`@launchpad/chain/meteora`) so that nothing bundles the SDKs before it asks for them; the decoder's record kinds carry a `meteora_` prefix beside LaunchLab's until LaunchLab leaves (issue #19).
+Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial fill, not only the last one; the venue is a subpath (`@launchpad/chain/meteora`) so that nothing bundles the SDKs before it asks for them, and what belongs to no venue stays in the package's own entry; the decoder's record kinds carry a `meteora_` prefix.
 
 ## Settings
 
@@ -35,31 +35,32 @@ Agent calls of issue #9, the owner's to overrule: every buy is sent as a partial
 - The program ids and the DAMM v2 config every Graduation names: `METEORA` in `packages/chain/src/meteora/programs.ts`, taken from the SDK's own constants; the same on devnet and mainnet.
 - `GRADUATION_COMPUTE_UNITS` in `packages/chain/src/meteora/instructions.ts`: 600,000, the SDK's own limit for `migration_damm_v2`.
 - The swap mode of a trade: `curveSwapMode` in `packages/chain/src/meteora/instructions.ts`, a partial fill for a buy and exact-in for a sell.
-- The fees and the launch options are the launch configs' (`docs/features/meteora-launch-configs.md`).
+- The fees and the launch options are the launch configs' (`docs/features/config-registry.md`).
 
 ## Where the code lives
 
 `packages/chain/src/meteora/index.ts` is the interface, imported as `@launchpad/chain/meteora`; other code calls what it exports and nothing behind it.
 
 - `packages/chain/src/meteora/programs.ts`: the program ids, and the coders and the SDK client built once on a connection that is never used.
+- `packages/chain/src/meteora/config.ts`, `packages/chain/src/meteora/shape.ts` and `packages/chain/src/meteora/configKey.ts`: a launch config, its curve and its address (`docs/features/config-registry.md`).
 - `packages/chain/src/meteora/pda.ts`: `meteoraPdas`, every derived address.
 - `packages/chain/src/meteora/ix.ts`: one instruction from an IDL, by account name.
 - `packages/chain/src/meteora/instructions.ts` and `packages/chain/src/meteora/damm.ts`: the builders, for DBC and for DAMM v2.
 - `packages/chain/src/meteora/creatorLock.ts`: the Locker's escrow of a Creator Lock decoded, a config's lock, and the claim.
 - `packages/chain/src/meteora/state.ts`: the four accounts decoded, and where a curve stands (`curveStatus`, `graduationStep`).
-- `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`.
-- `packages/chain/src/meteora/liquidity.ts`: an addition to a locked position planned from a pool as it stands (`planAdditionWithQuote`, `planAdditionWithCoins`, with `poolAfterSwap` for the pool the addition's own swap leaves) and a landed one read back (`decodeLockedAddition`); the record is `docs/features/locked-liquidity-meteora.md`.
+- `packages/chain/src/meteora/quotes.ts`: `quoteCurveTrade`, `quoteFirstBuy` (from a config on chain, or from one `buildConfig` made that is not on chain yet), `quotePoolSwap`, `quoteDeposit`, and the exact-out buys `quoteCurveBuyExactOut` and `quotePoolBuyExactOut` (`curveBuyExactOutIx` and `poolBuyExactOutIx` build them).
+- `packages/chain/src/meteora/liquidity.ts`: an addition to a locked position planned from a pool as it stands (`planAdditionWithQuote`, `planAdditionWithCoins`, with `poolAfterSwap` for the pool the addition's own swap leaves) and a landed one read back (`decodeLockedAddition`); the record is `docs/features/locked-liquidity.md`.
 - `packages/chain/src/meteora/decode.ts`: `decodeMeteoraTransaction` and its four record types.
 - `packages/chain/src/meteora/prices.ts`: `sqrtPriceToPrice`, `curveSqrtPriceAt`, `graduatedPoolPrices`, `curveCoinReserve`, `curveCoinsSold`.
 - `packages/chain/src/meteora/quoteMint.ts`: `quoteMintStanding`, whether DBC takes a mint as a Quote Asset by itself, by Meteora's token badge or never, from the mint's account and the epoch; `isTokenBadge`; `tokenBadgeData`, a badge's bytes for a local chain. A badged Quote Asset's badge is the account after `createConfigIx`'s and `launchIx`'s own (`quoteBadged`), at `meteoraPdas.dbc.tokenBadge`.
 - `packages/chain/src/meteora/routePool.ts`: `openRoutePool`, `routePoolAddress` and `routePoolAccounts`, a DAMM v2 pool of SOL against a Quote Asset as anyone may open one, which is what a chain without Jupiter routes a buy paid with SOL through. It is the one file here that reads a chain, through the SDK's own client, and only the local chain calls it.
-- `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`.
+- `packages/chain/src/meteora/fees.ts`: `curveFeeBps`, `graduatedPoolFeeBps`, and `METEORA_SHARES` with a referrer's part of a fee.
+- `packages/chain/src/meteora/claims.ts`: what a curve and a position hold for the platform, and each claim's instructions; `packages/chain/src/meteora/revenue.ts`: a landed claim read back from its event.
+- `packages/chain/src/meteora/lookup.ts`: `platformLookupAddresses`, what the Platform Lookup Table holds.
 - `eslint.config.js` and `scripts/web-imports.mjs`: the rule that keeps all of it out of `apps/web`, and the check that holds the rule.
 
-Its caller in the product is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/meteora-api-venue.md`); the lint lets no other file of `apps/api` import it.
-The local chain (`tools/localnet/src/meteora.ts`, `tools/localnet/src/routes.ts`) calls it for the token badges it plants and the route pools it seeds.
-
-Since #12: `packages/chain/src/meteora/claims.ts` (what a curve and a position hold for the platform, and each claim as a transaction), `packages/chain/src/meteora/revenue.ts` (a landed claim read back from its event), the exact-out buys (`quoteCurveBuyExactOut`, `quotePoolBuyExactOut` in `packages/chain/src/meteora/quotes.ts`; `curveBuyExactOutIx` in `packages/chain/src/meteora/instructions.ts`, `poolBuyExactOutIx` in `packages/chain/src/meteora/damm.ts`), and `METEORA_SHARES` with a referrer's part of a fee in `packages/chain/src/meteora/fees.ts`.
+Its caller in the product is the API's Meteora venue, `apps/api/src/venues/meteora/index.ts` (`docs/features/venue-seam.md`); the lint lets no other file of `apps/api` import it.
+The local chain (`tools/localnet/src/meteora.ts`, `tools/localnet/src/routes.ts`) calls it for the token badges it plants and the route pools it seeds, and so do the go-live scripts in `tools/mainnet`.
 
 ## What guards it
 
@@ -73,8 +74,8 @@ Since #12: `packages/chain/src/meteora/claims.ts` (what a curve and a position h
 - `pnpm test:chain` runs them, in CI's `check` job too; none needs a chain or a network (`packages/chain/test/fixtures/` holds what was fetched once).
 - `packages/chain/test/meteora/prices.test.ts`: the reserve, the vault and the price before a trade, each against the spike's consecutive devnet trades, where the state one trade left is the state the next one found; a First Buy quoted from a config that is not on chain, against the spike's first buy.
 - `tests/backend/src/meteora-tracer.test.ts`: all of it inside the API's Worker and against the local chain, from a launch to trades on the graduated pool, each amount the quote's.
-
-Since #12: `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder to the spike's recorded devnet claims (248,942 lamports of curve fees, 1,698,157 and 1,638,640 of position fees, surpluses of 0, 0 and 1 lamport).
+- `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder to the spike's recorded devnet claims (248,942 lamports of curve fees, 1,698,157 and 1,638,640 of position fees, surpluses of 0, 0 and 1 lamport).
+- `packages/chain/test/meteora/quoteMint.test.ts` holds the rule for Quote Assets, case by case, and the badge account.
 
 ## How to change it
 
@@ -87,7 +88,7 @@ Since #12: `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder
   The recordings under `packages/chain/test/fixtures/rpc/` are re-made with `RECORD_FIXTURES=1 pnpm test:chain` (public devnet, read-only).
 - Sending buys exact-in again: `curveSwapMode`; a buy of more than the curve has left is then refused by the program, so the completing buy must still be a partial fill.
 - Another Quote Asset: nothing here names SOL; a Token-2022 Quote Asset needs its mint and the epoch passed to the curve quotes (`quoteMint`, `currentEpoch`).
-- What depends on it: the API's Meteora venue, and through it the prepare endpoints, the Indexer and the graduation watch; from their slices on, the Fee Collector and the liquidity additions.
+- What depends on it: the API's Meteora venue, and through it the prepare endpoints, the Indexer, the graduation watch, the Fee Collector, the Reward Engine, the budgets' buys and the liquidity additions.
 - What cannot change: an instruction's accounts and a program's events are Meteora's.
 
 ## History
@@ -98,4 +99,5 @@ Since #12: `packages/chain/test/meteora/revenue.test.ts` holds the claim decoder
 - 2026-12-10, issue #16: the decoder names the wallet behind a routed trade and a Graduation's sender, and is held to nine mainnet transactions through routers, five of them version 1.
 - 2026-12-10, #12: claims, the claim decoder, exact-out buys and Meteora's shares.
 - 2026-12-10, issue #14: a pool quote names the tax it withholds (`transferFees`), a decoded Graduation what left the curve's vaults (`curveSent`), and `curveCoinReserve` and `curveCoinsSold` bound a sale on a curve.
-- 2026-12-10, issue #11: the Quote Asset rule (`quoteMintStanding`), the token badge's address, check and bytes, the badge account on a config and a launch, and the DAMM v2 route pool. `packages/chain/test/meteora/quoteMint.test.ts` holds the rule, case by case, and the badge account.
+- 2026-12-10, issue #11: the Quote Asset rule (`quoteMintStanding`), the token badge's address, check and bytes, the badge account on a config and a launch, and the DAMM v2 route pool.
+- 2026-12-18, #19: this is the one venue of `packages/chain`; a config's address is derived here, and the Platform Lookup Table's contents are listed here.

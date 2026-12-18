@@ -4,6 +4,7 @@ Status: accepted by the owner on 2026-11-12 (#196), implemented on the local cha
 The first trader program of ADR 0019; it adds nothing to that ADR's rules and spends its `rebates` row.
 Note (2026-12-10, issue #53 of `imDev2023/stoker-meteora`): the map this record calls `SPENT_KIND` is `SPENT_KINDS` in `apps/api/src/fees/budget.ts`, with `EVM_SPENT_KINDS` beside it for an EVM chain's rows since stoker#254.
 The decision is unchanged.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): on Meteora (ADR 0031) the Platform Fee a trade paid is what the platform collects of it, 1.00% on the curve and in the pool alike; what Meteora keeps is not counted, as Raydium's part was not.
 
 ADR 0019 gave the Budget Table a `rebates` row at 0% and left the program to its own issue, which asked the owner seven questions.
 The owner answered them on 2026-11-12, each from a short list:

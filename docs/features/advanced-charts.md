@@ -270,9 +270,7 @@ What depends on this feature:
 - The chart's marks, which have no other place to draw.
 - `GET /v1/launches/:mint/candles` is public and documented on the site's API page, so another client may read it; changing its shape changes the contract.
 
-What the Meteora rebuild will move: nothing in the chart's own code reads a chain, a DEX's SDK or LaunchLab.
-The candles are built from the `trades` table alone, so they follow whatever the Indexer writes there (`price_before`, `price_after`, `quote_amount`, `slot`, `block_time`).
-The one LaunchLab-shaped word in the chart is the Solana note before the first trade, "The curve opens at ...".
+Nothing in the chart's own code reads a chain or a DEX's SDK: the candles are built from the `trades` table alone, so they follow whatever the Indexer writes there (`price_before`, `price_after`, `quote_amount`, `slot`, `block_time`).
 
 What cannot be changed:
 

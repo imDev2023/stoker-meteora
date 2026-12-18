@@ -2,7 +2,7 @@
 
 Status: superseded by ADR 0007 on 2026-10-02.
 The on-chain split is now 0.75% Platform Fee and 0.25% Creator Fee, and the platform forwards the rest of the Creator's about 0.5%, on the curve and after Graduation.
-What this ADR says about who owns a graduated pool's fees on-chain still holds.
+After Graduation the platform still holds the fees of a pool's locked liquidity, through the coin's one locked position (ADR 0031).
 
 Our wedge against StonkFun is trust: its ~0.5% creator share is forwarded off-chain by a cron job, which broke for about three weeks in September 2026 (see `research/social/telegram-group-insights.md` (private repo `imDev2023/Stoker-Markets-research`)).
 So on the curve traders pay what they pay at StonkFun (1.25%: 0.25% Raydium, 0.5% Platform Fee, 0.5% Creator Fee), but the Creator Fee is set in our LaunchLab PlatformConfig and claimed by the Creator on-chain, with nothing forwarded by us.

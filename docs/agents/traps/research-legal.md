@@ -7,7 +7,7 @@ The text is the original's, one sentence a line.
 ## Where the research is
 
 `research/README.md` - background on StonkFun only; don't re-derive its findings.
-`research/social/x-gap-analysis.md` in the private repo `imDev2023/Stoker-Markets-research` compares us with its full X timeline (1,121 posts) and is the evidence behind #41; `research/onchain/README.md` has its on-chain setup (1.00% to the platform and 0% to the creator on the curve, the creator's share forwarded off-chain).
+`research/social/x-gap-analysis.md` in the private repo `imDev2023/Stoker-Markets-research` compares us with its full X timeline (1,121 posts) and is the evidence behind #41; `research/onchain/README.md` in `imDev2023/stoker` has its on-chain setup (1.00% to the platform and 0% to the creator on the curve, the creator's share forwarded off-chain).
 
 ## The rules
 

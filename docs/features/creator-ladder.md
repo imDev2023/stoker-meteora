@@ -1,7 +1,7 @@
 # The Creator Ladder
 
 - In one line: A graduated coin climbs the Creator Tiers by its Active Days, and each tier gives its Creator a larger share of what the platform collects from its pool.
-- Venue: LaunchLab and CPMM; DBC and DAMM v2 since #12 (ADR 0031): a tier's share is taken of each `pool_fee` collection, whichever venue paid it
+- Venue: DAMM v2 (ADR 0031): a tier's share is taken of each `pool_fee` collection; on EVM chains the hook's own tiers
 
 ## What it does
 
@@ -9,10 +9,11 @@ Every coin starts on the first Creator Tier, on the curve and after Graduation: 
 A graduated coin climbs by its Active Days.
 An Active Day is a day (a UTC day everywhere but a test stack) on which the indexed trades in the coin's pool came to at least the floor in force, 1% of the coin's own Graduation Target in its Quote Asset under version 1.
 Days need not follow one another, only pool trades count (so the count starts at Graduation), and the current day counts as soon as its volume passes the floor.
-Under version 1 the second tier is reached at 15 Active Days and gives the Creator 60% of each pool creator fee collection, and the top tier is reached at 30 and gives 70%.
+Under version 1 the second tier is reached at 15 Active Days and gives the Creator 60% of each collection of the pool's fees, and the top tier is reached at 30 and gives 70%.
 The curve share never climbs: it is the first tier's half, always.
 The Fee Collector, every hour before it collects, counts the Active Days of every graduated Solana coin below the top tier, stores each count on the coin's `graduations` row (`active_days`), and writes one `creator_tiers` row for each tier a coin has newly reached, with the chain's confirmed slot.
-A pool creator fee collection is then shared at the highest tier recorded in an earlier slot than the collection (the first tier without one), at that tier's share under the ladder version in force at the collection's block time.
+A `pool_fee` collection, the fees of the coin's one locked position, is then shared at the highest tier recorded in an earlier slot than the collection (the first tier without one), at that tier's share under the ladder version in force at the collection's block time.
+The platform collects 1.00% of a pool trade, so the three tiers are 0.5%, 0.6% and 0.7% of the trade.
 The collections of the same run land in later slots, so they already earn the new tier.
 Nothing collected before a tier was recorded moves, a `creator_tiers` row is never changed or removed, and a coin on the top tier is no longer counted.
 A tier belongs to the coin, never to the Creator across their coins.
@@ -30,11 +31,6 @@ The floor is measured against `launches.graduation_quote` (the Quote Asset it to
 The Indexer writes `creator_tiers` from the hook's `CreatorTierRaised` event, so a page never shows a tier the chain has not given.
 The ladder key can only raise, never before a recorded Graduation, and the Admin is refused by name.
 
-### On Meteora (ADR 0031, #12)
-
-The tier rules are unchanged: the same versions, the same Active Days counted from the coin's indexed pool trades, the same shares.
-What a tier's share is taken of is the `pool_fee` collection, which on Meteora is the fees of the coin's one locked position (the pool's fee less Meteora's fifth) where on LaunchLab it is the pool creator fee.
-
 ## The rule it follows
 
 - ADR 0020 (`docs/adr/0020-the-creator-ladder.md`), accepted by the owner on 2026-11-10 (stoker#188).
@@ -44,7 +40,7 @@ What a tier's share is taken of is the `pool_fee` collection, which on Meteora i
 - An agent's call (per `docs/agents/settled.md`): on EVM an Active Day is 1% of the Quote Asset it took to reach the Graduation Target from the start price.
 - The 1% floor (`activeDayFloorBps` 100) is in the ADR and the migration; the settled text does not attribute the figure to the owner by name.
 - The settled line: `docs/agents/settled.md`, under "Fees and Creator Earnings", the Creator Ladder bullet; EVM under ADR 0027.
-- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the tiers and their rules are unchanged, and each tier's share is a share of what the platform collects after Meteora's 20% of each trading fee; issue #12 of this repository moves it.
+- ADR 0031 (owner, 2026-12-09): the tiers and their rules stand, and each tier's share is a share of what the platform collects after Meteora's 20% of each trading fee.
 
 ## Settings
 
@@ -74,7 +70,7 @@ What a tier's share is taken of is the `pool_fee` collection, which on Meteora i
 - Tables in `packages/db/src/schema.ts`: `creator_ladders`, `creator_tiers`, `graduations.active_days`.
 - Web: `apps/web/src/lib/ladder.ts` (`TIER_NAMES`, `tierProgress`, `tierCount`, `poolBpsAt`, `ladderLine`), the ladder section of `apps/web/src/app/(terminal)/fees/page.tsx`, `apps/web/src/app/(terminal)/announcements/page.tsx`, `apps/web/src/components/CoinFacts.tsx`, `apps/web/src/components/CreatorDashboard.tsx`, and `getCreatorLadder` in `apps/web/src/lib/api.ts`.
 - EVM: `apps/api/src/chains/evm/ladder.ts` (`runEvmLadder`, job `evm-ladder`, run in the Fee Collector's cron after the rebates when `EVM_DEPLOYMENTS` is set), `apps/api/src/chains/evm/books.ts` (writes `creator_tiers` from `CreatorTierRaised`), `contracts/src/StokerHook.sol` (`raiseTier`, `creatorTierOf`, `FIRST_TIER`, `TOP_TIER`), `contracts/src/StokerKeys.sol` (`Role.LadderKey`).
-- Runbook: `docs/runbooks/mainnet.md` has the announcement's curl.
+- Runbook: `docs/runbooks/mainnet.md`, under "15. The Creator Ladder (operator)", has the announcement's curl.
 
 ## What guards it
 
@@ -110,7 +106,7 @@ Not tested:
 - `/announcements` listing a version after the first, and the Fees page's `upcoming` line: not tested (the UI stack never announces one).
 - The EVM job's waiting path without a ladder key, and the top tier on EVM: not tested in the backend suite; the contracts' own tests under `contracts/test` were not read for this record.
 
-On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts` announces a quick ladder on its own database and sees a graduated DBC coin reach the second tier after one Active Day, with the collection before it shared in half and the one after at six tenths.
+A graduated coin reaches the second tier after one Active Day of a quick ladder, the collection before it shared in half and the one after at six tenths: `tests/backend/src/meteora-earnings.test.ts`, "is half of what the platform collects on the curve, then each tier's share of the locked position's fees, less the Graduation Fee once".
 
 ## How to change it
 
@@ -170,6 +166,7 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-25: stoker#272 (for stoker#252, commit d6f5631e): `chain` columns; the count and the climb scoped to Solana.
 - 2026-11-27: stoker#278 (for stoker#248, commit b6fdfc3): the ladder key and `raiseTier` in `StokerHook`, the Admin refused by name and no raise before Graduation after the review.
 - 2026-11-28: stoker#293 (for stoker#254, commit b855e65a): `apps/api/src/chains/evm/ladder.ts`, the `evm-ladder` job, `creator_tiers` written from `CreatorTierRaised`.
-- 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10: this record written for issue #23 of this repository.
 - 2026-12-10, #52: a test of collections across versions whose shares differ, and of mainnet refusing another Active Day.
-- 2026-12-10, #12: the ladder holds on Meteora with no change of rule; a test climbs a DBC coin to the second tier.
+- 2026-12-10, #12: the ladder takes its share of the locked position's fees, with no change of rule.
+- 2026-12-18, #19: Meteora is the only Solana venue; the feature ran on another venue before.

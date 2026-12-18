@@ -8,7 +8,6 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, NATIVE_MINT } from "@solana/spl-token";
 import { decodeMeteoraTransaction, type MeteoraTrade } from "@launchpad/chain/meteora";
 import { BudgetsPage, LedgerPage, PreparedTrade, RebatesPage, TradeList, TradeQuote, WalletRebates, type BudgetShares, type JobRun } from "@launchpad/contract";
-import { localnetKeys } from "@launchpad/localnet";
 import { SOL, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listQuotes, platformInfo, quote, rawTransaction, signAndSend, solOf, tokenBalance, trade } from "./client";
 import { neverLanded, startMeteoraApi, type MeteoraApi } from "./meteora";
 
@@ -66,7 +65,7 @@ describe("volume rebates on Meteora", () => {
 
   it("count a curve buy, a curve sell and a pool trade by the Platform Fee each paid, leave the platform's own wallets out, and settle a payment an earlier run left in flight", () =>
     api.on(async () => {
-      const [onCurve, seller, inPool, admin] = [await fundedWallet(20), await fundedWallet(20), await fundedWallet(20), localnetKeys().admin];
+      const [onCurve, seller, inPool] = [await fundedWallet(20), await fundedWallet(20), await fundedWallet(20)];
       const curveCoin = await coin();
       const poolCoin = await graduated(await fundedWallet(20));
       // The seller's coins are bought before the rebates begin, so only the sell earns.
@@ -89,16 +88,15 @@ describe("volume rebates on Meteora", () => {
         sell: await traded(seller, curveCoin, "sell", BigInt(held.quote.amountOut)),
         // A pool has no target to stop at: the one trade large enough for its rebate to reach the minimum payout.
         pool: await traded(inPool, poolCoin, "buy", SOL(4)),
-        // The platform's own wallets trade too, and earn nothing: the operations wallet, the admin and the treasury.
-        admin: await traded(admin, curveCoin, "buy", SOL(0.2)),
+        // The platform's own wallet trades too, and earns nothing.
         treasury: await traded(api.treasury, curveCoin, "buy", SOL(0.2)),
       };
-      expect(Object.values(paid).map((p) => weekOf(p.time))).toEqual([week, week, week, week, week]);
+      expect(Object.values(paid).map((p) => weekOf(p.time))).toEqual([week, week, week, week]);
       expect([paid.buy.quote.venue, paid.sell.quote.side, paid.pool.quote.venue]).toEqual(["curve", "sell", "pool"]);
       const fees = paid.buy.fee + paid.sell.fee + paid.pool.fee;
       const during = await program();
       expect(during.program.current).toMatchObject({ start: startOf(week).toISOString(), capBps: SHARE_BPS, feesLamports: fees.toString() });
-      for (const own of [admin.publicKey, api.treasury.publicKey, api.operations.publicKey]) expect((await walletPage(own)).current).toMatchObject({ feesLamports: "0", estimateLamports: "0" });
+      for (const own of [api.treasury.publicKey, api.operations.publicKey]) expect((await walletPage(own)).current).toMatchObject({ feesLamports: "0", estimateLamports: "0" });
 
       // The fees are collected, which is what gives the row its budget; then the week ends.
       expect((await api.job("fee-collector")).status).toBe("succeeded");
@@ -125,7 +123,7 @@ describe("volume rebates on Meteora", () => {
       expect(await given(inPool.publicKey)).toEqual([[paid.pool.fee.toString(), share(paid.pool.fee).toString(), "paid"]]);
       expect(await given(onCurve.publicKey)).toEqual([[paid.buy.fee.toString(), share(paid.buy.fee).toString(), "waiting"]]);
       expect(await given(seller.publicKey)).toEqual([[paid.sell.fee.toString(), share(paid.sell.fee).toString(), "waiting"]]);
-      for (const own of [admin.publicKey, api.treasury.publicKey, api.operations.publicKey]) expect(await given(own)).toEqual([]);
+      for (const own of [api.treasury.publicKey, api.operations.publicKey]) expect(await given(own)).toEqual([]);
       const signature = run.paid[0]!.signature;
       expect((await payments()).map((e) => [e.signature, e.destination, e.amount])).toEqual([[signature, inPool.publicKey.toBase58(), share(paid.pool.fee).toString()]]);
 

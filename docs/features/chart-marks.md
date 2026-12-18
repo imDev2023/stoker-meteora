@@ -110,7 +110,7 @@ What it reads from other features: the indexed trades and a Launch's Creator, su
 
 ## What guards it
 
-On a Meteora coin, `tests/backend/src/meteora-indexer.test.ts` holds the marks to the trades the test sent straight to DBC and DAMM v2: every wallet's trades on each side summed, with the `creator` and `sniper` roles, before and after Graduation (issue #16).
+`tests/backend/src/meteora-indexer.test.ts` holds the marks to the trades the test sent straight to DBC and DAMM v2: every wallet's trades on each side summed, with the `creator` and `sniper` roles, before and after Graduation (issue #16).
 
 `tests/backend/src/marks.test.ts`, black box over the API and the stand-in:
 
@@ -204,9 +204,7 @@ Hazards, figures that live in more than one place:
 
 What depends on this feature: the coin page's chart of both chain families, the public reference, and the UI seed's post on Harbor Lights, which two baselines show.
 
-What the Meteora rebuild touches (ADR 0031): nothing in this feature names LaunchLab or Raydium.
-The marks read only the indexed `trades` rows (trader, side, amounts, `price_after`, slot, block time) and a Launch's Creator, supply, decimals and launch slot.
-Issue #16, the Indexer on DBC and DAMM v2, must keep writing those for the marks, the Snipers and the stored market caps to stay true; issue #18, the site, finds no venue's name in the chart's words.
+The marks read only the indexed `trades` rows (trader, side, amounts, `price_after`, slot, block time) and a Launch's Creator, supply, decimals and launch slot, so the marks, the Snipers and the stored market caps are as true as what the Indexer writes there.
 
 What cannot change:
 
@@ -228,5 +226,5 @@ What cannot change:
 - The X-linked names of stoker#160's third part wait on sign-in (stoker#159); until then the Notable Wallets are the only source of an X name on a trade.
 - 2026-12-10, #22: this record written, as the product stands.
 - 2026-12-10, #33: the "Posts" toggle and the legend's "Post on X" are offered only once the coin has a post, so nothing shows them while the Mentions are off; the unused `Gated` export leaves `RegionGate.tsx` (owner, 2026-12-10).
-- 2026-12-10, issue #16: the marks of a coin on Meteora are held by a test, with trades the API never built.
+- 2026-12-10, issue #16: the marks are held by a test with trades the API never built.
 - 2026-12-10, #40: the ten-marks-a-candle part of `marks.test.ts` runs at any hour; the unset `chain` columns of `coin_mentions`, `mention_polls` and `notable_wallets` are said for what they are.

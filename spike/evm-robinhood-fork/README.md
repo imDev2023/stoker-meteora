@@ -1,7 +1,7 @@
 # EVM spike: a direct seed against a stock token, on a fork of Robinhood Chain
 
 Ticket #234, part of #231 (Stoker on EVM chains).
-A throwaway spike, as `spike/launchlab-devnet` was for Solana: evidence and gotchas, not production code.
+A throwaway spike, as `spike/meteora-dbc-devnet` is for Solana: evidence and gotchas, not production code.
 Nothing here was deployed or sent to any live chain.
 Every claim below names the passing test that proves it, or says plainly where it comes from instead.
 

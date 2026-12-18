@@ -2,6 +2,10 @@
 
 Status: accepted by the owner on 2026-11-13 (#186); the chain's side is built, so is the API's (2026-11-14), and so is the site's (#211, 2026-11-14): the launch form's lock, the coin page's mark and claim, and the badges.
 It amends ADR 0005: a curve rule no longer pins the sale and "no vesting" exactly where a Quote Asset allows a lock, and the Indexer holds a coin with a lock to the launch shape instead.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): the lock stands and its mechanism is ADR 0031's.
+What stands: coins the chain holds for the Creator, out of the curve's sale, a fifth of the supply at most, seven days at least, counted from the buy that sells the curve out, claimed by the Creator's own wallet after Graduation.
+What went with LaunchLab: the curve rules' ranges, the free choice of size and time, the gradual unlock, the lock on a taxed coin, and everything below that describes its vesting.
+A lock is now a launch config's, in steps of 5%, 10% or 20% for 7 or 30 days, on a standard coin alone, held by DBC's locked vesting and then by the Locker (`docs/features/creator-lock.md`, proven by `tests/backend/src/meteora-lock.test.ts`).
 
 #186 asks for the Creator's share to be locked and vested through LaunchLab itself, so that the one objection to rewarding Creators, the dump, is answered by something the chain enforces and the page shows.
 LaunchLab has the mechanism (`vesting_param` at launch, `create_vesting_account`, `claim_vested_token`), and until now every launch of ours set it to zero.
@@ -14,7 +18,7 @@ What it really does was proven on a private local chain on 2026-11-13 before any
 
 ## What LaunchLab does with a lock
 
-All of it is asserted by `tests/backend/src/creator-lock.test.ts` on the local chain, which runs Raydium's own program.
+All of it was asserted on the local chain, which ran Raydium's own program then; the test stays in `imDev2023/stoker`.
 
 - A launch names an amount to lock, a cliff and an unlock time, in seconds.
   The coins stay in the curve's own vault, which LaunchLab's authority owns, and are not for sale on the curve.

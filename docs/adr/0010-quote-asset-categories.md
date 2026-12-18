@@ -1,6 +1,7 @@
 # Quote Asset categories come from the mint, its authorities and Jupiter's tags, never from a name
 
 Status: accepted by the owner on 2026-10-10 (#37: every asset on the site, categorised, with no warning under an asset's name).
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): the list of Quote Assets is now the price source's own (Jupiter's verified mints) and SOL, not Raydium's GlobalConfigs; the categories and their rules are unchanged.
 
 Mainnet had 605 Quote Assets on 2026-10-10 (every Raydium LaunchLab GlobalConfig), and the board filtered them into six kinds: SOL, four stablecoins, the tokenized stocks by issuer, Hylo's three leveraged tokens, two collectibles, and about 470 "community" tokens.
 That last group held memecoins, DeFi tokens, wrapped BTC and ETH, gold and the long tail of launchpad coins together.

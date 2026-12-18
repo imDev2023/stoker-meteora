@@ -15,8 +15,8 @@ In order:
 2. A trade belongs to the Rebate Week its block time falls in.
    A Rebate Week is a UTC week, Monday 00:00 to the next Monday, counted from 1970-01-05.
 3. Every indexed Solana trade of a coin launched here counts, on the curve and in the pool, a buy or a sell, by the Platform Fee it paid in the coin's Quote Asset.
-   On the curve that is LaunchLab's Platform Fee, and in the pool it is the whole pool creator fee the trade paid (`platformFee: e.creatorFee` in the Indexer).
-4. The platform's own wallets earn nothing: the operations wallet, the `PLATFORM_ADMIN` wallet and the Treasury when one is set.
+   It is the trade's own indexed figure (`trades.platform_fee`): what the platform collects of the trade after Meteora's fifth, on the curve and in the pool, 1.00% of the trade on both.
+4. The platform's own wallets earn nothing: the operations wallet, and the Treasury when one is set.
 5. The job `rebates` runs on the Fee Collector's cron, right after the Fee Collector and the Creator Forward.
    It first settles payments an earlier run left in flight, then settles every week that has ended and is not settled yet (oldest first, at most 8 a run), then pays.
 6. A week is over once both the wall clock and the chain's clock have passed its end (`clock` is the smaller of the two).
@@ -59,20 +59,15 @@ The EVM counterpart, briefly (`apps/api/src/chains/evm/rebates.ts`, job `evm-reb
 - No endpoint reads `evm_rebate_weeks` or `evm_rebates`: `GET /v1/rebates?chain=` of an EVM chain lists no weeks, and `GET /v1/wallets/:address/rebates` refuses an address that is not a Solana public key with 400.
   An EVM trader's rebates therefore show only as `rebate` entries on the Ledger and as the row's spending on `GET /v1/budgets?chain=`.
 
-### On Meteora (ADR 0031, #12)
-
-A trade earns by the Platform Fee it paid, which is the trade's own indexed figure: on Meteora what the platform collects of it, four fifths of a curve trade's fee and the part of a pool trade's fee its locked position can claim.
-Nothing in the rebates' code names a venue.
-
 ## The rule it follows
 
 - ADR 0021, `docs/adr/0021-volume-rebates.md`, accepted by the owner on 2026-11-12 (stoker#196).
 - The owner's seven answers of 2026-11-12: every trade earns; a share of the period's pot by fees paid; a UTC week from Monday; paid in SOL; a 0.01 SOL minimum under which a share waits; no wallet list against wash trading beyond the platform's own wallets and a cap; the first share to propose is 10% taken from the Burn (Burn 50, Flywheel 5, rebates 10, treasury 35), announced by the operator.
-- Three calls the building session made and told the owner, the owner's to overrule (`docs/agents/settled.md`, "Rewards and budgets"): the cap is the row's own share of the fees paid; a trade earns only while the row has a share in force; the admin wallet earns nothing beside the operations wallet and the Treasury.
+- Three calls the building session made and told the owner, the owner's to overrule (`docs/agents/settled.md`, "Rewards and budgets"): the cap is the row's own share of the fees paid; a trade earns only while the row has a share in force; the platform's own wallets earn nothing.
 - ADR 0019 is the rule above it: the row is one of the three trader programs, which take 2000 basis points together at most.
 - The EVM counterpart follows ADR 0030 and stoker#254.
 - Fee figures (owner, 2026-10-30): the Fees page is the only page with a percentage, so the Rewards page says the program in words.
-- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the rule is unchanged; a trade earns by the Platform Fee it paid on that venue, which is what the platform collects after Meteora's 20% (issue #12 of this repository).
+- ADR 0031 (owner, 2026-12-09): the rule stands; a trade earns by the Platform Fee it paid, which is what the platform collects after Meteora's 20%.
 
 ## Settings
 
@@ -87,7 +82,7 @@ Nothing in the rebates' code names a venue.
 | The cap | Derived in `planWeek`: the largest `rebates_bps` in force during the week | No setting of its own | Follows the share |
 | Schedule | Cron in `apps/api/wrangler.jsonc`, matched by `CRONS.feeCollector` in `apps/api/src/index.ts` | `15 * * * *`, after `fee-collector` and `creator-forward` | A deploy |
 | Paying key | Worker secret `OPERATIONS_KEY` (the operations wallet) | Set per deployment, never in the repository | The owner |
-| Wallets that earn nothing | `platformWallets` in `apps/api/src/rebates/engine.ts`: the operations wallet, `PLATFORM_ADMIN`, `TREASURY_WALLET` when set | `PLATFORM_ADMIN` and `TREASURY_WALLET` are empty strings in `apps/api/wrangler.jsonc` | A deploy variable; the list itself is code |
+| Wallets that earn nothing | `platformWallets` in `apps/api/src/rebates/engine.ts`: the operations wallet, and `TREASURY_WALLET` when set | `TREASURY_WALLET` is an empty string in `apps/api/wrangler.jsonc` | A deploy variable; the list itself is code |
 | SOL kept back for network fees | `FEE_RESERVE_LAMPORTS` in `apps/api/src/rebates/engine.ts` | 10000000 | Code |
 | Transfers per payment transaction | `PAYMENT_BATCH` in `apps/api/src/rebates/engine.ts` | 8 | Code |
 | Weeks settled per run | `WEEKS_PER_RUN` in `apps/api/src/rebates/engine.ts` | 8 | Code |
@@ -123,7 +118,7 @@ Nothing in the rebates' code names a venue.
 - Pages: `apps/web/src/components/VolumeRebates.tsx` and `apps/web/src/components/YourRebates.tsx`, shown by `apps/web/src/app/(terminal)/rewards/page.tsx`; the figures in `apps/web/src/app/(terminal)/fees/page.tsx`; helpers in `apps/web/src/lib/rebates.ts`; fetchers `getRebates` and `getWalletRebates` in `apps/web/src/lib/api.ts`; the Ledger label in `apps/web/src/components/LedgerList.tsx`; the "Run rebates now" button comes from the `JOBS` list in `apps/web/src/components/OperatorView.tsx`; the API reference rows in `apps/web/src/app/(terminal)/api/reference.tsx`.
 - EVM: `apps/api/src/chains/evm/rebates.ts` (`runEvmRebates`), tables `evm_rebate_weeks` and `evm_rebates` (`packages/db/migrations/0037_evm_jobs.sql`), `apps/api/src/chains/evm/refusals.ts`, `apps/api/src/chains/evm/sender.ts`, `apps/api/src/chains/evm/keeper.ts` (`keeperMinBalanceOf`, `perChain`).
 - Test stack: `tools/stack/src/index.ts` (`rebateWeekSeconds` option, `REBATE_MIN_LAMPORTS`).
-- Runbook: section 17 of `docs/runbooks/mainnet.md`.
+- Runbook: `docs/runbooks/mainnet.md`, under "17. Volume rebates (operator)".
 
 Since #12 the week's arithmetic has one copy, in `apps/api/src/rebates/engine.ts`: `earningIn` (the stretches of a week in which trades earn, and the cap), `rebateBudget` (what the row can give) and `weekPot` (the pot and each trader's part).
 Solana's `planWeek` and an EVM chain's `settleWeek` in `apps/api/src/chains/evm/rebates.ts` both call them; the EVM side then turns each part into its native asset.
@@ -170,7 +165,6 @@ Promises with no test:
 - A pool trade earns: not tested (every trade in `tests/backend/src/rebates.test.ts` asserts `venue` is `curve`).
 - A sell earns: not tested (only buys).
 - Fees paid in a Quote Asset other than SOL are valued at the Quote Registry's price, and an unpriced asset counts for nothing: not tested.
-- The Treasury and the admin wallet earn nothing: not tested (only the operations wallet is).
 - A week where the cap, not the budget, is the smaller: not tested as such (the test computes the smaller of the two and does not assert which binds).
 - A week that spans two versions takes the largest share as its cap and counts only the earning time: not tested.
 - Recovery of a payment left `sending` (`settlePayments`: landed, failed, expired): not tested.
@@ -180,14 +174,14 @@ Promises with no test:
 - More than one week settled in one run after an outage (`WEEKS_PER_RUN`): not tested.
 - A trade indexed after its week was settled earns nothing: not tested.
 
-On Meteora (#12), `tests/backend/src/meteora-rebates.test.ts`: a curve buy, a curve sell and a pool trade each earn by the Platform Fee they paid; trades by the admin wallet, the treasury and the operations wallet earn nothing; and a payment an earlier run left `sending` that had landed is recorded once and never paid again.
-`tests/backend/src/meteora-fees-quotes.test.ts` holds a fee paid in another Quote Asset: a USDC trade counts in the week by its worth in SOL at the registry's price, and a trade in an asset without a price counts for nothing.
+`tests/backend/src/meteora-rebates.test.ts`, "count a curve buy, a curve sell and a pool trade by the Platform Fee each paid, leave the platform's own wallets out, and settle a payment an earlier run left in flight": each kind of trade earns, trades by the operations wallet and the Treasury earn nothing, and a payment left `sending` that had landed is recorded once and never paid again.
+`tests/backend/src/meteora-fees-quotes.test.ts`, "count in a Volume Rebate by the fee's worth in SOL at the registry's price, and for nothing while the asset has none": a USDC trade, and a trade in an asset without a price.
 
 ## How to change it
 
 Start the program, change its share, or stop it:
 
-1. Announce a Budget Table version with the new `rebates` share (runbook section 17 gives the command), with `effectiveAt` at least `FEE_CHANGE_LEAD_SECONDS` ahead and after every earlier version.
+1. Announce a Budget Table version with the new `rebates` share (the command is in the runbook, sections 14 and 17), with `effectiveAt` at least `FEE_CHANGE_LEAD_SECONDS` ahead and after every earlier version.
 2. Pick a Monday 00:00 UTC, so the first week is a whole one.
 3. A version with `rebates: 0` stops the program; rebates already given are still paid, and what the row was allotted and did not give stays in the operations wallet until a later version gives the row a share again.
 4. There is no faster switch: the job has no "off" flag, and it does nothing while no version in effect has a share.
@@ -215,7 +209,7 @@ Change who earns or how the pot is split:
 What depends on it:
 
 - `reservedLamports` in `apps/api/src/fees/budget.ts` (the sweep) and `budgets()` (the row's spending) read `rebates` and the Ledger's `rebate` kind.
-- The valuation of a pool trade's fee as Quote Asset relies on the launch shape charging the pool creator fee on the Quote Asset (`ammFeeOn: "QuoteToken"` in `packages/chain/src/shape.ts`).
+- The valuation of a pool trade's fee as Quote Asset relies on the pool charging its fee in the Quote Asset on a buy and on a sell, which the launch config fixes.
 - Every Solana query filters `trades.chain = 'solana'` (`docs/agents/traps/api-jobs.md`); a new filter must say its chain.
 - `tests/backend/src/rebates.test.ts` and `tests/backend/src/budget-table.test.ts` both announce versions on the shared stack, in either order, and neither may move the `burn` or `flywheel` share (`docs/agents/traps/backend-tests.md`).
 
@@ -245,7 +239,7 @@ Hazards from the traps:
 - The pot arithmetic: `planWeek` in `apps/api/src/rebates/engine.ts` (from `const cap` to `plan.shares`) and again in `settleWeek` in `apps/api/src/chains/evm/rebates.ts` (from `const cap` to `const shares`).
 - Copy that states a duration the code holds as a setting: "A share is announced at least a day ahead" and "A new share would be announced at least a day ahead" in `VolumeRebates` in `apps/web/src/components/VolumeRebates.tsx` (the lead is `FEE_CHANGE_LEAD_SECONDS`); "within about an hour of its end", twice in `VolumeRebates` in `apps/web/src/components/VolumeRebates.tsx` (the cron).
 - The test share, 2000: `SHARE_BPS` in `tests/backend/src/rebates.test.ts`, `WITH_REBATES` in `tests/backend/src/evm-ladder-rebates.test.ts` (`rebates: 2000`) and `SHARE_BPS` in `tests/ui/src/rewards.spec.ts` sit exactly at `TRADER_PROGRAMS_MAX_BPS`, so lowering the ceiling breaks all three.
-- The owner's first share to announce, 10% from the Burn: prose only (ADR 0021, `docs/agents/settled.md`, runbook sections 14 and 17 with `"burn":5000 ... "rebates":1000`); no code constant was found (searched `rebates: 1000` and `"rebates":1000` under the `apps`, `packages` and `tools` folders with no hit; `tests/backend/src/budget-table.test.ts` announces a share of 1000, taken from the treasury).
+- The owner's first share to announce, 10% from the Burn: prose only (ADR 0021, `docs/agents/settled.md`, the runbook's section 14, whose command is written with `"burn":5000 ... "rebates":1000`, and section 17 in words); no code constant was found (searched `rebates: 1000` and `"rebates":1000` under the `apps`, `packages` and `tools` folders with no hit; `tests/backend/src/budget-table.test.ts` announces a share of 1000, taken from the treasury).
 
 ### Docs and copy that disagree with the code
 
@@ -262,7 +256,8 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-25 to 2026-11-27: stoker#252 (PR stoker#272, commit d6f5631e) adds `chain` to `rebates` (migration `0035_chains`) and scopes Solana's queries to `chain = 'solana'`.
 - 2026-11-28: stoker#254 (PR stoker#293, commit b855e65a) adds the EVM counterpart, the `evm-rebates` job and migration `0037_evm_jobs`; its review fixed a rebate that could be paid twice and a refusing wallet that stopped a chain's rebates.
 - 2026-12-09: as copied into this repository, no Budget Table version with a share for the row is seeded or recorded as announced in the repository; `docs/agents/history.md` says the program "pays nothing until the operator announces a Budget Table version with a share for the row".
-- 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10: this record written for issue #23 of this repository.
+- 2026-12-18, #19: Meteora is the only Solana venue; the feature ran on another venue before, and the platform has no admin wallet to leave out.
 - 2026-12-10, #12: one copy of the week's pot arithmetic for Solana and the EVM chains (`weekPot`); a test on DBC and DAMM v2 trades.
 - 2026-12-10, #76: a test for the floor of `REBATE_MIN_LAMPORTS`, the reason a rebate never meets a wallet that cannot take it; no code changed.
 - 2026-12-17, #89: the week shown as being traded is the chain's, where it was the server's, and a run with no block time settles no week, where it fell back to the server's clock without a word.

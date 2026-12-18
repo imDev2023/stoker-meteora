@@ -186,7 +186,7 @@ Not tested, in so many words:
 - That a partitioned table is covered: `runMigrations` checks `relkind in ('r', 'p')`, while the test's acceptance query checks `relkind = 'r'` alone; no partitioned table exists today.
 - `createDb`'s options (`max: 5`, `fetch_types: false`, `prepare: false`) and the per-request close: no test names them; the suites exercise them only by using the API.
 - The order "database first, then the API, then the web" on a deploy: a procedure in the docs, with no check in code.
-- The hosted databases themselves: nothing in this repository reads them; `docs/runbooks/mainnet.md` gives the query and the advisor findings to check by hand.
+- The hosted databases themselves: nothing in this repository reads them; `docs/runbooks/mainnet.md`, under "4. Postgres and Hyperdrive", gives the query to check by hand.
 - `scripts/deploy-targets.mjs` refusing one of stoker's Hyperdrive ids: no automated test.
 
 ## How to change it
@@ -265,15 +265,11 @@ What cannot be changed:
 - The owner exemption that the whole design rests on: the API must stay the tables' owner, and the tables must stay unforced.
 - Stoker's own databases and Hyperdrives, which this project never touches (Hard rules of `CLAUDE.md`).
 
-What the Meteora rebuild will move: none of this feature's own files names LaunchLab.
-The schema does hold LaunchLab-specific columns (for example `global_config` on `quote_assets`, the LaunchLab GlobalConfig); changing them is a new migration under the rules above.
-Since migration `0040` (#21) a Launch and a draft carry `venue` and `config`, the venue's own config, in place of their `global_config`, and the check `launches_venue` holds every Solana Launch to a venue.
-
 ## History
 
 - 2026-09-27, commit 813f007f: `packages/db` arrives with the Drizzle config, `createDb`, the first `runMigrations` and the dev database in `docker-compose.yml`.
 - 2026-09-28, commit af3d90c3: `STACK_DATABASE_URL` first appears in `tools/stack/src/index.ts`.
-- 2026-10-07: stoker's Supabase project `stoker-mainnet` created and its 18 migrations of the day applied through the session pooler (`docs/runbooks/mainnet.md`).
+- 2026-10-07: stoker's own Supabase project created and its 18 migrations of the day applied through the session pooler; this project's database does not exist yet.
 - 2026-11-08 or 2026-11-12: Supabase's advisor flags both of stoker's databases; `docs/agents/traps/deploy-ops.md` dates it 2026-11-08 and `docs/agents/history.md` records it under 2026-11-12.
 - 2026-11-12: the owner switches the Data API off in both projects; the durable fix is filed as stoker#201.
 - 2026-11-13, stoker#201, PR stoker#204 (merged as d1283a2): migration `0030` enables Row-Level Security on all 38 tables with no policy; `.enableRLS()` on every table; `scripts/row-security.mjs`; the refusal in `runMigrations`; the stack's plain owner role and `databaseAdminUrl`; `tests/backend/src/row-security.test.ts`.

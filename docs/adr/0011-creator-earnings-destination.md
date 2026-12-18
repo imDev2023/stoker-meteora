@@ -8,6 +8,9 @@ Where the decision below says the holders are paid "pro rata", read by their Wei
 The rest of the decision is unchanged.
 Note (2026-12-17, issue #15 of `imDev2023/stoker-meteora`): a `liquidity` pot whose Quote Asset the Quote Registry has no price for waits, where the code had let any amount of an unpriced asset pass the addition's minimum; the owner's triage of issue #43 asked for it, since the minimum is what keeps positions affordable and cannot be held against an amount nobody can value.
 On Meteora (ADR 0031) an addition joins the coin's one locked position, so it costs no position's rent and no collection of its own; the minimum still stands, as the bound on how often a job trades in a coin's pool.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): Meteora is the only venue, and the four destinations stand on it.
+The `burn` rule's exact-out buy is DBC's on the curve and DAMM v2's in the pool.
+The `liquidity` rule's addition is a buy, a deposit and a permanent lock in one transaction; it opens no position and mints no Fee Key, and the position's fees are the coin's `pool_fee` revenue, which its Creator shares.
 
 ## The decision
 

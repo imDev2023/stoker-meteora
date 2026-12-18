@@ -2,7 +2,7 @@
 
 Read before touching `apps/api`: a job, the Indexer, the Ledger, the Burn, a Quote Asset's data or an outside API the Worker calls.
 Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; `CLAUDE.md` keeps the index.
-The text is the original's, one sentence a line.
+One sentence a line.
 
 ## The Indexer and the data
 
@@ -20,7 +20,7 @@ The text is the original's, one sentence a line.
   A backend test that wants a pool trade to stay unindexed must make it after that window has closed.
   The webhook never watches quote mints (owner, 2026-10-04): a busy mint such as wrapped SOL would deliver every transaction that names it, so Quote Risk Labels follow an issuer's change at the five-minute Quote Registry refresh.
 
-- Since #252 `launches`, `trades` and the other tables hold EVM chains' rows beside Solana's: every Solana job selects `chain = 'solana'` (the Fee Collector's quote mints and graduated pools, the Graduation Fees, the Creator Ladder's Active Days, the Creator Forward's shares and rule pots, the rebates, the Reward Engine, the Holding Checks, the tax lock, the graduation watch and its pool backfill, the Creator Ladder's climb, the Fee Collector's search for missing Fee Keys, the Flywheel's picks, the Metadata Upload, the mentions job, and Solana's Indexer's pool lookup), and `evm-robustness.test.ts` runs them with EVM coins on the board (the Burn and the rebates through their pages: running those jobs from another file spends what `burn.test.ts` and `rebates.test.ts` assert), since an EVM coin can match by kind (since #245 it carries `tax_kind`) and its `0x` address fails Solana's `PublicKey` ("Non-base58 character", met twice: the Fee Collector, then a Holding Check in CI).
+- Since #252 `launches`, `trades` and the other tables hold EVM chains' rows beside Solana's: every Solana job selects `chain = 'solana'` (the Fee Collector's claims, the Graduation Fees, the Creator Ladder's Active Days, the Creator Forward's shares and rule pots, the rebates, the Reward Engine, the Holding Checks, the tax lock, the graduation watch and its pool backfill, the Creator Ladder's climb, the Flywheel's picks, the Metadata Upload, the mentions job, and Solana's Indexer's pool lookup), and `evm-robustness.test.ts` runs them with EVM coins on the board (the Burn and the rebates through their pages: running those jobs from another file spends what `burn.test.ts` and `rebates.test.ts` assert), since an EVM coin can match by kind (since #245 it carries `tax_kind`) and its `0x` address fails Solana's `PublicKey` ("Non-base58 character", met twice: the Fee Collector, then a Holding Check in CI).
   A new job, or a new filter in one, says its chain.
 
 - viem cannot say whether a node reverted a call (#279): `readContract` turns a JSON-RPC `-32603` ("Internal error", a provider's own failure) into the same `ContractFunctionRevertedError` as a revert, so the EVM Indexer reads the node's own error under viem's (`nodeError` in `apps/api/src/chains/evm/indexer.ts`): a revert is code 3 or revert data, a rate limit is HTTP 429 or code 429, and a refused `getLogs` range is known by the provider's words, never by a code or by "exceed", which is also the rate limit's text.
@@ -61,51 +61,45 @@ The text is the original's, one sentence a line.
   Revenue coming in is recorded as what arrived.
 - The Ledger orders entries newest first by slot, then by when it recorded them (`recorded_at`, carried in the page cursor as epoch microseconds): a job's claims often share a slot, and ordered by signature alone, which is random, the revenue page's rows came out in a different order on one stack in six (2026-10-27).
 - A burn transaction that closes the operations wallet's coin account gets that rent back; the Ledger's "SOL spent" adds the refund back, or a tiny buy shows as negative.
-- On LaunchLab the Burn buys only in the coin's own graduated pool, never the curve and never a coin through Jupiter: a SOL-paired coin directly, a coin paired with another Quote Asset in two steps in one transaction (the route source swaps SOL into the Quote Asset in the operations wallet's account, then `swap_base_output` buys an exact number of coins).
-  The Quote Asset the swap delivers beyond what the pool took stays in the operations wallet, outside the Ledger.
-  Until a LaunchLab Platform Token has graduated every run skips it with "no SOL route to the Platform Token".
-  On Meteora (stoker-meteora #17) the buy is the venue's exact-out swap, on the DBC curve before Graduation and in the DAMM v2 pool after, and a coin that cannot be bought is skipped with the venue's own reason (`planSolBuy` in `apps/api/src/venues/meteora/market.ts`).
+- The Burn's buy is the venue's exact-out swap, on the DBC curve before Graduation and in the DAMM v2 pool after; a coin paired with another Quote Asset is bought in two steps in one transaction (the route source swaps SOL into the Quote Asset, then the buy), and a coin that cannot be bought is skipped with the venue's own reason (`planSolBuy` in `apps/api/src/venues/meteora/market.ts`).
+  The Quote Asset the swap delivers beyond what the buy took stays in the operations wallet, outside the Ledger.
 - The Burn and the Flywheel write every transaction to `job_transactions` before sending it (job `burn`, the Ledger kind as purpose, the coin's mint as subject; stoker-meteora #31, `apps/api/src/burn/sent.ts`), and a run settles the pending ones before it reads a budget.
   A budget with a transaction that may still land is skipped for the run, so a test that leaves such a row behind stops that budget for every later run on its database: delete the row or give it a block height that has passed.
   A run killed in a test leaves the job's lease held for fifteen minutes (`job_locks`); `tests/backend/src/meteora-burn.test.ts` deletes the row, as the time passing would.
   A Reward Launch's coin account in the operations wallet holds the tax harvested for holders and the buy's own withheld tax, so a burn of a coin with a transfer fee leaves the account open, and the rent of one it opens is kept out of the Ledger's spend (found on devnet).
-- What a Creator earns after Graduation is shown from the chain too: `creatorForward.poolBps` on `GET /v1/platform` is the first tier's half of the creator fee of the CPMM config the PlatformConfig names, taken after the share Raydium keeps of that fee (`poolCreatorFeeShareBps`) has come off: 47.5 basis points on mainnet's 1% config, of which Raydium keeps 5% (`apps/api/src/index.ts`).
-  Since 2026-10-25 the local chain's PlatformConfig names a clone of mainnet's chosen config (`CRRS5i...`'s data at `DHHEU8...`, the devnet-derived address for its index, 1%), so the local site reads mainnet's one figure for both venues (owner: never show the 0.125% that devnet's 0.25% config gives); the devnet rehearsal still reads "~0.5% on the curve and ~0.125% after graduation" (`apps/web/src/lib/fees.ts`).
 
 ## Jobs and outside APIs
 
 - Job summaries are stored and logged as JSON: never put a `bigint` in one (`Do not know how to serialize a BigInt` kills the whole scheduled run); convert to strings, as `budgetsView` does.
 - A job that sends many transactions from a Worker must send a few at a time, each batch with a fresh blockhash and confirmed before the next: the first mainnet Quote Registry runs (2026-10-14) sent ten at once with one blockhash for the whole run, the Helius free plan's throttling (10 requests and 1 `sendTransaction` a second, retried by web3.js) stretched the sends past the blockhash's validity, 281 writes were rejected with "Blockhash not found", 114 fetches were cancelled by the Worker's six-connection cap, and the summary still said `ruleWrites: 120` because it counted intent.
-  `sendInstructionGroups` in `apps/api/src/venues/launchlab/quotes.ts` (the refresh reaches it through `Venue.syncLaunchRules` since stoker-meteora #21) now sends four at a time and reports `ruleWrites` (landed) and `ruleWriteFailures`.
-  Every band move is its own transaction (one asset's two rule groups are 772 bytes, two don't fit 1,232), so the fee per move is fixed and the only saving is fewer moves: the band re-centres at 5% of drift since 2026-10-24 (ADR 0005 amended; at 2.5% mainnet rewrote 4,000 to 5,900 rules a day, 0.03 SOL, 541 of 586 priced assets in one day).
-  The test stack's prices are static (`PRICE_SOURCE=static`), so `quotes.test.ts` proves a move by writing a band off-centre with the operations key and refreshing.
+  A job's summary counts what landed and what failed, never what it meant to send.
 - Jupiter's free plan is a window of 10 requests (about ten seconds; `x-ratelimit-remaining`, `x-ratelimit-reset`), and a Quote Registry refresh of mainnet's 605 assets makes about thirty calls: the first mainnet refresh died in a second with `Jupiter /price/v3 failed: 429` (2026-10-14).
   `jupiterMarket` in `apps/api/src/quotes/pricing.ts` now paces itself from the headers and retries a 429 after the window, and the stand-in in `tools/stack/src/market.ts` keeps the same window and refuses its very first price request, so the first Quote Registry refresh of a dev API pointed at `pnpm stand-ins` proves the retry; on the free plan a full refresh takes about half a minute.
   No suite proves it (#40, 2026-12-10): both test stacks price with `PRICE_SOURCE` `static` (`tools/stack/src/index.ts`) and start no Jupiter stand-in, so a change to `jupiterMarket` is proven by a dev stack's refresh, by hand (`docs/features/quote-assets.md`, "Not tested").
 - Turbo's free tier (items up to 107,520 bytes, 10 MiB per wallet and per IP for life) makes small images free, so a test that wants to see a top-up and a `metadata_upload` entry must send an image larger than that (the API only sniffs an image's first bytes); `arweave.test.ts` appends random bytes to the 1x1 PNG.
   The WebCrypto and fetch calls in `packages/arweave` want ArrayBuffer-backed views; `plainBytes` is the one cast, never a copy.
 
-## Fees on Meteora (stoker-meteora #12)
+## Claiming fees (stoker-meteora #12)
 
-- On Meteora a curve trade's fee is collected by a claim of its own coin (`Venue.curveClaims` is `per-coin`), on LaunchLab by any claim of its Quote Asset's vault: `claimsCoin` in `apps/api/src/fees/creatorShares.ts` is the one place that says so, and a query that asks "has this trade's fee been collected" without it pays one venue's Creators out of the other's claims.
-- The Fee Collector knows what is due on Meteora from the index and the Ledger, before it reads the chain (`claimsDue` in `apps/api/src/venues/meteora/fees.ts`): a coin's trades since its last `platform_fee` or `pool_fee` entry.
+- A curve trade's fee is collected by a claim of its own coin, never of its Quote Asset: `collected` in `apps/api/src/fees/creatorShares.ts` and `claimsDue` in `apps/api/src/venues/meteora/fees.ts` say so by the coin's own `platform_fee` entries, and a query that asks "has this trade's fee been collected" by asset pays one coin's Creator out of another's claims.
+- The Fee Collector knows what is due from the index and the Ledger, before it reads the chain (`claimsDue` in `apps/api/src/venues/meteora/fees.ts`): a coin's trades since its last `platform_fee` or `pool_fee` entry.
   So fees claimed with the operations key outside the collector stay "due" for ever, and every run fails with "a claim the Ledger has not recorded".
   The remedy is the collector's own: write the transaction down as a run would have (`job_transactions`: its signature, job `fee-collector`, the purpose, the curve as subject, status `pending`), and the next run settles it and records it once (`tests/backend/src/meteora-fees.test.ts` does exactly this for a run that died).
-- `fee_keys` holds LaunchLab's Fee Keys and, since #12, the one locked position of every coin that graduated on Meteora (`apps/api/src/venues/meteora/position.ts`): a query over it joins the coin's `launches.venue`, as LaunchLab's two do.
-- A claim on Meteora takes everything the curve or the position has earned by the time it lands (its limits are the largest amounts), which is what lets "claimed up to this slot" stand for "collected"; a claim with a smaller limit would break the Creator's share.
+- `fee_keys` holds the one locked position of every graduated coin (`apps/api/src/venues/meteora/position.ts`), read once from its Graduation: the position belongs to an NFT whose mint was made for that transaction, so it cannot be derived.
+- A claim takes everything the curve or the position has earned by the time it lands (its limits are the largest amounts), which is what lets "claimed up to this slot" stand for "collected"; a claim with a smaller limit would break the Creator's share.
 - `graduation_surplus` is revenue (`REVENUE_KINDS`) and no Creator's: a new revenue kind must be added there, to the contract's `LedgerKind`, to `/v1/revenue`'s streams and to the site's label, or the Sweep and the Platform Net will not see it.
+
 ## The venue seam (stoker-meteora #21)
 
-- A file of `apps/api` outside `src/venues/launchlab` that imports a LaunchLab or CPMM name of `@launchpad/chain` fails `pnpm lint` (`no-restricted-imports`, with the names any file may import in the message).
-  The fix is never a longer allowlist: add what the caller needs to the `Venue` interface (`src/venues/venue.ts`), implement it in every venue, and call it through `venueOf(launch.venue)`.
-  A name joins `VENUE_NEUTRAL_CHAIN_NAMES` in `eslint.config.js` only when it belongs to no DEX (Token-2022, a plain transfer, an account of ours).
+- A file of `apps/api` outside `src/venues/meteora` that imports `@launchpad/chain/meteora`, or a file of the package by its path, fails `pnpm lint` (`no-restricted-imports` in `eslint.config.js`).
+  The fix is never an exception: add what the caller needs to the `Venue` interface (`src/venues/venue.ts`), implement it in the venue, and call it through `venueOf(launch.venue)`.
+  A name joins the package's root (`packages/chain/src/index.ts`) only when it belongs to no DEX (Token-2022, a plain transfer, an account of ours).
 - `venueOf` throws on a null venue, which is an EVM coin's: every query that feeds it selects `chain = 'solana'` first, as every Solana job already does, and selects `launches.venue` beside `launches.pool`.
   A job that has only a mint (a transaction an earlier run left in flight) asks `venueOfCoin(db, mint)`.
 - A venue's module must not import `src/env.ts` or a route at run time, only their types: `env.ts` imports the venues to check the configuration, so a value imported back would be an import cycle between the configuration and the venues, which the type checker does not see.
   What two sides both need lives in a small file neither owns (`src/quotes/ticker.ts`, `src/burn/kinds.ts`, `src/transactions.ts`).
 - The Fee Collector asks a venue for its claims one at a time (`feeClaims` is an async generator) and sends or leaves each before the venue reads the next from the chain; a venue that computes all its claims up front changes when the chain is read.
-  The collector tells a claim how it went through `done`, and the venue writes its own bookkeeping (LaunchLab's `fee_keys.checked_at`) when the collector asks for the claim after the last.
-- A trade's `venue` (`curve` or `pool`, on `trades`, `reward_sales`, `creator_buybacks` and in the contract's `TradeQuote`) is not a Launch's venue (`launchlab`): the first says where on the venue a trade ran.
+- A trade's `venue` (`curve` or `pool`, on `trades`, `reward_sales`, `creator_buybacks` and in the contract's `TradeQuote`) is not a Launch's venue (`meteora`): the first says where on the venue a trade ran.
 
 ## EVM Reward Rounds read the index, never the chain's state (#255)
 

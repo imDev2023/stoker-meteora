@@ -6,6 +6,7 @@ Supersedes the tier table in ADR 0019, whose Graduated tier paid 60% from the Gr
 Note (2026-12-10, issue #53 of `imDev2023/stoker-meteora`): under Active Days, "the count only grows" holds while the floor stays where it is, and not across a ladder version that raises it.
 Every run counts every day since Graduation again under the floor in force and stores the result (`countActiveDays` and `recordCreatorTiers` in `apps/api/src/fees/ladder.ts`), so a version with a higher floor can lower a coin's stored count; no test covers that.
 A quiet stretch still takes no day away, and the tier a coin has reached never falls, which is the promise the decision makes.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): on Meteora (ADR 0031) a tier's share is of the 1.00% the platform collects on a pool trade, so 0.5%, 0.6% and 0.7% of the trade, and no part of the pool's fees the platform collects stands outside the ladder.
 
 ADR 0019 recorded that the Creator's share would climb in a ladder with a floor of 50% and left three questions to this issue.
 The owner answered them on 2026-11-10:

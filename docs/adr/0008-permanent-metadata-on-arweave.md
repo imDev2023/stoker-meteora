@@ -2,6 +2,7 @@
 
 Status: accepted by the owner on 2026-10-03 (#44), implemented on the local chain against a stand-in for ArDrive Turbo.
 Amends the runbook's section 8, which had left Arweave optional.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): on Meteora (ADR 0031) a launch config of ours makes a coin's metadata immutable, so the URI written at launch is final there too.
 
 A coin's on-chain metadata URI is written at launch and can never change (LaunchLab holds the update authority).
 StonkFun promises permanent metadata on Arweave, and the owner decided to match it (#41) before the first mainnet launch, since a launched coin keeps its URI for good.

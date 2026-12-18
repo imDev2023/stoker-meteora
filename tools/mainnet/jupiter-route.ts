@@ -1,4 +1,4 @@
-// Proves the SOL route of a buy paid with SOL against the real Jupiter (runbook, section 9): asks Jupiter's Swap API v2
+// Proves the SOL route of a buy paid with SOL against the real Jupiter (runbook, section 5): asks Jupiter's Swap API v2
 // for a swap of SOL into a Quote Asset exactly as the API does, and simulates it on mainnet for a wallet that holds SOL.
 // Nothing is signed or sent. The local chain has no Jupiter, so this is the only check of that swap before mainnet.
 //

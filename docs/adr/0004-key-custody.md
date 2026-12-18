@@ -8,6 +8,11 @@ Note (2026-12-10): how the cold keys are kept was decided afterwards.
 The owner chose offline file keypairs on 2026-10-06, a software key and not a hardware wallet, for the admin and for the Treasury (`docs/runbooks/mainnet.md`, section 1; `docs/agents/settled.md`, "The platform's keys"); a hardware wallet or a multisig stays possible and is not what is used.
 The decision here, one cold admin key and one hot operations wallet, is unchanged.
 The EVM chains' Admin is a hardware wallet by its own decision (ADR 0030).
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): on Meteora (ADR 0031) the platform has no account of its own at the venue, so there is no Solana admin key to keep cold.
+The one hot operations wallet stands, and is the fee claimer and the leftover receiver of every launch config, the keeper of every Graduation, the holder of every locked position, the withdrawer of the Reward Tax and the owner of the Platform Lookup Table.
+No key can change a config or a coin's tax once it is made; a fee changes by releasing the API with new figures, for the coins launched after it.
+So the recovery under Consequences, re-pointing the operations wallet's roles with the admin key after a leak, is gone: a config's fee claimer is that wallet for good.
+After a change of the key new launches get new configs, and the Fee Collector refuses to claim from a curve whose config names another wallet (`apps/api/src/venues/meteora/fees.ts`), so coins on the old configs still need the old key and no code handles that (`docs/runbooks/mainnet.md`, section 1).
 
 ## Considered Options
 

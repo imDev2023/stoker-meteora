@@ -20,8 +20,8 @@ const LIST_MIN_ROWS = 4;
 const LIST_MAX_ROWS = 12;
 
 /**
- * The Quote Asset a launch pairs with, as the launch options need it: `lockCapBps` is the largest Creator Lock its curve
- * rule admits (`creatorLockCapBps` on GET /v1/quotes), 0 where it admits none.
+ * The Quote Asset a launch pairs with, as the launch options need it: `lockCapBps` is the largest Creator Lock it
+ * admits (`creatorLockCapBps` on GET /v1/quotes), 0 where it admits none.
  */
 export type OptionsQuote = { mint: string; symbol: string; decimals: number; lockCapBps: number };
 

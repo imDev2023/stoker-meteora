@@ -84,7 +84,7 @@ What still sets StonkFun apart is openness and focus: pump.fun admits only the 1
 
 ## Peak (launchonpeak.fun), checked 2026-11-04
 
-Sources: the site's pages and its documented keyless read API (`/api/coins`, `/api/coin/:mint`, `/api/health`), DexScreener's token API, Telegram's public preview, and the chain, read with our own LaunchLab and CPMM decoders (`packages/chain`).
+Sources: the site's pages and its documented keyless read API (`/api/coins`, `/api/coin/:mint`, `/api/health`), DexScreener's token API, Telegram's public preview, and the chain, read with the LaunchLab and CPMM decoders `packages/chain` had then.
 The pages themselves are not kept here, because this repository is public.
 
 Peak is a Raydium LaunchLab platform for Solana memecoins, live since 2026-10-27, built on Vercel and Supabase, with its own coin $PEAK (`APLPiTjBWzwfZ5U1TBeqLF9XJ7dV7XKGe7j4BZhkDray`).
