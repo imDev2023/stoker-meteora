@@ -1,6 +1,7 @@
 import type { Connection, PublicKey } from "@solana/web3.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { graduations, launches, ledgerEntries, quoteAssets, type Db } from "@launchpad/db";
+import { chainNowOrWall } from "../chainClock";
 import { collectedSharesByLaunch, owedToCreators, rulePots } from "./creatorShares";
 import { lamportsWorth, quotePrices, rawWorth } from "./value";
 
@@ -54,9 +55,11 @@ export async function withholdGraduationFees(db: Db, connection: Connection, ope
   const owed = new Map(owedNow.map((o): [string, bigint] => [`${o.creator} ${o.mint}`, o.amount]));
 
   const result: Withheld[] = [];
-  // The entry's slot is the chain's clock at the withholding; within a slot the Ledger lists entries in the order they
-  // were recorded, so a withholding always follows the collection it was computed from.
+  // The entry's slot and time are the chain's at the withholding; within a slot the Ledger lists entries in the order
+  // they were recorded, so a withholding always follows the collection it was computed from, and it counts under the
+  // Budget Table version that collection does (#89: dated by the server's clock it could fall under the next one).
   let slot: number | null = null;
+  let at: Date | null = null;
   for (const g of open) {
     const key = `${g.creator} ${g.quoteMint}`;
     const available = g.destination === "wallet" ? min(owed.get(key) ?? 0n, (ownShares.get(g.mint) ?? 0n) - BigInt(g.withheld)) : (pot.get(g.mint) ?? 0n);
@@ -70,7 +73,7 @@ export async function withholdGraduationFees(db: Db, connection: Connection, ope
     const settled = amount >= remainingRaw;
     const lamports = settled ? remainingLamports : lamportsWorth(g.quoteMint, amount, price)!;
     slot ??= await connection.getSlot("confirmed");
-    const now = new Date();
+    at ??= await chainNowOrWall(connection, "a Graduation Fee's Ledger entry");
     const [earlier] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(ledgerEntries)
@@ -79,14 +82,14 @@ export async function withholdGraduationFees(db: Db, connection: Connection, ope
     await db.transaction(async (tx) => {
       await tx.insert(ledgerEntries).values({
         signature: g.signature, eventIndex: EVENT_INDEX_BASE + count, kind: "graduation_fee", assetMint: g.quoteMint, assetDecimals: g.quoteDecimals,
-        amount: amount.toString(), source: g.creator, destination: operations.toBase58(), launchMint: g.mint, slot: slot!, blockTime: now,
+        amount: amount.toString(), source: g.creator, destination: operations.toBase58(), launchMint: g.mint, slot: slot!, blockTime: at!,
       });
       await tx
         .update(graduations)
         .set({
           feeWithheld: sql`${graduations.feeWithheld} + ${amount.toString()}::numeric`,
           feePaidLamports: sql`${graduations.feePaidLamports} + ${lamports.toString()}::numeric`,
-          ...(settled ? { feeSettledAt: now } : {}),
+          ...(settled ? { feeSettledAt: at! } : {}),
         })
         .where(eq(graduations.mint, g.mint));
     });

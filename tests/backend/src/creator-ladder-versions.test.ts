@@ -12,7 +12,7 @@ import { PublicKey } from "@solana/web3.js";
 import { WSOL_MINT } from "@launchpad/chain";
 import { migrateCurve } from "@launchpad/localnet";
 import { CreatorEarnings, JobRun, LedgerPage, PlatformInfo, type AnnounceCreatorLadder, type LedgerEntry } from "@launchpad/contract";
-import { SOL, connection, deliverWebhook, env, fundedWallet, getLaunch, graduationFeeIn, launch, quote, rawTransaction, solOf, trade } from "./client";
+import { SOL, chainTime, connection, deliverWebhook, env, fundedWallet, getLaunch, graduationFeeIn, launch, quote, rawTransaction, solOf, trade, versionInForce } from "./client";
 
 const WSOL = WSOL_MINT.toBase58();
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
@@ -33,21 +33,12 @@ const FLOOR_BPS = 5000;
 const lead = () => env().feeChangeLeadSeconds * 1000;
 const dayMs = () => env().activeDaySeconds * 1000;
 
-/** The chain's clock, which dates a trade and a Ledger entry; it need not agree with the wall clock. */
-async function chainTime() {
-  const time = await connection().getBlockTime(await connection().getSlot("confirmed"));
-  return new Date((time ?? Math.floor(Date.now() / 1000)) * 1000);
-}
-
 /** Announces a version as early as the lead time allows, by the wall clock and by the chain's, and waits until every entry the chain now writes falls under it. */
 async function inForce(rule: Rule, note: string) {
-  const effectiveAt = new Date(Math.max(Date.now(), (await chainTime()).getTime()) + lead() + 2_000);
+  const effectiveAt = new Date(Math.max(Date.now(), await chainTime()) + lead() + 2_000);
   const res = await announce(rule, effectiveAt, note);
   expect(res.status, await res.clone().text()).toBe(201);
-  for (;;) {
-    if (Date.now() > effectiveAt.getTime() + 1_000 && (await chainTime()).getTime() > effectiveAt.getTime() + 1_000) break;
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  await versionInForce("creator_ladders", effectiveAt);
   expect((await published()).inForce).toMatchObject({ tiers: [{ shareBps: FLOOR_BPS }, { shareBps: rule.secondBps }, { shareBps: rule.topBps }], note });
 }
 
@@ -96,7 +87,7 @@ async function graduatedCoin() {
  */
 async function poolBuy(coin: { mint: string; trader: Awaited<ReturnType<typeof fundedWallet>> }, amount: bigint, after: number | null) {
   const dayOf = (time: number) => Math.floor(time / dayMs());
-  while (after !== null && dayOf((await chainTime()).getTime()) <= after) await new Promise((r) => setTimeout(r, 500));
+  while (after !== null && dayOf(await chainTime()) <= after) await new Promise((r) => setTimeout(r, 500));
   const bought = await trade(coin.trader, coin.mint, "buy", amount);
   expect(bought.quote.venue).toBe("pool");
   await deliverWebhook([bought.signature]);

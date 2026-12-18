@@ -7,7 +7,7 @@
 // so each test here fails on an API that looks at the wall clock. Its keeper is off, so a sold-out curve waits.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Keypair } from "@solana/web3.js";
-import { CopyCheck, OperatorAlertList, RebatesPage, WalletRebates } from "@launchpad/contract";
+import { CopyCheck, LedgerPage, OperatorAlertList, RebatesPage, WalletRebates } from "@launchpad/contract";
 import { SOL, chainTime as suiteChainTime, env, fundedWallet, getLaunch, launch, trade, uniqueTag } from "./client";
 import { startMeteoraApi, type MeteoraApi } from "./meteora";
 import { startSolanaRpcStandIn, type SolanaRpcStandIn } from "./solana-rpc";
@@ -59,6 +59,9 @@ async function check(fields: Record<string, string>) {
   return CopyCheck.parse(await res.json());
 }
 
+/** The API has said a line in its log, which reaches the test a moment after the answer it came with. */
+const logged = (line: string) => expect.poll(api.log, { timeout: 10_000 }).toContain(line);
+
 /** The chain gives no block time while `work` runs. */
 async function withNoBlockTime(work: () => Promise<void>) {
   rpc.clock.silent = true;
@@ -90,7 +93,7 @@ describe("a chain whose clock is behind the wall clock", () => {
       while ((await chainTime()) <= completedAt + threshold) await sleep(250);
       await withNoBlockTime(() => api.watchGraduations());
       expect((await alerts()).filter((a) => a.subject === mint)).toEqual([]);
-      expect(api.log()).toContain("the graduation watch raises no alert for a sold-out curve on this run");
+      await logged("the graduation watch raises no alert for a sold-out curve on this run");
 
       await api.watchGraduations();
       expect((await alerts()).filter((a) => a.subject === mint)).toMatchObject([
@@ -108,7 +111,7 @@ describe("a chain whose clock is behind the wall clock", () => {
       expect(verdict).toMatchObject({ protectionSeconds: COPY_WINDOW_SECONDS, name: { status: "taken", of: { mint } }, symbol: { status: "taken", of: { mint } } });
       // With no time from the chain the check still answers, by the wall clock, and the log says which clock it was.
       await withNoBlockTime(async () => void (await check({ name, symbol })));
-      expect(api.log()).toContain("Copy Protection counts on the wall clock");
+      await logged("Copy Protection counts on the wall clock");
     }), 120_000);
 
   it("shows the Rebate Week being traded as the one the chain is in, and settles no week while the chain gives no time", () =>
@@ -135,7 +138,27 @@ describe("a chain whose clock is behind the wall clock", () => {
         return (run.summary as { weeks: unknown[] }).weeks.length;
       };
       await withNoBlockTime(async () => expect(await settled()).toBe(0));
-      expect(api.log()).toContain("the rebates job settles no week on this run");
+      await logged("the rebates job settles no week on this run");
       expect(await settled()).toBeGreaterThan(0);
     }), 120_000);
+
+  it("dates a Graduation Fee on the Ledger by the chain, so it counts under the same Budget Table version as the collection it came out of", async () => {
+    // An API of its own, whose keeper graduates the coin.
+    const keeper = await startMeteoraApi({ RPC_URL: rpc.url });
+    try {
+      await keeper.on(async () => {
+        const mint = await coin();
+        await bought(await fundedWallet(20), mint, SOL(3));
+        await keeper.watchGraduations();
+        expect((await getLaunch(mint)).launch!.curve.status).toBe("graduated");
+        const run = await keeper.job("fee-collector");
+        expect(run.status, JSON.stringify(run)).toBe("succeeded");
+        const { entries } = LedgerPage.parse(await (await call("/v1/ledger?kind=graduation_fee&limit=100")).json());
+        expect(entries).toMatchObject([{ launch: { mint }, amount: env().graduationFeeLamports }]);
+        expect(Date.parse(entries[0]!.time)).toBeLessThanOrEqual(await chainTime());
+      });
+    } finally {
+      await keeper.stop();
+    }
+  }, 180_000);
 });

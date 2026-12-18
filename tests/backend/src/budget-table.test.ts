@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { PublicKey } from "@solana/web3.js";
 import { BUDGET_ROWS, BudgetsPage, BudgetTableVersion, BurnsPage, PlatformInfo, SPENDING_ROWS, type BudgetRow, type BudgetShares } from "@launchpad/contract";
 import { FEE_COLLECTOR_CRON, REWARD_ROUNDS_CRON } from "@launchpad/stack";
-import { connection, deliverWebhook, env, fundedWallet, launchedCoin, SOL, trade } from "./client";
+import { chainTime, connection, deliverWebhook, env, fundedWallet, launchedCoin, SOL, trade, versionInForce } from "./client";
 
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" });
@@ -28,24 +28,13 @@ async function runCollector() {
   expect(res.status, await res.clone().text()).toBe(200);
 }
 
-/** The chain's clock, which is what puts a Ledger entry under a version; it need not agree with the wall clock. */
-async function chainTime() {
-  const time = await connection().getBlockTime(await connection().getSlot("confirmed"));
-  return new Date((time ?? Math.floor(Date.now() / 1000)) * 1000);
-}
-
 /** A time far enough ahead to be announced, by the wall clock and by the chain's. */
 async function announceable() {
-  return new Date(Math.max(Date.now(), (await chainTime()).getTime()) + lead() + 2_000);
+  return new Date(Math.max(Date.now(), await chainTime()) + lead() + 2_000);
 }
 
 /** Waits until a version has taken effect for the API and every entry the chain now writes falls under it. */
-async function inForce(effectiveAt: Date) {
-  for (;;) {
-    if (Date.now() > effectiveAt.getTime() + 1_000 && (await chainTime()).getTime() > effectiveAt.getTime() + 1_000) return;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-}
+const inForce = (effectiveAt: Date) => versionInForce("budget_tables", effectiveAt);
 
 /** Revenue on the Ledger: curve trades on a new coin, indexed, then claimed by the Fee Collector. */
 async function collectRevenue() {

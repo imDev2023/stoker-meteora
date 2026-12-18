@@ -1,6 +1,7 @@
 // What a client of the platform does: call the public API, sign with a wallet, send to the chain.
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import postgres from "postgres";
 import { inject } from "vitest";
 import {
   LaunchList, LaunchSummary, PlatformInfo, PreparedLaunch, PreparedTrade, QuoteAssetList, TradeList, type PayWith, type TradeSide,
@@ -37,6 +38,30 @@ export async function chainTime() {
 /** Waits until the chain's clock has passed a moment it dated: a window's end, a threshold after a block. */
 export async function chainTimePasses(moment: number) {
   while ((await chainTime()) <= moment) await new Promise((r) => setTimeout(r, 250));
+}
+
+/**
+ * Waits until an announced version is in force for the API, by the wall clock, and every entry the chain now writes falls
+ * under it, by the chain's. A version cannot be announced for a moment the wall clock has passed, so on a chain far behind
+ * it a file that announces three would wait the whole lag out three times, and run out of its own time on the Mac: there
+ * the version's start is moved back to where the chain is, as if it had been announced that much sooner. What was
+ * collected before stays before it, since the chain dated that no later than now.
+ */
+export async function versionInForce(table: "budget_tables" | "creator_ladders", effectiveAt: Date) {
+  while (Date.now() <= effectiveAt.getTime() + 1_000) await new Promise((r) => setTimeout(r, 250));
+  let start = effectiveAt;
+  const now = await chainTime();
+  if (effectiveAt.getTime() - now > 5_000) {
+    start = new Date(now + 1_000);
+    const db = postgres(env().databaseUrl, { max: 1, onnotice: () => {} });
+    try {
+      const moved = await db`update ${db(table)} set effective_at = ${start} where effective_at = ${effectiveAt}`;
+      if (moved.count !== 1) throw new Error(`${moved.count} versions of ${table} start at ${effectiveAt.toISOString()}, not one`);
+    } finally {
+      await db.end();
+    }
+  }
+  await chainTimePasses(start.getTime() + 1_000);
 }
 
 /** A valid 1x1 PNG. */
