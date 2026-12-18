@@ -15,12 +15,13 @@ import { LAUNCH_SHAPE, REWARD_TAX_BPS } from "../shape";
 import { solveCurve, type DbcCurve } from "./shape";
 
 /**
- * The fees a config of ours is created with (ADR 0031, the owner's verdict of 2026-12-09: traders pay what they pay on
- * stoker). The one place these figures are written; everything shown to a visitor is read back from a config on chain.
+ * The fees a config of ours is created with (ADR 0031, the owner's verdicts of 2026-12-09, traders pay what they pay on
+ * stoker, and of 2026-12-17, which is 1.25% on the curve as after Graduation). The one place these figures are
+ * written; everything shown to a visitor is read back from a config on chain.
  */
 export const METEORA_FEES = {
   /** A trader's fee on the curve, flat: no fee scheduler, so never a higher fee on a coin's first trades. */
-  curveBps: 100,
+  curveBps: 125,
   /** A trader's fee on the graduated pool. */
   graduatedPoolBps: 125,
   /** The share of a Compounding pool's fee that is added to its liquidity: none, so the fees stay claimable in the Quote Asset. */

@@ -9,6 +9,12 @@ Note (2026-12-10, issue #13): the Creator Lock is built, and its days are counte
 DBC starts a lock's clock at the curve's own finish time, whatever its field's name says of the migration, as devnet's escrow of the spike shows; where this ADR says "after Graduation" of a lock, read "after the curve sells out", which the keeper follows within a minute.
 The record is `docs/features/creator-lock-meteora.md`.
 
+Note (2026-12-17, issue #84, owner): the curve fee is 1.25%, not the 1.00% written under "Fees" below.
+The verdict of 2026-12-09 was that traders pay what they pay on stoker, and a curve trade there costs 1.25%: Raydium's 0.25% beside the 1.00% Platform Fee.
+So traders pay 1.25%, before and after Graduation, as on LaunchLab; Meteora keeps 20%, so the platform collects 1.00%; there is still no opening fee.
+Where this ADR gives 1.00% and 0.80% for the curve, read 1.25% and 1.00%, and where its Consequences say the platform's revenue per trade is a fifth lower than stoker's, read: the same on the curve, and after Graduation 1.00% where stoker collects about 1.16%.
+The record is `docs/features/fee-model.md`.
+
 The owner had the project copied on 2026-12-09 to rebuild Stoker's Solana side on Meteora without risk to the original.
 `spike/meteora-dbc-devnet/README.md` is the evidence for every line below: 47 transactions on devnet, a read of mainnet, and a local clone of devnet's programs.
 Four questions went to the owner that day, each with the spike's recommendation, and the owner took the recommendation on all four; they are marked "owner" below.

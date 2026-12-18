@@ -1,8 +1,9 @@
 // Asks devnet's deployed DBC what it makes of every config this venue builds, with nothing sent and no key used:
 // `pnpm --filter @launchpad/chain exec tsx test/fixtures/simulate-configs.ts`.
 // `create_config2` is simulated with signature checks off, and the simulation hands back the config account as the
-// program would store it. Run once, on 2026-12-10; the answers are `devnet-simulated/configs.json`, which the tests
-// read. The fee payer is DBC's own pool authority, an account that holds SOL on devnet and signs nothing here.
+// program would store it. Run again on 2026-12-17, at the curve fee of 1.25% (#84), as any change to what `buildConfig`
+// writes needs; the answers are `devnet-simulated/configs.json`, which the tests read. The fee payer is DBC's own pool
+// authority, an account that holds SOL on devnet and signs nothing here.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

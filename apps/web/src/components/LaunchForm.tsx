@@ -21,6 +21,7 @@ import { Disclaimer, hasAcceptedDisclaimer } from "./Disclaimer";
 import { burnShareTitle } from "@/lib/rewardBurn";
 import { LIQUIDITY_LAUNCH } from "@/lib/liquidityLaunch";
 import { lockSentence } from "@/lib/creatorLock";
+import { curveProgress } from "@/lib/curveProgress";
 import { siteVenue } from "@/lib/venue";
 import { CoinFields, LinkFields, useElapsed, useStickySide, type LaunchDraft } from "./LaunchFields";
 import { EarningsChoice, LaunchOptions, LaunchType, LockChoice, supplyShare, useLaunchOptions, type LaunchOptionsState } from "./LaunchOptions";
@@ -350,7 +351,7 @@ function previewCard({
   const raised = firstBuy
     ? BigInt(firstBuy.amountIn) - BigInt(firstBuy.fees.raydium) - BigInt(firstBuy.fees.platform) - BigInt(firstBuy.fees.creator) - BigInt(firstBuy.transferFees.quote)
     : 0n;
-  const progress = target > 0n && raised > 0n ? Math.min(100, Number((raised * 1000n) / target) / 10) : 0;
+  const progress = raised > 0n ? curveProgress(raised, target) : 0;
   return {
     image: imageUrl,
     symbol: symbol || "TICKER",

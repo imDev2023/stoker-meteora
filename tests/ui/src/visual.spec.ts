@@ -135,6 +135,22 @@ test.describe("a first visit", () => {
   });
 });
 
+test("a live coin is as far along its curve on the landing as on its own page", async ({ page }) => {
+  // Here and not among the flows, which graduate every coin the landing shows: this board always has live ones.
+  // One figure, one way of writing it (`apps/web/src/lib/curveProgress.ts`): the landing used to cut a tenth of a
+  // percent where the board and the coin's page rounded, so 9.875% read 9.8% on one and 9.9% on the other (#84).
+  await page.goto("/");
+  const cards = page.locator('a[href^="/coin/"]').filter({ hasText: /% of the way to graduation/ });
+  await expect(cards.first()).toBeVisible();
+  const said = await cards.evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href")!, pct: /([\d.]+%) of the way/.exec(a.textContent ?? "")![1]! })));
+  expect(said.length).toBeGreaterThan(0);
+  for (const { href, pct } of said) {
+    await page.goto(href);
+    const graduation = page.getByRole("region", { name: "Graduation" });
+    await expect(graduation.getByText(/^[\d.]+%$/)).toHaveText(pct);
+  }
+});
+
 test("board", async ({ page }) => {
   await page.goto("/coins");
   await expect(page.getByRole("heading", { name: "Coins", exact: true })).toBeVisible();

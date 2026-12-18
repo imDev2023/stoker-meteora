@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { progressFigure } from "@/lib/curveProgress";
 import { LIQUIDITY_LAUNCH, liquidityTaxBadge } from "@/lib/liquidityLaunch";
 import { rewardSharesTail } from "@/lib/rewardBurn";
 import { Change } from "./Change";
@@ -44,8 +45,7 @@ function curveWords(card: CoinCardData) {
   if (card.ownPool) return card.curve === "graduated" ? "Graduated" : "Not graduated yet";
   if (card.curve === "graduating") return "Sold out, graduating";
   if (card.curve === "graduated") return `Graduated, in its ${card.pool ?? "pool"}`;
-  const pct = card.progress;
-  return `${pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}% of the way to graduation`;
+  return `${progressFigure(card.progress)}% of the way to graduation`;
 }
 
 /**
