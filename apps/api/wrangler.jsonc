@@ -100,13 +100,13 @@
         "CLUSTER": "devnet",
         // Browsers get the public endpoint, never the Worker's own RPC URL and its key.
         "PUBLIC_RPC_URL": "https://api.devnet.solana.com",
-        // This Worker's own workers.dev address and the web Worker's, filled in at the first deploy.
-        "PUBLIC_API_URL": "",
-        "WEB_ORIGIN": "",
-        // Stoker's devnet lookup table and Treasury are stoker's and are not named here: this project's own accounts go in
-        // once it has them (its keys are never copied from stoker's folder).
-        "PLATFORM_LOOKUP_TABLE": "",
-        "TREASURY_WALLET": "",
+        // This Worker's own workers.dev address and the web Worker's.
+        "PUBLIC_API_URL": "https://stoker-meteora-api-devnet.rc-labs.workers.dev",
+        "WEB_ORIGIN": "https://stoker-meteora-web-devnet.rc-labs.workers.dev",
+        // This project's own devnet accounts, made for the rehearsal on 2026-12-18 (#20); their keys were made here and
+        // are in the main checkout's ignored `.keys/devnet/`, never stoker's.
+        "PLATFORM_LOOKUP_TABLE": "9KWw5brw6TkZj99nnV7wBca59FnUkGPXhY14Gj7RN5N7",
+        "TREASURY_WALLET": "D63Yijovr4FgLN3tE4XrdcSLv1Ph5jQX6vSaDEzMJEe6",
         // The Graduation Target is mainnet's 85 SOL, so the site reads as it will on mainnet; 0.5 SOL ("500000000") is the
         // value to set to rehearse a Graduation. Devnet SOL is scarce, so the sweep is small: above 2.1 SOL down to 1.9.
         "GRADUATION_TARGET_LAMPORTS": "85000000000",
@@ -148,12 +148,13 @@
         // A deployment of this project's own goes here once it has one, as its record's `evmDeployment` block.
       },
       "triggers": { "crons": ["* * * * *", "*/5 * * * *", "15 * * * *", "*/10 * * * *", "45 * * * *"] },
-      // A Hyperdrive of this project's own database, never stoker's: all zeros until it exists, which no deploy accepts.
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+      // The Hyperdrive of this project's own devnet database, `stoker-meteora-devnet`, never stoker's: Postgres on the
+      // owner's Mac behind a Cloudflare Tunnel (`ops/devnet-db`), so the rehearsal is down when that Mac is.
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5aedc5edc7d64116b2273ba3806f6b18" }],
       "r2_buckets": [{ "binding": "METADATA_BUCKET", "bucket_name": "stoker-meteora-metadata-devnet" }]
     }
   }
-  // Secrets, set with `wrangler secret put` and in `.dev.vars` locally: OPERATIONS_KEY, HELIUS_WEBHOOK_SECRET,
+  // Secrets, set with `wrangler secret put` and in `.dev.vars` locally: RPC_URL, OPERATIONS_KEY, HELIUS_WEBHOOK_SECRET,
   // MINT_KEY_SECRET, ANON_RATE_LIMIT_SALT (32+ random characters; the API refuses to start without it),
   // OPERATOR_TOKEN, and optionally JUPITER_API_KEY, ALERT_WEBHOOK_URL, and HELIUS_API_KEY together
   // with HELIUS_WEBHOOK_ID (the Indexer then adds each graduated pool to the Helius webhook through its API, never a

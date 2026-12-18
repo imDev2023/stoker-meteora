@@ -122,7 +122,14 @@ What `CLAUDE.md` carried until 2026-12-10, moved here whole when that file was b
 
 ## The devnet rehearsal
 
-This section describes stoker's rehearsal as copied on 2026-12-09, for reference only.
+This project's own rehearsal (#20, from 2026-12-18): the Workers `stoker-meteora-api-devnet` and `stoker-meteora-web-devnet` on workers.dev, the bucket `stoker-meteora-metadata-devnet`, and the database of `docs/features/devnet-database.md`.
+
+- The order is the database, the API, the web: `ops/devnet-db/devnet-db migrate`, then `pnpm exec wrangler deploy --env devnet` in `apps/api`, then the web's build and deploy with `NEXT_PUBLIC_API_URL` set to the API's workers.dev address.
+- The secrets are the owner's to set, once and after any change: `direnv exec . ops/devnet-secrets` (`--check` sets nothing).
+- Its keys are in the main checkout's ignored `.keys/devnet/`, made here; a worktree has none.
+- `ops/devnet-db/devnet-db status` first when the site answers 500: the database is on the owner's Mac.
+
+What follows describes stoker's rehearsal as copied on 2026-12-09, for reference only.
 Nothing is deployed from this repository to those Workers or domains (`CLAUDE.md`, "Hard rules"), and its wrangler files no longer name them.
 
 - Devnet rehearsal (`env.devnet` in both `wrangler.jsonc` files): `pnpm exec wrangler deploy --env devnet` in `apps/api`; in `apps/web`, `NEXT_PUBLIC_API_URL=https://api-devnet.stoker.markets pnpm exec opennextjs-cloudflare build` (its `pnpm run build` fetches TradingView's library first with the `gh` token, ADR 0017; an API from before #126 ignores the candles' `before` and `limit`, and the datafeed then shows its latest 500 candles alone), then `... deploy --env devnet` (plus `NEXT_PUBLIC_JUPITER_REFERRAL=<the owner's referral account>` once it exists, runbook section 13, so the landing's swap widget takes its fee; it swaps on mainnet whatever cluster the API is on).
