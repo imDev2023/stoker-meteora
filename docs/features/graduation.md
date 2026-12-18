@@ -158,7 +158,7 @@ In the contract, `packages/contract/src/trades.ts`: `Graduation`, `CurveProgress
 On the site, `apps/web`:
 
 - `apps/web/src/components/CurveProgress.tsx`: the bar and the three states.
-- `apps/web/src/lib/curveProgress.ts`: how far a curve is and how the percentage is written, for the coin's page, the board, the landing and the launch form's preview alike; `tests/ui/src/landing.spec.ts`, "a live coin is as far along its curve on the landing as on its own page", holds two of them together.
+- `apps/web/src/lib/curveProgress.ts`: how far a curve is and how the percentage is written, for the coin's page, the board, the landing and the launch form's preview alike; `tests/ui/src/visual.spec.ts`, "a live coin is as far along its curve on the landing as on its own page", holds two of them together.
 - `apps/web/src/components/TradePanel.tsx`: the pause while graduating, the completing buy's note and the pool's wording.
 - `apps/web/src/components/TradeHistory.tsx`: the "Graduated to its Raydium pool" row.
 - `apps/web/src/components/CoinFacts.tsx`: the pool, the Graduation transaction and the liquidity's state.

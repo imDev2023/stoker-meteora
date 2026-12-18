@@ -56,18 +56,3 @@ test("the Swap section frames Jupiter's plugin, which the suite serves empty, an
   await page.goto("/?hero=swap");
   await expect(hero(page).getByRole("list", { name: "Most traded today" }).getByRole("link").first()).toBeVisible();
 });
-
-test("a live coin is as far along its curve on the landing as on its own page", async ({ page }) => {
-  // One figure, one way of writing it (`apps/web/src/lib/curveProgress.ts`): the landing used to cut a tenth of a
-  // percent where the board and the coin's page rounded, so 9.875% read 9.8% on one and 9.9% on the other (#84).
-  await page.goto("/");
-  const cards = page.locator('a[href^="/coin/"]').filter({ hasText: /% of the way to graduation/ });
-  await expect(cards.first()).toBeVisible();
-  const said = await cards.evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href")!, pct: /([\d.]+%) of the way/.exec(a.textContent ?? "")![1]! })));
-  expect(said.length).toBeGreaterThan(0);
-  for (const { href, pct } of said) {
-    await page.goto(href);
-    const graduation = page.getByRole("region", { name: "Graduation" });
-    await expect(graduation.getByText(/^[\d.]+%$/)).toHaveText(pct);
-  }
-});
