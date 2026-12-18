@@ -3,19 +3,20 @@
 // another project's port as the platform's site; and the SOL route pools' reserves restated the stack's prices, so a
 // price changed in one place left the pools trading at the old one. And #61: Surfpool takes its own two ports by
 // finding them free, letting them go and binding them later, so now and then something else has one by then and the
-// chain's start failed with "Address already in use", in CI on sources that had just passed.
+// chain's start failed with "Address already in use", in CI on sources that had just passed. The stack's API met the
+// same in CI on 2026-12-17 (#89).
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { launchlabCoder, programsFor } from "@launchpad/chain";
 import {
   LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, retryPortTaken, startLocalnet, SURFPOOL_START_PAUSE_MS, SURFPOOL_START_TRIES,
 } from "@launchpad/localnet";
 import { LOCAL_SOL_ROUTES, solRouteQuoteAmount } from "@launchpad/localnet/routes";
-import { freePort } from "@launchpad/stack";
+import { freePort, startApi } from "@launchpad/stack";
 import { connection, env } from "./client";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -125,6 +126,26 @@ describe("the local chain", () => {
     expect(said).toHaveLength(2);
     expect(said[0]).toMatch(/Surfpool.*Address already in use.*try 1 of \d+/);
   });
+
+  it("starts the API again when its port was taken between being found free and being bound", async () => {
+    const port = await freePort();
+    const squatter = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) => squatter.listen(port, "127.0.0.1", resolve));
+    const h = env();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => squatter.close());
+    try {
+      const api = await startApi({ port, databaseUrl: h.databaseUrl, vars: { ...h.apiVars, PUBLIC_API_URL: `http://127.0.0.1:${port}` } });
+      try {
+        expect(warned).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`the API on port ${port} lost a port .*try 1 of`)));
+        expect((await fetch(`${api.url}/health`)).status).toBe(200);
+      } finally {
+        await api.stop();
+      }
+    } finally {
+      warned.mockRestore();
+      squatter.close();
+    }
+  }, 120_000);
 
   it("gives the first error back when every try of Surfpool's start loses its port", async () => {
     const thrown: Error[] = [];

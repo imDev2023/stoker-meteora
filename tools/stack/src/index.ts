@@ -14,7 +14,7 @@ import BN from "bn.js";
 import postgres from "postgres";
 import { runMigrations } from "@launchpad/db/migrate";
 import {
-  bootstrapPlatform, LOCAL_QUOTE_LOGOS, LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTE_TOKEN_LIST, localnetKeys, startLocalnet, unluckyQuoteMint, type LocalnetState,
+  bootstrapPlatform, LOCAL_QUOTE_LOGOS, LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTE_TOKEN_LIST, localnetKeys, retryPortTaken, startLocalnet, unluckyQuoteMint, type LocalnetState,
 } from "@launchpad/localnet";
 import { createMeteoraSolRoutes, createSolRoutes, type SolRoutes } from "@launchpad/localnet/routes";
 import { startTurboStandIn, type TurboStandIn } from "./turbo";
@@ -382,8 +382,17 @@ async function startHeliusStandIn(webhookUrl: string, authHeader: string, addres
 /**
  * Runs the API Worker under `wrangler dev` with the given vars. Resolves once it answers HTTP at all, so a test can
  * also start a deliberately misconfigured API and look at how it fails.
+ *
+ * The port was free when the caller picked it and is bound a few seconds later, when something else, an outgoing
+ * connection of the suite's included, may have it: the runtime then dies on "Address already in use" while wrangler
+ * stays up and answers nothing (in CI on 2026-12-17). Such a start is given up at once and made again (`retryPortTaken`),
+ * on the same port, which its caller has already named in `vars`, and with another port for the inspector.
  */
-export async function startApi(opts: { port: number; vars: Record<string, string>; databaseUrl: string }) {
+export const startApi = (opts: ApiStart) => retryPortTaken(() => startApiOnce(opts), undefined, `the API on port ${opts.port}`);
+
+type ApiStart = { port: number; vars: Record<string, string>; databaseUrl: string };
+
+async function startApiOnce(opts: ApiStart) {
   const { port, vars, databaseUrl } = opts;
   const url = `http://127.0.0.1:${port}`;
   const api = run(
@@ -400,7 +409,9 @@ export async function startApi(opts: { port: number; vars: Record<string, string
     { CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: databaseUrl, WRANGLER_SEND_METRICS: "false" },
   );
   try {
-    await waitFor("API", async () => Boolean(await fetch(`${url}/health`)), 90_000, api.log);
+    const portLost = () => api.log().includes("Address already in use");
+    await waitFor("API", async () => portLost() || Boolean(await fetch(`${url}/health`)), 90_000, api.log);
+    if (portLost()) throw new Error(`the API lost a port as it started\n${api.log()}`);
   } catch (e) {
     await api.stop();
     throw e;
