@@ -98,33 +98,27 @@ export type QuoteRef = z.infer<typeof QuoteRef>;
 
 export const QuoteAsset = QuoteRef.extend({
   /**
-   * The on-chain config a standard coin paired with this asset launches on now: on LaunchLab the asset's GlobalConfig;
-   * on Meteora the launch config for its Graduation Target, by its address, whether a launch has made it yet or not,
-   * and null while no coin can be paired with the asset (no price, or the venue does not take its mint).
+   * The launch config a standard coin paired with this asset launches on now, by its address, whether a launch has made
+   * it yet or not; null while no coin can be paired with the asset (no price, or the venue does not take its mint).
    */
-  globalConfig: base58.nullable(),
+  launchConfig: base58.nullable(),
   /** SPL Token or Token-2022 program id. */
   tokenProgram: base58,
   /** Decimal strings; null when there is no reliable price. `usd` is also null when SOL itself has no USD price. */
   price: z.object({ sol: z.string(), usd: z.string().nullable(), at: z.iso.datetime() }).nullable(),
   /**
-   * What a Launch paired with this asset raises to graduate; null without a price. On LaunchLab it is the target at
-   * the latest price, and a launch fixes its own from the live price. On Meteora it is the target new launches carry,
-   * which stays as it is while the latest price keeps within the registry's band of it.
+   * What a Launch paired with this asset raises to graduate; null without a price. It stays as it is while the latest
+   * price keeps within the registry's band of it (`docs/features/config-registry.md`).
    */
   graduationTarget: GraduationTarget.nullable(),
   launchable: z.boolean(),
   /** Why the asset can't be launched against right now, written for the Creator; null when it can. */
   reason: z.string().nullable(),
-  /**
-   * The referral share fee on curve trades paired with this asset: allowed where its GlobalConfig lets a trade name a
-   * share fee (SOL's does, most don't), and the rate a referred trade pays its referrer, in basis points of the trade.
-   */
+  /** What a referred curve trade paired with this asset pays its referrer, in basis points of the trade, out of the venue's own part of the fee. */
   referralShare: z.object({ allowed: z.boolean(), bps: z.number().int() }),
   /**
-   * The largest Creator Lock (ADR 0023) a launch paired with this asset may have, in basis points of the supply: a fifth
-   * (2000) where Raydium's GlobalConfig leaves room for it, less where it does not, and 0 while our curve rule admits no
-   * lock, which a Creator then cannot add.
+   * The largest Creator Lock (ADR 0023) a launch paired with this asset may have, in basis points of the supply: the
+   * venue's largest step, a fifth (2000), and 0 while no coin can be paired with the asset.
    */
   creatorLockCapBps: z.number().int(),
   /**

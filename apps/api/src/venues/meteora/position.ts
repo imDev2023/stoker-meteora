@@ -1,8 +1,8 @@
 // The one locked position a graduated coin's whole liquidity is (ADR 0031). Graduation mints it to the config's fee
 // claimer, the platform's wallet, and locks it for good; every later addition joins it, so a coin never has a second.
 // The position belongs to an NFT whose mint is a key made for the Graduation's own transaction, by our keeper or by
-// Meteora's, so it cannot be derived: it is read once from that transaction and kept (`fee_keys`, which LaunchLab's
-// Fee Keys share: a row is a locked position and what collects its fees).
+// Meteora's, so it cannot be derived: it is read once from that transaction and kept (`fee_keys`: a
+// row is a locked position and its Fee Key, the NFT that collects its fees).
 import { PublicKey } from "@solana/web3.js";
 import { eq } from "drizzle-orm";
 import { decodeMeteoraTransaction, meteoraPdas, type MeteoraGraduation } from "@launchpad/chain/meteora";

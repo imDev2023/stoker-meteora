@@ -13,9 +13,7 @@ export default async function setup() {
   // on this stack therefore makes a Holding Check of every coin that can have a round, which writes Holding Lots and
   // nothing a page shows: no coin counts for more than once unless a rules version with steps is in force, which only
   // that file announces, and it puts the plain rules back when it ends.
-  // New launches go to Meteora (ADR 0031, stoker-meteora #18): every coin the suite launches is on a Dynamic Bonding Curve
-  // and graduates into a DAMM v2 pool, and the site is shown as a deployment on Meteora shows it.
-  const { env, stop } = await startStack({ web: true, launchVenue: "meteora", snipeWindowSlots: 100_000, rebateWeekSeconds: 60, holdingDaySeconds: 3, ...(port ? { rpcPort: Number(port) } : {}) });
+  const { env, stop } = await startStack({ web: true, snipeWindowSlots: 100_000, rebateWeekSeconds: 60, holdingDaySeconds: 3, ...(port ? { rpcPort: Number(port) } : {}) });
   // Workers inherit the environment the global setup leaves behind.
   process.env.LAUNCHPAD_STACK = JSON.stringify(env);
   return stop;

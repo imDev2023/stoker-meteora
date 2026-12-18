@@ -12,9 +12,6 @@
     "PUBLIC_RPC_URL": "",
     "PUBLIC_API_URL": "http://localhost:8791",
     "WEB_ORIGIN": "http://localhost:3100",
-    "LAUNCHLAB_PROGRAM": "DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6",
-    "CPMM_PROGRAM": "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb",
-    "LOCK_PROGRAM": "DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX",
     // The Fee Collector (ADR 0004): revenue is swept to TREASURY_WALLET (the Treasury, an offline file keypair; required
     // on mainnet) whenever the operations wallet holds more than 5 SOL, down to 1 SOL kept for fees. Fees worth under
     // 0.001 SOL wait for the next run.
@@ -25,7 +22,7 @@
     // The Creator Forward (ADR 0009) pays a Creator once what they are owed in one Quote Asset is worth 0.01 SOL.
     "CREATOR_FORWARD_MIN_LAMPORTS": "10000000",
     "REBATE_MIN_LAMPORTS": "10000000",
-    // A coin's `liquidity` rule (ADR 0011) adds to its pool once its pot is worth 0.25 SOL: each addition is a locked position of its own.
+    // A coin's `liquidity` rule (ADR 0011) adds to its pool once its pot is worth 0.25 SOL: each addition is a transaction of its own.
     "LIQUIDITY_ADD_MIN_LAMPORTS": "250000000",
     // The Graduation Fee (ADR 0015): 0.015 SOL's worth, withheld from the Creator's earnings on a coin once it graduates,
     // in the coin's Quote Asset at the Quote Registry's price, recorded on the Ledger against the graduation; "0" charges none.
@@ -39,12 +36,12 @@
     "FLYWHEEL_TOP_N": "10",
     // A buy-and-burn smaller than this waits for the budget to grow (0.01 SOL).
     "BURN_MIN_SPEND_LAMPORTS": "10000000",
-    // What a referred curve trade pays its referrer, where the Quote Asset's GlobalConfig allows a share fee.
+    // What a referred curve trade pays its referrer, on an EVM chain; on Solana it is Meteora's own figure.
     "REFERRAL_SHARE_BPS": "50",
     // What one IP may do each minute without an API key: any requests, and prepare requests (transactions built for a wallet).
     "ANON_RATE_LIMIT_PER_MINUTE": "300",
     "ANON_PREPARE_RATE_LIMIT_PER_MINUTE": "25",
-    // A Platform Fee or Creator Fee change applies no sooner than this after it is announced.
+    // A change of the fees, the Creator Ladder or the Budget Table applies no sooner than this after it is announced.
     "FEE_CHANGE_LEAD_SECONDS": "86400",
     // Permanent metadata (#44): ArDrive Turbo and the Arweave gateway coins' metadata URIs are built from. Locally the
     // stand-in from `pnpm stand-ins` plays both services and the gateway; mainnet uses https://upload.ardrive.io,
@@ -53,12 +50,10 @@
     "TURBO_PAYMENT_URL": "http://127.0.0.1:8797",
     "ARWEAVE_GATEWAY_URL": "http://127.0.0.1:8797",
     "ARWEAVE_TOP_UP_LAMPORTS": "50000000",
-    // From tools/localnet/.ledger/state.json after `pnpm localnet` (see docs/agents/run-and-test.md); both are required.
-    "PLATFORM_CONFIG": "",
-    "PLATFORM_ADMIN": "",
+    // From tools/localnet/.ledger/state.json after `pnpm localnet` (see docs/agents/run-and-test.md); it is required.
     "PLATFORM_LOOKUP_TABLE": "",
     "GRADUATION_TARGET_LAMPORTS": "85000000000",
-    // Raydium's crank migrates a sold-out curve within seconds; five minutes without it means something is wrong.
+    // The graduation watch graduates a sold-out curve on its next run, within a minute; five without it means something is wrong.
     "GRADUATION_ALERT_AFTER_SECONDS": "300",
     "POOL_BACKFILL_SECONDS": "900",
     // Prices, logos and the token list come from Jupiter's APIs as on mainnet; locally the stand-in from `pnpm stand-ins`
@@ -66,17 +61,14 @@
     // uses "static" with the six quote cases' tables instead.
     "PRICE_SOURCE": "jupiter",
     "JUPITER_API_URL": "http://127.0.0.1:8798",
-    // Every curve rule in one run of the Quote Registry refresh, so the chain's hundreds of Quote Assets are launchable
-    // after one `curl /__scheduled`; production paces a first run over several (120 a run).
-    "QUOTE_RULE_WRITES_MAX": "1000",
     // A local stack refreshes the Quote Registry only when asked (`curl /__scheduled`), so a stored price may be a day
     // old here before its asset stops taking launches. A deploy leaves it unset: 900 seconds, three missed refreshes.
     "QUOTE_PRICE_MAX_AGE_SECONDS": "86400",
-    // Buys paid with SOL route through the local chain's CPMM pools of SOL against USDC and JTO (tools/localnet
+    // Buys paid with SOL route through the local chain's DAMM v2 pools of SOL against USDC and JTO (tools/localnet
     // routes.ts), whose addresses never change and whose accounts it adds to the Platform Lookup Table. Mainnet uses
     // "jupiter".
-    "SOL_ROUTE_SOURCE": "raydium-cpmm",
-    "SOL_ROUTE_POOLS": "{\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\":\"5xFjKk9ca4K82RgiExkLGHZisPtGkLpWRQoSw3xfLazW\",\"jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL\":\"FHDkeZECVQ2aWkLwhyZtdAsCXeQQop1uNkChDM6cGbYy\"}"
+    "SOL_ROUTE_SOURCE": "meteora-damm-v2",
+    "SOL_ROUTE_POOLS": "{\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\":\"GruYGjMXysREXk2UEkTAXbvRjEc3iJyLtpAD7A9yfXEK\",\"jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL\":\"C6bpuF6sMshUaMDtFRymgzxnznse3N2eLLNdcoAGEmLG\"}"
   },
   // Scheduled jobs: five crons for sixteen jobs, every minute, every five, every ten, and at 15 and 45 past the hour
   // (`CRONS` and `scheduled` in src/index.ts say which job runs on which, and `pnpm lint` fails when this list, the
@@ -111,18 +103,12 @@
         // This Worker's own workers.dev address and the web Worker's, filled in at the first deploy.
         "PUBLIC_API_URL": "",
         "WEB_ORIGIN": "",
-        "LAUNCHLAB_PROGRAM": "DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6",
-        "CPMM_PROGRAM": "DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb",
-        "LOCK_PROGRAM": "DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX",
-        // Stoker's devnet PlatformConfig, admin, lookup table and Treasury are stoker's and are not named here: this
-        // project's own accounts go in once it has them (its keys are never copied from stoker's folder).
-        "PLATFORM_CONFIG": "",
-        "PLATFORM_ADMIN": "",
+        // Stoker's devnet lookup table and Treasury are stoker's and are not named here: this project's own accounts go in
+        // once it has them (its keys are never copied from stoker's folder).
         "PLATFORM_LOOKUP_TABLE": "",
         "TREASURY_WALLET": "",
-        // The Graduation Target is mainnet's 85 SOL, so the site reads as it will on mainnet; a Graduation through
-        // Raydium's crank was proven on 2026-10-03 with it at 0.5 SOL ("500000000"), which is the value to set again to
-        // rehearse one. Devnet SOL is scarce, so the sweep is small: above 2.1 SOL down to 1.9.
+        // The Graduation Target is mainnet's 85 SOL, so the site reads as it will on mainnet; 0.5 SOL ("500000000") is the
+        // value to set to rehearse a Graduation. Devnet SOL is scarce, so the sweep is small: above 2.1 SOL down to 1.9.
         "GRADUATION_TARGET_LAMPORTS": "85000000000",
         "GRADUATION_ALERT_AFTER_SECONDS": "300",
         "POOL_BACKFILL_SECONDS": "900",

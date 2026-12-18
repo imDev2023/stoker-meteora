@@ -15,13 +15,15 @@ The runner finds the file there, so two pull requests that each add a check edit
 No file lists the checks.
 `pnpm lint --list` prints each one in the order they run, with its path and what it holds, and `pnpm lint <name>` runs one alone.
 
-Three checks hold the places every lane used to edit:
+Three checks hold the places every lane used to edit, and one holds the venue:
 
 - The lint line: the `lint` script of the root `package.json` is the runner alone, and a check chained on it again fails.
 - The history log: an entry is a file of its own under `docs/agents/history/`, named by its date, and `docs/agents/history.md` takes no new line.
 - `CLAUDE.md`: the file never passes its cap, and a change that grows it may add only so much and must leave room under the cap.
   The size it measures is the file's as it would stand on `main` once the checkout is merged in, against the `main` it fetches at that moment.
   In CI a pull request's checkout is that merge already, one commit made by GitHub, and it is measured against the commit it was merged with; the checkout of `main` itself is held to the cap alone.
+- The venue: no file, committed or not yet ignored, names Raydium's SDK or the id of one of its programs, in its text or its name, and no feature record names the venue Meteora replaced (`raydium-gone`, #19, ADR 0031).
+  The ids are kept as hashes, so the check names none itself; decisions, history and the glossary may still say what was replaced.
 
 What a lane can rely on:
 
@@ -68,7 +70,7 @@ Agent's calls on #58, the owner's to overrule:
 
 - `scripts/lint.mjs` owns the lint: it is the whole of the `lint` script in `package.json`.
   Its interface is its command line: no argument, `--list`, or the names of the checks to run; `--root <dir>` runs another repository's folder alone, for tests.
-- `scripts/checks/` holds the checks the runner finds: `scripts/checks/claude-md-size.mjs`, `scripts/checks/history-entries.mjs`, `scripts/checks/lint-line.mjs`, and every check added since.
+- `scripts/checks/` holds the checks the runner finds: `scripts/checks/claude-md-size.mjs`, `scripts/checks/history-entries.mjs`, `scripts/checks/lint-line.mjs`, `scripts/checks/raydium-gone.mjs`, `scripts/checks/cron-list.mjs`, and every check added since.
 - The checks that predate the folder: `apps/web/scripts/type.mjs`, `apps/web/scripts/contrast.mjs`, `apps/web/scripts/card.mjs`, `apps/web/scripts/api-reference.mjs`, `scripts/row-security.mjs`, `scripts/evm-deployments.mjs`, `scripts/deploy-targets.mjs`, `scripts/feature-records.mjs`, `scripts/meteora-binaries.mjs`, `scripts/web-imports.mjs` and `scripts/backend-shares.mjs`.
   Each belongs to its own feature's record; this record owns only how they are started.
 - `docs/agents/history/` holds the log's entries, and `docs/agents/history.md` says how to write one.
@@ -90,6 +92,8 @@ Agent's calls on #58, the owner's to overrule:
 - In a shallow checkout of a merge commit, which is CI's of a pull request, the file is measured against the merge's first parent, fetched by its id, though `main` has moved on since.
 - A shallow checkout of `main` passes under the cap whatever a later commit of `main` holds.
 - With no remote to read, the file is held to the margin.
+- The venue check refuses the SDK in an import or a dependency, a program's id in a file or in a file's name, committed or not: "refuses a file that names Raydium's SDK or one of its programs, in its text or its name, committed or not".
+- It refuses the old venue's name in a feature record in any case, and leaves an ADR free to use it.
 
 Each of `scripts/checks/claude-md-size.mjs` and `scripts/checks/history-entries.mjs` also holds itself on every run: it tries its own cases and fails when one goes the wrong way, and the size check proves for every size of `main` that the two largest changes it allows stay at the cap or under.
 `scripts/checks/lint-line.mjs` is the guard on the line itself.
@@ -125,3 +129,4 @@ What depends on this: every feature's record that names a check as its guard, an
 - 2026-11-12: `CLAUDE.md` cut to an index, with a lint check holding it under 20,000 bytes (stoker's own, as copied).
 - 2026-12-10, #54 (PR #57): the feature index is built from the records, the first shared place taken out of the lanes' way.
 - 2026-12-10, #58 (PR #66): `scripts/lint.mjs` replaces the chained `lint` line; `scripts/checks/` begins with the size check, the history check and the check on the line; the history log becomes one file an entry; `CLAUDE.md` goes from 19,995 bytes to under 18,000 by moving its code map and its commands to the top of `docs/agents/code-map.md` and `docs/agents/run-and-test.md`.
+- 2026-12-18, #19: `scripts/checks/raydium-gone.mjs`, once Meteora is the only Solana venue.

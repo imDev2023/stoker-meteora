@@ -2,22 +2,22 @@
 // that the Reward Engine keeps apart and adds to the coin's pool as locked liquidity, beside the Reward Burn, the two at
 // most half of every harvest. The share moves in the withdrawal's own transaction to an account of its own, tax-free;
 // before Graduation it waits there, and the engine sells and pays only what is left. After Graduation one transaction
-// sells part of it for the Quote Asset, deposits the pair and locks the LP tokens, the operations wallet keeping the Fee
-// Key, as a `reward_liquidity` entry on the Ledger. Every figure is checked against the chain and the planner's own
-// arithmetic, from the pool as it stood.
+// sells part of it for the Quote Asset, adds the pair to the coin's one locked position and locks it there, as
+// `reward_liquidity` entries on the Ledger. Every figure is checked against the chain and the planner's own arithmetic,
+// from the pool as it stood. `meteora-liquidity.test.ts` has the same on a pool paired with USDC.
 import { afterAll, describe, expect, it } from "vitest";
 import { PublicKey, type Keypair } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync, getTransferFeeAmount } from "@solana/spl-token";
 import BN from "bn.js";
 import postgres from "postgres";
-import {
-  liquidityCoinAccount, loadPool, lockCoder, lockPdas, planRewardLiquidityAddition, programsFor, rewardLiquidityQuoteAccount, poolSides, WSOL_MINT,
-} from "@launchpad/chain";
+import { liquidityCoinAccount, rewardLiquidityQuoteAccount, rewardTaxFee, WSOL_MINT } from "@launchpad/chain";
+import { planAdditionWithCoins } from "@launchpad/chain/meteora";
 import { BudgetsPage, CoinRewards, LaunchSummary, LedgerPage, PreparedLaunch, Revenue, RewardRoundDetail } from "@launchpad/contract";
 import { migrateCurve } from "@launchpad/localnet";
-import { connection, deliverWebhook, env, fundedWallet, prepare, quote, signAndSend, tokenBalance, trade } from "./client";
+import { connection, deliverWebhook, env, fundedWallet, prepare, signAndSend, tokenBalance, trade } from "./client";
+import { chainNow, expectLocked, graduatedIn, poolOf, standing } from "./locked-position";
+import { unknownSignature } from "./meteora";
 
-const programs = programsFor("localnet");
 const WSOL = WSOL_MINT.toBase58();
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}` });
@@ -68,40 +68,13 @@ const keptQuote = async (mint: string) => {
 const entriesOf = async (mint: string) =>
   LedgerPage.parse(await (await api("/v1/ledger?kind=reward_liquidity&limit=100")).json()).entries.filter((e) => e.launch?.mint === mint).sort((a, b) => a.index - b.index);
 
-/** A signature nobody made: 64 random bytes in base58, which the chain has never seen. */
-function base58(bytes: Uint8Array) {
-  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  let n = bytes.reduce((v, b) => (v << 8n) | BigInt(b), 0n);
-  let out = "";
-  while (n > 0n) {
-    out = alphabet[Number(n % 58n)]! + out;
-    n /= 58n;
-  }
-  for (const b of bytes) {
-    if (b !== 0) break;
-    out = `1${out}`;
-  }
-  return out;
-}
-
-/** Every locked position of a pool, read from Raydium's lock program: its records name the pool after 64 bytes. */
-async function positionsOf(pool: PublicKey) {
-  const accounts = await connection().getProgramAccounts(programs.lock, { commitment: "confirmed", filters: [{ memcmp: { offset: 64, bytes: pool.toBase58() } }] });
-  return accounts.map(({ pubkey, account }) => {
-    const s = lockCoder.accounts.decode("LockedCpLiquidityState", account.data) as { locked_lp_amount: BN; fee_nft_mint: PublicKey };
-    expect(pubkey.equals(lockPdas(programs.lock).lockedLiquidity(s.fee_nft_mint))).toBe(true);
-    return { address: pubkey, feeKey: s.fee_nft_mint, lockedLp: big(s.locked_lp_amount) };
-  });
-}
-
-/** Buys the rest of the curve and plays Raydium's crank; returns the coin's pool, open for swaps, all of it indexed. */
+/** Buys the rest of the curve, and somebody else's keeper graduates the coin, all of it indexed; returns its pool and locked position. */
 async function graduate(coin: Coin, trader: Keypair) {
   const bought = await trade(trader, coin.mint, "buy", 2_000_000_000n);
   expect(bought.quote.completesCurve).toBe(true);
   const migration = await migrateCurve(connection(), coin.curve);
   await deliverWebhook([bought.signature, migration.signature]);
-  for (let i = 0; i < 40 && !(await quote(coin.mint, { side: "buy", amount: "1000000" })).ok; i++) await new Promise((r) => setTimeout(r, 250));
-  return migration.pool;
+  return graduatedIn(migration.signature);
 }
 
 describe("Reward Liquidity", () => {
@@ -109,8 +82,8 @@ describe("Reward Liquidity", () => {
   let trader: Keypair;
 
   afterAll(async () => {
-    // Leaves nothing of ours worth an addition behind: every later file's Reward Engine run would add it, and move the
-    // operations wallet's SOL for the position's rent while another file counts it.
+    // Leaves nothing of ours worth an addition behind: every later file's Reward Engine run would add it, and pay
+    // for it out of the operations wallet's SOL while another file counts it.
     if (!both) return;
     for (let i = 0; i < 5; i++) if (!(await runRounds()).liquidityAdded.some((a) => a.mint === both.mint)) break;
   });
@@ -205,55 +178,43 @@ describe("Reward Liquidity", () => {
     expect(await tokenBalance(getAssociatedTokenAddressSync(new PublicKey(mint), ops(), false, TOKEN_2022_PROGRAM_ID))).toBe(0n);
   });
 
-  it("adds what is kept to the pool once the coin has graduated, in one transaction, exactly as planned from the pool", { timeout: 180_000 }, async () => {
-    const poolAddress = await graduate(both, trader);
-    const pool = (await loadPool(connection(), poolAddress))!;
-    const positionsBefore = await positionsOf(poolAddress);
-    // The buyout and the migration withheld tax: this run harvests it, keeps its share, and adds everything kept.
+  it("adds what is kept to the coin's one locked position once it has graduated, in one transaction, exactly as planned from the pool", { timeout: 180_000 }, async () => {
+    const graduated = await graduate(both, trader);
+    const pool = await poolOf(graduated.pool);
+    const before = await standing(graduated);
+    // The buyout and Graduation withheld tax: this run harvests it, keeps its share, and adds everything kept.
     const waiting = (await rewards(both.mint)).waiting;
     const withheld = BigInt(waiting.inAccounts) + BigInt(waiting.inMint);
     // Read again rather than carried over: the round's payouts withheld tax too, and a later run kept its share of it.
     const onHand = (await keptCoins(both.mint)) + (withheld * 2_500n) / 10_000n;
-    const plan = planRewardLiquidityAddition(pool, new PublicKey(both.mint), new BN(onHand.toString()), new BN(0))!;
-    expect(plan).not.toBeNull();
-    expect(plan.sale).not.toBeNull();
-    const { quote: quoteSide } = poolSides(pool, new PublicKey(both.mint));
+    const plan = planAdditionWithCoins(pool, { coins: new BN(onHand.toString()), quote: new BN(0), currentPoint: await chainNow(), tax: rewardTaxFee(500) })!;
+    expect(plan?.sale).toBeTruthy();
     const budgetsBefore = BudgetsPage.parse(await (await api("/v1/budgets")).json());
 
-    let run = await runRounds();
+    const run = await runRounds();
     expect(run.collected.find((c) => c.mint === both.mint)?.amount).toBe(withheld.toString());
-    // A Platform Lookup Table extended moments ago makes an addition wait for a later run, by design (`lookupTableWaits`):
-    // the stack's bootstrap extends it, so a file that gets here within 64 slots of the stack's start runs the engine again.
-    for (let i = 0; i < 20 && run.liquidityWaiting.some((w) => w.mint === both.mint && /Platform Lookup Table/.test(w.reason)); i++) {
-      await new Promise((r) => setTimeout(r, 3_000));
-      run = await runRounds();
-    }
+    // Nothing keeps the addition waiting, and nothing went wrong with it: a reason or a problem would be named here.
+    expect(run.liquidityWaiting.filter((w) => w.mint === both.mint)).toEqual([]);
+    expect(run.problems.filter((p) => p.includes(both.mint))).toEqual([]);
     const [added, ...more] = run.liquidityAdded.filter((a) => a.mint === both.mint);
     expect(more).toEqual([]);
     // Planned from the coins this test worked out and the pool as it read it.
-    const sides = poolSides(pool, new PublicKey(both.mint));
-    expect(added!.plannedFrom).toEqual({ coins: onHand.toString(), quote: "0", coinReserve: sides.base.reserve.toString(), quoteReserve: sides.quote.reserve.toString() });
     expect(added).toMatchObject({
-      outcome: "landed", coinsSold: plan.sale!.coins.toString(), coinsAdded: plan.coins.added.toString(), quoteAdded: plan.quote.added.toString(),
+      outcome: "landed", position: graduated.position.toBase58(), coinsSold: plan.sale!.coins.toString(), coinsAdded: plan.coins.added.toString(), quoteAdded: plan.quote.added.toString(),
+      plannedFrom: { coins: onHand.toString(), quote: "0", coinReserve: pool.tokenAAmount.toString(), quoteReserve: pool.tokenBAmount.toString() },
     });
-    // The pool grew by exactly the LP tokens the plan minted, and the lock holds them in a position of its own.
-    const after = (await loadPool(connection(), poolAddress))!;
-    expect(big(after.lpSupply) - big(pool.lpSupply)).toBe(big(plan.lpAmount));
-    const position = (await positionsOf(poolAddress)).find((p) => !positionsBefore.some((b) => b.feeKey.equals(p.feeKey)));
-    expect(position).toBeDefined();
-    expect(position!.address.toBase58()).toBe(added!.position);
-    expect(position!.lockedLp).toBe(big(plan.lpAmount));
-    // The Fee Key is the operations wallet's.
-    expect(await tokenBalance(getAssociatedTokenAddressSync(position!.feeKey, ops(), true))).toBe(1n);
+    // The position and the pool grew by exactly the liquidity the plan adds, all of it locked, and it is the one position
+    // on record, so the Fee Collector collects the addition's fees with the rest.
+    await expectLocked(added!.signature, graduated, before, big(plan.liquidity));
     // What the deposit left stays in the Reward Liquidity's two accounts, for the next addition.
     expect(await keptCoins(both.mint)).toBe(onHand - big(plan.sale!.coins) - big(plan.coins.transfer));
     expect(await keptQuote(both.mint)).toBe(big(plan.sale!.amountOut) - big(plan.quote.transfer));
     // On the Ledger: the sale into the pool, then the coins and the SOL into the locked position.
     const entries = await entriesOf(both.mint);
     expect(entries.map((e) => [e.index, e.asset.mint, e.amount, e.destination])).toEqual([
-      [0, both.mint, plan.sale!.coins.toString(), poolAddress.toBase58()],
+      [0, both.mint, plan.sale!.coins.toString(), graduated.pool.toBase58()],
       [1, both.mint, plan.coins.added.toString(), added!.position],
-      [2, quoteSide.mint.toBase58(), plan.quote.added.toString(), added!.position],
+      [2, WSOL, plan.quote.added.toString(), added!.position],
     ]);
     expect(entries.every((e) => e.signature === added!.signature && e.source === ops().toBase58())).toBe(true);
     // Never revenue, and never a spending of any row of the Budget Table.
@@ -265,20 +226,12 @@ describe("Reward Liquidity", () => {
       bps: 2500, coinsAdded: plan.coins.added.toString(), quoteAdded: plan.quote.added.toString(),
       recent: [{ signature: added!.signature, coins: plan.coins.added.toString(), quote: plan.quote.added.toString(), position: added!.position, time: expect.any(String) }],
     });
-    // The Fee Collector collects the position's fees from its next run.
-    const db = postgres(env().databaseUrl, { max: 1, onnotice: () => {} });
-    try {
-      const keys = await db<{ nft_mint: string }[]>`select nft_mint from fee_keys where pool = ${poolAddress.toBase58()}`;
-      expect(keys.map((k) => k.nft_mint)).toContain(position!.feeKey.toBase58());
-    } finally {
-      await db.end();
-    }
   });
 
   it("adds nothing while an earlier addition may still land, and goes on once it has expired", async () => {
     const db = postgres(env().databaseUrl, { max: 1, onnotice: () => {} });
     // An addition written down and never seen landing, as a run that died after sending it leaves one.
-    const signature = base58(crypto.getRandomValues(new Uint8Array(64)));
+    const signature = unknownSignature();
     try {
       await db`insert into job_transactions (signature, job, purpose, subject, last_valid_block_height) values (${signature}, 'reward-rounds', 'reward_liquidity', ${both.mint}, ${Number.MAX_SAFE_INTEGER})`;
       const before = await entriesOf(both.mint);

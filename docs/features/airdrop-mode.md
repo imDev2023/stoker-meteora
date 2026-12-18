@@ -1,7 +1,7 @@
 # Airdrop Mode (parked)
 
 - In one line: Airdrop Mode, a launch that gives part of its supply to its Quote Asset's top holders, is parked and not built; the Airdrop of a First Buy to a list of wallets is built and switched off.
-- Venue: Not built on any venue; the wallet-list Airdrop is paid from a LaunchLab First Buy
+- Venue: Any: Airdrop Mode is not built, and the wallet-list Airdrop is plain transfers from the Creator's wallet
 
 Two things carry the word, and only one of them exists.
 Airdrop Mode, stoker#49, is a launch that sends up to half of its supply to the top holders of its Quote Asset with no purchase needed: it is not built, and it is parked.
@@ -37,7 +37,7 @@ What exists, for a wallet the operator has allowed:
 - The owner, 2026-10-02 (stoker#46): the airdrop is taken off the form for everyone and comes back later for projects the owner names; built as the operator's list.
 - stoker#49, "Later: Airdrop Mode, up to 50% of supply to the paired asset's top holders": open, blocked by the owner's go-ahead, and by its own words in need of a decision on who may use it and how holders are snapshotted.
 - The owner, 2026-11-09 (recorded on stoker#187): Airdrop Mode stays parked while tokenized-stock holders on Solana are few.
-- `docs/runbooks/mainnet.md`, section 10: the Platform Token launches with no First Buy and no Airdrop.
+- `docs/runbooks/mainnet.md`, under "10. Launch #1: the Platform Token (owner)": the Platform Token launches with no First Buy, no Airdrop and no Creator Lock.
 
 ## Settings
 
@@ -90,11 +90,10 @@ Paying safely is `apps/api/src/airdrop.ts`: `indexAirdropPayments`, `claimForSen
   The owner took it off the form for everyone on purpose (2026-10-02), so this is the owner's word first.
 - Raise the 200 wallets: `AIRDROP_MAX_RECIPIENTS`; the form's hint and the list's parser read it.
 - Build Airdrop Mode (stoker#49): it starts with the owner's go-ahead and the two decisions the issue names.
-  The launch shape leaves no coins for it: the curve's sale and the pool's share are the whole supply (`LAUNCH_SHAPE` in `packages/chain/src/shape.ts`), so a share for an airdrop is a new shape, as the Creator Lock's was (ADR 0023).
+  The launch shape leaves no coins for it: the curve's sale and the pool's share are the whole supply (`LAUNCH_SHAPE` in `packages/chain/src/shape.ts`), so a share for an airdrop is a new shape and new launch configs, as the Creator Lock's is (ADR 0023).
   The wallet-list Airdrop's parts that would carry over are the split into transactions, the pay-once bookkeeping and the status read; the allowlist could carry "projects the owner names", which is this record's reading and no decision.
 - What depends on it: nothing reads the Airdrop but its own card; it depends on the First Buy (the coins come from it) and on the launch draft.
 - What cannot change: a prepared airdrop's list, and a payment that has landed.
-- When the Meteora slices move the launch (ADR 0031): the Airdrop is plain transfers from the Creator's wallet and is the venue's only through the First Buy it is paid from.
 
 ## History
 

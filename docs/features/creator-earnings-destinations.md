@@ -1,7 +1,7 @@
 # Creator Earnings Destinations
 
 - In one line: On the launch form a Creator chooses where their share of the platform's revenue on the coin goes (wallet, holders, burn or liquidity), and the choice never changes.
-- Venue: LaunchLab and CPMM; on DBC and DAMM v2 the pots and the burn since #12, the liquidity rule since #15
+- Venue: DBC and DAMM v2 (ADR 0031); on EVM chains the Destination contracts (ADR 0025)
 
 ## What it does
 
@@ -15,7 +15,7 @@ The share itself is the same wherever it goes: half, and more of a graduated coi
 
 `POST /v1/launches/prepare` takes the field `earningsDestination` and refuses any value but the four with 400.
 The choice is written on the `launch_drafts` row when the launch is first prepared, read back by a retry (`POST /v1/launches/:mint/prepare` sends no fields), and copied to `launches.earnings_destination` by the Indexer when the launch transaction is indexed.
-A coin launched on the PlatformConfig without the API has no draft and pays the wallet.
+A coin launched on one of our configs without the API has no draft and pays the wallet.
 Nothing in the API changes it afterwards; it is fixed in the database, not on chain.
 
 A coin with a rule (any Destination but the wallet) has a pot of its own in its Quote Asset.
@@ -40,21 +40,22 @@ A Reward Launch may have a tax round paying at the same time; the two never shar
 
 `burn`: one transaction per run buys an exact number of coins and burns exactly that number.
 The number is what the pot buys at the current price less a 1% slippage allowance (`SLIPPAGE_BPS` 100); the buy's limit is the pot, so it fails on chain rather than take more.
-Before Graduation it is LaunchLab's exact-out buy on the curve, with the Platform Fee like any trade, so half of that fee comes back to the coin's pot and the rule compounds.
-After Graduation it is the CPMM's exact-out swap in the coin's pool.
+Before Graduation it is DBC's exact-out swap on the curve, with the Platform Fee like any trade, so half of that fee comes back to the coin's pot and the rule compounds.
+After Graduation it is DAMM v2's exact-out swap in the coin's pool.
 No route through Jupiter or SOL is involved: the pot is already in the coin's Quote Asset.
 The coins are delivered into a token account that exists only inside the transaction, burned, and the account is closed, which the token program refuses unless it is empty; the operations wallet's own account of the coin is never touched.
 A Reward Launch's own tax on the buy is harvested to the mint in the same transaction.
-Nothing is bought while the curve is `graduating`, when the curve has no coins left, while the pool's swaps are paused, or before the pool has opened; the run says why.
+Nothing is bought while the coin is moving to its pool, when the market holds too few coins, or while the pool does not take swaps; the run says why.
 
 `liquidity`: before Graduation there is no pool, so the share waits in the pot and is never spent on the curve; the coin's page says it is waiting.
-After Graduation the pot must also be worth `LIQUIDITY_ADD_MIN_LAMPORTS`, because every addition is a locked position of its own.
+After Graduation the pot must also be worth `LIQUIDITY_ADD_MIN_LAMPORTS`, which keeps additions, a transaction each, rare.
 A pot whose Quote Asset the Quote Registry has no price for waits, whole, since issue #15: this minimum, unlike the forward's, cannot be met by an amount nobody can value, and the job's summary names the missing price.
-One transaction then buys the coin in its pool with about half of what it uses (1% buy slippage), deposits the coins with the matching Quote Asset for an exact number of LP tokens (sized with 1% slack), and locks those LP tokens with Raydium's lock program, which mints the new position's Fee Key to the operations wallet.
-The position can never be withdrawn; its fees are collected by the Fee Collector with the Fee Key, 25 positions a run, and are platform revenue (`fee_key`), never shared.
+One transaction then buys an exact number of coins in the coin's pool with about half of what it uses (1% buy slippage), adds them beside the matching Quote Asset (sized with 1% slack) to the coin's one locked position, the one Graduation made, and locks exactly what it added.
+So a coin never has a second position, nothing of the platform's is ever unlocked, and no new Fee Key is made: the buyback's row names the coin's position and the NFT it belongs to.
+The position's fees are what the Fee Collector already claims as `pool_fee`, of which the Creator has their share.
 Coins the deposit leaves stay in an account of the rule's own (a seeded address, not the wallet's associated account) and go into the coin's next addition.
-The transaction only fits through the Platform Lookup Table; if the table lacks the three addresses an addition names, the rule extends the table itself and adds on a later run, 64 slots after the extension.
-It is skipped while the pool is paused or not open.
+The transaction needs no lookup table.
+It is skipped until the coin's Graduation is indexed, and while the pool does not take swaps; [locked liquidity](locked-liquidity.md) is the addition's own record.
 
 ### What a buyback records
 
@@ -62,7 +63,7 @@ Each run of `burn` or `liquidity` is one `creator_buybacks` row written with its
 A landed one writes two Ledger entries of kind `creator_burn` or `creator_liquidity`: index 0 is the Quote Asset that left the wallet (destination the curve or the pool), index 1 is the coins burned (destination the burn address) or the coins added to the pool.
 The Quote Asset spent is read from the chain: for SOL, what the market's accounts gained in wrapped SOL; for any other asset, what left the operations wallet's accounts of it.
 The buy is also indexed as a trade of the coin by the operations wallet.
-A liquidity addition also registers its Fee Key in `fee_keys`.
+A liquidity addition also puts the coin's position in `fee_keys` when nothing has yet.
 
 ### Where it shows
 
@@ -76,26 +77,16 @@ On an EVM chain the four Destinations are contracts or the wallet (ADR 0025, sto
 A deployment names its `destinations` addresses in `EVM_DEPLOYMENTS`, and the EVM prepare refuses a Destination the deployment does not offer.
 The EVM liquidity Destination buys no coin: it adds the Quote Asset alone as Support Liquidity.
 
-### On Meteora (ADR 0031, #12)
-
-A coin's pot accrues from the same figures as a wallet coin's forwards: its Creator's share of what the platform collected on it, less its Graduation Fee, less what its rule has used.
-The `holders` rule opens its earnings rounds as on LaunchLab, and the Reward Engine pays them.
-The `burn` rule buys an exact number of coins in the coin's own market, on the curve before Graduation and in the pool after, with DBC's and DAMM v2's own exact-out swap (`planExactBuy` in `apps/api/src/venues/meteora/market.ts`), and burns them in the same transaction.
-The `liquidity` rule adds to the coin's one locked position since issue #15: one transaction buys an exact number of coins in the coin's DAMM v2 pool with about half of the pot, adds them beside the Quote Asset that is left to the position Graduation made, and locks exactly what it added.
-No position and no Fee Key is made: the buyback's row names the coin's one position and the NFT it belongs to, and the position's fees stay the pool's fees the Fee Collector already claims as `pool_fee`.
-The addition itself, its limits and what guards it are in `docs/features/locked-liquidity-meteora.md`.
-
 ## The rule it follows
 
 - ADR 0011 (`docs/adr/0011-creator-earnings-destination.md`), accepted by the owner on 2026-10-25 (stoker#113), the liquidity Destination added on 2026-11-09 (stoker#184), built on 2026-11-10.
 - It amends ADR 0009 (what a Creator earns stays its rule) and ADR 0006 (Reward Rounds gain a second source).
-- The owner's decisions: the four Destinations fixed at launch; the burn buys on the curve too (2026-10-25); locked liquidity with the Fee Key kept, not burned LP tokens (2026-11-09).
+- The owner's decisions: the four Destinations fixed at launch; the burn buys on the curve too (2026-10-25); locked liquidity whose fees can still be collected, never burned (2026-11-09).
 - Three calls the building session made and told the owner, his to overrule (`docs/agents/settled.md`): before Graduation the liquidity share waits and is never spent on the curve; the choice is a form section of its own and the "Holder rewards, Coming soon" launch type is gone; an addition needs the pot worth `LIQUIDITY_ADD_MIN_LAMPORTS`.
 - The builder's call (settled text for stoker#215): a Liquidity Launch refuses `earningsDestination=holders`.
 - Trust model, as the ADR says plainly: nothing is trustless; the job applies the rule and every action is on the public Ledger.
 - Holders are paid by Weighted Holding since ADR 0022 (stoker#199); with no Holding Weight steps in force that is pro rata.
-- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the four Destinations stay; the `liquidity` Destination adds to the coin's one graduated position and locks the addition in the same transaction, so a coin never gains a second position (the ADR's own call, the owner's to overrule).
-  Issue #12 of this repository moves the pots and issue #15 the additions.
+- ADR 0031 (owner, 2026-12-09): the four Destinations stay; the `liquidity` Destination adds to the coin's one graduated position and locks the addition in the same transaction, so a coin never gains a second position (the ADR's own call, the owner's to overrule).
 
 ## Settings
 
@@ -104,13 +95,10 @@ The addition itself, its limits and what guards it are in `docs/features/locked-
 | The Destinations a launch may choose | `EARNINGS_DESTINATIONS` in `packages/contract/src/launchModes.ts`; the same four as the enum of `earnings_destination` on `launches` and `launch_drafts` in `packages/db/src/schema.ts` | `["wallet", "holders", "burn", "liquidity"]`, default `wallet` | The owner, by code and a migration |
 | A coin's Destination | `launches.earnings_destination`, copied from `launch_drafts.earnings_destination` | Per coin | Nobody after the launch is indexed |
 | The least a pot is worth before any rule runs | Env var `CREATOR_FORWARD_MIN_LAMPORTS` (the forward's own minimum) | Default `10_000_000n`; wrangler top-level `"10000000"`, `env.devnet` `"1000000"`; test stack `"100000"` | The owner, by a wrangler var and a deploy |
-| The least a pot is worth before a liquidity addition | Env var `LIQUIDITY_ADD_MIN_LAMPORTS` in `apps/api/src/env.ts` | Default `250_000_000n` (0.25 SOL); wrangler top-level `"250000000"`, `env.devnet` `"5000000"`; test stack `"100000"`; mainnet runbook `250000000` | The owner, by a wrangler var and a deploy |
+| The least a pot is worth before a liquidity addition | Env var `LIQUIDITY_ADD_MIN_LAMPORTS` in `apps/api/src/env.ts` | Default `250_000_000n` (0.25 SOL); wrangler top-level `"250000000"`, `env.devnet` `"5000000"`; test stack `"100000"`; mainnet takes the top-level figure | The owner, by a wrangler var and a deploy |
 | The burn's slippage allowance | `SLIPPAGE_BPS` in `apps/api/src/fees/rules/burn.ts` | `100` (1%) | A code change |
-| The liquidity buy's slippage | `LIQUIDITY_BUY_SLIPPAGE_BPS` in `packages/chain/src/liquidity.ts` | `100` | A code change; shared with the Reward Liquidity and the budgets' liquidity |
-| The deposit's slack | `LIQUIDITY_DEPOSIT_SLACK_BPS` in `packages/chain/src/liquidity.ts` | `100` | A code change; shared as above |
-| Slots to wait after extending the lookup table | `LOOKUP_SETTLE_SLOTS` in `apps/api/src/venues/launchlab/liquidity.ts` | `64` | A code change |
-| The Platform Lookup Table | Env var `PLATFORM_LOOKUP_TABLE` | `""` in both wrangler blocks (not deployable yet) | The owner |
-| Locked positions looked at per Fee Collector run | `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/venues/launchlab/fees.ts` | `25` | A code change |
+| The liquidity buy's slippage | `LIQUIDITY_BUY_SLIPPAGE_BPS` in `packages/chain/src/meteora/liquidity.ts` | `100` | A code change; shared with the Reward Liquidity and the budgets' liquidity |
+| The deposit's slack | `LIQUIDITY_DEPOSIT_SLACK_BPS` in `packages/chain/src/meteora/liquidity.ts` | `100` | A code change; shared as above |
 | How long a sent buyback is watched before the run reports it pending | `apps/api/src/fees/rules/buyback.ts` | 150 blocks past its last valid block height | A code change |
 | Rounds and buybacks listed on the coin's earnings endpoint | `EARNINGS_LIST` in `apps/api/src/routes/creatorEarnings.ts` | `10` | A code change |
 | The minimum holding for a Holder Dividend | The Reward Round rules version in force (`rulesInForce` in `apps/api/src/rewards/engine.ts`) | Per rules version | The operator, by announcing a rules version |
@@ -125,11 +113,11 @@ The addition itself, its limits and what guards it are in `docs/features/locked-
 - The runner is `apps/api/src/fees/rules/index.ts`: `applyEarningsRules(deps, now)` returning `RulesSummary`, called by `forwardCreatorShares` in `apps/api/src/fees/forward.ts`.
 - `apps/api/src/fees/rules/types.ts`: `RuleDeps`, `Skipped`, `isSkipped`, `BuybackPlan`, `BuybackOutcome`.
 - `apps/api/src/fees/rules/holders.ts`: `openDividendRound(deps, pot, amount, now)`.
-- `apps/api/src/fees/rules/burn.ts`: `planBurn(deps, pot, amount)`, `decodeBurnRun`; the buy itself is the coin's venue's since #21 (`Venue.planExactBuy`, LaunchLab's in `apps/api/src/venues/launchlab/market.ts`).
-- `apps/api/src/fees/rules/liquidity.ts`: `planLiquidityAdd`, `decodeLiquidityRun`, `registerFeeKey`, each asking the coin's venue since #21; the plan, `lookupTableWaits` and the read-back are LaunchLab's in `apps/api/src/venues/launchlab/liquidity.ts`, and `transactionBytes` is `apps/api/src/transactions.ts`.
+- `apps/api/src/fees/rules/burn.ts`: `planBurn(deps, pot, amount)`, `decodeBurnRun`; the buy itself is the venue's (`Venue.planExactBuy`, `planExactBuy` in `apps/api/src/venues/meteora/market.ts`).
+- `apps/api/src/fees/rules/liquidity.ts`: `planLiquidityAdd`, `decodeLiquidityRun`, `registerFeeKey`, each asking the coin's venue; the plan, the read-back and the record are `planLiquidityAdd`, `decodeLiquidityAdd` and `recordPosition` in `apps/api/src/venues/meteora/liquidity.ts`.
 - `apps/api/src/fees/rules/buyback.ts`: `sendBuyback`, `settleBuyback`, `settlePendingBuybacks`, `quoteSpent`.
 - `apps/api/src/fees/held.ts`: `revenueHeld`.
-- `packages/chain/src/liquidity.ts`: `planLiquidityAddition`, `liquidityAddInstructions`, `liquidityCoinAccount`, `liquidityLookupAddresses`, `decodeLiquidityAddition`.
+- `packages/chain/src/meteora/liquidity.ts`: `planAdditionWithQuote`, `decodeLockedAddition`; `packages/chain/src/liquidityAccounts.ts`: `liquidityCoinAccount`, the rule's own account of the coin.
 - The choice: `LaunchModeFields.earningsDestination` in `packages/contract/src/launchModes.ts`; `checkLiquidityLaunch`, `resolveLaunchModes` and `saveDraft` in `apps/api/src/launch.ts`; the prepare handler in `apps/api/src/index.ts`; the copy to the Launch in `apps/api/src/indexer.ts`.
 - The payer of earnings rounds: `apps/api/src/rewards/engine.ts` and `apps/api/src/rewards/snapshot.ts`.
 - Endpoints: `GET /v1/launches/:mint/earnings` and `GET /v1/creators/:address/earnings` in `apps/api/src/routes/creatorEarnings.ts`; `earningsDestination` on the Launch in `apps/api/src/routes/launches.ts`.
@@ -157,23 +145,23 @@ Holders, `tests/backend/src/earnings-holders.test.ts`:
 
 Burn, `tests/backend/src/earnings-burn.test.ts`:
 
-- LaunchLab's exact-out buy takes and delivers exactly what `quoteBuyExactOut` says for five pairings, and one unit under is refused (6004): "takes and delivers exactly what the math says, to the unit: %s".
-- Asked for more than the curve has, the program fills short instead of failing: "gives what is left when asked for more than the curve has, which is why a burn never trusts the number it asked for".
+- DBC's exact-out buy takes and delivers exactly what `quoteCurveBuyExactOut` says for three pairings, and one unit under is refused (6002): "takes and delivers exactly what the math says, to the unit: %s".
 - On the curve: nothing before collection; one buyback spends at most the pot and at least 98% of it, the supply falls by exactly what was burned, two `creator_burn` entries are written (Quote Asset to the curve, coins to the burn address), the buy is listed as the operations wallet's trade, the wallet has no account of the coin, the Creator gets nothing, the remainder under the minimum waits, and the buyback's own Platform Fee comes back to the pot: "buys the coin on its curve with the Creator's collected share and burns it, pays the wallet nothing, and compounds".
-- USDC and a transfer-fee Quote Asset: "buys on the curve with the Quote Asset the wallet holds for the coin: %s".
-- While `graduating` the run skips with "Raydium is moving the coin to its pool"; after migration the Graduation Fee comes out of the pot first, the buy is in the pool, and coins someone else put in the wallet's own account are untouched: "waits while Raydium moves the coin to its pool, then buys in the pool: %s".
-- A Reward Launch's coin is burned on both venues, the buy's own tax goes to the mint, and the harvested tax in the wallet's account is unchanged: "burns a Reward Launch's coin, on the curve and in the pool, without touching the Reward Tax harvested for its holders".
+- A coin paired with USDC: "buys on the curve with the Quote Asset the wallet holds for the coin, when the coin is paired with another than SOL".
+- While the coin is moving to its pool the run skips and says so; after Graduation the Graduation Fee comes out of the pot first, the buy is in the pool, and coins someone else put in the wallet's own account are untouched: "waits while the coin moves to its pool, then buys in the pool: %s".
+- A Reward Launch's coin is burned on the curve and in the pool, the buy's own tax goes to the mint, and the harvested tax in the wallet's account is unchanged: "burns a Reward Launch's coin, on the curve and in the pool, without touching the Reward Tax harvested for its holders".
 
 Liquidity, `tests/backend/src/earnings-liquidity.test.ts`:
 
 - Before Graduation the run skips with "waits for Graduation", nothing is forwarded and nothing is bought on the curve: "keeps the share waiting in its pot before Graduation, and forwards none of it to the Creator".
-- After Graduation the Graduation Fee is withheld first; one transaction changes the pool, the rule's account and the lock exactly as `planLiquidityAddition` says; about half buys; the Fee Key's NFT is in the operations wallet and no LP token is; two `creator_liquidity` entries; the buy is a listed trade; the transaction is 1,195 bytes: "adds the pot to the pool as locked liquidity once the coin has graduated, in one transaction, exactly as planned from the pool".
-- A pot under `minLamports` sends nothing and counts as below the minimum: "leaves a pot worth less than a position's minimum to wait".
-- Leftover coins go into the next addition, which backs more LP tokens than it would without them: "puts the coins the first addition left into the next one".
-- Each position's fees are collected under its own Fee Key as `fee_key` revenue, and the rule's own coins stay where they were: "has the Fee Collector collect the fees of the pool's positions, each under its own Fee Key".
-- The rule keeps adding until the pot is under the minimum: "goes on adding whenever the pot is worth a position again, and stops once it is not".
-- A Reward Launch's coin (1,226 bytes) and a transfer-fee Quote Asset (with SOL sent to the rule's address beforehand): "adds a Reward Launch's coin, whose Reward Tax is withheld on the way out of the pool and paid on top on the way in" and "adds to a pool whose Quote Asset has a transfer fee of its own, paid on top of both the buy and the deposit".
-- A lookup table without the three addresses is extended by the rule, and the addition lands on a later run: "is extended by the rule itself, and the addition then lands on a later run".
+- After Graduation the Graduation Fee is withheld first; one transaction adds to the coin's locked position exactly what `planAdditionWithQuote` says, and what is left under `minLamports` waits: "adds the pot, less the Graduation Fee, to the coin's locked position once the coin has graduated, and leaves what is worth too little to wait".
+- Leftover coins go into the next addition, and no collection or sweep takes them: "puts the coins the first addition left into the next one, and no collection or sweep takes them meanwhile".
+- An addition left `sending` by a run that died holds the pot and is settled once: "adds nothing while an addition of a run that died may still land, and settles it once it has landed: on the Ledger once, the pot spent once".
+- An expired addition frees its budget, and the rule goes on until the pot is under the minimum: "frees the budget of an addition that never landed, and goes on adding whenever the pot is worth an addition, until it is not".
+- A Reward Launch's coin, with SOL sent to the rule's address beforehand: "keeps the rule's coins in an account of their own, opened even where a stranger sent SOL first, and never counts them as the holders' tax".
+- Pools paired with SOL and with USDC, and a pot that waits while its Quote Asset has no price: `tests/backend/src/meteora-liquidity.test.ts`, the tests under "a Creator Earnings Destination of `liquidity` on Meteora".
+
+Every Destination, `tests/backend/src/meteora-earnings.test.ts`: "accrues a pot of its own from the same figures, for each Destination; the burn buys on the curve and burns what it bought", and "settles a buyback a run that died left `sending`, without spending its share twice, and frees the budget of one that failed or expired".
 
 UI, `tests/ui/src/earnings.spec.ts`:
 
@@ -189,24 +177,20 @@ Not tested:
 - A coin launched without the API (no draft) paying the wallet: not found in the files read for this record.
 - The liquidity minimum as a figure separate from the forward's minimum: on the test stack both are 100,000 lamports, so the test cannot tell them apart.
 - A pot in a token that the operations wallet does not hold as revenue (the rule's "holds only ... as revenue" problem): not tested for a rule (it is for a forward).
-- A buyback left `sending` by one run and settled by the next, the "an earlier buyback may still land" skip, and a failed or expired buyback freeing its budget: not tested in the backend files; the UI test only allows for a second run.
-- The burn's skips for a paused pool and a pool not yet open, and the liquidity rule's "the pool is paused": not tested.
+- The skips while a pool does not take swaps: not tested.
 - The plan-over-pot guard ("the plan may spend ... more than the ... in the pot"): not tested.
 - The database check that a Liquidity Launch's row never carries `holders`: not tested directly.
 - The EVM Destinations in the backend suite were not read for this record (`tests/backend/src/evm-jobs.test.ts` is named for them in `docs/agents/code-map.md`).
-
-On Meteora (#12), `tests/backend/src/meteora-earnings.test.ts`: a coin of each Destination accrues its pot from its Creator's share of what was collected on it, a `burn` coin's buyback burns what it bought on the curve, a buyback left `sending` is settled by the next run, and one that failed or expired frees its budget.
-On Meteora (#15), `tests/backend/src/meteora-liquidity.test.ts`: a `liquidity` coin's pot waits for Graduation, then adds to the coin's one locked position on a pool paired with SOL and on one paired with USDC, and waits while its Quote Asset has no price.
 
 ## How to change it
 
 Changing a minimum: `CREATOR_FORWARD_MIN_LAMPORTS` moves the forward, every rule and the EVM Keeper's default together; `LIQUIDITY_ADD_MIN_LAMPORTS` moves only additions.
 Both are wrangler vars read at the next deploy, and the coin's card shows the larger one from the API.
-A smaller liquidity minimum means more locked positions, each with rent the platform pays and a collection of its own, 25 looked at per Fee Collector run.
+A smaller liquidity minimum means more additions, each a transaction whose network fee the platform pays.
 
 Changing the burn's slippage: `SLIPPAGE_BPS` in `apps/api/src/fees/rules/burn.ts`; the backend test asserts a buyback spends at least 98% of the pot, so it moves with it.
 
-Changing the liquidity slippage or slack: the two constants in `packages/chain/src/liquidity.ts` are shared with the Reward Liquidity and the budgets' liquidity additions, so all three change together.
+Changing the liquidity slippage or slack: the two constants in `packages/chain/src/meteora/liquidity.ts` are shared with the Reward Liquidity and the budgets' liquidity additions, so all three change together.
 
 Adding a Destination:
 
@@ -222,29 +206,24 @@ Removing a Destination from the form: filter it in `EarningsChoice` and refuse i
 Switching the rules off: there is no switch.
 Removing the `applyEarningsRules` call leaves every rule coin's share waiting in its pot in the operations wallet, where the sweep leaves it.
 
-What depends on it: the Creator Forward (`walletOnly`), the Graduation Fee (taken from a rule coin's pot), the Reward Engine (pays earnings rounds, `apps/api/src/rewards/checks.ts` includes `holders` coins in Holding Checks), the Fee Collector (collects the new positions' Fee Keys), the board's holder count and Bundle Radar (leave the operations wallet's buyback trades out), the Burn's and the Flywheel's liquidity additions and the Reward Liquidity (reuse the liquidity transaction).
+What depends on it: the Creator Forward (`walletOnly`), the Graduation Fee (taken from a rule coin's pot), the Reward Engine (pays earnings rounds, `apps/api/src/rewards/checks.ts` includes `holders` coins in Holding Checks), the board's holder count and Bundle Radar (leave the operations wallet's buyback trades out), the Burn's and the Flywheel's liquidity additions and the Reward Liquidity (reuse the liquidity transaction).
 
 What cannot be changed: a launched coin's Destination, a `creator_buybacks` row that landed, a round's payouts once written, a Ledger entry, coins burned, and a locked position (it can never be withdrawn; only its fees are collected).
 
 Hazards from the traps:
 
 - A rule runs for every coin on the stack whenever any backend file runs the Creator Forward, so a test file that launches a rule coin must leave its pot under the minimum when it ends (`docs/agents/traps/backend-tests.md`).
-- A liquidity addition is up to 1,226 bytes and only fits through the Platform Lookup Table; a v0 transaction through a table is dropped until the table's last extension is rooted (`docs/agents/traps/chain.md`).
-- A liquidity addition's compute limit was raised to 400,000 units by stoker#282 (`docs/agents/traps/chain.md`).
-- A migrated pool opens one second after migration by the chain's clock; check `Pool.chainTime` against `openTime`, never the wall clock (`docs/agents/traps/chain.md`).
-- A locked position whose fees are under one unit makes the pool refuse the collection with CPMM 6006, read as nothing to collect yet (`docs/agents/traps/backend-tests.md`).
+- A liquidity addition is refused in words when it would not fit a packet (`fits` in `apps/api/src/venues/meteora/liquidity.ts`).
+- Whether a pool takes swaps is asked of the chain's clock (`poolTakesSwaps`), never the wall clock.
 - A buyback is a trade by the operations wallet and must stay out of holder counts (`docs/agents/traps/backend-tests.md`).
 - On EVM a Destination's payment was once booked whole to the oldest coin through a correlated subquery (stoker#315, `docs/agents/traps/api-jobs.md`).
 
 ### Repeated figures (hazards)
 
 - The four Destinations: `EARNINGS_DESTINATIONS` in `packages/contract/src/launchModes.ts`; `earningsDestination` in `launches` and in `launchDrafts` in `packages/db/src/schema.ts` (`enum: ["wallet", "holders", "burn", "liquidity"]`); the literal `'wallet'` in `paysWallet` and, as `"wallet"`, in `rulePots` in `apps/api/src/fees/creatorShares.ts`; `["holders", "burn", "liquidity"]` in `withRule` in `keepChain` in `apps/api/src/chains/evm/keeper.ts`; the records keyed by Destination in `apps/web/src/lib/earnings.ts` (`DESTINATION_NAMES`, `DESTINATION_SUMMARY`, `DESTINATION_TAGS` and `DESTINATION_APPLIED`); the refusal text "Choose your wallet, a burn or liquidity." in `checkLiquidityLaunch` in `apps/api/src/launch.ts`.
-- 1% slippage and slack: `const SLIPPAGE_BPS = 100;` in `apps/api/src/fees/rules/burn.ts`; `LIQUIDITY_BUY_SLIPPAGE_BPS = 100` and `LIQUIDITY_DEPOSIT_SLACK_BPS = 100` in `packages/chain/src/liquidity.ts`; the test bound `(coin.waiting * 98n) / 100n` in `buyback` in `tests/backend/src/earnings-burn.test.ts`; "a 1% slippage allowance" in `docs/adr/0011-creator-earnings-destination.md`.
-- 64 slots: `const LOOKUP_SETTLE_SLOTS = 64;` in `apps/api/src/venues/launchlab/liquidity.ts` and `lastExtendedSlot + 64` in `tests/backend/src/earnings-liquidity.test.ts`, "is extended by the rule itself, and the addition then lands on a later run".
-- 0.25 SOL: `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`, `LIQUIDITY_ADD_MIN_LAMPORTS` in the top-level `vars` of `apps/api/wrangler.jsonc` (and in the `devnet` block's `vars` for devnet's 0.005), `LIQUIDITY_ADD_MIN_LAMPORTS` in `startStack` in `tools/stack/src/index.ts` (the test stack's own 0.0001), `docs/runbooks/mainnet.md`, under "5. The API Worker: production configuration checklist" (the row `LIQUIDITY_ADD_MIN_LAMPORTS`), `docs/agents/settled.md` and `docs/adr/0011-creator-earnings-destination.md` ("0.25 SOL on mainnet").
+- 1% slippage and slack: `const SLIPPAGE_BPS = 100;` in `apps/api/src/fees/rules/burn.ts`; `LIQUIDITY_BUY_SLIPPAGE_BPS = 100` and `LIQUIDITY_DEPOSIT_SLACK_BPS = 100` in `packages/chain/src/meteora/liquidity.ts`; the test bound `(coin.waiting * 98n) / 100n` in `buyback` in `tests/backend/src/earnings-burn.test.ts`; "a 1% slippage allowance" in `docs/adr/0011-creator-earnings-destination.md`.
+- 0.25 SOL: `LIQUIDITY_ADD_MIN_DEFAULT_LAMPORTS` in `apps/api/src/env.ts`, `LIQUIDITY_ADD_MIN_LAMPORTS` in the top-level `vars` of `apps/api/wrangler.jsonc` (and in the `devnet` block's `vars` for devnet's 0.005), `LIQUIDITY_ADD_MIN_LAMPORTS` in `startStack` in `tools/stack/src/index.ts` (the test stack's own 0.0001), `docs/agents/settled.md` and `docs/adr/0011-creator-earnings-destination.md` ("0.25 SOL on mainnet").
 - Ten listed: `const EARNINGS_LIST = 10;` in `apps/api/src/routes/creatorEarnings.ts` and the words "the latest ten" in the comments on `rounds` and `buybacks` in `CoinEarnings` in `packages/contract/src/creatorEarnings.ts`.
-- Transaction sizes asserted to the byte: `tests/backend/src/earnings-liquidity.test.ts`, "adds the pot to the pool as locked liquidity once the coin has graduated, in one transaction, exactly as planned from the pool" (1195), "puts the coins the first addition left into the next one" (1065), "adds a Reward Launch's coin, whose Reward Tax is withheld on the way out of the pool and paid on top on the way in" (1226) and "adds to a pool whose Quote Asset has a transfer fee of its own, paid on top of both the buy and the deposit" (1156), and "1,226 bytes" in `docs/agents/traps/backend-tests.md`.
-- 25 positions a run: `FEE_KEY_POSITIONS_PER_RUN` in `apps/api/src/venues/launchlab/fees.ts` and `docs/agents/traps/backend-tests.md`.
 - The Ledger kinds: `CREATOR_PAID_KINDS` in `apps/api/src/fees/creatorShares.ts` beside `LEDGER_KIND` in `apps/api/src/fees/rules/buyback.ts` (`{ burn: "creator_burn", liquidity: "creator_liquidity" }`) and `kind: "holder_dividend"` in `markPaid` in `apps/api/src/rewards/engine.ts`.
 - "about once an hour" on the card: `NOT_YET` and `EarningsCard` ("The platform collects its fees about once an hour") in `apps/web/src/components/EarningsCard.tsx`, against the cron in the top-level `triggers` of `apps/api/wrangler.jsonc`.
 - The Liquidity Launch refusal is written three times: `checkLiquidityLaunch` in `apps/api/src/launch.ts` (API), `EarningsChoice` and `setLiquidityTax` in `apps/web/src/components/LaunchOptions.tsx` (form), `launches_tax_kind` and `launch_drafts_tax_kind` in `packages/db/src/schema.ts` (database check).
@@ -259,7 +238,7 @@ This record changed none of them, and each is named on issue #23 of this reposit
 ## History
 
 - 2026-10-25: the owner pulled stoker#113 forward (wallet, holder dividend, buyback and burn, after PonsVault); a first draft sat on the unmerged stoker#116 (per ADR 0011).
-- 2026-11-09: the owner added the liquidity Destination (stoker#184, locked liquidity with the Fee Key).
+- 2026-11-09: the owner added the liquidity Destination (stoker#184, locked liquidity).
 - 2026-11-10: stoker#193 (for stoker#113 and stoker#184, merged as 5960fa3a), ADR 0011, migration `0027`: the four Destinations, `rulePots`, the rules folder, `creator_buybacks`, the earnings endpoint and card; the "Holder rewards, Coming soon" launch type removed.
 - 2026-11-12: ADR 0022 (stoker#199): Reward Rounds, earnings rounds included, pay by Weighted Holding.
 - 2026-11-14: stoker#206 (stoker#184's other half, commit 594155ee): the Burn's and the Flywheel's budgets reuse the liquidity transaction.
@@ -268,10 +247,9 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-11-25: stoker#272 (for stoker#252): rule pots scoped to Solana.
 - 2026-11-27: stoker#278 (for stoker#248, commit b6fdfc3): the EVM Destination contracts.
 - 2026-11-28: stoker#293 (for stoker#254): the Keeper applies a Destination's earnings.
-- stoker#282: compute limits raised, a liquidity addition to 400,000 units (`docs/agents/traps/chain.md`); the PR's own number was not found there either.
 - 2026-12-02: stoker#314 (for stoker#257): all four Destinations on the EVM form.
 - 2026-12-04: stoker#319 (for stoker#315, commit a65bb6a): an EVM Destination's payment split by coin correctly.
-- 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
-- 2026-12-10, #21: a Destination's buy and its liquidity addition are planned by the coin's venue (`docs/features/venue-seam.md`); every rule, pot and record is unchanged.
-- 2026-12-10, #12: pots on Meteora, and the burn rule's exact buy on DBC and DAMM v2; the liquidity rule waits for #15.
-- 2026-12-17, #15: the liquidity rule on Meteora adds to the coin's one locked position (`docs/features/locked-liquidity-meteora.md`); on every venue a `liquidity` pot with no price of its Quote Asset waits.
+- 2026-12-10: this record written for issue #23 of this repository.
+- 2026-12-10, #12: the pots and the burn rule's exact buy on DBC and DAMM v2.
+- 2026-12-17, #15: the liquidity rule adds to the coin's one locked position ([locked liquidity](locked-liquidity.md)), and a `liquidity` pot with no price of its Quote Asset waits.
+- 2026-12-18, #19: Meteora is the only Solana venue; the feature ran on another venue before.

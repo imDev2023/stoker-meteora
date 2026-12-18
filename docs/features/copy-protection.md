@@ -132,7 +132,7 @@ The site:
 - The Creator's own wallet gets `free` and a 200 from prepare.
 - Prepare answers 409 with the same sentence as the check, the ticker first, and by the image alone.
 - After the window the check says free, the copy launches and carries `copyOf` naming the original, and the original stays unlabelled.
-- A pool created on our PlatformConfig without our API, inside the original's window, is indexed and labelled a copy.
+- A coin launched on a config of ours without our API, by a call straight to DBC inside the original's window, is indexed and labelled a copy ("labels a coin launched on a config of ours without our API as a copy of a protected one").
 
 `tests/backend/src/copies-original.test.ts` (#40), on an API of its own (`startMeteoraApi`) with a 20-second window and a database of its own:
 
@@ -239,12 +239,9 @@ A label already written is never recomputed, so a change reaches the coins index
 - A coin launched without the API cannot be refused, on any chain; it can only be labelled.
 - A Solana coin launched without the API has no stored picture, so its image is neither compared nor protected.
 
-**The Meteora rebuild (ADR 0031).**
-Nothing under `apps/api/src/copies/` reads LaunchLab: the check reads the `launches` table alone.
-What is LaunchLab's is around it: `indexLaunch` in `apps/api/src/indexer.ts` takes the name, ticker, Creator and block time from LaunchLab's decoded pool creation, so slice #16 (the Indexer on DBC) must keep the same call, with `window` false, when a DBC pool lands.
-ADR 0012's "a pool created on our PlatformConfig without our API" becomes a pool created on a config of ours by calling DBC directly, and the second case of `tests/backend/src/copies.test.ts`, which builds LaunchLab's `initializeV2Ix` by hand, must be rewritten for it before LaunchLab leaves (#19).
-Solana's prepare in `apps/api/src/index.ts` checks before any chain is read, so the slices that move prepare keep that order.
-Slice #18 (the site) left the verdicts and the "Copy protection" row as they were, since they name no venue, and took two dead things out of `apps/web/src/components/CopyCheck.tsx` (#37): the unused `windowWords`, and the `protectionSeconds` the hook answered to nobody. The API still answers `protectionSeconds`.
+**What feeds it.**
+`indexLaunch` in `apps/api/src/indexer.ts` hands the check a landed coin's name, ticker, Creator and block time, whatever venue decoded it; nothing under `apps/api/src/copies/` reads a chain.
+Solana's prepare in `apps/api/src/index.ts` checks before any chain is read.
 
 ## History
 
@@ -259,5 +256,5 @@ Slice #18 (the site) left the verdicts and the "Copy protection" row as they wer
 - 2026-11-27: the check is held to Solana's coins, so an EVM coin sent straight to the factory for cents locks no name (stoker#279 item 1, PR stoker#281).
 - 2026-11-28: launching on an EVM chain through the API: a coin with a prepared record is protected on every chain (`preparedColumns`), and the check takes a `chain` and answers that chain's naming refusals beside the verdicts (stoker#253, PR stoker#288).
 - 2026-12-10, #22: this record written, as the product stands.
-- 2026-12-10, #40: three inherited defects mended. A label names the oldest earlier match, the original, where it named the newest; the retry prepare runs the check; and the check asks the table's indexes for the coins that match in place of reading the newest 20,000 launches, so no number of launches hides an original. The dead `sameAs` and `MIN_CORE` are gone from `keys.ts`.
+- 2026-12-10, #40: three inherited defects mended. A label names the oldest earlier match, the original, where it named the newest; the retry prepare runs the check; and the check asks the table's indexes for the coins that match in place of reading the newest 20,000 launches, so no number of launches hides an original. Two dead exports are gone from `keys.ts`.
 - 2026-12-17, #89: a Solana coin's window is counted on the chain's clock, where it was the server's: on a local chain more than a window behind, a coin was free to copy the moment it launched.

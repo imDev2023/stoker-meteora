@@ -1,145 +1,161 @@
 # Creator Lock
 
-- In one line: Coins a Launch sets aside for its Creator out of what the curve sells, held by the chain from launch and claimed by the Creator's own wallet as they unlock after Graduation.
-- Venue: LaunchLab (its vesting)
+- In one line: Coins a standard coin sets aside for its Creator, in steps: kept out of the curve's sale, moved to the Locker's escrow at Graduation, and claimed by the Creator once released.
+- Venue: DBC (its locked vesting) and the Locker (Jupiter Lock)
 
-A coin launched on Meteora has the lock of `docs/features/creator-lock-meteora.md` (issue #13): steps in place of a range, none on a taxed coin, and the Locker's escrow in place of the curve's vault.
-The two share the launch request's fields, the two endpoints and their refusals; this record is LaunchLab's half, which leaves with LaunchLab (issue #19).
-
-Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked.
-This record is Solana's, on LaunchLab's vesting; an EVM coin's lock is a contract of its own (`contracts/src/StokerCreatorLock.sol`), with its limits in `contracts/src/StokerFactory.sol`, a day apart from Solana's on the four years.
+This record is Solana's; an EVM coin's lock is a contract of its own (`docs/features/evm-chain-family.md`).
 
 ## What it does
 
-- The launch form offers the lock off by default, and leaves the section out where the pair allows none.
-  Switched on, it offers a size in steps of 5% up to a fifth of the supply (those at or under the pair's cap, or the cap itself where it is under 5%), a lock time of 7, 14, 30, 90 or 180 days or a year, and how the coins come free: all at once when the time ends, or gradually after the first 7 days.
-- The API takes more than the form offers: any size from 1 basis point up to the pair's cap, and any cliff and unlock time within the limits.
-- The lock comes out of the sale: the sale and the lock add up to the launch shape's sale, 793.1 billion coins of 1 trillion.
-  The pool's share stays 20.69%, the Graduation Target raises the same amount, and the coin graduates at the same market cap.
-- The buyers pay for it, and the form says so from two launch quotes: with a 10% lock the curve opens 31% higher, with 20% it opens 79% higher; the price at Graduation is the same.
-- LaunchLab keeps the locked coins in the curve's own vault, and the launch transaction gives the whole lock to the Creator's wallet, so no share can go to a second wallet later and no coin is stranded.
-- The clock starts at the buy that sells the curve out: that block's time plus the cliff.
-  Nothing is claimable before the cliff ends; from then the coins unlock in proportion to the unlock time gone by, rounded down, and all at once when there is no unlock time.
+- A Creator launching a standard coin may set coins aside for themselves in one of six steps: 5%, 10% or 20% of the supply, released all at once 7 or 30 days after the curve sells out.
+  Nothing between the steps exists: a lock is the config's, and each step is a config of its own for each Quote Asset, made the first time a launch asks for it (`docs/features/config-registry.md`).
+- A coin with a tax has no Creator Lock: a Reward Launch and a Stoke Launch are refused one, in words, before anything is priced, stored or built.
+  The Dynamic Bonding Curve refuses the two together, so this is no choice of ours.
+- The lock comes out of the sale: the coins the curve sells and the coins it locks add up to the launch shape's sale, 793.1 billion of 1 trillion, to within what pairing the target in a DAMM v2 pool takes.
+  The pool's coins, the Graduation Target and the price a coin graduates at are a standard coin's.
+  The buyers pay for it: the same Quote Asset buys fewer coins and the curve opens higher, which the launch quote shows before anything is prepared.
+- From launch to Graduation the locked coins sit in the curve's own vault with the rest, where no trade can reach them.
+- The clock starts at the buy that sells the curve out, not at Graduation: DBC counts a lock's cliff from the curve's own finish time, whatever the field's name says.
+  So the release is known, and the read API names it, from that buy on, before the keeper has graduated the coin.
   A coin that never sells out never unlocks.
+- At Graduation the keeper's first step, `create_locker`, moves the locked coins into an escrow of the Locker (Jupiter Lock) in the Creator's name, then graduates the coin (`docs/features/graduation.md`).
+  The escrow holds exactly the step's coins, and the Creator's own wallet holds none of them.
+- Nobody can take the coins early.
+  The escrow can be cancelled only by its maker, which is DBC's own authority, and DBC has no instruction that cancels one.
+  The recipient alone may name another recipient: a Creator can hand the right to claim to another wallet, and the coins stay locked until the same moment.
+- The whole lock is released at one moment, one second after the cliff ends.
+  DBC refuses a lock with no period, so a lock released whole is written as all but one raw unit at the cliff and the last unit a second later; the API names that second as the release and refuses a claim before it, so a claim pays the whole lock.
 - A claim is signed and paid for by the Creator's own wallet; nothing goes through the operations key.
-  `POST /v1/launches/:mint/lock/claim` prepares it and refuses, in words, a wallet with no share (403), a claim before Graduation, while the cliff runs, and when nothing new has unlocked (409 each).
-  It builds a transaction for a wallet, so a caller without an API key meets the tighter prepare limit on it (since #34; `docs/features/api-keys-and-rate-limits.md`).
-- A Reward Launch's coin withholds its Reward Tax on a claim as on any transfer, and the claim's answer says what reaches the wallet (`received`).
-  A Stoke Launch may carry a lock too, since nothing refuses `liquidityTax` with `lockBps`, and its tax is withheld on a claim the same way: `received` is worked out from the coin's tax rate, whichever kind it is.
-- `GET /v1/launches/:mint/lock` answers the terms as the Indexer stored them, and reads from the chain on every request the curve's status, when the unlock starts and ends, and the Creator's share with what has unlocked, been claimed and is claimable; 404 for a coin whose Launch has no lock.
-- A Quote Asset's cap is `creatorLockCapBps` on `GET /v1/quotes`: the least of our fifth, Raydium's own limit on a lock, and what the sale can give up before it falls under Raydium's least sale.
-  Where it is 0, prepare refuses a lock.
-- Where a Quote Asset allows a lock, both of its curve rule groups give the sale and the lock a range each; a rule cannot hold the two to one sum, so the Indexer does.
-  A coin sent straight to the chain whose sale and lock do not add up, or whose lock is shorter than seven days, is never listed; a coin with a lock we accept is listed whoever built it.
-- LaunchLab's vault is a program's account, so the Holding Check and a Reward Round's snapshot leave it out, and the trust figures do too.
-  The board's holder count is by trades, so neither the vault nor a claim counts in it.
-  The holder list labels the vault `lock` once the coin has graduated.
-- The coin's page shows a fourth trust mark, in words for each stage (before the sell-out, during the cliff, while it unlocks, once all has unlocked).
-  The Creator's wallet, and no other, sees what is locked, claimed and claimable and claims with one signature.
+  `POST /v1/launches/:mint/lock/claim` prepares it and refuses, in words, a wallet with no share (403), a claim before Graduation, while the cliff runs, and when nothing is left to claim (409 each).
+  It builds a transaction for a wallet, so a caller without an API key meets the tighter prepare limit on it (`docs/features/api-keys-and-rate-limits.md`).
+  The claim opens the wallet's account for the coin when it has none.
+- `GET /v1/launches/:mint/lock` answers the lock's size and cliff as the Indexer stored them, and reads from the chain on every request the curve's status, the release, and the Creator's share with what has unlocked, been claimed and is claimable; 404 for a coin with no lock.
+- `GET /v1/platform` answers the steps a launch may ask for (`creatorLockSteps`), so no client writes them down, and `GET /v1/quotes` answers the largest step as every Quote Asset's `creatorLockCapBps`.
+- The holder list labels the escrow `lock` once the coin has graduated; before that the curve's vault holds the lock, labelled `curve`.
+  The escrow is a program's account, so a count of holders by wallet leaves it out.
+- The launch form offers the lock off by default, with the steps alone; on a Reward Launch or a Stoke Launch one plain sentence stands in its place.
+- The coin's page shows a fourth trust mark, in words for each stage: before the sell-out, until the release, released.
+  The Creator's wallet, and no other, sees what is locked, claimed and claimable, and claims with one signature.
   The board's card and the share card carry the lock's size as a badge.
 
 ## The rule it follows
 
-- ADR 0023, accepted by the owner on 2026-11-13 (stoker#186), after LaunchLab's vesting was proven on a private local chain; it amends ADR 0005.
-- The owner's: the lock comes out of the sale through ranges in the two existing rule groups; a fifth of the supply at most; and "can we start by giving options of 7 days, 30 days etc?", read as a seven-day floor with the form's steps above it.
-- The owner's review of the site half (2026-11-15, PR stoker#213): 14 days among the lock times, and the gradual unlock after 7 days.
-- Three calls of the session's, the owner's to overrule: a cliff and an unlock time of four years each at most; any lock size up to the cap is accepted from the chain, whatever steps the form offers; the form's steps themselves.
+- ADR 0031 (`docs/adr/0031-solana-on-meteora-dbc-and-damm-v2.md`, 2026-12-09), amending ADR 0023 (`docs/adr/0023-the-creator-lock.md`).
+- The owner's, in ADR 0031: no Creator Lock on a taxed coin; a standard coin's lock is DBC's locked vesting, released by Jupiter Lock.
+- ADR 0023's, which stand: the lock comes out of the sale, never out of the pool's share; a fifth of the supply at most; seven days at least.
+- An agent's call in ADR 0031, the owner's to overrule: the steps themselves, 5%, 10% or 20% for 7 or 30 days.
 - ADR 0003: the claim is built by the API and signed by the wallet.
-- ADR 0031 (2026-12-09, not built) amends it for Meteora: no Creator Lock on a taxed coin, and steps in place of a range.
+
+Agent's calls of issue #13, made with the owner away, each the owner's to overrule:
+
+- The lock comes out of the sale, as ADR 0023 says and issue #9 built, though issue #13's first criterion was written to the spike's devnet config, which took it out of the pool's coins.
+  What the tests hold is the ADR's rule: the sale and the lock add up to 79.31% of the supply, and the pool is a standard coin's.
+- ADR 0031 says "after Graduation" of the lock's days, and the chain counts them from the buy that sells the curve out.
+  Nothing can change that, so the API, the site, the glossary and this record name the sell-out; the keeper graduates within a minute of it, so the two are a minute apart.
+- The release named everywhere is one second after the cliff, when the whole lock is free, so that no claim ever pays all but one raw unit.
+- A launch request names a step in the request's existing fields, `lockBps` and `lockCliffSeconds`, with `lockUnlockSeconds` left out; the steps a deployment offers are read from `GET /v1/platform`.
+- The length of a day of a lock's cliff is a setting, a day everywhere but on a test stack, as the Creator Ladder's and the Holding Weight's days are; mainnet refuses it.
+- The lock is read and claimed through Meteora's MIT lock SDK (`@meteora-ag/met-lock-sdk`), for the IDL of the Locker it ships; nothing of the Locker's source is used.
 
 ## Settings
 
-| Setting | Home | Today | Who may change it |
+| Setting | Where it is set | Value today | Who may change it |
 |---|---|---|---|
-| The largest lock | `CREATOR_LOCK.maxBps` in `packages/chain/src/shape.ts` | 2,000 basis points of the supply | The owner, by a deploy and one rewrite of each rule that allows a lock |
-| The shortest lock, cliff and unlock time together | `CREATOR_LOCK.minSeconds` in `packages/chain/src/shape.ts` | 604,800 seconds (7 days) | The owner, by a deploy |
-| The longest cliff and the longest unlock time | `CREATOR_LOCK.maxCliffSeconds` and `CREATOR_LOCK.maxUnlockSeconds` in `packages/chain/src/shape.ts` | 1,461 days each | A deploy and a rewrite of each rule |
-| One Quote Asset's cap | The asset's curve rule on chain, written by the Quote Registry and stored as `quote_assets.creator_lock_cap_bps` | Per asset; worked out by `creatorLockCapBps` from Raydium's GlobalConfig | Follows Raydium's config and our largest lock |
-| The sizes the form offers | `LOCK_SIZE_STEPS` in `apps/web/src/lib/creatorLock.ts` | 500, 1,000, 1,500, 2,000 basis points | A deploy of the web |
-| The lock times the form offers | `LOCK_TIME_STEPS` in `apps/web/src/lib/creatorLock.ts` | 7, 14, 30, 90, 180 days, 365 days | A deploy of the web |
-| The cliff of a gradual unlock | `GRADUAL_AFTER_SECONDS` in `apps/web/src/lib/creatorLock.ts` | 7 days | A deploy of the web |
-| The lock time the form starts on | `LOCK_TIME_STEPS[2]`, an index written in `apps/web/src/components/LaunchOptions.tsx` and again in `apps/web/src/components/EvmLaunchOptions.tsx` | 30 days | A deploy of the web |
-| The claim's compute-unit limit | `CLAIM_COMPUTE_UNITS` in `packages/chain/src/creatorLock.ts` | 250,000 | A deploy |
-| One coin's lock | The curve's account on chain; copied to `launches.locked_amount`, `lock_cliff_seconds` and `lock_unlock_seconds` by the Indexer, and kept as `launch_drafts.creator_lock_bps` and its two schedule columns from prepare | Per coin | Nobody |
+| The sizes and lock times offered | `CREATOR_LOCK_STEPS` in `packages/chain/src/meteora/config.ts` | 500, 1,000 and 2,000 basis points; 7 and 30 days | The owner, by a deploy; a new step is a new config per Quote Asset |
+| The length of a day of a lock's cliff | `LOCK_DAY_SECONDS` in `packages/chain/src/meteora/config.ts`, unless the env var `CREATOR_LOCK_DAY_SECONDS` (read in `apps/api/src/env.ts`) shortens it | 86,400, the env var unset; the lock's backend test sets 6; mainnet refuses the env var | Only a test stack |
+| One coin's lock | The coin's config on chain, then the Locker's escrow; copied to `launches.locked_amount`, `lock_cliff_seconds` and `lock_unlock_seconds` by the Indexer, and kept as `launch_drafts.creator_lock_bps` and its two schedule columns from prepare | Per coin | Nobody; the escrow's recipient alone may name another recipient |
+| The lock time the form starts on | `LOCK_TIME_STEPS[2]`, an index written in `apps/web/src/components/LaunchOptions.tsx` | 30 days | A deploy of the web |
+| The claim's compute-unit limit | `CLAIM_COMPUTE_UNITS` in `apps/api/src/venues/meteora/creatorLock.ts` | 200,000 | A change that measures it |
+| The lock SDK | `@meteora-ag/met-lock-sdk` in `packages/chain/package.json`, pinned exactly | 1.0.1 (the Locker's IDL 0.5.0) | A change that runs `pnpm test:chain` |
 
 ## Where the code lives
 
-The limits and the rule are `packages/chain/src/shape.ts`: `CREATOR_LOCK`, `creatorLockProblem`, `creatorLockCapBps`, `saleWithLock`, `supplyShare`, `isOurLockedShape`, and the ranged `standardLaunchConstraints` and `rewardLaunchConstraints`.
-The lock on chain is `packages/chain/src/creatorLock.ts`: `readCreatorLock`, `unlockedAmount`, `unlockEndsAt` and `prepareCreatorLockClaim`.
+`apps/api/src/venues/meteora/creatorLock.ts` owns it in the API: `creatorLockSteps` (what a launch may ask for), `lockStep` (a Creator's choice as a step, or none), `creatorLockProblem` (the refusal in words), `shortestLock`, `creatorLock` (the read from the chain), `prepareCreatorLockClaim` and `lockHolder`.
+Other code reaches it through the venue seam alone (`Venue.creatorLockProblem`, `Venue.shortestLock`, `Venue.creatorLockSteps`, `Venue.creatorLock`, `Venue.prepareCreatorLockClaim`, `Venue.holderKinds` in `apps/api/src/venues/venue.ts`).
 
-- `packages/chain/src/launch.ts`: `prepareLaunch` puts `create_vesting_account` for the Creator right after the launch instruction, and `quoteFirstBuy` prices a First Buy on the smaller sale.
-- `packages/chain/src/instructions.ts`: the vesting parameters of a launch, `createVestingAccountIx` and `claimVestedTokenIx`.
-- `packages/chain/src/decode.ts`: a decoded launch's `lock` and `standardShape`.
-- `apps/api/src/launch.ts`: `creatorLockChoice`, `checkCreatorLock` and the draft's lock. Since #21 the check itself, the lock in the chain's terms (`lockOf`) and the shortest schedule a quote assumes are the venue's (`Venue.creatorLockProblem`, `Venue.shortestLock`; LaunchLab's in `apps/api/src/venues/launchlab/launch.ts`).
-- `apps/api/src/routes/launchModes.ts`: the launch quote takes `lockBps`.
-- `apps/api/src/routes/creatorLock.ts`: `GET /v1/launches/:mint/lock` and `POST /v1/launches/:mint/lock/claim`, which hand an EVM coin to `apps/api/src/evm/coinReads.ts` and read a Solana coin's lock through its venue (`Venue.creatorLock`, `Venue.prepareCreatorLockClaim`; LaunchLab's in `apps/api/src/venues/launchlab/creatorLock.ts`).
-- `apps/api/src/venues/launchlab/rules.ts`, `apps/api/src/venues/launchlab/quotes.ts` and `apps/api/src/quotes/registry.ts`: `ruleUpdate` with `maxLockBps`, `lockCapOf`, and the stored cap.
-- `apps/api/src/indexer.ts`: ignores an off-shape launch and stores the lock as the launch transaction set it.
-- `apps/api/src/routes/launches.ts`: `creatorLock` on every coin summary, and the holder list's `lock` label.
-- `packages/contract/src/launchModes.ts`: `lockBps`, `lockCliffSeconds`, `lockUnlockSeconds`, `CreatorLockTerms` and `CREATOR_LOCK_LIMITS`.
-- `packages/contract/src/creatorLock.ts`: `CreatorLockStatus`, `CreatorLockClaimRequest` and `PreparedCreatorLockClaim`.
+Behind it, `packages/chain/src/meteora/creatorLock.ts` is the pure half: `decodeLockEscrow`, `lockedAmount`, `lockReleasedAt`, `lockUnlockedAt`, `configCreatorLock` and `claimCreatorLockInstructions`.
+
+- `packages/chain/src/meteora/config.ts`: the steps, `creatorLockAmount`, and the lock in `buildConfig` and `readLaunchConfig`, with the day's length (`docs/features/config-registry.md`).
+- `packages/chain/src/meteora/programs.ts`: `lockerProgram`, the Locker's coders from the lock SDK's IDL.
+- `packages/chain/src/meteora/instructions.ts`: `createLockerInstructions`, Graduation's first step.
+- `apps/api/src/venues/meteora/configs.ts`: `configOptions` turns a Creator's choice into the step's config, and `lockOf` is the lock the Indexer stores.
+- `apps/api/src/venues/meteora/graduate.ts`: the keeper sends `create_locker` while the chain says it is owed.
+- `apps/api/src/venues/meteora/market.ts`: `holderKinds` names the escrow.
+- `apps/api/src/launch.ts`: `creatorLockChoice` and `checkCreatorLock`, which every Solana launch goes through.
+- `apps/api/src/routes/creatorLock.ts`: the two endpoints, shared with an EVM coin's lock.
+- `apps/api/src/routes/launchModes.ts`: the launch quote takes `lockBps`, and the retry of a draft rebuilds its lock.
+- `apps/api/src/index.ts`: `creatorLockSteps` on `GET /v1/platform`.
+- `packages/contract/src/index.ts`: `PlatformInfo.creatorLockSteps`; `packages/contract/src/creatorLock.ts`: `CreatorLockStatus` and the claim's two shapes; `packages/contract/src/launchModes.ts`: `lockBps`, `lockCliffSeconds` and `CreatorLockTerms`.
+- `apps/api/src/indexer.ts` stores the lock as the launch's config set it, and `apps/api/src/routes/launches.ts` (`creatorLockTerms`) puts it on every coin summary.
 - `packages/db/src/schema.ts`: the columns above with the checks `launches_creator_lock` and `launch_drafts_creator_lock`; migration `packages/db/migrations/0032_creator_lock.sql`.
-- `apps/web/src/lib/creatorLock.ts`: the form's steps, the lock's sentence, its stage and what a claim brings after a tax.
-- `apps/web/src/components/LaunchOptions.tsx`: the form's section (`LockChoice`).
-- `apps/web/src/components/CreatorLockCard.tsx`: the Creator's card and the claim.
-- `apps/web/src/components/TrustCard.tsx` and `apps/web/src/components/CoinMarket.tsx`: the fourth trust mark.
+
+The site's side:
+
+- `apps/web/src/lib/creatorLock.ts`: `LockSteps`, and `lockSizes` and `lockTimes`, which offer the steps `GET /v1/platform` answers in `creatorLockSteps`; without steps they give the range an EVM chain's form offers (`LOCK_SIZE_STEPS`, `LOCK_TIME_STEPS`, `GRADUAL_AFTER_SECONDS`); `lockSentence` says a Solana lock's days "after the curve sells out" (`LockClock`), where an EVM chain's are "after Graduation".
+- `apps/web/src/components/LaunchOptions.tsx`: `useLaunchOptions` takes the steps, sends `lockBps` and `lockCliffSeconds` and never `lockUnlockSeconds`, and rules the lock out while a Reward Launch or a Stoke Launch is chosen (`lockRuledOut`); `LockChoice` then shows one plain sentence in place of the choice.
+- `apps/web/src/components/CreatorLockCard.tsx`: `refusal` counts from the sell-out, so the card has three stages: before the sell-out, until the release, released.
+- `apps/web/src/components/TrustCard.tsx`: `lockFigure`, the fourth mark and its row, at the same stages.
 - `apps/web/src/components/BoardCard.tsx`: the badge.
 
 ## What guards it
 
-- `tests/backend/src/creator-lock.test.ts`, on the local chain, which runs Raydium's own program:
-  - the rule: the Quote Registry writes it in both groups up to the cap and the quotes list says the cap; it is the rule of before, constraint for constraint, where no lock is allowed; it gives the lock and the sale a range each with one constraint more; the cap follows mainnet's four kinds of GlobalConfig; `creatorLockProblem` says what is wrong with a lock;
-  - the launch: it fits one transaction with the longest name and a First Buy, gives the Creator the whole lock, and prices the First Buy on the smaller sale; a lock we do not launch is refused before anything is built; a coin with a lock of ours is listed whoever built it;
-  - what each side holds: the rule refuses a lock above the cap and a cliff past four years; the rule cannot refuse a sum that does not add up or a lock under seven days, and the decoder does; LaunchLab refuses a schedule without a lock;
-  - the claim: the clock starts at the sell-out, the coins stay in LaunchLab's vault through Graduation, and the Creator is paid what has unlocked; a Creator whose account has an unlucky address is paid; a Reward Launch's tax is withheld on a claim;
-  - the API: the four refusals at prepare with their words; the lock built and listed, and a retry of the landed coin answering 409; 404 without a lock; a claim refused while the cliff runs, before Graduation and for a wallet with no share; the vault out of the holder count, the trust figures, the holder list's people, the Holding Check and the Reward Round.
-- `tests/ui/src/creatorLock.spec.ts`, on a stack that launches on Meteora since #18 ([The Creator Lock on Meteora](creator-lock-meteora.md)): a lock from the form on chain, in the API and on the page; no lock on a taxed coin; no lock without the choice; a refused lock stopped before the wallet signs; the mark at each stage and no claim for another wallet; the Creator's own card; the badges. The form's own range (`LOCK_SIZE_STEPS`, `LOCK_TIME_STEPS`, the gradual unlock) is LaunchLab's and the EVM form's, and no UI test draws LaunchLab's any more.
-- The API's refusal of a claim when nothing new has unlocked since the last claim: tested on a Meteora coin (`tests/backend/src/meteora-lock.test.ts`), through the same endpoint; not on a LaunchLab coin.
-- A retry that rebuilds a draft's lock before the coin has landed: tested on Meteora in the same file, through the same route; not on LaunchLab.
-- A Stoke Launch with a lock: not tested on LaunchLab, where nothing refuses it; on Meteora it is refused, in a test.
-- A pair whose cap is 0 leaving the form's section out and refusing at prepare: not tested on the local chain, whose GlobalConfigs are devnet's loose ones; the cap is checked by arithmetic.
-- Mainnet's limits (Raydium's 15% floor for the pool, its least sale): checked by arithmetic in the cap's test, never by a launch that fails.
+`tests/ui/src/creatorLock.spec.ts`, on the UI suite's stack, where a lock's day is a real day:
+
+- "a Creator locks part of the supply on the form, and the coin carries the lock on-chain, in the API and on its page": the form offers exactly `creatorLockSteps` and no way to unlock gradually.
+- "a Reward Launch and a Stoke Launch are told plainly that they have no Creator Lock, and launch without one".
+- "a coin launched from the form without a lock has none on-chain, and its page shows three marks and no claim".
+- "is refused in the form before the wallet is asked to sign": a lock the API refuses.
+- "the coin page's mark reads at each of the lock's three stages, and another wallet sees no claim".
+- "says when the lock is released, offers the claim once it is, and shows the chain's refusal while it is not": the Creator's own card.
+- "the board's card and the share card carry a badge for a coin with a lock and for no other".
+
+No UI run can wait seven days, so a released lock is shown the chain's own answer a week on, and the claim that lands on the chain is the backend file's.
+
+`tests/backend/src/meteora-lock.test.ts`, on an API of its own whose lock day lasts six seconds:
+
+- "are offered by the API as sizes and lock times, and every Quote Asset admits the largest".
+- "refuses a lock outside the steps, and any lock on a coin with a tax, before anything is priced, stored or made": a size or a lock time between the steps, a gradual unlock, no lock time, and any lock on a Reward Launch or a Stoke Launch, at prepare and at the launch quote; no config and no draft is written.
+- "prices a First Buy on the smaller sale: the same SOL buys fewer coins at a higher opening price".
+- "answers 404 for the lock of a coin launched without one".
+- Each of the six steps, a coin of its own: the terms prepare answers; the step's config made on first use and reading back as the step; the sale and the lock adding up to the launch shape's sale with a standard coin's pool and Graduation price; the read while the curve sells; a claim refused before Graduation and for a wallet with no share; the curve sold out and owed its escrow; the release named from the sell-out before the escrow exists; the keeper's `create_locker` and Graduation; the escrow in the Creator's name holding exactly the step's coins, its clock started at the sell-out; the same release read from the escrow; the escrow labelled `lock` among the holders.
+- "is refused while the cliff runs, pays the whole lock once it has passed, and is refused again when nothing is left": the refusal names the moment, another wallet is refused, and the Creator's wallet is paid by a transaction it alone signs.
+- "pays a Creator whose account for the coin has an unlucky address, opening the account in the claim".
+- "rebuilds the same coin with the same lock on the same config, which then launches with it": a retry before the coin has landed.
+
+`packages/chain/test/meteora/creatorLock.test.ts`, with no chain in reach:
+
+- The escrow devnet made for the spike's coin with a lock: the Locker's, in the Creator's name, a tenth of the supply, cancellable by DBC's authority alone, which no instruction of DBC's does.
+- Its clock started at the buy that sold the curve out, 128 seconds before `create_locker` landed.
+- The claim against the lock SDK's own transaction, and how the Locker counts what has unlocked.
+- A config's lock read back for every step, and the day's length shortening the cliff and nothing else.
+
+`packages/chain/test/meteora/config.test.ts` and `packages/chain/test/meteora/shape.test.ts`: every lock step's config accepted by devnet's program in simulation, and a lock leaving the pool's coins and the Graduation price untouched.
+
+- Not tested: a recipient handing the lock to another wallet, which is the Locker's own instruction and none of ours; the read then answers the Creator no share and counts every claim in `stillLocked`.
+- Not tested: a claim that lands in the release's own second. The API counts time by the latest block's, which can lead the programs' clock by a second on a local chain, so such a claim could pay one raw unit short and leave that unit claimable; the tests wait a second past the release by the chain's clock.
+- Not tested: the API refusing to start on mainnet with `CREATOR_LOCK_DAY_SECONDS` set, as for the other two day lengths.
+- Not tested: the keeper racing Meteora's own keeper on `create_locker`; a step that another keeper landed first is read again and passed over (`docs/features/graduation.md`).
 
 ## How to change it
 
-- Change the largest lock or the shortest lock.
-  The limits are written in many places, and this is the hazard:
-  - `CREATOR_LOCK` in `packages/chain/src/shape.ts`, the home;
-  - `CREATOR_LOCK_LIMITS` in `packages/contract/src/launchModes.ts`, a copy for clients that the web reads;
-  - the check `launch_drafts_creator_lock` in `packages/db/src/schema.ts`, which says "between 1 and 2000" (a migration);
-  - `LOCK_SIZE_STEPS` in `apps/web/src/lib/creatorLock.ts`, whose last step is the cap;
-  - `MAX_CREATOR_LOCK_BPS` and `MIN_CREATOR_LOCK_TIME` in `contracts/src/StokerFactory.sol`, the EVM factory's own;
-  - `lockBps` capped at 2,000 in the EVM prepare fields of `packages/contract/src/evm.ts`;
-  - in words: "Lock a fifth of the supply at most, for seven days at least." in `apps/api/src/evm/launch.ts`, and "four years each at most" in `creatorLockProblem`, where the other two refusals are worked out from the constants;
-  - the form's shortest lock time and its gradual cliff, both 7 days in `apps/web/src/lib/creatorLock.ts`: a higher floor would leave the form offering a time the API refuses;
-  - `tests/backend/src/creator-lock.test.ts`, which holds the cap to 2,000 by hand.
-  A new cap also means one rewrite of each curve rule that allows a lock, which the Quote Registry's next refresh does, as a shape change is written (ADR 0005).
-- The four years disagree by a day between the chains: Solana's `maxCliffSeconds` and `maxUnlockSeconds` are 1,461 days, and the EVM factory's `MAX_CREATOR_LOCK_PART` is `4 * 365 days`, 1,460.
-- Offer other sizes or lock times on the form: the three constants in `apps/web/src/lib/creatorLock.ts`; the API already accepts anything within the limits.
-  The EVM launch form reads the same steps (`apps/web/src/components/EvmLaunchOptions.tsx`).
-  Two things do not follow the constants: the button's words "Gradually after 7 days", written out in both forms, and the starting lock time, an index into the list in both, so a step added before it moves the default without a word.
-  `tests/ui/src/creatorLock.spec.ts` asserted both lists and the 30-day start until #18 moved the UI suite's stack to Meteora, whose steps it asserts now.
-- Hold the API to the form's steps: a check in the venue's `creatorLockProblem`, which `checkCreatorLock` asks; the Indexer would still list a coin with any size up to the cap that was sent straight to the chain, by the session's call.
-- Switch the lock off for new coins: there is no switch.
-  The Quote Registry writes each rule with what `creatorLockCapBps` answers, so `CREATOR_LOCK.maxBps` at 0 pins every rule to no lock on the next refresh and makes every cap 0; the form then leaves the section out and prepare refuses.
-  Coins already launched keep their locks and their claims.
-  One caveat, not covered by a test: the decoder's shape rule reads the same constant, so at 0 a launch with a lock that lands before the refresh has rewritten its rule would never be listed.
-- What depends on it: the First Buy's price (the launch quote takes `lockBps`), the Quote Registry's rules, the Indexer's shape rule, the trust marks, and every figure that reads a coin's own sale (`totalBaseSell` is the coin's, never the shape's).
-- What cannot change: a launched coin's lock, its schedule and who holds its share; the clock's start, which is the program's; and a rule's group count, which is why there is no group per lock size.
-- On Meteora (ADR 0031, built in issue #13): `docs/features/creator-lock-meteora.md`.
-  A standard coin's lock is DBC's locked vesting, held by the Locker (Jupiter Lock) from Graduation; a Reward Launch and a Stoke Launch have none; the size and cliff are a config's, so a launch asks for 5%, 10% or 20% for 7 or 30 days and nothing between.
-  The venue's check takes the deployment's settings and whether the coin carries a tax since then (`Venue.creatorLockProblem`), which LaunchLab's ignores.
+- Offer another size or lock time: add it to `CREATOR_LOCK_STEPS`.
+  The launch options, the registry's keys, the refusal's words and `GET /v1/platform` follow; rerun `packages/chain/test/fixtures/simulate-configs.ts` (devnet, nothing sent) so the new step has devnet's answer, and give the step a line in the backend test's loop, which reads the same list.
+  A size above 2,000 basis points also needs the check `launch_drafts_creator_lock` in `packages/db/src/schema.ts` raised, by a migration.
+- Take a step away: remove it from the list.
+  Its configs stay on chain and in the registry, coins on them keep their locks and their claims, and anyone can still launch on one by calling DBC.
+- Switch the lock off for new coins: empty both lists of `CREATOR_LOCK_STEPS`; `creatorLockProblem` then refuses every lock, and every asset's cap is 0 on the Quote Registry's next refresh.
+  There is no environment switch, and the empty lists are not tested, since they are constants.
+- The largest size is also written in the check `launch_drafts_creator_lock`, in the last entry of `LOCK_SIZE_STEPS` in `apps/web/src/lib/creatorLock.ts`, and, for the EVM side, in `contracts/src/StokerFactory.sol` and the EVM prepare fields of `packages/contract/src/evm.ts`.
+- Offer a gradual unlock: DBC's vesting can release by periods, so it is a change to what `buildConfig` writes for a step and to `lockStep`, with a config per schedule; the read already counts periods as the Locker does.
+- Change the claim: `claimCreatorLockInstructions`, held to the lock SDK's own transaction.
+- A lock SDK upgrade: change the pinned version and run `pnpm test:chain`.
+- What depends on it: the First Buy's price (the launch quote takes `lockBps`), the config registry's keys, the Indexer's stored lock, the holder list, the launch form and the coin page.
+- What cannot change: a config's lock, a launched coin's lock and its release, that the clock starts at the sell-out, and that a taxed coin has none; all four are the programs'.
 
 ## History
 
-- 2026-11-13, PR stoker#208: the chain's side, with the limits, the ranged rule constraints, the launch, the reader and the claim (stoker#186, ADR 0023).
-- 2026-11-14, PR stoker#210: the API's side, with the Quote Registry's ranged groups, the prepare fields, the Indexer's listing, the lock's read and claim; migration `0032`.
-- 2026-11-15, PR stoker#213: the site's side, with the form's lock, the coin page's mark and claim, the badges; 14 days and the gradual unlock from the owner's review (stoker#211).
-- 2026-11-24, PR stoker#269: the EVM contracts' Creator Lock (stoker#244).
-- 2026-11-27, PR stoker#284: the claim's compute-unit limit raised to 250,000 for an unlucky address (stoker#282).
-- 2026-11-29, PR stoker#307: an EVM coin's lock and claim through the same two endpoints (stoker#256).
-- 2026-12-09, ADR 0031: amended for Meteora, not built.
-- 2026-12-10, #24: this record, as the product stands on LaunchLab.
-- 2026-12-10, #21: the lock's check, its read and its claim are reached through the venue seam (`docs/features/venue-seam.md`); nothing about a lock changed.
-- 2026-12-10, #13: the Creator Lock on Meteora, a record of its own (`docs/features/creator-lock-meteora.md`). Here: the venue's check takes the settings and the coin's tax, `GET /v1/platform` answers `creatorLockSteps` (null on LaunchLab), and `CONTEXT.md` names the sell-out as the moment the clock starts.
-- 2026-12-17, #18: `lockSentence` says a Solana lock's days "after the curve sells out", the chain's own clock, and "after Graduation" on an EVM chain alone; the form's range is used where a venue offers no steps.
+- 2026-11-13 to 2026-11-15, PRs stoker#208, stoker#210 and stoker#213: the Creator Lock, built on another venue (ADR 0023).
+- 2026-11-24 and 2026-11-29, PRs stoker#269 and stoker#307: an EVM coin's lock, and its claim through the same two endpoints.
+- 2026-12-10, #13: rebuilt on Meteora in six steps (ADR 0031), with the keeper's escrow, the read and the claim.
+- 2026-12-17, #18: the launch form offers the steps from `creatorLockSteps` and tells a Reward Launch and a Stoke Launch they have no lock; the coin page and the Creator's card count from the sell-out.
+- 2026-12-18, #19: this record and the one for Meteora became one.

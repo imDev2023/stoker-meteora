@@ -11,7 +11,6 @@ import { Address } from "./Address";
 const KIND: Record<LedgerKind, string> = {
   platform_fee: "Platform Fee from curves",
   pool_fee: "Platform Fee from a pool",
-  fee_key: "Fee Key LP fees",
   graduation_surplus: "Raised above a Graduation Target",
   sweep: "Swept to treasury",
   creator_forward: "Forwarded to a Creator",
@@ -75,7 +74,7 @@ const isCoinCount = (e: LedgerEntry) => (BUYBACK.has(e.kind) && inItsCoin(e)) ||
  */
 const isOut = (e: LedgerEntry) => OUT.has(e.kind) || (e.kind === "reward_sale" && inItsCoin(e)) || (BUYBACK.has(e.kind) && !inItsCoin(e));
 
-/** Where an entry's money came from, in words: every curve pools its Platform Fee in one vault per Quote Asset. */
+/** Where an entry's money came from, in words: a coin's own curve, its pool, or a wallet of the platform's. */
 function origin(e: LedgerEntry, platform: PlatformInfo) {
   if (e.kind === "sweep") return "From the operations wallet";
   // A Creator's page is their own; the wallet a forward reached is public on the explorer. So is the trader's a Volume

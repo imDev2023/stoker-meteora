@@ -31,12 +31,12 @@ export type CollectorSummary = {
   sent: Sent[];
   /** Fees found but left to grow, being worth less than the collection minimum. */
   leftToGrow: number;
-  /** Locked positions with something new to look at that this run did not reach; the next runs take them, the longest unseen first. */
-  positionsLeftForLater: number;
+  /** Claims worth sending that this run did not reach, over both kinds; the next runs take them, the largest first. */
+  claimsLeftForLater: number;
   /** Graduation Fees withheld this run (ADR 0015) out of what the collections above brought in for Creators, before the sweep. */
   graduationFees: Withheld[];
   sweep: "not configured" | "nothing to sweep" | "swept";
-  /** What could not even be tried, such as a Fee Key whose collection would not simulate. */
+  /** What could not even be tried, such as a claim of a config that pays another wallet. */
   problems: string[];
 };
 
@@ -45,12 +45,8 @@ export type CollectorSummary = {
  * wallet down to its float into the treasury (ADR 0004). Every transaction it signs is written down before it is sent
  * and recorded on the Ledger once it lands, so a run that dies half way, or is retried, never records anything twice
  * and never loses anything it moved. Before it collects, it records every Creator Tier a coin has newly reached. What
- * there is to claim is each venue's to say (`Venue.feeClaims`). On LaunchLab (`venues/launchlab/fees.ts`):
- * - the Platform Fee vault of every Quote Asset our Launches trade against;
- * - the creator fee of every pool our Launches graduated into, where our platform is the pool creator;
- * - the LP fees of the locked positions the operations wallet holds the Fee Keys of, a bounded number of them a run:
- *   those whose pool has traded since the run last looked at them.
- * On Meteora (`venues/meteora/fees.ts`, ADR 0031), coin by coin and a bounded number a run:
+ * there is to claim is the venue's to say (`Venue.feeClaims`, `venues/meteora/fees.ts`), coin by coin and a bounded
+ * number a run (ADR 0031):
  * - a curve's trading fees, and with the last of them a Graduation's surplus;
  * - the fees of the one locked position a graduated coin's liquidity is.
  * A failed transaction does not stop the others; the run then fails with its summary, for the operator.
@@ -60,7 +56,7 @@ export async function collectFees({ db, cfg, operations }: CollectorDeps): Promi
   const ops = operations.publicKey;
   const ctx = revenueContext(cfg, ops);
   const summary: CollectorSummary = {
-    tiers: [], settled: [], sent: [], leftToGrow: 0, positionsLeftForLater: 0, graduationFees: [], sweep: "nothing to sweep", problems: [],
+    tiers: [], settled: [], sent: [], leftToGrow: 0, claimsLeftForLater: 0, graduationFees: [], sweep: "nothing to sweep", problems: [],
   };
 
   // Anything an earlier run sent but could not see land is settled first, and nothing new is sent for it until it is.
@@ -83,19 +79,16 @@ export async function collectFees({ db, cfg, operations }: CollectorDeps): Promi
     const claims = venue.feeClaims({ db, cfg, connection }, ops, summary.problems);
     for (let next = await claims.next(); ; next = await claims.next()) {
       if (next.done) {
-        summary.positionsLeftForLater += next.value.positionsLeftForLater;
-        summary.leftToGrow += next.value.leftToGrow ?? 0;
+        summary.claimsLeftForLater += next.value.leftForLater;
+        summary.leftToGrow += next.value.leftToGrow;
         break;
       }
       const claim = next.value;
       if (!worth(claim.quoteMint, claim.amount)) {
         if (claim.waiting) summary.leftToGrow++;
-        // Seen through: what it had earned is too little yet, and is left to grow.
-        claim.done?.(true);
         continue;
       }
-      const sent = await send(claim.purpose, claim.subject, claim.instructions);
-      claim.done?.(sent?.outcome === "landed");
+      await send(claim.purpose, claim.subject, claim.instructions);
     }
   }
 

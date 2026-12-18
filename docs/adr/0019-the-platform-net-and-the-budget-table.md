@@ -3,6 +3,9 @@
 Status: accepted by the owner on 2026-11-09 (#187), implemented on the local chain.
 Amends ADR 0006: the Burn's and the Flywheel's shares are rows of the table, no longer two settings.
 Records the tiers that ADR 0009's one rule (half to the Creator) grows into; the ladder itself (#188) and the trader programs are separate issues and are not built here.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): the table and its rules stand on Meteora (ADR 0031), and the figures under them are LaunchLab's.
+The platform collects 1.00% of a trade on the curve and in the pool, all of it shared with the Creator: at the top tier it keeps 30% of a pool trade's 1.00%.
+Revenue is `platform_fee`, `pool_fee` and `graduation_surplus`; there are no Fee Key collections apart from the pool fee, so nothing but a surplus enters the net whole.
 
 On 2026-11-09, after Stross's article on StonkFun (https://x.com/0xStross/status/2119520800000897171), the owner decided that the Creator's share will climb in a ladder and that traders get programs of their own: volume rebates, referrals on every pair and an integrator share.
 Every one of them is paid from the same pot, what the platform keeps of its revenue after the Creators' share.

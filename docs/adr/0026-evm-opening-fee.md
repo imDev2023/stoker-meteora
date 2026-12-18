@@ -6,7 +6,7 @@ Built since and rehearsed on testnet 46630: the Opening Fee is in `contracts/src
 Nothing is on a live chain: the one published deployment is testnet 46630's rehearsal (`packages/evm/deployments/46630.json`).
 The decision below is unchanged.
 It sets the owner's rule of 2026-10-26 (First Buy, vesting and labels, never a tax) aside for the EVM chain family alone.
-Solana keeps the rule: LaunchLab has one platform-wide fee and no sniper tax, and Bundle Radar there labels and stops nothing.
+Solana keeps the rule: every trade on a curve pays the same fee, with no opening fee (the owner's, ADR 0031), and Bundle Radar there labels and stops nothing.
 It amends #231's "Out of Scope: an anti-snipe fee schedule".
 
 With a Direct Seed (ADR 0024) there is no curve, so the whole sold supply is on offer at the start price in the launch's own block.

@@ -13,11 +13,10 @@ import { evmCreatorLock, prepareEvmLockClaim } from "../evm/coinReads";
 import { venueOf, type CreatorLockRead, type VenueContext } from "../venues";
 
 /**
- * A coin's Creator Lock (ADR 0023, #186; ADR 0031 on Meteora): what the chain holds for the Creator and what has
+ * A coin's Creator Lock (ADR 0023, ADR 0031): what the chain holds for the Creator and what has
  * unlocked, and the claim of it, which the Creator's own wallet signs and pays for (ADR 0003). Read from the chain on
- * each request, through the coin's venue: the venue's program keeps the schedule and every claim (LaunchLab's curve, or
- * the Locker's escrow of a coin on Meteora), so nothing here is stored. On both venues the lock's clock starts at the
- * buy that sells the curve out, and a claim also needs the coin to have graduated.
+ * each request, through the coin's venue: the curve keeps the coins until Graduation and the Locker's escrow after, with
+ * the schedule and every claim, so nothing here is stored. The lock's clock starts at the buy that sells the curve out, and a claim also needs the coin to have graduated.
  */
 export const creatorLockRoutes = new Hono<AppEnv>();
 

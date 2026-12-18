@@ -10,7 +10,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, createMint, getAssociatedTokenAddressSync, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
 import { WSOL_MINT } from "@launchpad/chain";
 import { decodeCurveConfig, graduationStep, decodeCurve, meteoraPdas, readLaunchConfig } from "@launchpad/chain/meteora";
-import { FirstBuyQuote, LedgerPage, OperatorAlertList, OperatorLaunchConfigList, PlatformInfo, PreparedTrade, TradeQuote, type QuoteAsset } from "@launchpad/contract";
+import { FirstBuyQuote, LedgerPage, OperatorAlertList, OperatorLaunchConfigList, PlatformInfo, PreparedLaunch, PreparedTrade, TradeQuote, type QuoteAsset } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import {
   SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listQuotes, networkFee, prepare, prepareTrade, quote, signAndSend, solOf, tokenBalance,
@@ -114,7 +114,7 @@ beforeAll(async () => {
   // Listed, and the source cannot price it.
   market.tokens.set(BULLWHALE.toBase58(), verified(10_000, ["verified", "meme"]));
   api = await startMeteoraApi({
-    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(env().meteoraSolRoutes.pools),
+    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(env().solRoutes.pools),
   });
 }, 240_000);
 afterAll(async () => {
@@ -135,19 +135,19 @@ describe("Quote Assets on Meteora", () => {
         expect(q).toMatchObject({ launchable: true, reason: null, tokenProgram: a.program.toBase58(), decimals: a.decimals, creatorLockCapBps: 2_000 });
         expect(q.graduationTarget!.raw).toBe(targetAt(a, a.usd).toString());
         // What the registry can make, not what exists: the config has an address and nobody has paid for it.
-        expect(await connection().getAccountInfo(new PublicKey(q.globalConfig!), "confirmed")).toBeNull();
+        expect(await connection().getAccountInfo(new PublicKey(q.launchConfig!), "confirmed")).toBeNull();
       }
-      expect(new Set(offered.map((q) => q.globalConfig)).size).toBe(offered.length);
+      expect(new Set(offered.map((q) => q.launchConfig)).size).toBe(offered.length);
       expect(await registry()).toEqual([]);
     }));
 
   it("does not offer a Token-2022 asset that needs Meteora's badge and has none, nor one without a price, and says why", () =>
     api.on(async () => {
       const taxed = await byMint(TAXQ);
-      expect(taxed).toMatchObject({ launchable: false, globalConfig: null, graduationTarget: null });
+      expect(taxed).toMatchObject({ launchable: false, launchConfig: null, graduationTarget: null });
       expect(taxed.reason).toMatch(/TAXQ is a Token-2022 asset whose features Meteora has to approve/);
       const unpriced = await byMint(BULLWHALE);
-      expect(unpriced).toMatchObject({ launchable: false, globalConfig: null, graduationTarget: null, price: null });
+      expect(unpriced).toMatchObject({ launchable: false, launchConfig: null, graduationTarget: null, price: null });
       expect(unpriced.reason).toMatch(/No reliable price/);
 
       // A direct request is refused with the same words, and nothing is made for it.
@@ -179,7 +179,7 @@ describe("Quote Assets on Meteora", () => {
         lives[a.name] = coin;
         // The first launch made the config the read API had offered, at the offered target, and paid for it once.
         const [row] = await registry(a.mint);
-        expect(row).toMatchObject({ config: offered.globalConfig, options: "standard", graduation_target: target.toString(), created_signature: expect.any(String) });
+        expect(row).toMatchObject({ config: offered.launchConfig, options: "standard", graduation_target: target.toString(), created_signature: expect.any(String) });
         const config = decodeCurveConfig((await connection().getAccountInfo(new PublicKey(row!.config), "confirmed"))!.data);
         expect(readLaunchConfig(config)).toEqual({ target, options: {} });
         expect(config.quoteMint.toBase58()).toBe(a.mint.toBase58());
@@ -261,16 +261,16 @@ describe("Quote Assets on Meteora", () => {
       const [old] = await registry(USDC);
       const stays = await launched(usdc);
 
-      // 3% dearer: inside the 5% band, so the offered target and its config stand.
-      market.prices.set(USDC.toBase58(), 1.03);
+      // 4% dearer: inside the 5% band, so the offered target and its config stand.
+      market.prices.set(USDC.toBase58(), 1.04);
       expect((await api.refreshQuotes()).ok).toBe(true);
-      expect(await byMint(USDC)).toMatchObject({ graduationTarget: before.graduationTarget, globalConfig: before.globalConfig, launchable: true });
+      expect(await byMint(USDC)).toMatchObject({ graduationTarget: before.graduationTarget, launchConfig: before.launchConfig, launchable: true });
       await launched(usdc);
       expect(await registry(USDC)).toHaveLength(1);
 
-      // 10% dearer: outside it. No refresh has run, and the next launch is priced live, so it makes the new config.
-      market.prices.set(USDC.toBase58(), 1.1);
-      const moved = targetAt(usdc, 1.1);
+      // 6% dearer: outside it. No refresh has run, and the next launch is priced live, so it makes the new config.
+      market.prices.set(USDC.toBase58(), 1.06);
+      const moved = targetAt(usdc, 1.06);
       const next = await launched(usdc);
       const configs = await registry(USDC);
       expect(configs).toHaveLength(2);
@@ -279,7 +279,7 @@ describe("Quote Assets on Meteora", () => {
       // The read API offers the new target at once, and still does after a refresh; the old config is no longer offered.
       for (const refresh of [false, true]) {
         if (refresh) expect((await api.refreshQuotes()).ok).toBe(true);
-        expect(await byMint(USDC)).toMatchObject({ graduationTarget: { raw: moved.toString() }, globalConfig: configs[1]!.config, launchable: true });
+        expect(await byMint(USDC)).toMatchObject({ graduationTarget: { raw: moved.toString() }, launchConfig: configs[1]!.config, launchable: true });
       }
       const listed = await configsListed();
       expect(listed.find((c) => c.config === old!.config)).toMatchObject({ offered: false, graduationTarget: old!.graduation_target });
@@ -297,6 +297,33 @@ describe("Quote Assets on Meteora", () => {
       await graduate(usdc, trader, stays);
       market.prices.set(USDC.toBase58(), 1);
     }), 300_000);
+
+  it("prepares a launch again at the Graduation Target it was prepared at, and refuses once the price has moved the offered target", () =>
+    api.on(async () => {
+      const retry = (mint: string) => fetch(`${env().apiUrl}/v1/launches/${mint}/prepare`, { method: "POST" });
+      const first = PreparedLaunch.parse(await (await prepare({ creator: (await fundedWallet(1)).publicKey.toBase58(), quoteMint: JTO.toBase58() })).json());
+      expect(first.graduationTarget.raw).toBe(targetAt(jto, jto.usd).toString());
+      const again = PreparedLaunch.parse(await (await retry(first.mint)).json());
+      expect(again).toMatchObject({ mint: first.mint, pool: first.pool, graduationTarget: first.graduationTarget });
+      const made = await registry(JTO);
+
+      // JTO is 10% dearer at the next refresh, so a coin paired with it now launches at another target.
+      market.prices.set(JTO.toBase58(), jto.usd * 1.1);
+      try {
+        expect((await api.refreshQuotes()).ok).toBe(true);
+        expect((await byMint(JTO)).graduationTarget!.raw).toBe(targetAt(jto, jto.usd * 1.1).toString());
+        const moved = await retry(first.mint);
+        expect(moved.status).toBe(409);
+        expect(((await moved.json()) as { error: string }).error).toMatch(/price has moved.*prepared at an earlier price.*Start a new launch\.$/);
+        // Nothing was made for it: a config is paid for by a launch, not by a refusal.
+        expect(await registry(JTO)).toEqual(made);
+      } finally {
+        market.prices.set(JTO.toBase58(), jto.usd);
+        expect((await api.refreshQuotes()).ok).toBe(true);
+      }
+      // The price is back, and with it the target and the config the launch was prepared on.
+      expect((await retry(first.mint)).status).toBe(200);
+    }), 120_000);
 
   it("pairs a Reward Launch with another asset too: the tax step's own config at the asset's offered target, traded and graduated in the asset", () =>
     api.on(async () => {
@@ -365,7 +392,7 @@ describe("Quote Assets on Meteora", () => {
 
   it("changes no row and no offer when a refresh gets no SOL price, and raises the job's alert until one succeeds", () =>
     api.on(async () => {
-      const rowsNow = () => api.sql`select mint, global_config, graduation_target::text, rule_min::text, rule_max::text, price_sol::text, launch_blocker, priced_at, refreshed_at from quote_assets order by mint`;
+      const rowsNow = () => api.sql`select mint, launch_config, graduation_target::text, rule_min::text, rule_max::text, price_sol::text, launch_blocker, priced_at, refreshed_at from quote_assets order by mint`;
       const openAlerts = async () => OperatorAlertList.parse(await (await operator("alerts")).json()).alerts.filter((a) => a.kind === "job_failed" && a.subject === "quote-registry" && !a.resolvedAt);
       const before = await rowsNow();
       const offeredBefore = (await listQuotes()).map((q: QuoteAsset) => [q.mint, q.launchable, q.graduationTarget?.raw ?? null]);
@@ -402,5 +429,31 @@ describe("Quote Assets on Meteora", () => {
       expect((await api.refreshQuotes()).ok).toBe(true);
       expect(await byMint(JTO)).toMatchObject({ launchable: true, reason: null });
       await launched(jto);
+    }), 120_000);
+
+  it("launches and trades a coin whose Graduation Target is near the largest a raw amount can be", () =>
+    api.on(async () => {
+      // An asset worth next to nothing: one SOL of it is nine tenths of what a u64 holds, the far end of the curve's
+      // arithmetic against 1T coins.
+      const bullwhale = local("BULLWHALE", BULLWHALE, 6, 9e-12, TOKEN_2022_PROGRAM_ID);
+      const target = 16_666_666_666_666_666_667n;
+      expect(target).toBeGreaterThan(((2n ** 64n - 1n) * 9n) / 10n);
+      market.prices.set(BULLWHALE.toBase58(), bullwhale.usd);
+      expect((await api.refreshQuotes()).ok).toBe(true);
+      expect(await byMint(BULLWHALE)).toMatchObject({ launchable: true, reason: null, graduationTarget: { raw: target.toString() } });
+
+      const coin = await launched(bullwhale);
+      expect((await getLaunch(coin.mint)).launch).toMatchObject({ graduationTarget: target.toString() });
+      const trader = await fundedWallet();
+      const spend = target / 10n;
+      await bullwhale.give(trader.publicKey, spend);
+      const buy = await traded(bullwhale, trader, coin.mint, "buy", spend);
+      expect(buy.quote).toBe(-spend);
+      expect(buy.coins).toBe(BigInt(buy.asked.amountOut));
+      expect(buy.coins).toBeGreaterThan(0n);
+      const sell = await traded(bullwhale, trader, coin.mint, "sell", buy.coins / 2n);
+      expect(sell.quote).toBe(BigInt(sell.asked.amountOut));
+      expect(sell.quote).toBeGreaterThan(0n);
+      expect((await getLaunch(coin.mint)).launch!.curve.status).toBe("live");
     }), 120_000);
 });

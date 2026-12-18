@@ -37,7 +37,7 @@ launchModeRoutes.get("/launch-quote", async (c) => {
     })
     .catch(refuseWith(400));
   // A quote is for a launch that would be prepared now, so it is priced on the venue new launches use.
-  const venue = newLaunchVenue(cfg);
+  const venue = newLaunchVenue;
   const quote = await launchQuoteAsset(c.get("db"), cfg, venue, quoteMarket(c.env), query.data.quoteMint);
   const lock = query.data.lockBps ? venue.shortestLock(cfg, query.data.lockBps) : null;
   // Only the lock's size moves the price; the schedule is checked at prepare. Its size is held to what the venue launches
@@ -68,7 +68,7 @@ launchModeRoutes.post("/launches/:mint/prepare", async (c) => {
   const loaded = await draftOr404(db, c.req.param("mint"));
   const connection = new Connection(cfg.rpcUrl, "confirmed");
   // Where the coin trades once launched, on the venue the draft was prepared on: an account there means it has.
-  const pool = venueOf(loaded.draft.venue).launchAddress(cfg, loaded.draft);
+  const pool = venueOf(loaded.draft.venue).launchAddress(loaded.draft);
   if (await connection.getAccountInfo(pool, "confirmed")) {
     await indexAccountHistory(db, cfg, connection, pool, null);
     return c.json({ error: "This coin has already launched.", details: { mint: loaded.draft.mint } }, 409);

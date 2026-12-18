@@ -1,7 +1,7 @@
 # The operator view, its jobs and alerts
 
 - In one line: What the holder of the operator token relies on: one view of the deployment, a record of every scheduled job, an alert for what needs them, and fee changes announced ahead.
-- Venue: LaunchLab and CPMM
+- Venue: Any: the jobs reach a coin's chain through the venue seam, and the view, the runs and the alerts name none
 
 ## What it does
 
@@ -18,11 +18,10 @@ The operator can rely on four things.
 - **Something that needs the operator becomes an alert.**
   An alert is one row per kind and subject in `operator_alerts`, open until its cause goes away, listed by `GET /v1/operator/alerts`, written to the Worker's log, and posted once to the chat webhook named by `ALERT_WEBHOOK_URL` when that is set.
 - **A fee change never comes as a surprise.**
-  A Platform Fee or Creator Fee change is announced first (`POST /v1/operator/fees/announce`), is public from that moment (`GET /v1/announcements`), and can only be prepared for the admin key to sign once its announced time has passed (`POST /v1/operator/fees/prepare`).
-  The API never holds the admin key: it hands back an unsigned transaction.
+  New fees are announced first (`POST /v1/operator/fees/announce`) and are public from that moment (`GET /v1/announcements`), with where each announcement stands: `announced`, `due`, `in_force` or `replaced`.
+  No transaction changes a fee: it is each launch config's, fixed for good, so a change is a release of the API for the coins launched after it ([the fee model](fee-model.md)).
 
-The page `/operator` shows the overview ("At a glance"), the open alerts, the latest run of each job with seven "run now" buttons, the fee-change form and list, the API keys and the region gates table.
-Since #18 it also lists the launch configs the platform has made (`GET /v1/operator/configs`, a card shown once there is one), and where new coins launch on Meteora the fee-change card is one sentence in place of the form: a fee there is each launch config's, fixed when it is made, so there is no transaction to announce and prepare (`adminSetsFees` in `apps/web/src/lib/venue.ts`).
+The page `/operator` shows the overview ("At a glance"), the open alerts, the latest run of each job with seven "run now" buttons, the launch configs the platform has made (`GET /v1/operator/configs`, a card shown once there is one), the announced fee changes with a sentence on how one is made, the API keys and the region gates table.
 It is `noindex`, disallowed in `robots.txt`, left out of the sitemap and linked from no public page.
 
 ### The Cron Trigger
@@ -49,9 +48,9 @@ Each job's own record covers what it does; this record covers only how it is run
 
 | Job | One line | Manual run |
 | --- | --- | --- |
-| `quote-registry` | The Quote Registry refresh and the curve rules, and the fees re-read from the chain | yes |
-| `graduation-watch` | Launches sold out but not migrated, the Indexer's poll (the new pools' backfill and the followed accounts) and the keeper's balance | no endpoint |
-| `reward-tax-lock` | Locks the Reward Tax of graduated Reward Launches | no endpoint |
+| `quote-registry` | The Quote Registry refresh, and the fee model re-read from the chain | yes |
+| `graduation-watch` | The keeper: graduates every sold-out curve; then the Indexer's poll (the new pools' backfill and the followed accounts) and the keeper's balance | no endpoint |
+| `reward-tax-lock` | Reads each taxed coin's mint and records its tax as final, since nobody can change it; sends nothing | no endpoint |
 | `metadata-upload` | The Metadata Upload to Arweave; also run right after a launch is indexed | yes |
 | `fee-collector` | The Fee Collector | yes |
 | `creator-forward` | The Creator Forward and every coin's earnings rule | yes |
@@ -75,8 +74,8 @@ The run answered is the one the request made, by its id, whatever other run of t
 | Kind | Subject | Raised by | Resolved by |
 | --- | --- | --- | --- |
 | `job_failed` | the job's name | `apps/api/src/jobs.ts`, when a run throws | the next successful run of that job (same file) |
-| `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no migration found on chain; on Meteora that is a keeper switched off or one whose Graduation failed, and the message says which | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
-| `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a graduated Reward Launch's tax authority is not the Operations Wallet | the same job, on the run that records the coin's tax as final: locked by the Operations Wallet once it holds the authority, or found already given up |
+| `graduation_stuck` | the coin's mint | `apps/api/src/graduation.ts`, for a curve sold out longer than `GRADUATION_ALERT_AFTER_SECONDS` with no Graduation found on chain: a keeper switched off, or one whose Graduation failed, and the message says which | the Indexer writing the Graduation (`apps/api/src/indexer.ts`) |
+| `reward_tax_unlocked` | the coin's mint | `apps/api/src/rewardTax.ts`, when a taxed coin's mint names a key that could still change its tax | the same job, on the run that finds nobody can and records the tax as final |
 | `reward_round_stalled` | the round's id | `apps/api/src/rewards/engine.ts`, for a round still `paying` an hour after it opened | the same function, once the round is no longer `paying` |
 | `indexer_skipped` | the chain | `apps/api/src/chains/evm/indexer.ts`, while any transaction is set aside and not yet written; the message carries the count | the same function, when none is left (a later run or a replay wrote them) |
 | `indexer_behind` | the chain | `apps/api/src/chains/evm/indexer.ts`, when a run ends further behind the chain's head than the deployment allows | a run that ends within the limit |
@@ -97,10 +96,10 @@ How an alert lives:
 
 ### What the Operations Wallet's least balance pays for
 
-The Operations Wallet pays the network fee of every transaction a job sends and, on Meteora, the rent of every Launch Config it makes and of every pool it graduates (ADR 0031).
+The Operations Wallet pays the network fee of every transaction a job sends and the rent of every Launch Config it makes and of every pool it graduates (ADR 0031).
 Since issue #16 the graduation watch raises `keeper_low` for `solana` while the wallet holds less than `KEEPER_MIN_LAMPORTS`, 0.25 SOL unless set; the setting, its alert and their test are in `docs/features/graduation.md`.
 `tests/backend/src/meteora-tracer.test.ts` holds that figure to at least five Graduations at the local chain's rent.
-#39 measured what else the same wallet pays, on the local chain on 2026-12-10 (`solana-test-validator` 2.2.20, on an API whose launches go to Meteora, by the wallet's balance before and after each step), so the figure can be sized again when that changes:
+#39 measured what else the same wallet pays, on the local chain on 2026-12-10 (`solana-test-validator` 2.2.20, by the wallet's balance before and after each step), so the figure can be sized again when that changes:
 
 | What the wallet paid for | On the local chain | At mainnet's rent |
 | --- | --- | --- |
@@ -108,7 +107,6 @@ Since issue #16 the graduation watch raises `keeper_low` for `solana` while the 
 | A Launch Config made on first use | 8,194,960 lamports: 8,184,960 of rent for its 1,048 bytes and two signatures | about 3,038,200 (`spike/meteora-dbc-devnet/README.md`) |
 | A second launch on the same config, a trade on the curve, a trade in the pool | nothing | nothing |
 | A Graduation of a standard coin, whole: the graduated pool's rent, whatever else the keeper's transactions open, and their fees | 24,665,360 lamports | about 9,100,000 by the rents' ratio (the spike paid 8,378,600 for the pool alone on devnet, and 10,229,875 with a Creator Lock) |
-| Every job once, idle, and again with a graduated coin, before the Fee Collector reached Meteora (#12) | nothing | nothing |
 
 - The local validator still charges the rent of before the cut, 2.70 times devnet's and mainnet's (the spike's README says so, and 8,184,960 against 3,028,200 for the same 1,048 bytes shows it), so the right-hand column is the one a deployment pays.
 - A day's jobs: the five crons make 4,848 runs of the nine Solana jobs a day, so a day in which every run of every job sent a transaction of one signature would cost 24,240,000 lamports, 0.024 SOL; a real day sends far fewer.
@@ -128,8 +126,8 @@ All paths are under `/v1/operator` and behind the operator token.
 | `POST /jobs/<name>` | Runs one job now, for the fourteen names marked "yes" above |
 | `GET /indexer/failures` | The transactions an EVM chain's Indexer is trying again or has set aside, `?chain=` to name one chain |
 | `POST /indexer/replay` | Reads one transaction or a block range of an EVM chain again, under the Indexer's lease; 409 while a run holds it. With `"chain": "solana"` and a signature, indexes that transaction again and sets the rows it wrote to what the decoder gives now (issue #16, `docs/features/indexer.md`) |
-| `POST /fees/announce` | Announces a Platform Fee and Creator Fee change, 422 if sooner than the lead time |
-| `POST /fees/prepare` | Builds the unsigned `update_platform_config` transaction of a due announcement; 422 before its time, 409 once applied, 404 if unknown |
+| `GET /configs` | Every launch config the platform made, newest first, and whether it is still offered |
+| `POST /fees/announce` | Announces what a trader will pay on the curve and in the pool for coins launched from a date, 422 if sooner than the lead time |
 | `POST /rewards/rules` | Announces the next version of the Reward Round rules |
 | `PUT /platform-token` | Names the Platform Token the Burn buys |
 | `PUT /budget-destinations` | Points the Burn's or the Flywheel's budget at `burn` or `liquidity` |
@@ -149,9 +147,7 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 
 - **stoker#22** is the issue behind the operator view, the alerts and the fee-change announcements; the code's and the tests' header comments name it.
   No bullet of `docs/agents/settled.md` and no ADR is about the operator view itself.
-- **A fee change is announced first** (ADR 0001, `docs/adr/0001-fee-model.md`): "a change applies to all live curves at once, so any change must be announced first."
-  `docs/agents/settled.md` repeats it: "a change is announced ahead (#22) and applied by the cold admin key", where #22 is stoker#22.
-- **The admin key is cold** (ADR 0004, `docs/adr/0004-key-custody.md`, first committed 2026-09-27): the owner keeps the PlatformConfig's admin key offline and uses it only to change PlatformConfig settings, which is why the API prepares a fee change and never signs it.
+- **A fee change is announced first** (ADR 0001, `docs/adr/0001-fee-model.md`; ADR 0031 made it the concern of new coins alone).
 - **The owner's part** (`docs/runbooks/mainnet.md`, "Only the owner can do"): "Choose the alert channel and who holds the operator token".
 - **The mentions job never runs without the owner's key** (ADR 0018, `docs/adr/0018-chart-marks-and-x-mentions.md`): the handler runs `mentions` only where `TWITTERAPI_API_KEY` is set.
 - **An agent's calls, not found as owner's decisions in any document:** the five cron expressions and which jobs share one, the 15 minute lease, the limits of 200 alerts and 100 runs, the page's 10 second refresh, the seven jobs the page offers, the alert thresholds' defaults (an hour for a stalled round, ten minutes for an Indexer behind, 0.01 of the native asset for the Keeper) and the choice that a manual run has no endpoint for `graduation-watch` and `reward-tax-lock`.
@@ -172,17 +168,16 @@ Each row from `POST /rewards/rules` down belongs to its own feature's record; it
 | `behindAlertSeconds` | Per deployment in `EVM_DEPLOYMENTS`; the default `BEHIND_ALERT_SECONDS` in `apps/api/src/chains/evm/indexer.ts` | 600 by default; this project's `wrangler.jsonc` names no deployment | A deploy |
 | `keeperMinBalance` | Per deployment in `EVM_DEPLOYMENTS`; the default in `keeperMinBalanceOf` in `apps/api/src/chains/evm/keeper.ts` | 0.01 of the chain's native asset by default; this project's `wrangler.jsonc` names no deployment | A deploy |
 | `FEE_CHANGE_LEAD_SECONDS` | A variable in `apps/api/wrangler.jsonc`; default `FEE_CHANGE_LEAD_DEFAULT_SECONDS` in `apps/api/src/env.ts` | 86400 locally and on devnet; 3 on the throwaway stack; on mainnet `config()` refuses under 3600 | A deploy |
-| `FEE_BPS_MAX` | One constant in `packages/contract/src/operator.ts` | 10000 | A code change |
-| A fee announcement's note | `AnnounceFeeChange` in `packages/contract/src/operator.ts` | 500 characters at most | A code change |
+| A fee announcement's rates and note | `AnnounceFeeChange` in `packages/contract/src/operator.ts` | 0 to 10000 for each rate; 500 characters at most | A code change |
 | The alerts list's length | A literal in the `GET /v1/operator/alerts` handler in `apps/api/src/index.ts` | 200 | A code change |
 | The runs list's length | A literal in `apps/api/src/routes/revenue.ts` | 100 | A code change |
-| The announcements list's length | A literal in `apps/api/src/routes/operator.ts` | 100 | A code change |
+| The announcements list's length | `LISTED` in `apps/api/src/fees/announcements.ts` | 100 | A code change |
 | A manual `reward-rounds` run's cap | The default of `runRewardRounds` in `apps/api/src/rewards/engine.ts` | 200 payouts | A code change, or `?maxPayouts=` per run |
 | A manual `rebates` run's cap | The default of `runRebates` in `apps/api/src/rebates/engine.ts` | 400 wallets | A code change, or `?maxWallets=` per run |
 | The page's refresh | `REFRESH_MS` in `apps/web/src/components/OperatorView.tsx` | 10000 ms | A code change |
 | Where the page keeps the operator token | `TOKEN_KEY` in `apps/web/src/components/OperatorView.tsx` | The browser's session storage, key `launchpad-operator-token`; a token the API refuses is removed at once, as "Forget the token" removes it | A code change |
 | The jobs the page offers | `JOBS` in `apps/web/src/components/OperatorView.tsx` | `quote-registry`, `fee-collector`, `creator-forward`, `rebates`, `reward-rounds`, `burn`, `metadata-upload` | A code change |
-| The fees the overview shows | Rows of `platform_settings` under the keys of `FEE_SETTINGS` in `apps/api/src/routes/operator.ts`, written by the Quote Registry refresh and the Indexer | Read from the chain | The admin key, through a fee change |
+| The fees the overview shows | What the platform collects on the curve and in the pool, from the kept fee model (`feeModel` in `apps/api/src/fees/model.ts`) | Read from the chain | Nobody by hand |
 
 ## Where the code lives
 
@@ -200,46 +195,48 @@ The Worker's entry:
 
 The operator's own routes:
 
-- `apps/api/src/routes/operator.ts` - `GET /v1/operator/overview`, `GET /v1/operator/configs` (the config registry's list, since #11: `docs/features/config-registry.md`), `GET /v1/announcements` (public), `POST /v1/operator/fees/announce`, `POST /v1/operator/fees/prepare`, and `platformFees`, `recordPlatformFees` and `refreshPlatformFees`, which every page's fees come from. Since #21 the read of the chain and the fee change's transaction are the venue's (`Venue.platformFees`, `Venue.prepareFeeChange`; LaunchLab's in `apps/api/src/venues/launchlab/platform.ts`).
+- `apps/api/src/routes/operator.ts` - `GET /v1/operator/overview` and `GET /v1/operator/configs` (the config registry's list, [the config registry](config-registry.md)).
+- `apps/api/src/fees/announcements.ts` - `GET /v1/announcements` (public) and `POST /v1/operator/fees/announce`.
 - `apps/api/src/routes/revenue.ts` - `GET /v1/operator/jobs`.
 - `apps/api/src/graduation.ts` - `notifyPending` and `notify`, the delivery of every alert.
-- `apps/api/src/indexer.ts` - `indexPlatformConfigUpdate` records the new fees and marks the earliest unapplied announcement naming those rates as applied, with the transaction's signature.
 - The other operator route groups: `apps/api/src/routes/rewards.ts`, `apps/api/src/routes/burns.ts`, `apps/api/src/routes/budget.ts`, `apps/api/src/routes/ladder.ts`, `apps/api/src/routes/launchModes.ts`, `apps/api/src/routes/mintKeys.ts`, `apps/api/src/routes/region.ts`, `apps/api/src/routes/marks.ts`, `apps/api/src/routes/evm.ts`.
 
 Contract and tables:
 
 - `packages/contract/src/revenue.ts` - `JobName`, `JobRun`, `PendingJobTransaction`, `JobRunList`.
-- `packages/contract/src/operator.ts` - `OperatorOverview`, `AnnounceFeeChange`, `FeeAnnouncement`, `PrepareFeeChange`, `PreparedFeeChange`, `FEE_BPS_MAX`.
+- `packages/contract/src/operator.ts` - `OperatorOverview`, `AnnounceFeeChange`, `FeeAnnouncement`, `FeeAnnouncementState`, `OperatorLaunchConfigList`.
 - `packages/contract/src/index.ts` - `OperatorAlert` and `OperatorAlertList`.
 - `packages/db/src/schema.ts` - `job_runs` (indexed by job and start time), `job_locks`, `job_transactions` (every transaction a job signs, written before it is sent; its `pending` rows are what `GET /v1/operator/jobs` lists), `operator_alerts`, `fee_announcements`, `indexer_failures`, `platform_settings`.
 
 The web:
 
-- `apps/web/src/app/(terminal)/operator/page.tsx` - the page; it reads `GET /v1/platform` on the server for the fee form's starting values and renders the client component.
-- `apps/web/src/components/OperatorView.tsx` - the token form and the cards; it calls the API from the browser with the token as a bearer header and reloads the overview, the alerts, the announcements and the keys together; `forgetToken` takes the token out of the session's storage, on the button and on a 401.
+- `apps/web/src/app/(terminal)/operator/page.tsx` - the page; it reads `GET /v1/platform` on the server for the venue's name and renders the client component.
+- `apps/web/src/components/OperatorView.tsx` - the token form and the cards; it calls the API from the browser with the token as a bearer header and reloads the overview, the alerts, the announcements, the keys and the launch configs together; `forgetToken` takes the token out of the session's storage, on the button and on a 401.
 - `apps/web/src/components/RegionGatesEditor.tsx` - the region gates card on the same page.
-- `apps/web/src/lib/api.ts` - the operator's calls (`getOperatorOverview`, `listOperatorAlerts`, `announceFeeChange`, `prepareFeeChange`, `runOperatorJob`, the API keys' and the region gates' calls).
+- `apps/web/src/lib/api.ts` - the operator's calls (`getOperatorOverview`, `listOperatorAlerts`, `runOperatorJob`, the API keys' and the region gates' calls).
 - `apps/web/src/app/robots.ts` - disallows `/operator`.
 - `apps/web/src/app/(terminal)/api/reference.tsx` - the public reference's section "The operator's endpoints": a row for every endpoint of the table above, every job that runs by hand and every alert kind, in code.
 - `apps/web/scripts/api-reference.mjs` - the lint check that holds that section to the API: it reads the routes under `/v1/operator` from `apps/api/src` (those written on the app and those of every router mounted there) and the alert kinds from `packages/contract/src/index.ts`, as text, and fails when the section names fewer or names an endpoint the API does not serve.
-- The page has no screen for the job runs list, the Indexer's failures, the EVM keys, the mint keys, the airdrop list, the Notable Wallets or the announcements of rules, ladder and Budget Table: those are API only.
+- The page has no screen for the job runs list, the Indexer's failures, the EVM keys, the mint keys, the airdrop list, the Notable Wallets or the announcing of fees, rules, ladder and Budget Table: those are API only.
 
 Tools:
 
 - `tools/stack/src/index.ts` - the throwaway stack: the alert sink (`startAlertSink`, a local HTTP server that keeps every JSON body posted to it and lists them on `GET`; its address is `alertSinkUrl` and the API's `ALERT_WEBHOOK_URL`), the stack's fixed operator token, the five cron constants tests pass to `/__scheduled?cron=`, and `--test-scheduled`.
 - `tools/stack/src/stand-ins.ts` - `pnpm stand-ins` for local development: Turbo and Jupiter only, no alert sink, so a dev API without `ALERT_WEBHOOK_URL` only logs its alerts.
-- `tools/mainnet/fee-change.ts` - announces a fee change as the operator and, where the admin is a file keypair (the local chain, a devnet rehearsal), applies it.
+- `tools/mainnet/fee-change.ts` - announces new fees as the operator, and lists where each announcement stands.
 - `scripts/checks/cron-list.mjs` - the lint check that holds the cron expressions together: `CRONS` in `apps/api/src/index.ts`, every `triggers.crons` of `apps/api/wrangler.jsonc` (an environment without one inherits the top level's) and the stack's `*_CRON` constants; `--root <dir>` checks another folder's three files.
 
 ## What guards it
 
 Backend, `pnpm test:backend`:
 
-- `tests/backend/src/operator.test.ts` - the overview answers the contract's shape with a live Launch and the `quote-registry` job, and 401 without the token; a `?fail=simulated` run answers 500, opens `job_failed` for that job, and the next run resolves it; an alert raised by an API with no `ALERT_WEBHOOK_URL` stays owed through its passes and is posted once, with its message, by the first pass of an API that has the webhook; a failed manual run is answered with its own run while its alert is still being posted to a slow webhook and another API has run the same job to success; a fee change is refused 422 when announced inside the lead time, is public on `GET /v1/announcements`, is refused 422 when prepared early, then builds a transaction the admin's signature lands, after which `GET /v1/platform` shows the new fees and the announcement carries the signature.
+- `tests/backend/src/operator.test.ts` - the overview answers the contract's shape with a live Launch and the `quote-registry` job, and 401 without the token; a `?fail=simulated` run answers 500, opens `job_failed` for that job, and the next run resolves it; an alert raised by an API with no `ALERT_WEBHOOK_URL` stays owed through its passes and is posted once, with its message, by the first pass of an API that has the webhook; a failed manual run is answered with its own run while its alert is still being posted to a slow webhook and another API has run the same job to success; new fees are refused 422 when announced inside the lead time, are public on `GET /v1/announcements` at once, change nothing when their time comes, and read `due`, `in_force` or `replaced`.
 - `tests/backend/src/operator.test.ts`, "is refused when it is not under the sweep's float, which every sweep would leave the wallet short of" (#39): an API whose `KEEPER_MIN_LAMPORTS` equals the sweep's float answers 500 on `/health` and its log names both variables, and one lamport under the float it answers 200.
 - `tests/backend/src/cron-list.test.ts` - the cron list check passes on the repository's files and fails, naming the list, the expression and the job's name in `CRONS`, when an environment drops the Reward Engine's cron, when the wrangler file fires an expression the handler does not know, when `CRONS` moves alone (the stack's constant is named too), when an expression is listed twice and when `CRONS` can no longer be read.
 - `tests/backend/src/config.test.ts` - mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day (60 and 86,399 answer 500 on `/health`, 86,400 and 172,800 answer 200).
-- `tests/backend/src/graduation.test.ts` - "alerts the operator once about a Launch stuck sold out past the threshold, and resolves it when Raydium migrates": `graduation_stuck` is raised once, reaches the alert sink exactly once with the alert's message as `text`, is resolved by the indexed migration and is not posted again; "indexes a migration the webhook missed instead of alerting"; "keeps operator alerts behind the operator token" (401 with a wrong token and with none); and a run's summary read back through `GET /v1/operator/jobs?job=graduation-watch`.
+- `tests/backend/src/graduation.test.ts` - "indexes a Graduation the webhook missed instead of alerting"; "keeps operator alerts behind the operator token" (401 with a wrong token and with none); and a run's summary read back through `GET /v1/operator/jobs?job=graduation-watch`.
+- `tests/backend/src/meteora-indexer.test.ts` - "alerts once a sold-out curve has waited the configured time with the keeper stopped, and closes the alert when anyone graduates the coin" (`graduation_stuck`); "alerts once when the keeper's wallet falls under its least, and closes the alert when the wallet is funded again" (`keeper_low` for `solana`); "sets a row to what the decoder gives now when the operator replays its transaction, and never touches the Ledger" (401 without the token, 400 for no signature, 404 for an unknown one).
+- `tests/backend/src/meteora-quotes.test.ts` - "lists every config for the operator with its asset, options, target and age, and books what each cost on the Ledger".
 - `tests/backend/src/fee-collector.test.ts` - a Cron Trigger and a manual run at the same moment end as one `succeeded` and one `skipped` run, and collect once.
 - `tests/backend/src/creator-forward.test.ts` - the Cron Trigger and two manual runs at once pay a Creator once; `job_failed` for `creator-forward`; 401 on a manual run without the token.
 - `tests/backend/src/evm-provider.test.ts` - "a replay never runs beside the Indexer": 409 while a run holds the `indexer` lease, 200 once it has ended; `indexer_skipped` and its resolution by a replay.
@@ -250,9 +247,9 @@ Backend, `pnpm test:backend`:
 - `tests/backend/src/arweave.test.ts` - a `metadata-upload` run read through `GET /v1/operator/jobs?job=metadata-upload`.
 - `tests/backend/src/reward-engine-faults.test.ts` - `reward_round_stalled` raised once for a round still paying an hour after it opened, by a run that itself failed, posted to the webhook once, and resolved by the run that finishes the round.
 - `tests/backend/src/rate-limits.test.ts` - the operator's routes answer on their own authentication past an IP's limit, and past the limit of a key the request carries.
-- `tests/backend/src/reward-launch.test.ts` - `reward_tax_unlocked` is raised once, naming the holder, while a graduated coin's tax authority is someone else's, posted once, kept open by the next run, and resolved by the run that finds the authority given up and records the tax as locked.
+- `tests/backend/src/meteora-reward.test.ts` - "alerts the operator once while a coin's mint names someone who could change its tax, and ends the alert once the chain says nobody can" (`reward_tax_unlocked`, posted once).
 - `tests/backend/src/region.test.ts` - a browser's preflight of the region gates' cross-origin `PUT` is allowed.
-- `tests/backend/src/mainnet-tools.test.ts` - the fee-change script announces and, once due, applies.
+- `tests/backend/src/mainnet-tools.test.ts` - the fee-change script announces, and lists where each announcement stands.
 - 401 without the token is also asserted on other groups' routes, for example in `tests/backend/src/region.test.ts`, `tests/backend/src/burn.test.ts` and `tests/backend/src/launchModes.test.ts`.
 
 UI, `pnpm test:ui`:
@@ -270,10 +267,8 @@ Not tested:
 - That a job after a failed one still runs in the same invocation, and that the invocation then fails: not tested.
 - That a lease left by a run whose Worker died lapses after `LEASE_SECONDS`: not tested.
 - An EVM chain's `keeper_low`, raised or resolved: not tested.
-  Solana's `keeper_low` is, raised once and resolved, by `tests/backend/src/meteora-indexer.test.ts`, which also holds the `graduation_stuck` alert of a keeper switched off and Solana's replay (401 without the token, 400 for no signature, 404 for an unknown one).
 - That a failed post to the webhook is tried again on the next run, and that an alert reopened after it was resolved is posted a second time: not tested.
-- The page's alerts card, its fee-change form and prepare button, the region gates card and the 10 second refresh: not tested in the UI suite.
-- `POST /v1/operator/fees/prepare` answering 409 for an applied announcement and 404 for an unknown one: not tested.
+- The page's alerts card, its launch configs and fee changes cards, the region gates card and the 10 second refresh: not tested in the UI suite.
 - Saving the region gates from the page: no UI test opens the card; the preflight of its `PUT` is asked by the backend suite (above).
 
 ## How to change it
@@ -335,33 +330,28 @@ There is no switch: remove its call from the `scheduled` handler, or leave unset
 
 Copies of one figure (hazards, none fixed here):
 
-- The five cron expressions: the `crons` of `triggers` in `apps/api/wrangler.jsonc` (top level and `env.devnet`); `CRONS` in `apps/api/src/index.ts`; `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`; the literals in `runScheduledJobs` in `tests/backend/src/graduation.test.ts`, in `tests/backend/src/reward-launch.test.ts`, "has its tax authority given up for good once it graduates, recorded on the coin" and in `tests/backend/src/marks.test.ts`, "calls nothing without TWITTERAPI_API_KEY, on the cron or by hand"; and `docs/agents/run-and-test.md`, under "The dev stack" (the bullet that starts "Scheduled jobs:").
+- The five cron expressions: the `crons` of `triggers` in `apps/api/wrangler.jsonc` (top level and `env.devnet`); `CRONS` in `apps/api/src/index.ts`; `QUOTE_REGISTRY_CRON`, `GRADUATION_WATCH_CRON`, `FEE_COLLECTOR_CRON`, `REWARD_ROUNDS_CRON` and `BURN_CRON` in `tools/stack/src/index.ts`; the literals in `runScheduledJobs` in `tests/backend/src/graduation.test.ts` and in `tests/backend/src/marks.test.ts`, "calls nothing without TWITTERAPI_API_KEY, on the cron or by hand"; and `docs/agents/run-and-test.md`, under "The dev stack" (the bullet that starts "Scheduled jobs:").
   The first three are held together by `pnpm lint` since #39 (`scripts/checks/cron-list.mjs`); the tests' literals and the docs are not.
 - The job names: the enum in `packages/contract/src/revenue.ts`, the fourteen hand-written routes in `apps/api/src/index.ts`, `JOBS` in `apps/web/src/components/OperatorView.tsx`, the union in `runOperatorJob` in `apps/web/src/lib/api.ts`, the fourteen names in the reference (`apps/web/src/app/(terminal)/api/reference.tsx`, the `POST /operator/jobs/:job` row, held to the routes by the lint) and the lists in `tests/backend/src/evm-robustness.test.ts`.
 - The alert kinds: the `kind` enum of `operatorAlerts` in `packages/db/src/schema.ts` and of `OperatorAlert` in `packages/contract/src/index.ts`, and all eight in the reference's `GET /operator/alerts` row, held to the contract's by the lint.
 - The manual runs' caps: 200 in `apps/api/src/index.ts` (the `maxPayouts` default) beside `runRewardRounds`' own default, and 400 (the `maxWallets` default) beside `runRebates`' own.
-- `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, the table in `docs/runbooks/mainnet.md`, and a comment in `tools/stack/src/index.ts` ("production uses 300").
+- `GRADUATION_ALERT_AFTER_SECONDS` 300: both lists of `apps/api/wrangler.jsonc`, and a comment in `tools/stack/src/index.ts` ("production uses 300"); the runbook names the variable and no figure.
 - The fee change's lead "a day ahead on mainnet": the reference's `POST /operator/fees/announce` row and `docs/adr/0019-the-platform-net-and-the-budget-table.md`, beside `FEE_CHANGE_LEAD_SECONDS` and its default.
 - The Keeper's least balance "0.01": `docs/agents/traps/deploy-ops.md`, `docs/runbooks/evm-mainnet.md` and a comment in `packages/evm/src/chains.ts`, beside `keeperMinBalanceOf`.
-- `FEE_BPS_MAX` 10000: the fee form's `max={10000}` in `apps/web/src/components/OperatorView.tsx`.
-- The note's 500 characters: `maxLength={500}` in the same form.
 
 What depends on this feature:
 
 - Every job's record: all sixteen run through `runJob`, and their tests drive them through `POST /v1/operator/jobs/<name>` and `/__scheduled?cron=`.
 - Every other operator route group, guarded by the one middleware.
 - The Budget Table's and the Creator Ladder's lead time.
-- `GET /v1/platform` and every page that shows a fee, through `platformFees`.
-- The go-live checklist's alert check (`docs/runbooks/mainnet.md`, section 12, item 11) and the redeploy check that reads the overview (`docs/agents/traps/deploy-ops.md`).
+- `GET /v1/platform` and every page that shows a fee, through the kept fee model.
+- The go-live checklist's alert check (`docs/runbooks/mainnet.md`, item 11 of "12. Go-live checklist") and the redeploy check that reads the overview (`docs/agents/traps/deploy-ops.md`).
 
 What cannot be changed:
 
-- A fee change cannot be applied by the API: only the admin key signs `update_platform_config`, and the PlatformConfig's address is derived from that key (ADR 0004).
+- The fees of a coin already launched: they are its config's for good.
 - An announcement cannot be edited or withdrawn through the API: there is no route for either.
 - A `job_runs` row and a resolved alert are the record and are never deleted by the code.
-
-What the Meteora rebuild will move, as far as the code shows: `currentPlatformInfo`, `platformFees` and `prepareFeeChange` in `apps/api/src/venues/launchlab/platform.ts` (behind the venue seam since #21) decode LaunchLab's `PlatformConfig` and `GlobalConfig` and the CPMM `AmmConfig` and build LaunchLab's `update_platform_config`, and a second venue answers the same two methods; the `FEE_SETTINGS` keys name Raydium's fees; `graduation_stuck` and its message are about Raydium's crank; the handler's comments name Raydium.
-The job runner, the leases, the alerts table and the delivery name no DEX.
 
 ## History
 
@@ -371,7 +361,7 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-10-01, stoker#35: API keys on the operator page.
 - 2026-10-03, stoker#56: the `creator-forward` job, on the Fee Collector's cron.
 - 2026-10-03, stoker#58 (stoker#44): the `metadata-upload` job and the overview's `metadataUploads`.
-- 2026-10-14, `docs/runbooks/mainnet.md` section 12: on stoker's mainnet API a simulated failure raised `job_failed` at 06:13:40Z, the Worker posted it to the owner's chat, and a real run resolved it at 06:13:44Z.
+- 2026-10-14: on stoker's mainnet API a simulated failure raised `job_failed` at 06:13:40Z, the Worker posted it to the owner's chat, and a real run resolved it at 06:13:44Z.
 - 2026-10-14, `docs/agents/traps/deploy-ops.md`: stoker's production Worker's five Cron Triggers did not fire for the first four hours after its first deploy.
 - 2026-11-02, stoker#154: the region gates card joins the page.
 - 2026-11-09, stoker#180 (stoker#160): the `mentions` job, on the ten-minute cron and only with the owner's key.
@@ -382,10 +372,10 @@ The job runner, the leases, the alerts table and the delivery name no DEX.
 - 2026-11-29, stoker#301 (stoker#255): the `evm-rewards` job and the `round_root_mismatch` alert.
 - 2026-12-08, stoker#322 (stoker#312): a mismatched Round Root past its Round Delay is worded as past cancelling.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
-- 2026-12-10, #21: the fees' read of the chain, the fee change's transaction and the stuck alert's last sentence come from the coin's venue (`docs/features/venue-seam.md`); every figure and message is unchanged.
 - 2026-12-10, #33: the page drops a refused operator token from session storage at once; the reference's operator section gains the region gates, the EVM keys, the burn carries, the Indexer's failures and replay, the six jobs it left out and all eight alert kinds, and `apps/web/scripts/api-reference.mjs` holds it to the API in the lint.
 - 2026-12-10, #39: `pnpm lint` holds the Cron Triggers, `CRONS` and the stack's constants together (`scripts/checks/cron-list.mjs`); mainnet refuses `REWARD_RULES_LEAD_SECONDS` under a day; the reference says `keeper_low` is the Operations Wallet's on Solana; what the Operations Wallet pays for is measured, and `KEEPER_MIN_LAMPORTS` at the sweep's float is refused in a test. The balance alert itself is issue #16's, which landed first.
 - 2026-12-10, #34: `reward_tax_unlocked` is resolved when the coin's tax is recorded as final; an alert with no webhook to go to stays owed and is posted once one is named; a manual run answers with its own run (`settleJob`); the operator's paths are never counted or refused for an API key; the CORS rule allows `PUT`.
 - 2026-12-10, issue #16: `keeper_low` is raised for `solana` too, by the graduation watch, while the Operations Wallet is under `KEEPER_MIN_LAMPORTS`; `POST /v1/operator/indexer/replay` takes a Solana signature; the `graduation-watch` job's summary carries what the Indexer's poll read (`followed`, `unread`) and the keeper's balance (`keeper`), and its run fails, after doing everything else, when a step of it did.
-- 2026-12-10, #11: `GET /v1/operator/configs` lists the launch configs the platform made on Meteora, each with its asset, options, target, age, cost and whether it is still offered; the reference's operator section names it. A Quote Registry refresh that gets no SOL price fails, so it raises `job_failed` for `quote-registry` (`docs/features/quote-assets.md`). The `/operator` page does not show the list yet.
-- 2026-12-17, #18: the `/operator` page lists the launch configs and, on a venue whose fees are each config's, says so in place of the fee-change form. Neither card has a UI test.
+- 2026-12-10, #11: `GET /v1/operator/configs` lists the launch configs the platform made, each with its asset, options, target, age, cost and whether it is still offered; the reference's operator section names it. A Quote Registry refresh that gets no SOL price fails, so it raises `job_failed` for `quote-registry` (`docs/features/quote-assets.md`).
+- 2026-12-17, #18: the `/operator` page lists the launch configs.
+- 2026-12-18, #19: Meteora is the only Solana venue; the feature ran on another venue before. The fee-change form and `POST /v1/operator/fees/prepare` left with the admin key, an announcement says where it stands, and `reward-tax-lock` only reads.

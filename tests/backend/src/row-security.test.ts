@@ -262,3 +262,47 @@ describe("the Ledger is append-only (stoker-meteora #39)", () => {
     }
   });
 });
+
+describe("the migration that leaves one Solana venue (0047, stoker-meteora #19)", () => {
+  const MIGRATIONS = join(REPO, "packages", "db", "migrations");
+  const ALONE = "0047_meteora_alone";
+  let database: OwnDatabase;
+  afterAll(() => database?.drop());
+
+  /** A database as the release before 0047 left it: every earlier migration applied, and on record as applied. */
+  async function before0047() {
+    database = await ownDatabase("before_0047");
+    const { entries } = JSON.parse(readFileSync(join(MIGRATIONS, "meta", "_journal.json"), "utf8")) as { entries: { tag: string; when: number }[] };
+    const earlier = entries.slice(0, entries.findIndex((e) => e.tag === ALONE));
+    expect(earlier.length).toBeGreaterThan(40);
+    const sql = postgres(database.url, { max: 1, onnotice: () => {} });
+    for (const { tag } of earlier) for (const statement of readFileSync(join(MIGRATIONS, `${tag}.sql`), "utf8").split("--> statement-breakpoint")) await sql.unsafe(statement);
+    await sql`create schema drizzle`;
+    await sql`create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)`;
+    await sql`insert into drizzle.__drizzle_migrations (hash, created_at) values (${earlier.at(-1)!.tag}, ${earlier.at(-1)!.when})`;
+    return sql;
+  }
+
+  it("refuses a database that still holds a coin of the venue that left, changes nothing in it, and migrates it once it holds none", async () => {
+    const sql = await before0047();
+    try {
+      const columns = async () => (await sql<{ column_name: string }[]>`select column_name from information_schema.columns where table_name = 'quote_assets' order by 1`).map((c) => c.column_name);
+      const before = await columns();
+      expect(before).toContain("global_config");
+      await sql`
+        insert into launches (mint, pool, creator, quote_mint, venue, config, name, symbol, name_key, symbol_key, metadata_uri, decimals, supply, total_base_sell, graduation_target,
+          created_signature, created_slot, created_at)
+        values ('m', 'p', 'c', 'q', 'launchlab', 'g', 'n', 's', 'n', 's', 'u', 6, 1, 1, 1, 'sig', 1, now())`;
+      await expect(runMigrations(database.url)).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/this database holds coins or drafts made on LaunchLab/) }) });
+      expect(await columns()).toEqual(before);
+      expect((await sql`select mint from launches`).map((r) => r.mint)).toEqual(["m"]);
+
+      await sql`delete from launches`;
+      await runMigrations(database.url);
+      expect(await columns()).toContain("launch_config");
+      expect(await columns()).not.toContain("global_config");
+    } finally {
+      await sql.end();
+    }
+  });
+});

@@ -1,4 +1,4 @@
-import { CREATOR_LOCK_LIMITS, type CreatorLockStatus, type CreatorLockTerms, type PlatformInfo } from "@launchpad/contract";
+import type { CreatorLockStatus, CreatorLockTerms, PlatformInfo } from "@launchpad/contract";
 import { formatDuration } from "./format";
 
 /*
@@ -11,22 +11,22 @@ const DAY = 86_400;
 const YEAR = 365 * DAY;
 
 /**
- * The locks a venue offers in steps and nothing between (`creatorLockSteps` on `GET /v1/platform`; a coin on Meteora,
- * ADR 0031): the sizes, and how long after the curve sells out a lock is released, all at once. Null where a venue
- * takes any lock within its limits (LaunchLab, and every EVM chain), and the form then offers its own steps, below.
+ * The locks a coin on Solana may have, in steps and nothing between (`creatorLockSteps` on `GET /v1/platform`, ADR
+ * 0031): the sizes, and how long after the curve sells out a lock is released, all at once. An EVM chain takes any lock
+ * within its limits, and the form then offers its own steps, below.
  */
-export type LockSteps = NonNullable<PlatformInfo["creatorLockSteps"]>;
+export type LockSteps = PlatformInfo["creatorLockSteps"];
 
 /**
  * The sizes the form offers where the venue takes a range, in basis points of the supply: steps of 5% up to a fifth,
- * the largest ADR 0023 allows. A Quote Asset whose cap falls between two steps offers the steps under it; one whose cap
+ * the largest ADR 0023 allows. A cap that falls between two steps offers the steps under it; one whose cap
  * is under the first step offers its cap alone; one with no room (0) offers none, and the form leaves the lock out.
  */
 export const LOCK_SIZE_STEPS = [500, 1_000, 1_500, 2_000] as const;
 
 /** The sizes a launch may choose from: the venue's own steps where it has them, the form's otherwise, never above the pair's cap. */
 export function lockSizes(capBps: number, steps: LockSteps | null = null): number[] {
-  const cap = Math.min(capBps, CREATOR_LOCK_LIMITS.maxBps);
+  const cap = Math.min(capBps, LOCK_SIZE_STEPS.at(-1)!);
   if (cap <= 0) return [];
   if (steps) return steps.sizesBps.filter((bps) => bps <= cap);
   const offered = LOCK_SIZE_STEPS.filter((bps) => bps <= cap);
@@ -71,7 +71,7 @@ export function lockTime(seconds: number) {
 }
 
 /**
- * What starts a lock's clock: on Solana the buy that sells the curve out, on LaunchLab and on Meteora alike, never the
+ * What starts a lock's clock: on Solana the buy that sells the curve out, never the
  * Graduation that follows it (ADR 0031's note of 2026-12-10); on an EVM chain, which has no curve, the Graduation itself.
  */
 export type LockClock = "sellout" | "graduation";

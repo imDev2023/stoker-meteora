@@ -211,8 +211,6 @@ test("no DEX's SDK, no Anchor and no chain package ships to the browser", async 
   expect(wallet.requests).toHaveLength(0);
 
   const forbidden = [
-    /@raydium-io/,
-    /raydium-sdk/i,
     // Meteora's SDKs (ADR 0031): the Dynamic Bonding Curve's, DAMM v2's and the Locker's are the API's alone.
     /@meteora-ag/,
     /dynamic-bonding-curve-sdk/i,
@@ -220,10 +218,8 @@ test("no DEX's SDK, no Anchor and no chain package ships to the browser", async 
     /met-lock-sdk/i,
     /@launchpad\/chain/,
     /@coral-xyz\/anchor/,
-    // Program ids, which only the API may know and the page is told at run time (`venuePrograms`): LaunchLab's (devnet,
-    // mainnet), and Meteora's Dynamic Bonding Curve, DAMM v2 and Locker, the same on every cluster.
-    /DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6/,
-    /LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj/,
+    // Program ids, which only the API may know and the page is told at run time (`venuePrograms`): Meteora's
+    // Dynamic Bonding Curve, DAMM v2 and Locker, the same on every cluster.
     /dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN/,
     /cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG/,
     /LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn/,

@@ -1,26 +1,24 @@
 // Creator Earnings and the Creator Forward (ADR 0009): a Creator earns half of what the platform collects on their
 // coin's trades, about 0.5% of every trade on the curve (out of the 1.00% Platform Fee) and after Graduation (out of
-// the pool creator fee), paid in the Quote Asset with nothing to claim; the chain itself pays the Creator nothing.
+// the pool's fee), paid in the Quote Asset with nothing to claim; the chain itself pays the Creator nothing.
 // Every forward is on the Ledger, a share under the minimum waits, and a failed or repeated run never pays the same
 // share twice.
 import { describe, expect, it } from "vitest";
 import { Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import {
-  TOKEN_2022_PROGRAM_ID, calculateEpochFee, createTransferCheckedInstruction, getAssociatedTokenAddressSync, getMint, getTransferFeeConfig,
-} from "@solana/spl-token";
-import { cpmmCoder, launchlabPdas, WSOL_MINT } from "@launchpad/chain";
-import { CPSWAP_CONFIG, LOCAL_QUOTES, localnetKeys, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
+import { createTransferCheckedInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { WSOL_MINT } from "@launchpad/chain";
+import { decodeCurve } from "@launchpad/chain/meteora";
+import { LOCAL_QUOTES, localnetKeys, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { FEE_COLLECTOR_CRON } from "@launchpad/stack";
 import { CreatorEarnings, CreatorForwardList, JobRun, LedgerPage, OperatorAlertList, Revenue } from "@launchpad/contract";
 import { freePort, startApi } from "@launchpad/stack";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, feeAt, feeRates, fundedWallet, getLaunch, graduationFeeIn, launch, launchedCoin, listQuotes, networkFee,
-  platformInfo, quote, rawTransaction, solOf, tokenBalance, trade,
+  SOL, coinsOf, connection, curveFees, deliverWebhook, env, feeRates, fundedWallet, getLaunch, graduationFeeIn, launch, launchedCoin, listQuotes, platformInfo,
+  quote, rawTransaction, solOf, tokenBalance, trade,
 } from "./client";
 
 const WSOL = WSOL_MINT.toBase58();
 const USDC = LOCAL_QUOTES.USDC;
-const TAXQ = LOCAL_QUOTES.TAXQ;
 const SOL_QUOTE = expect.objectContaining({ mint: WSOL, symbol: "SOL", decimals: 9 });
 const units = (n: number) => BigInt(Math.round(n * 1e6));
 const ops = () => new PublicKey(env().platform.operationsWallet);
@@ -66,8 +64,12 @@ async function ledgerForwards() {
 const alerts = async () => OperatorAlertList.parse(await (await api("/v1/operator/alerts", { headers: operator() })).json()).alerts;
 const openAlert = async () => (await alerts()).find((a) => a.kind === "job_failed" && a.subject === "creator-forward" && a.resolvedAt === null);
 
-/** What LaunchLab's Creator Fee vault for SOL holds for a Creator: nothing, on our platform, ever. */
-const creatorVault = (creator: PublicKey) => tokenBalance(launchlabPdas(new PublicKey(env().platform.launchlab)).creatorFeeVault(creator, WSOL_MINT));
+/** What a coin's curve holds for its Creator on chain, in the coin and in its Quote Asset: nothing, on our platform, ever. */
+async function heldForCreator(mint: string) {
+  const { pool } = (await getLaunch(mint)).launch!;
+  const { creatorBaseFee, creatorQuoteFee } = decodeCurve((await connection().getAccountInfo(new PublicKey(pool), "confirmed"))!.data).poolState;
+  return [creatorBaseFee.toString(), creatorQuoteFee.toString()];
+}
 
 /** A coin launched by this Creator, indexed. */
 async function coinOf(creator: Keypair, form?: Parameters<typeof launch>[1]) {
@@ -91,7 +93,7 @@ describe("the creator page", () => {
     const first = await coinOf(creator);
     const second = await coinOf(creator);
     const shares = [await curveBuy(first, SOL(0.1)), await curveBuy(second, SOL(0.2)), await curveBuy(first, SOL(0.05))];
-    expect(shares[0]).toBe(feeAt(SOL(0.1), (await feeRates()).platform) / 2n);
+    expect(shares[0]).toBe(curveFees(SOL(0.1), await feeRates()).platform / 2n);
     const earned = shares[0]! + shares[1]! + shares[2]!;
 
     const e = await earnings(creator.publicKey);
@@ -103,8 +105,8 @@ describe("the creator page", () => {
       [first, (shares[0]! + shares[2]!).toString(), "0", "live"],
     ]);
     expect(e.launches[0]).toMatchObject({ name: expect.stringMatching(/^Tracer /), symbol: expect.stringMatching(/^T[A-Z0-9]{6}$/), quote: SOL_QUOTE, image: expect.stringContaining(second) });
-    // There is nothing on-chain for the Creator to claim: their LaunchLab vault was never paid into.
-    expect(await creatorVault(creator.publicKey)).toBe(0n);
+    // There is nothing on-chain for the Creator to claim: neither curve put anything aside for them.
+    expect([await heldForCreator(first), await heldForCreator(second)]).toEqual([["0", "0"], ["0", "0"]]);
   });
 
   it("shows nothing for a wallet that never launched here, and refuses what is not an address", async () => {
@@ -123,7 +125,7 @@ describe("the creator page", () => {
     const trader = await fundedWallet();
     await mintLocalQuote(connection(), USDC, trader.publicKey, units(50));
     const earnedUsdc = await curveBuy(usdcCoin, units(20), trader);
-    expect(earnedUsdc).toBe(feeAt(units(20), (await feeRates()).platform) / 2n);
+    expect(earnedUsdc).toBe(curveFees(units(20), await feeRates()).platform / 2n);
 
     const usdcQuote = expect.objectContaining({ mint: USDC.toBase58(), symbol: "USDC", decimals: 6 });
     const e = await earnings(creator.publicKey);
@@ -140,33 +142,24 @@ describe("the creator page", () => {
 
 describe("on the curve", () => {
   it("tells every client what the platform forwards, from the fees the chain has", async () => {
-    const [platform, rates] = [await platformInfo(), await feeRates()];
-    // Half of the Platform Fee on the curve; after Graduation, half of what the platform receives of the creator fee of
-    // the CPMM config the PlatformConfig names: the fee less the share Raydium keeps at collection, both read from the chain.
-    const config = await connection().getAccountInfo(CPSWAP_CONFIG, "confirmed");
-    const { creator_fee_rate, creator_fee_share_rate } = cpmmCoder.accounts.decode("AmmConfig", config!.data) as {
-      creator_fee_rate: { toNumber(): number }; creator_fee_share_rate: { toNumber(): number };
-    };
-    const poolBps = creator_fee_rate.toNumber() / 100;
-    const shareBps = creator_fee_share_rate.toNumber() / 100;
-    expect(platform.poolCreatorFeeShareBps).toBe(shareBps);
-    expect(platform.creatorForward).toEqual({
-      shareBps: 5000, curveBps: rates.platform / 2, poolBps: (poolBps * (10_000 - shareBps)) / 10_000 / 2, minLamports: env().creatorForwardMinLamports,
+    const { creatorForward, feeModel } = await platformInfo();
+    // Half of what the platform collects of a trade, on the curve and in the pool alike, both read from the chain: Meteora's
+    // fifth of what a trader pays never reaches the platform and has no share in it.
+    expect(creatorForward).toEqual({
+      shareBps: 5000, curveBps: feeModel.curve.platformBps / 2, poolBps: feeModel.pool.platformBps / 2, minLamports: env().creatorForwardMinLamports,
       // The Creator Ladder (ADR 0020), which `creator-ladder.test.ts` covers: the first tier is this half.
       ladder: expect.objectContaining({ inForce: expect.objectContaining({ tiers: expect.arrayContaining([{ tier: 1, activeDays: 0, shareBps: 5000 }]) }) }),
     });
-    // Mainnet's config, which the local chain carries: 1% of which Raydium keeps 5%, so 0.475% reaches the Creator.
-    expect(platform.creatorForward.poolBps).toBe(47.5);
-    // 1.00% Platform Fee and no on-chain Creator Fee (ADR 0009): the Creator's ~0.5% is all forwarded.
-    expect([rates.platform, rates.creator]).toEqual([100, 0]);
-    expect(platform.creatorForward.curveBps).toBe(50);
+    // 1.00% to the platform and no on-chain Creator Fee (ADR 0009): the Creator's 0.5% is all forwarded.
+    expect([feeModel.curve.platformBps, feeModel.pool.platformBps, feeModel.curve.creatorBps]).toEqual([100, 100, 0]);
+    expect([creatorForward.curveBps, creatorForward.poolBps]).toEqual([50, 50]);
   });
 
   it("earns half of every trade's Platform Fee once it is collected, pays it as plain SOL and records it on the Ledger", async () => {
     const { creator, mint } = await launchedCoin();
     const earned = (await curveBuy(mint, SOL(0.3))) + (await curveBuy(mint, SOL(0.2)));
     const rates = await feeRates();
-    expect(earned).toBe(feeAt(SOL(0.3), rates.platform) / 2n + feeAt(SOL(0.2), rates.platform) / 2n);
+    expect(earned).toBe(curveFees(SOL(0.3), rates).platform / 2n + curveFees(SOL(0.2), rates).platform / 2n);
 
     // Earned from the moment the trades are indexed, but not owed until the platform has collected the fee it comes from.
     const before = await earnings(creator.publicKey);
@@ -193,7 +186,7 @@ describe("on the curve", () => {
     const after = await earnings(creator.publicKey);
     expect(after.assets[0]).toMatchObject({ earned: earned.toString(), forwarded: earned.toString(), pending: "0" });
     // The chain itself paid the Creator nothing along the way.
-    expect(await creatorVault(creator.publicKey)).toBe(0n);
+    expect(await heldForCreator(mint)).toEqual(["0", "0"]);
   });
 
   it("lets a share under the minimum wait, and pays it whole once it has grown past it", async () => {
@@ -282,42 +275,46 @@ describe("retries", () => {
   });
 });
 
-/** What the platform receives of a pool's creator fee counter: Raydium keeps `poolCreatorFeeShareBps` of it, floored. */
-async function received(counter: bigint) {
-  const share = BigInt((await platformInfo()).poolCreatorFeeShareBps);
-  return counter - (counter * share) / 10_000n;
+/**
+ * What the one collection of a coin's pool fee so far brought in, from the Ledger: what its `trades` pool trades `paid`
+ * the platform, less the raw unit a trade the pool's own fee counter rounds away.
+ */
+async function poolFeeOf(mint: string, paid: bigint, trades: number) {
+  const entries = LedgerPage.parse(await (await api("/v1/ledger?kind=pool_fee&limit=100")).json()).entries.filter((e) => e.launch?.mint === mint);
+  expect(entries).toHaveLength(1);
+  const collected = BigInt(entries[0]!.amount);
+  expect(paid - collected).toBeGreaterThanOrEqual(0n);
+  expect(paid - collected).toBeLessThanOrEqual(BigInt(trades));
+  return collected;
 }
 
 describe("after Graduation", () => {
-
-  /** A coin that sold out its curve and was migrated into its pool, open for swaps, all indexed. */
-  async function graduatedCoin(quoteMint: PublicKey, buyout: bigint) {
+  /** A coin paired with SOL that sold out its curve and graduated into its pool, open for swaps, all indexed. */
+  async function graduatedCoin(buyout: bigint) {
     const creator = await fundedWallet();
-    const { prepared, signature } = await launch(creator, { quoteMint: quoteMint.toBase58(), symbol: "GRAD" });
+    const { prepared, signature } = await launch(creator, { symbol: "GRAD" });
     await deliverWebhook([signature]);
     const trader = await fundedWallet(10);
-    if (!quoteMint.equals(WSOL_MINT)) await mintLocalQuote(connection(), quoteMint, trader.publicKey, units(1_000));
     const bought = await trade(trader, prepared.mint, "buy", buyout);
     expect(bought.quote.completesCurve).toBe(true);
     expect(bought.quote.fees.creator).toBe("0");
     const migration = await migrateCurve(connection(), new PublicKey(prepared.pool));
     await deliverWebhook([bought.signature, migration.signature]);
     for (let i = 0; i < 40 && !(await quote(prepared.mint, { side: "buy", amount: "1000000" })).ok; i++) await new Promise((r) => setTimeout(r, 250));
-    return { creator, mint: prepared.mint, pool: migration.pool, trader, onCurve: halfOf(bought.quote.fees.platform) };
+    return { creator, mint: prepared.mint, trader, onCurve: halfOf(bought.quote.fees.platform) };
   }
 
   it("keeps paying the Creator: half of the pool fee the platform collects, with the creator page showing where it came from", async () => {
-    const coin = await graduatedCoin(WSOL_MINT, SOL(2));
+    const coin = await graduatedCoin(SOL(2));
     const held = await solOf(coin.creator);
     const buy = await trade(coin.trader, coin.mint, "buy", SOL(0.5));
     const sell = await trade(coin.trader, coin.mint, "sell", (await coinsOf(coin.mint, coin.trader)) / 4n);
     await deliverWebhook([buy.signature, sell.signature]);
-    // After Graduation the pool's creator fee is the platform's to collect; the chain pays the Creator nothing there either.
+    // After Graduation the pool's fee is the platform's to collect; the chain pays the Creator nothing there either.
     expect([buy.quote.venue, buy.quote.fees.creator, sell.quote.fees.creator]).toEqual(["pool", "0", "0"]);
-    // Raydium keeps its share of the pool's creator fee at collection (5% on mainnet's config); the rest is the platform's.
-    const poolFee = await received(BigInt(buy.quote.fees.platform) + BigInt(sell.quote.fees.platform));
 
     const sent = (await collectAndForward()).filter((f) => f.creator === coin.creator.publicKey.toBase58());
+    const poolFee = await poolFeeOf(coin.mint, BigInt(buy.quote.fees.platform) + BigInt(sell.quote.fees.platform), 2);
     const share = coin.onCurve + poolFee / 2n;
     // The coin graduated, so its Graduation Fee (ADR 0015) comes out of the share before it is paid.
     const fee = await graduationFeeIn(WSOL);
@@ -330,38 +327,13 @@ describe("after Graduation", () => {
       graduationFee: { lamports: fee.toString(), withheld: fee.toString(), paidLamports: fee.toString(), settledAt: expect.any(String) },
     }]);
     expect(e.assets[0]).toMatchObject({ earned: share.toString(), withheld: fee.toString(), forwarded: (share - fee).toString(), pending: "0" });
-    // The platform keeps the other half, and all of the Fee Key's LP fees.
+    // The platform keeps the other half, and the Graduation Fee.
     const revenue = Revenue.parse(await (await api("/v1/revenue")).json());
     const solTotals = revenue.totals.find((t) => t.asset.mint === WSOL)!;
     expect(BigInt(solTotals.creatorForwarded)).toBeGreaterThanOrEqual(share);
     expect(BigInt(solTotals.total)).toBeGreaterThan(BigInt(solTotals.creatorForwarded) + BigInt(solTotals.creatorPending));
   });
 
-  it("works for a Token-2022 Quote Asset with a transfer fee, on the curve and in the pool", async () => {
-    const coin = await graduatedCoin(TAXQ, units(300));
-    const buy = await trade(coin.trader, coin.mint, "buy", units(40));
-    await deliverWebhook([buy.signature]);
-    const collected = await runJob("fee-collector");
-    expect(collected.status, JSON.stringify(collected.run)).toBe(200);
-    // The issuer's fee is withheld from the pool fee on its way to the platform, so half of what arrived is the share.
-    const poolFee = LedgerPage.parse(await (await api("/v1/ledger?kind=pool_fee&limit=100")).json()).entries.find((e) => e.launch?.mint === coin.mint)!;
-    expect(poolFee.asset.mint).toBe(TAXQ.toBase58());
-    expect(BigInt(poolFee.amount)).toBeLessThan(BigInt(buy.quote.fees.platform));
-    // Less the Graduation Fee (ADR 0015), the fee's worth in TAXQ at the registry's price.
-    const share = coin.onCurve + BigInt(poolFee.amount) / 2n - (await graduationFeeIn(TAXQ.toBase58()));
-
-    const forwarded = await runJob("creator-forward");
-    expect(forwarded.status, JSON.stringify(forwarded.run)).toBe(200);
-    const sent = (forwarded.run.summary as Summary).sent.filter((f) => f.creator === coin.creator.publicKey.toBase58());
-    expect(sent).toMatchObject([{ mint: TAXQ.toBase58(), amount: share.toString(), outcome: "paid" }]);
-    // The Creator receives it less the issuer's fee, as on any transfer of the asset; the Ledger records what was sent.
-    const mint = await getMint(connection(), TAXQ, "confirmed", TOKEN_2022_PROGRAM_ID);
-    const withheld = calculateEpochFee(getTransferFeeConfig(mint)!, BigInt((await connection().getEpochInfo("confirmed")).epoch), share);
-    expect(withheld).toBeGreaterThan(0n);
-    expect(await tokenBalance(getAssociatedTokenAddressSync(TAXQ, coin.creator.publicKey, false, TOKEN_2022_PROGRAM_ID))).toBe(share - withheld);
-    expect((await ledgerForwards()).find((e) => e.signature === sent[0]!.signature)).toMatchObject({ asset: { symbol: "TAXQ" }, amount: share.toString() });
-    expect(await networkFee(sent[0]!.signature)).toBeGreaterThan(0n);
-  });
 });
 
 describe("the Graduation Fee", () => {
@@ -465,9 +437,9 @@ describe("the Graduation Fee", () => {
     // Pool trades bring in more for the Creator, and the next collection takes the rest of the fee, then pays what is left.
     const buy = await trade(trader, prepared.mint, "buy", SOL(3));
     await deliverWebhook([buy.signature]);
-    const poolShare = (await received(BigInt(buy.quote.fees.platform))) / 2n;
-    expect(poolShare).toBeGreaterThan(bigFee - onCurve);
     const more = (await collectAndForward()).filter((f) => f.creator === creator.publicKey.toBase58());
+    const poolShare = (await poolFeeOf(prepared.mint, BigInt(buy.quote.fees.platform), 1)) / 2n;
+    expect(poolShare).toBeGreaterThan(bigFee - onCurve);
     expect(more).toMatchObject([{ mint: WSOL, amount: (onCurve + poolShare - bigFee).toString(), outcome: "paid" }]);
     expect((await solOf(creator)) - held).toBe(onCurve + poolShare - bigFee);
     e = await earnings(creator.publicKey);
@@ -483,7 +455,7 @@ describe("the platform's own money", () => {
     const revenue = Revenue.parse(await (await api("/v1/revenue")).json());
     const prices = new Map((await listQuotes()).flatMap((q) => (q.price ? [[q.mint, { sol: q.price.sol, decimals: q.decimals }] as const] : [])));
     // Each asset's revenue less what was collected for Creators, forwarded or not, valued in SOL at the registry's price;
-    // an asset without one (a graduated coin a Fee Key paid out) counts for nothing.
+    // an asset without one counts for nothing.
     let net = 0n;
     let creators = 0n;
     for (const t of revenue.totals) {

@@ -101,7 +101,7 @@ What uses it:
 
 - `apps/api/src/index.ts`: `POST /v1/launches/prepare` checks the image (`sniffImageType` in `apps/api/src/images.ts`), stores it in R2, writes the `launch_metadata` row and calls `signMetadataItems`; `GET /metadata/:file` and `GET /metadata/:mint/image` are the cache; `uploadAfterLaunch` runs the job after the webhook or the fast path indexed a launch; the cron runs it every minute; `POST /v1/operator/jobs/metadata-upload` runs it by hand.
 - `apps/api/src/launch.ts`: `loadDraft` reads the signed items back and `buildLaunch` puts the metadata item's address into the launch transaction as the coin's URI.
-- `packages/chain/src/instructions.ts` writes that URI into LaunchLab's `base_mint_param`, and the Indexer (`apps/api/src/indexer.ts`) stores the URI the chain's event carries as `launches.metadata_uri`.
+- `launchIx` in `packages/chain/src/meteora/instructions.ts` carries that URI into the launch, whose config leaves nobody the authority to change the coin's metadata, and the Indexer (`apps/api/src/indexer.ts`) stores the URI the chain's event carries as `launches.metadata_uri`.
 - `apps/api/src/routes/launches.ts`, `apps/api/src/routes/creatorEarnings.ts`, `apps/api/src/fees/ledger.ts` and `apps/api/src/evm/site.ts` answer a coin's `image` as `<PUBLIC_API_URL>/metadata/<mint>/image`.
 - `apps/api/src/routes/copies.ts` applies the same image checks to `POST /v1/launches/check` (see `docs/features/copy-protection.md`).
 - `apps/api/src/routes/operator.ts` puts `uploadCounts` on the operator's overview.
@@ -153,12 +153,12 @@ Not tested:
 Read `docs/agents/traps/api-jobs.md` first (the Ledger's event indexes, Turbo's free tier in tests) and `docs/agents/traps/deploy-ops.md` before any deploy.
 
 - The image size limit: change `LAUNCH_IMAGE_MAX_BYTES` in `packages/contract/src/index.ts`.
-  The words "2 MB" are written out beside it and must follow: the API's refusals in `apps/api/src/index.ts`, `apps/api/src/routes/copies.ts` and `apps/api/src/evm/launch.ts`, the form's in `apps/web/src/components/LaunchForm.tsx` and `apps/web/src/components/EvmLaunchForm.tsx`, the test's own figure in `tests/backend/src/launch.test.ts`, and ADR 0008's and `docs/runbooks/mainnet.md`'s arithmetic of launches per top-up.
+  The words "2 MB" are written out beside it and must follow: the API's refusals in `apps/api/src/index.ts`, `apps/api/src/routes/copies.ts` and `apps/api/src/evm/launch.ts`, the form's in `apps/web/src/components/LaunchForm.tsx` and `apps/web/src/components/EvmLaunchForm.tsx`, the test's own figure in `tests/backend/src/launch.test.ts`, and ADR 0008's arithmetic of launches per top-up.
 - An image type: add it to `LAUNCH_IMAGE_TYPES` and its first bytes to `sniffImageType` in `apps/api/src/images.ts`, which is a second list of the types by nature.
   The words "PNG, JPEG, WebP or GIF" are written out in the same three API files and two forms, and the file picker's `accept` in `apps/web/src/components/LaunchFields.tsx` is a literal copy of the list.
   The image's difference hash must be able to read the new type, or Copy Protection answers `unchecked` for it (`docs/features/copy-protection.md`).
 - The top-up: set `ARWEAVE_TOP_UP_LAMPORTS` for the environment in `apps/api/wrangler.jsonc`; the default is `ARWEAVE_TOP_UP_DEFAULT_LAMPORTS`.
-  The figure is repeated in the comment above the var, in `docs/runbooks/mainnet.md` and in ADR 0008; a throwaway stack sets its own in `tools/stack/src/index.ts`, on purpose.
+  The figure is repeated in the comment above the var and in ADR 0008; a throwaway stack sets its own in `tools/stack/src/index.ts`, on purpose.
 - The gateway or Turbo's addresses: set the three vars; mainnet refuses anything that is not https on a public host.
   The defaults are repeated as devnet's vars in `apps/api/wrangler.jsonc`, in `tests/backend/src/config.test.ts` and in `docs/runbooks/mainnet.md`.
   A new gateway changes the address of coins launched afterwards only.
@@ -185,11 +185,6 @@ What cannot change:
 - The operations key signs the items, so a new operations key signs later coins' items under another owner; earlier items stay valid.
 - A gateway address already on chain; this is why mainnet refuses a temporary one.
 - A Ledger entry: the table is append-only.
-
-The Meteora rebuild (ADR 0031) leaves this module as it is: `apps/api/src/metadata.ts` reads nothing of LaunchLab's, only a coin's row in `launches`.
-What moves is around it: the launch transaction that carries the URI is LaunchLab's today (`packages/chain/src/instructions.ts`), and slice #10 writes the same address into the Meteora launch; the comments in `apps/api/src/env.ts` and ADR 0008 say the URI cannot change because LaunchLab holds the update authority, a sentence that slice must restate for the new venue.
-Slice #16 moves the Indexer, which must keep answering `launched` so the upload still runs right after a launch, and must keep writing `launches.created_signature` and `created_slot`, which a `metadata_upload` entry is keyed by.
-Each updates this record when it lands.
 
 ## History
 

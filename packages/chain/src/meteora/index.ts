@@ -8,6 +8,7 @@ export {
   readLaunchConfig, validateConfig,
   type BuiltConfig, type ConfigRefusal, type ConfigRequest, type CreatorLockStep, type LaunchOptions,
 } from "./config";
+export { configKeypair } from "./configKey";
 export {
   claimCreatorLockInstructions, configCreatorLock, decodeLockEscrow, lockedAmount, lockReleasedAt, lockUnlockedAt, type LockEscrow,
 } from "./creatorLock";
@@ -27,10 +28,11 @@ export {
   type GraduatedPoolKeys, type LiquidityAddition, type PoolSwap, type PositionKeys,
 } from "./damm";
 export {
-  decodeLockedAddition, planAdditionWithCoins, planAdditionWithQuote, poolAfterSwap,
+  decodeLockedAddition, LIQUIDITY_BUY_SLIPPAGE_BPS, LIQUIDITY_DEPOSIT_SLACK_BPS, planAdditionWithCoins, planAdditionWithQuote, poolAfterSwap,
   type AdditionWithCoins, type AdditionWithQuote, type CoinAdditionRequest, type DepositSide, type LockedAddition, type QuoteAdditionRequest,
 } from "./liquidity";
 export { isTokenBadge, quoteMintStanding, tokenBadgeData, type QuoteMintStanding } from "./quoteMint";
+export { platformLookupAddresses } from "./lookup";
 export { openRoutePool, routePoolAccounts, routePoolAddress } from "./routePool";
 export { curveCoinReserve, curveCoinsSold, curveSqrtPriceAt, graduatedPoolPrices, sqrtPriceToPrice } from "./prices";
 export { curveFeeBps, feeNumeratorBps, graduatedPoolFeeBps, METEORA_SHARES, type FeeSplit } from "./fees";

@@ -20,16 +20,15 @@ const WSOL = WSOL_MINT.toBase58();
 /** Days with revenue the answer carries: enough for the Stats page's 90-day average. */
 const REVENUE_DAYS = 90;
 
-type StreamSums = { platform_fee?: bigint; pool_fee?: bigint; fee_key?: bigint; graduation_surplus?: bigint };
+type StreamSums = { platform_fee?: bigint; pool_fee?: bigint; graduation_surplus?: bigint };
 
-/** What the curves brought in: their trades' Platform Fee, and on Meteora a Graduation's surplus, which a curve also pays. */
+/** What the curves brought in: their trades' Platform Fee, and a Graduation's surplus, which a curve also pays. */
 const fromCurves = (s: StreamSums) => (s.platform_fee ?? 0n) + (s.graduation_surplus ?? 0n);
 
 function streams(s: StreamSums): RevenueStreams {
   const platformFee = fromCurves(s);
   const poolFee = s.pool_fee ?? 0n;
-  const feeKey = s.fee_key ?? 0n;
-  return { platformFee: platformFee.toString(), poolFee: poolFee.toString(), feeKey: feeKey.toString(), total: (platformFee + poolFee + feeKey).toString() };
+  return { platformFee: platformFee.toString(), poolFee: poolFee.toString(), total: (platformFee + poolFee).toString() };
 }
 
 /**
@@ -70,7 +69,7 @@ revenueRoutes.get("/revenue", async (c) => {
 
   const byAsset = new Map<string, StreamSums & { sweep?: bigint; graduation_fee?: bigint }>();
   for (const r of totals) byAsset.set(keyOf(r.chain, r.mint), { ...byAsset.get(keyOf(r.chain, r.mint)), [r.kind]: BigInt(r.amount) });
-  const collected = (s: StreamSums) => fromCurves(s) + (s.pool_fee ?? 0n) + (s.fee_key ?? 0n);
+  const collected = (s: StreamSums) => fromCurves(s) + (s.pool_fee ?? 0n);
   // Solana first and SOL first within it, then by chain and ticker: amounts in different assets don't compare.
   const label = (key: string) => asset(parts(key).mint).symbol ?? parts(key).mint;
   const order = ([a]: [string, StreamSums], [b]: [string, StreamSums]) =>

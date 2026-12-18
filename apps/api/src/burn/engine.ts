@@ -118,8 +118,7 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
       summary.skipped.push({ mint: s.subject, reason: `the ${budget === "burn" ? "Burn" : "Flywheel"} waits: its transaction ${s.signature} of an earlier run may still land` });
     return inFlight.length > 0;
   };
-  // Below the minimum a buy isn't worth its network fee, and an addition, a position of its own with its rent and its
-  // collections, not worth keeping; the budget waits and grows.
+  // Below the minimum neither a buy nor an addition is worth its network fees; the budget waits and grows.
   const minSpend = (budget: keyof Destinations) =>
     destinations[budget] === "liquidity" && cfg.liquidityAddMinLamports > cfg.burnMinSpendLamports ? cfg.liquidityAddMinLamports : cfg.burnMinSpendLamports;
   if (token && before.rows.burn.available >= minSpend("burn") && !waits("burn")) {
@@ -130,9 +129,8 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
         else summary.added = done;
       } else {
         const done = await buyAndBurn(db, cfg, connection, operations, routes, token, before.rows.burn.available, "burn");
-        if (done && "skipped" in done) summary.skipped.push({ mint: token.toBase58(), reason: `the Platform Token: ${done.skipped}` });
-        else if (done) summary.burned = done;
-        else summary.skipped.push({ mint: token.toBase58(), reason: "no SOL route to the Platform Token" });
+        if ("skipped" in done) summary.skipped.push({ mint: token.toBase58(), reason: `the Platform Token: ${done.skipped}` });
+        else summary.burned = done;
       }
     } catch (e) {
       summary.problems.push(`burn: ${(e as Error).message}`);
@@ -153,9 +151,8 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
           else summary.flywheel.push({ mint: pick.mint, signature: done.signature, lamports: done.lamports, amount: done.amount, destination: "liquidity" });
         } else {
           const done = await buyAndBurn(db, cfg, connection, operations, routes, new PublicKey(pick.mint), each, "flywheel");
-          if (done && "skipped" in done) summary.skipped.push({ mint: pick.mint, reason: `${pick.symbol}: ${done.skipped}` });
-          else if (done) summary.flywheel.push({ mint: pick.mint, ...done, destination: "burn" });
-          else summary.skipped.push({ mint: pick.mint, reason: `no SOL route to ${pick.symbol}` });
+          if ("skipped" in done) summary.skipped.push({ mint: pick.mint, reason: `${pick.symbol}: ${done.skipped}` });
+          else summary.flywheel.push({ mint: pick.mint, ...done, destination: "burn" });
         }
       } catch (e) {
         summary.problems.push(`flywheel ${pick.symbol}: ${(e as Error).message}`);
@@ -171,8 +168,8 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
  * Buys a coin with at most `lamports` of SOL and burns every coin bought, in one transaction: the swap buys an exact
  * number of coins (what the budget buys at the current price, less the slippage allowance), so the burn knows what to
  * burn, and SOL the swap doesn't need goes back to the wallet. Where the coin is bought is its venue's to say
- * (`Venue.planSolBuy`): LaunchLab in the graduated pool alone, Meteora on the curve before Graduation too. Answers the
- * venue's reason when it cannot buy the coin right now, or null from a venue that only says there is no route.
+ * (`Venue.planSolBuy`): on its curve before Graduation, in its pool after. Answers the reason when the coin cannot be
+ * bought right now, or is none launched here.
  */
 async function buyAndBurn(
   db: Db, cfg: Config, connection: Connection, operations: Keypair, routes: SolRoutes | null, mint: PublicKey, lamports: bigint, kind: "burn" | "flywheel",
@@ -180,8 +177,8 @@ async function buyAndBurn(
   const ops = operations.publicKey;
   const [launch] = await db.select({ pool: launches.pool, venue: launches.venue }).from(launches).where(eq(launches.mint, mint.toBase58())).limit(1);
   // Always in the coin's own market, as its venue builds the buy (`Venue.planSolBuy`).
-  const swap = launch ? await venueOf(launch.venue).planSolBuy({ db, cfg, connection }, routes, { mint: mint.toBase58(), pool: launch.pool }, ops, lamports, SLIPPAGE_BPS) : null;
-  if (!swap || "skipped" in swap) return swap;
+  const swap = launch ? await venueOf(launch.venue).planSolBuy({ db, cfg, connection }, routes, { mint: mint.toBase58(), pool: launch.pool }, ops, lamports, SLIPPAGE_BPS) : { skipped: "not a coin launched here" };
+  if ("skipped" in swap) return swap;
   const { amount, decimals, tokenProgram, build } = swap;
   const account = getAssociatedTokenAddressSync(mint, ops, false, tokenProgram);
   const s: SolSwap = await build(ops, account);

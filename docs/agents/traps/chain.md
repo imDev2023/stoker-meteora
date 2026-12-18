@@ -1,34 +1,8 @@
-# Traps: the chain, LaunchLab, CPMM and transactions
+# Traps: the chain, Meteora's programs and transactions
 
 Read before touching `packages/chain`, `tools/localnet`, `tools/mainnet`, a transaction's accounts or size, or a key.
 Moved out of `CLAUDE.md` on 2026-11-12 so it is read on demand; `CLAUDE.md` keeps the index.
-The text is the original's, one sentence a line.
-
-## LaunchLab and CPMM
-
-- The `PlatformConfig` address is derived from the admin key and the admin can never change (ADR 0004).
-- Our platform sets `restrict_curve_param`, so every launch must pass the curve-rule PDA as the last account; a mismatched shape fails with 6025 `CurveParamNotMatchPlatformRule`.
-- Trades must include the platform and creator fee-vault accounts or fail with 6018.
-- A Creator Fee vault is per (Creator, Quote Asset) across every LaunchLab platform; ours pays nothing into it (ADR 0009), but every trade must still name it (or fail with 6018), and the program opens it on the first trade that does, at that trader's expense.
-  The Indexer tracks no claims and the webhook does not watch the vault authority.
-- `migrate_to_cpswap` wants the CPMM `support_mint` PDAs in the pool's token order (sorted mint bytes), not quote then base; WSOL sorts first for all but about 1 in 40 mints, so the wrong order fails only now and then with 2502 `RequireKeysEqViolated`.
-- A migrated CPMM pool opens one second after migration by the chain's clock, which lags the wall clock on the local validator; check `Pool.chainTime` against `openTime`, never `Date.now()`.
-- The deployed CPMM's `collect_creator_fee` wants one account more than Raydium's published IDL: the `creator_fee_share` PDA (creator, CPMM config) last, even when it doesn't exist, or it fails with 3005 `AccountNotEnoughKeys`.
-  Raydium's LP-lock program only has a legacy IDL; `packages/chain/idl/lock.json` is it converted to the current Anchor format.
-- CPMM's ExceededSlippage is 6005 (LaunchLab's is 6004), and CPMM emits `SwapEvent` to the log (`Program data:`), not through a self-invocation like LaunchLab's `TradeEvent`.
-- A curve's coins sit in `launchlabPdas.vault(pool, mint)`, owned by the LaunchLab vault authority PDA, not in an associated token account; after Graduation the CPMM authority PDA owns the pool's.
-- A Quote Asset with no curve rule account is unrestricted even with `restrict_curve_param` on, so the Quote Registry refresh (`/__scheduled`, run once by `tools/stack` at startup) gives every GlobalConfig a rule, a closed one when unpriced (ADR 0005).
-  The dev API needs `OPERATIONS_KEY` (the operations key as a JSON byte array, `tools/localnet/.keys/operations.json`) in `apps/api/.dev.vars` and one `curl localhost:8791/__scheduled` before anything can launch.
-- LaunchLab's vesting, behind the Creator Lock (ADR 0023, proven on the local chain 2026-11-13): a curve rule holds ten groups at most (6027 on the eleventh), each about 0.0017 SOL of rent on the local chain, and compares a field with a constant, so no rule can say that the sale and the lock add up.
-  What a rule account costs is worked out here and nowhere else (#40, 2026-12-10): ADR 0005, ADR 0023 and `docs/runbooks/mainnet.md` each quoted a figure of their own day.
-  The account is 150 bytes with no group, and a group is 14 bytes and 18 more for each constraint (`PlatformCurveRule`, `CurveRuleGroup` and `ParamConstraint` in LaunchLab's IDL); a group of ours holds 13 constraints at most (`launchConstraints` in `packages/chain/src/shape.ts`: a banded target and a Creator Lock's ranges), which is 248 bytes, so a Quote Asset's two groups make an account of 646 bytes at most.
-  Rent is by the byte, on the account's size and 128 bytes more: 2,575 lamports a byte on devnet and on mainnet (`getMinimumBalanceForRentExemption`, asked of both on 2026-12-10), so 1,993,050 lamports an account, about 0.002 SOL, of which a group is about 0.00064; the local chain charges the old 6,960 lamports a byte, which is the 0.0017 SOL a group above and 0.0054 SOL an account.
-  The 0.00375 SOL an account of ADR 0005 (2.27 SOL for 613 accounts, paid on 2026-10-14) and the runbook's 0.003 were October's: groups of fewer constraints, before the Creator Lock's ranges, at the rent charged then.
-  A launch that locks nothing must have a cliff and an unlock time of 0 (2501 `RequireEqViolated` otherwise), so one group cannot both admit a lock and demand a least lock time.
-  The clock starts at the buy that sells the curve out (`start_time` is that block's time plus the cliff, and the migration leaves it alone), a claim needs the migration (6015), and coins the creator gave to no wallet stay in the vault for ever: the program takes a share until the cliff ends and never after.
-  After Graduation LaunchLab's own vault still holds the locked coins, owned by its authority, so anything that counts holders must go on leaving that vault out.
-  The local chain's GlobalConfigs are devnet's loose ones; mainnet's want at least 15% of the supply in the pool and, on SOL's, at least 20% sold and at most 80% locked, so a limit that mainnet enforces is checked by arithmetic (`creatorLockCapBps`), never by a launch failing locally.
-  A script that starts a local chain and stops it keeps running on web3.js's websocket retries: end it with `process.exit(0)`, and never pipe a long run through `tail`, which shows nothing until it ends.
+One sentence a line.
 
 ## Meteora: DBC and DAMM v2
 
@@ -62,7 +36,7 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   A locked position can claim a raw unit less than its trades paid it, about one a trade: DAMM v2 keeps fees as a figure per unit of liquidity and rounds down. A test reads what the position has waiting from the two accounts (`positionFeesWaiting`), never from the sum of the quotes.
   A referral on DBC is a fifth of Meteora's own part of the fee (`HOST_FEE_PERCENT`), paid into the `referral_token_account` the swap names, which must exist; the event's `protocol_fee` is then Meteora's part less the referral, and `trading_fee`, the fee claimer's, is the same with or without a referrer.
   `swap2` in exact-out mode takes the coins wanted as `amount_0` and the most Quote Asset as `amount_1`, on DBC and on DAMM v2 alike; funded from a wrapped-SOL account holding the whole budget, the account's close hands back what the swap did not take.
-- Met in #10, the tracer bullet through the API (`docs/features/meteora-api-venue.md`):
+- Met in #10, the tracer bullet through the API (`docs/features/venue-seam.md`):
   Neither program's swap event carries the price before the trade, and DBC's carries nothing of the coin side.
   A curve's reserve before a trade follows from the event's own amounts (the fee stays in the vault and outside `quote_reserve` until it is claimed, so the Quote Asset vault's balance is no reading of the reserve), its coins sold from the coin vault's balance in the transaction's token balances, and its price before from the reserve (`packages/chain/src/meteora/prices.ts`); a graduated pool's from the reserves the swap left, with no liquidity needed.
   A buy is prepared with what the trader offered, never with the amount a completing buy is quoted as charged: an amount cut to the quote could fall a raw unit short of completing the curve, and a partial fill gives back what it does not use when the wrapped-SOL account closes.
@@ -72,9 +46,8 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   `create_config2` takes any new key for the config's account, so a registry that derives the key (from the operations key and the config's content) creates each config once however many requests race; nobody else can create an account at that address.
   A config that names our wallet as its fee claimer proves nothing: only a config in the registry makes a coin the platform's.
   Measured on the Mac's local validator, which meters above devnet: a curve trade 50,000 to 72,000 units of its 200,000, a swap on a graduated pool 32,000 to 37,000, a launch 114,000 of 400,000, a launch with a First Buy 186,000 of 600,000 and 1,099 bytes through the Platform Lookup Table with the longest name and ticker, `migration_damm_v2` 167,000 of 600,000, `withdraw_leftover` 58,000 of 200,000 with the receiver's account opened.
-  `UNITS_REPORT=<file> pnpm test:backend` lists DBC's and DAMM v2's transactions beside Raydium's since #10.
 
-- Met in #13, the Creator Lock on Meteora (`docs/features/creator-lock-meteora.md`):
+- Met in #13, the Creator Lock on Meteora (`docs/features/creator-lock.md`):
   A lock's clock starts at the buy that sells the curve out, not at Graduation and not when `create_locker` lands, whatever `cliff_duration_from_migration_time` is called: the escrow's `vesting_start_time` is the curve's `finish_curve_timestamp`, and devnet's escrow of the spike started 128 seconds before its `create_locker`.
   A curve that still sells has a `finish_curve_timestamp` of 0.
   A program stamps its own clock, which a block's time can lead by a second, so a test compares a stamped time with a block time to within one second (`stampedAt`).
@@ -86,7 +59,7 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
   Adding it changed 22 lines of `pnpm-lock.yaml`.
   A figure that only a test stack changes (the length of a lock's day) is part of what a config is made with, so it is part of the registry's key and of `readLaunchConfig`'s reading: a config made under a six-second day does not read back as a step under a real one.
 
-- Met in #14, Reward Launches on Meteora (`docs/features/reward-launch-meteora.md`):
+- Met in #14, Reward Launches on Meteora (`docs/features/reward-launch.md`):
   DBC creates a taxed coin with no key as the authority over its transfer fee from the launch on, not only after Graduation (the mint reads the all-zero key), and with the config's fee claimer as its withdraw-withheld authority: there is nothing to give up after Graduation, and nothing to wait for.
   What Meteora keeps of the raise at Graduation is the Graduation Target less the Quote Asset that left the curve's vault in `migration_damm_v2`, to the raw unit: it equals the curve's `protocol_migration_quote_fee_amount` on the spike's three devnet Graduations and on the local chain at a 5% tax and for a standard coin.
   The coins are not told so exactly: on the spike's locked standard coin one raw unit more stayed behind than `protocol_migration_base_fee_amount` books, since the pool takes whole units.
@@ -100,37 +73,31 @@ Added with `packages/chain/src/meteora` (#9, 2026-12-10); the spike's own gotcha
 
 - A SOL transfer of less than an account's rent-exempt minimum (890,880 lamports) to a wallet with no SOL fails; the Creator Forward lets such a share wait, and a Reward Round returns such a payout to the pot.
 - `simulateTransaction` returns account lamports with the network fee already taken off; subtracting `getFeeForMessage` again double-counts it.
-- A launch transaction is about 980 bytes with the longest name, so a launch with a First Buy only fits Solana's 1,232 bytes through the Platform Lookup Table (`PLATFORM_LOOKUP_TABLE`, owned by the operations wallet, built from `platformLookupAddresses`).
-  A SOL First Buy also needs SOL's own accounts in it (1,256 bytes without); other Quote Assets fit on the shared accounts alone (about 1,020 bytes), and a table holds at most 256 addresses, so on mainnet list SOL and the busiest Quote Assets only.
+- A launch with a First Buy only fits Solana's 1,232 bytes through the Platform Lookup Table (`PLATFORM_LOOKUP_TABLE`, owned by the operations wallet, built from `platformLookupAddresses`).
+  It was 1,099 bytes through the table with the longest name and ticker; the table holds each Quote Asset's mint and at most 256 addresses, so on mainnet list SOL and the busiest Quote Assets only.
 - A compute-unit limit sized on the transactions seen is enough by luck (#282): what a transaction costs moves with the addresses it names, since a program that opens a wallet's account for an asset (its associated token account), checks that an account is the wallet's, or names a program-derived address by its seeds searches for that address on-chain, bump 255 first and then down, at 1,500 units a try.
   One try serves half of all addresses and each further try half of the rest, so an address of 14 tries turns up once in 8,000, and a wallet meets a new address with every asset: the operations wallet with every Quote Asset and every graduated coin, a Creator with their own coin.
-  LaunchLab's two claims (`claim_platform_fee_from_vault`, `claim_vested_token`) open the account themselves and derive its address three times between LaunchLab and the program that opens it, 4,500 units a try: the Platform Fee claim costs 47,000 units with lucky addresses, plus 1,500 for every further try of its vault's address, and passed its old limit of 100,000 at 14 tries whatever the vault (at 12 on the day it was found, with an unlucky vault besides), and nothing else opens that account, so the Fee Collector failed on every run; a Creator Lock's claim (50,000) passed the same limit at 13.
-  Once the account is open either claim derives its address once, 1,500 a try.
-  CPMM's `collect_creator_fee` checks both of the creator's accounts and our own instructions open them, 3,000 a try each; a Fee Key's collection and a trade derive an account's address once, in the instruction of ours that opens it.
-  So a limit is the costliest case measured with every address at one try plus room for at least 40 more tries of the address the transaction derives most often (`PLATFORM_FEE_CLAIM_COMPUTE_UNITS` in `packages/chain/src/revenue.ts` holds the arithmetic), never the costliest transaction seen plus a round margin.
+  So a limit is the costliest case measured with every address at one try plus room for at least 40 more tries of the address the transaction derives most often (`CLAIM_COMPUTE_UNITS` in `packages/chain/src/meteora/claims.ts` holds the arithmetic), never the costliest transaction seen plus a round margin.
   Measure with `UNITS_REPORT=<file> pnpm test:backend` (`tests/backend/src/units.ts`: every kind of transaction of the run, the least and the most it used of its limit, and what the costliest left, in units and in tries), and prove a limit with an unlucky address rather than a lucky run: the backend stack's unlucky Quote Asset (`unluckyQuoteMint` in `tools/localnet`, 14 tries for that stack's operations wallet) and `mintWithUnluckyAccount` in `tests/backend/src/client.ts`.
-  Measured on 2026-11-27, the most a transaction of the suite used, its limit, and the tries of room that leaves at 1,500 units a try: a curve buy 129,000 of 200,000 (47), a curve sell 70,000 of 200,000 (86), a pool swap 66,000 of 150,000 (55), a launch 160,000 of 400,000 (160), a launch with a First Buy 250,000 of 600,000 (233), a buy paid with SOL 164,000 of 360,000 (130), a Fee Key's collection 146,000 of 250,000 (69).
-  The most differs from run to run by some thousands, as the addresses do: these are the highest of two runs of the suite, about 720 transactions each.
-  The four limits #282 raised, with the cost at lucky addresses and the room at the transaction's own steepest cost a try: the Platform Fee claim 47,000 of 250,000 (45 tries at 4,500; it was 100,000), a Creator Lock's claim 50,000 of 250,000 (44 at 4,500; it was 100,000), a pool's creator fee 79,000 of 250,000 (56 at 3,000; it was 150,000, which left 23), a liquidity addition 234,000 at most of 400,000 (36 at 4,500, the steepest any program showed, since the lock's own was not measured; it was 300,000, which left 14).
   No transaction of ours sets a compute-unit price, so the room costs nothing; with a price a transaction pays it on the limit it asked for, whatever it used (at 10,000 micro-lamports a unit, 2,500 lamports for a limit of 250,000 against 1,000 for 100,000, on top of the 5,000 a signature costs), and a limit should then come from a simulation of the transaction.
   A transaction that sets no limit (the sweep, the Creator Forward) gets Solana's default of 200,000 units for each instruction that calls a program, 1.4 million at most, which is room for a hundred tries and more.
 - A retry must never mint a second coin: launch mint keys are derived from `MINT_KEY_SECRET` and a nonce in `launch_drafts`, so `POST /v1/launches/:mint/prepare` rebuilds the same address.
   Airdrop transactions for a wallet are only handed out again once every earlier one has expired (`airdrop_recipients.sendable_until`).
 - A v0 transaction through an address lookup table is dropped until the table's last extension is rooted (about 32 slots, 15 s locally); create tables ahead of use.
-  The migration needs one (1,471 bytes as legacy); the local migrate wallet's table is made at bootstrap.
 - Sending the same transaction twice in a row (same signers, same instructions) makes web3.js wait for a new finalized blockhash and fail after 10 s ("Unable to obtain a new blockhash"); batch such work into one transaction.
 - `Keypair.publicKey` returns a new `PublicKey` on every access: compare keys with `.equals`, never `===`.
 - web3.js `confirmTransaction` rejects with a bare object (`{ InstructionError, stacks: [] }` on Surfpool) when the transaction failed before the subscription; `confirmOutcome` and `sendLanding` in `tests/backend/src/client.ts` and `landedError` in the web app treat that as a landed failure, not a lost connection.
-- Buys paid with SOL (#19, #64) swap through a route source: Jupiter's Swap API v2 on mainnet (`jupiterSwapIn` in `packages/chain`, `GET /swap/v2/build`), and locally `raydium-cpmm`, the SOL-USDC and SOL-JTO CPMM pools `tools/localnet/src/routes.ts` seeds (NVDAx has none on purpose).
+- Buys paid with SOL (#19, #64) swap through a route source: Jupiter's Swap API v2 on mainnet (`jupiterSwapIn` in `packages/chain`, `GET /swap/v2/build`), and locally `meteora-damm-v2`, the SOL-USDC and SOL-JTO DAMM v2 pools `tools/localnet/src/routes.ts` seeds (NVDAx has none on purpose).
   Jupiter v2 has no exact-out, so every source swaps an exact amount of SOL and promises the least it delivers (`ROUTE_TOLERANCE_BPS`, a fixed 0.3%, owner's choice) into the buyer's own Quote Asset account; the trade spends that minimum and the rest stays in the wallet (`route.kept` on the quote).
   The quote endpoint has no trader, so it prices for a stand-in taker; prepare asks once for the real trader.
-  A routed buy only fits a transaction through the Platform Lookup Table, so a `raydium-cpmm` route pool's accounts must be in it (the local chain adds them); Jupiter brings its own tables.
+  A routed buy only fits a transaction through the Platform Lookup Table, so a `meteora-damm-v2` route pool's accounts must be in it (the local chain adds them); Jupiter brings its own tables.
   A Token-2022 transfer-fee Quote Asset can't be routed.
   The local chain has no Jupiter: `pnpm --filter @launchpad/mainnet jupiter-route <wallet with SOL> [mint]` with a mainnet `RPC_URL` simulates the real swap (proven 2026-10-04 for USDC and NVDAx).
 
 ## The local chain and keys
 
-- `solana account --output json` dumps `rentEpoch` as u64 max; a JSON round-trip turns it into a float the validator rejects, so write 0. A mainnet account cloned into the local chain must also have its `owner` rewritten to the devnet program id the chain runs (the CPMM is `DRaycpLY...` there, `CPMMoo8L...` on mainnet), or LaunchLab's owner constraint fails (2004) at bootstrap, and a PDA must be moved to the address its seeds derive under that program (a CPMM config at `["amm_config", index]`, bump byte included), or LaunchLab answers `InvalidCpSwapConfig` (6016).
+- `solana account --output json` dumps `rentEpoch` as u64 max; a JSON round-trip turns it into a float the validator rejects, so write 0.
+- A script that starts a local chain and stops it keeps running on web3.js's websocket retries: end it with `process.exit(0)`, and never pipe a long run through `tail`, which shows nothing until it ends.
 - Surfpool's websocket is not on `rpc+1`; `tools/localnet` forwards the adjacent ports so web3.js's default derivation works.
   A chosen port is checked before Surfpool starts, by a bind on every address and by a connection to `127.0.0.1` (#34): on macOS a port can be bound on `0.0.0.0` and on `127.0.0.1` at once, so a bind alone would let a forward on localhost answer in place of a validator another session runs on that port.
   Surfpool 1.6.0 takes its own two ports by finding each free, letting it go and binding it later (`get_free_port` in its SDK; 1.10.0 does the same), and takes no port from its caller, so a start can lose one to anything else on the machine, an outgoing localhost connection included (#61, 2026-12-10).

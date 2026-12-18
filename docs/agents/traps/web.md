@@ -6,7 +6,7 @@ The text is the original's, one sentence a line.
 
 ## Next.js and React
 
-- `apps/web` never imports `@launchpad/chain`, the Raydium SDK or Anchor (GPL, ADR 0003); ESLint and a UI test enforce it.
+- `apps/web` never imports `@launchpad/chain`, Meteora's SDKs or Anchor (ADR 0003); ESLint and a UI test enforce it.
 - A server-rendered tree handed to a client component as a prop (the coin page's title row as `title={<div>...</div>}`) warns "Each child in a list should have a unique key prop ... It was passed a child from CoinPage" on some coins and not others (2026-10-31): a server component inside that tree (`PairLockup`) arrives as a lazy Flight chunk when the page's data takes long, and the reconciler then checks the static children array around it as if it were a list.
   The UI suite fails on the warning.
   Hand a client component data (`links`, `quoteAsset`) and let it draw the tree, as `CoinMarket` does; a single element in a prop (`notice`) is fine.
@@ -38,7 +38,7 @@ The text is the original's, one sentence a line.
 
 ## Amounts on a coin with a tax
 
-- The Indexer's `baseAmount` is the curve's amount on a curve trade and the wallet's on a pool trade (`decode.ts` adds the pool's transfer fees in, LaunchLab's event leaves them out): on a Reward Launch or a Stoke Launch a curve buy delivers less than it, and a curve sell takes more.
+- The Indexer's `baseAmount` is the wallet's amount on a curve trade and on a pool trade alike, a coin's tax already counted: what a buy delivered, and what a sell took.
   Anything that tells a holder what reached or left their wallet reads the transaction's own token balances (`walletCoins` in `TradePanel.tsx`) or takes the tax off (`afterCoinTax` in `src/lib/coinTax.ts`, Token-2022's rule: the rate rounded up to a whole unit, no cap on our coins), never `baseAmount` as it is (#221: the panel's result and the About's First Buy both named the curve's amount).
   The trades table and the trust figures' `firstBuy` go on carrying the curve's amounts.
 - The launch summary writes a share of the supply cut to hundredths of a percent (`supplyShare`, 0.1675% is "0.16%"), where `formatShare` rounds and drops to one decimal above 1%.

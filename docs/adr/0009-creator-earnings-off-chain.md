@@ -12,9 +12,12 @@ A forward its Creator's own account cannot take (the account at the Creator's ad
 The first run after the account can take the forward pays it; a failure that is ours or the network's fails the job as before.
 The failures are the ones a Reward Round's payout is set aside for (ADR 0006's note of the same day), from one list.
 Whether the Creator is told, and where, is not decided.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): on Meteora (ADR 0031) the split stands in every launch config: a trader pays 1.25% on the curve and in the pool, Meteora keeps a fifth, the platform collects 1.00%, and the on-chain Creator Fee is 0.
+So the first tier's half is 0.5% of a trade, before and after Graduation, and the figure of 0.475% in the note of issue #53 above is LaunchLab's.
+The Platform Fee is claimed coin by coin from each curve, the pool's fees through the coin's one locked position, and a trade names no vault of the Creator's.
 
 ADR 0007 split the curve's 1.00% between a 0.75% Platform Fee and a 0.25% on-chain Creator Fee, and topped the Creator up to about 0.5% by forwarding a match of that fee out of the Platform Fee; after Graduation it forwarded half of the pool creator fee.
-StonkFun sets `fee_rate` 10000 and `creator_fee_rate` 0 and pays its creators about 0.5% off-chain (`research/onchain/README.md`).
+StonkFun sets `fee_rate` 10000 and `creator_fee_rate` 0 and pays its creators about 0.5% off-chain (`research/onchain/README.md` in `imDev2023/stoker`).
 The owner's reasoning: StonkFun chose that split with its numbers in front of it, there must be a reason, and matching it keeps the two platforms comparable trade for trade.
 A trader still pays 1.25% on the curve, the same as at StonkFun.
 

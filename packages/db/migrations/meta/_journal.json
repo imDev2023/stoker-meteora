@@ -330,6 +330,13 @@
       "when": 1797560651801,
       "tag": "0046_launch_configs_by_address",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797568952361,
+      "tag": "0047_meteora_alone",
+      "breakpoints": true
     }
   ]
 }

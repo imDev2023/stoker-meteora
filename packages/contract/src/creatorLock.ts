@@ -1,20 +1,17 @@
 import { z } from "zod";
 import { CreatorLockTerms } from "./launchModes";
 
-/** A coin's Creator Lock as the chain has it (ADR 0023, #186; ADR 0031 on Meteora), and claiming what has unlocked of it. */
+/** A coin's Creator Lock as the chain has it (ADR 0023, ADR 0031), and claiming what has unlocked of it. */
 
 const base58 = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "must be a base58 address");
 const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
 
 /**
- * A coin's Creator Lock, read from the chain at `asOf` (`GET /v1/launches/{mint}/lock`). LaunchLab holds the coins in
- * the curve's own vault, through Graduation and after it, and pays them only to the wallet they were given to: the
- * Creator's, in every launch our API builds. Nothing unlocks for the cliff after the curve sells out, then the coins
- * unlock evenly over the unlock time; a claim also needs the coin to have graduated.
- *
- * A coin launched on Meteora (ADR 0031) keeps its lock in the curve's vault until Graduation, when the keeper moves it
- * to an escrow of the Locker (Jupiter Lock) in the Creator's name. Its clock starts at the buy that sells the curve
- * out too, and the whole lock is released at one moment, so `unlockStartsAt` and `unlockEndsAt` are the same.
+ * A coin's Creator Lock, read from the chain at `asOf` (`GET /v1/launches/{mint}/lock`). The coins stay in the curve's
+ * own vault, out of its sale, until Graduation, when they move to an escrow of the Locker (Jupiter Lock) in the Creator's
+ * name, which pays them to that wallet alone (ADR 0031). The clock starts at the buy that sells the curve out, and the
+ * whole lock is released at one moment, so `unlockStartsAt` and `unlockEndsAt` are the same; a claim also needs the
+ * coin to have graduated.
  */
 export const CreatorLockStatus = z.object({
   mint: base58,

@@ -28,7 +28,7 @@ export type SaleCoin = { mint: string; symbol: string; decimals: number; pool: s
 /**
  * Sells one slice of the collected tax the operations wallet holds of the coin, bounded to `REWARD_SALE_MAX_RESERVE_BPS`
  * of the coins the market holds against the Quote Asset, with `REWARD_SALE_SLIPPAGE_BPS` under its quote as the limit.
- * Nothing is sold while Raydium is moving the coin to its pool, while the pool is paused or not open yet, while an
+ * Nothing is sold while the coin is moving to its pool, while the pool is paused or not open yet, while an
  * earlier sale may still land, or when the slice would sell for nothing. Returns what happened, or null when nothing
  * was sold and why in `skipped`.
  */

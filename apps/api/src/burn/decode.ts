@@ -25,7 +25,7 @@ export function decodeBurn(raw: RawTransaction, operationsWallet: PublicKey, min
   const keys = [...tx.transaction.message.accountKeys, ...(meta.loadedAddresses?.writable ?? []), ...(meta.loadedAddresses?.readonly ?? [])];
   const opsIndex = keys.indexOf(operationsWallet.toBase58());
   if (opsIndex < 0) return null;
-  // Closing the wallet's coin account (opened earlier, by a Fee Key collection say) gives its rent back in the same
+  // Closing the wallet's coin account (opened earlier, by a sale of collected tax say) gives its rent back in the same
   // transaction; that refund is not part of what the buy cost.
   let refunds = 0n;
   for (const b of meta.preTokenBalances ?? []) {

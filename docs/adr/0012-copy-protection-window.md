@@ -1,6 +1,7 @@
 # Copy Protection: a launched coin's name, ticker and image are nobody else's for a window, then anyone's with a label
 
 Status: accepted by the owner on 2026-10-26 (#120, item 1; the window and the defaults in the issue's comment of that day).
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): where the text says a pool on our PlatformConfig, read a coin launched on a launch config of ours by a call straight to the venue (ADR 0031).
 
 A copycat coin (a "vamp") takes a coin's name, ticker or picture the moment it gets attention, and traders buy the wrong one.
 StonkFun has no check; uselaunch.fun, a front end on StonkFun, refuses a ticker forever once used.

@@ -67,7 +67,7 @@ How the site calls the API:
 - Owner's decision on record (owner, 2026-10-25, `docs/api.md`): the API's reference is a page of the site, "everything on the page, nothing left here to link out to", so the keys and limits are documented on `/api` and nowhere else.
 - Owner's decision on record (`docs/agents/settled.md`, stoker#201, 2026-11-13): "every table has it, with no policy and never forced, since migration `0030`", which covers `api_keys` and `api_key_usage`.
 - ADR 0003 (`docs/adr/0003-server-built-transactions.md`) makes the web app a client of the API like any other, which is why the site needs a key of its own.
-- The deploy step (issue the site a key at 6000 a minute and set it as the web Worker's secret `API_KEY`) is section 9 of `docs/runbooks/mainnet.md`, an agent-written runbook for stoker.
+- The deploy step (issue the site a key at 6000 a minute and set it as the web Worker's secret `API_KEY`) is in `docs/runbooks/mainnet.md`, under "9. The web Worker".
 
 ## Settings
 
@@ -178,7 +178,7 @@ Change the default or the highest limit of a key:
 
 Change one key's limit or name: there is no endpoint for it; issue a new key, hand it over, then revoke the old one.
 
-Give a deployed site its key: issue a key with a high limit through `POST /v1/operator/api-keys`, and set it as the web Worker's secret `API_KEY` (section 9 of `docs/runbooks/mainnet.md`); a secret is always the owner's.
+Give a deployed site its key: issue a key with a high limit through `POST /v1/operator/api-keys`, and set it as the web Worker's secret `API_KEY` (`docs/runbooks/mainnet.md`, under "9. The web Worker"); a secret is always the owner's.
 
 Exempt a route, or put one under the prepare limit: edit `UNMETERED` or `PREPARE` in `apps/api/src/apiKeys.ts` and extend `tests/backend/src/rate-limits.test.ts`.
 An endpoint that builds a transaction falls under the tighter limit only if `PREPARE` matches the end of its path on `POST`: a new one either ends in `/prepare` or is added to that expression, as `POST /v1/launches/:mint/lock/claim` was (#34), with a line in the test.
@@ -201,9 +201,9 @@ Change a table: edit `packages/db/src/schema.ts`, keep `.enableRLS()`, and run `
 
 Repeated figures (hazards: nothing keeps these in step):
 
-- 300 and 25, whose home is the Worker variables in `apps/api/wrangler.jsonc` (`ANON_RATE_LIMIT_PER_MINUTE` and `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` in the top-level `vars`, and the same two in `env.devnet.vars` for `devnet`): the fallbacks in `config` in `apps/api/src/env.ts` (`anonRateLimitPerMinute` and `anonPrepareRateLimitPerMinute`), the comments in the same file above the two variables in `Bindings`, the prose of the `keys` section of `SECTIONS` in `apps/web/src/app/(terminal)/api/reference.tsx` ("300 requests a minute, and 25 prepare requests a minute"), and the table row of `docs/runbooks/mainnet.md`, under "5. The API Worker: production configuration checklist" (the row that starts "`ANON_RATE_LIMIT_PER_MINUTE`").
+- 300 and 25, whose home is the Worker variables in `apps/api/wrangler.jsonc` (`ANON_RATE_LIMIT_PER_MINUTE` and `ANON_PREPARE_RATE_LIMIT_PER_MINUTE` in the top-level `vars`, and the same two in `env.devnet.vars` for `devnet`): the fallbacks in `config` in `apps/api/src/env.ts` (`anonRateLimitPerMinute` and `anonPrepareRateLimitPerMinute`), the comments in the same file above the two variables in `Bindings`, and the prose of the `keys` section of `SECTIONS` in `apps/web/src/app/(terminal)/api/reference.tsx` ("300 requests a minute, and 25 prepare requests a minute").
 - 60, the default of a key (`API_KEY_RATE_LIMIT_DEFAULT` in `packages/contract/src/apiKeys.ts`): the `keys` section of `SECTIONS` in `apps/web/src/app/(terminal)/api/reference.tsx`, in "60 unless the operator set another" and "60 by default".
-- 6000, the most a key can have (`API_KEY_RATE_LIMIT_MAX` in `packages/contract/src/apiKeys.ts`): the request body in `startStack` in `tools/stack/src/index.ts` (`rateLimitPerMinute: 6000`), and `docs/runbooks/mainnet.md`, under "9. The web Worker", which also says "100 requests a second".
+- 6000, the most a key can have (`API_KEY_RATE_LIMIT_MAX` in `packages/contract/src/apiKeys.ts`): the request body in `startStack` in `tools/stack/src/index.ts` (`rateLimitPerMinute: 6000`), and `docs/runbooks/mainnet.md`, under "9. The web Worker".
 - 80, the longest name (`name` in `CreateApiKey` in `packages/contract/src/apiKeys.ts`): `maxLength={80}` on the Name input of `OperatorView` in `apps/web/src/components/OperatorView.tsx`.
 - 60 minutes of usage (`USAGE_WINDOW_MINUTES` in `apps/api/src/apiKeys.ts`): "its last hour of usage by minute" in the `keys` section of `SECTIONS` in `apps/web/src/app/(terminal)/api/reference.tsx`, and the comment above `ApiKeyUsage` in `packages/contract/src/apiKeys.ts`.
 
@@ -221,7 +221,6 @@ What cannot be changed:
 - A revoked key cannot be restored through the API.
 - Replacing SHA-256, or what is hashed, makes every issued key unknown.
 
-What the Meteora rebuild will move: nothing here.
 `apps/api/src/apiKeys.ts` imports nothing from `packages/chain` and knows the prepare endpoints only by the end of their path.
 
 ## History

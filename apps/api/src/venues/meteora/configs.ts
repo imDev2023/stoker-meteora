@@ -5,14 +5,13 @@
 // by the operations wallet. After a fee or the shape has changed that is another address (#90): the next launch makes a
 // new config, and the old one keeps its row, since coins live on it. What a config cost is booked on the Ledger. Which
 // target is offered for an asset is ./quotes. `docs/features/config-registry.md`.
-import { createHmac } from "node:crypto";
-import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
+import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
 import type BN from "bn.js";
 import { and, eq, inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { WSOL_MINT, type CreatorLock } from "@launchpad/chain";
 import {
-  buildConfig, configCreatorLock, ConfigRefusedError, createConfigIx, LAUNCH_OPTIONS, launchOptionsKey, readLaunchConfig,
+  buildConfig, configCreatorLock, configKeypair, ConfigRefusedError, createConfigIx, LAUNCH_OPTIONS, launchOptionsKey, readLaunchConfig,
   type BuiltConfig, type LaunchOptions as ConfigOptions,
 } from "@launchpad/chain/meteora";
 import { launchConfigs, ledgerEntries, quoteAssets, type Db } from "@launchpad/db";
@@ -115,19 +114,6 @@ export async function registeredConfig({ db, connection }: Pick<VenueContext, "d
   const config = readConfig(stored);
   byAddress.set(key, config);
   return config;
-}
-
-/**
- * The key a config's account is created with: derived from the operations wallet's own key, the Quote Asset and the
- * config's whole content, so the same wallet asked twice for the same config, by two requests at once or from two
- * databases, arrives at one address and never pays for a second. Nobody else can create an account there, since that
- * takes this key's signature; a change to what `buildConfig` writes (a fee, the shape) gives a new address by itself.
- */
-export function configKeypair(operations: Keypair, quoteMint: PublicKey, built: BuiltConfig): Keypair {
-  const content = createConfigIx(built, {
-    config: PublicKey.default, feeClaimer: operations.publicKey, leftoverReceiver: operations.publicKey, quoteMint, payer: operations.publicKey,
-  }).data;
-  return Keypair.fromSeed(createHmac("sha256", operations.secretKey).update("stoker dbc config v1:").update(quoteMint.toBuffer()).update(content).digest());
 }
 
 /**

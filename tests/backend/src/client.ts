@@ -320,16 +320,25 @@ export async function platformInfo() {
 }
 
 /**
- * The curve's Platform Fee and Creator Fee in basis points, as the chain has them now. Tests work fee amounts out from
- * these, never from constants, so a change to the split (ADR 0007, or an announced fee change) needs no test edits.
+ * The curve's fee in basis points of a trade, as the chain has it now: all a trader pays, Meteora's own part and what
+ * the platform collects. Tests work fee amounts out from these, never from constants, so a change to a rate needs no
+ * test edits.
  */
 export async function feeRates() {
-  const p = await platformInfo();
-  return { platform: p.platformFeeBps, creator: p.creatorFeeBps };
+  const { curve } = (await platformInfo()).feeModel;
+  return { trader: curve.traderBps, venue: curve.venueBps, platform: curve.platformBps };
 }
 
-/** A fee of `bps` basis points on an amount, rounded up as LaunchLab rounds it. */
-export const feeAt = (amount: bigint, bps: number) => (amount * BigInt(Math.round(bps * 100)) + 999_999n) / 1_000_000n;
+/**
+ * What a curve trade of `amount` pays, as the Dynamic Bonding Curve takes it: the whole fee rounded up, Meteora's part
+ * of that rounded down, and the rest the platform's. `amount` is what a buy puts in, or what a sale takes out before
+ * the fee.
+ */
+export function curveFees(amount: bigint, rates: { trader: number; venue: number }) {
+  const total = (amount * BigInt(Math.round(rates.trader * 100)) + 999_999n) / 1_000_000n;
+  const venue = (total * BigInt(Math.round(rates.venue * 100))) / BigInt(Math.round(rates.trader * 100));
+  return { total, venue, platform: total - venue };
+}
 
 /**
  * The Graduation Fee (ADR 0015) in raw units of a Quote Asset, as the API values it: the stack's `GRADUATION_FEE_LAMPORTS`

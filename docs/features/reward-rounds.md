@@ -1,7 +1,7 @@
 # Reward Rounds
 
 - In one line: One published cycle of paying a coin's holders, and who counts as a holder in it, the treasury included.
-- Venue: Any: a round snapshots a coin's accounts and pays by plain transfers; LaunchLab and Meteora coins alike
+- Venue: Any: a round snapshots a coin's accounts and pays by plain transfers, so it names no venue
 
 How a holder's coins are weighed by their age is the [Holding Weight](holding-weight.md)'s record; what a tax round's pot is made of is the [Payout Asset](payout-asset.md)'s.
 
@@ -15,7 +15,7 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 - A coin has at most one tax round paying at a time, and while it pays, the coin's tax is not collected again.
   A tax round and an earnings round of the same coin can pay side by side.
 - The snapshot counts every wallet that holds at least the rules' minimum holding.
-  An account whose owner is not a wallet's key never counts: any program-derived address, so the curve's vault, the pool's vault and a Creator Lock's vault, and equally a multisig's or a smart wallet's vault.
+  An account whose owner is not a wallet's key never counts: any program-derived address, so the curve's vault, the pool's vault and a Creator Lock's escrow, and equally a multisig's or a smart wallet's vault.
   Neither does the operations wallet.
   The treasury counts like any other holder, and every coin of it counts once whatever its age.
 - A payout is `pot * weightedHolding / weightedTotal`, rounded down.
@@ -51,7 +51,7 @@ How a holder's coins are weighed by their age is the [Holding Weight](holding-we
 - ADR 0022 (owner, 2026-11-12): payouts by Weighted Holding, and the treasury always counted once.
 - `docs/agents/settled.md`, "Chain and launches": the rules stay absolute coin counts, whatever the launch shape.
 - The owner's: the treasury's eligibility, the lead time's day on mainnet.
-  The first version's two figures were the build's, written for the 1 billion shape; the owner owes a version 2 with the 1 trillion shares (`docs/runbooks/mainnet.md`, sections 6 and 18).
+  The first version's two figures were the build's, written for the 1 billion shape; the owner owes a version 2 with the 1 trillion shares (`docs/runbooks/mainnet.md`, under "The Reward Rounds' figures" and under "18. The Holding Weight (operator)").
 
 ## Settings
 
@@ -105,11 +105,11 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
   - a USDC payout lands in the holder's own account;
   - the engine runs on its Cron Trigger.
 - `tests/backend/src/holding-weight.test.ts`: the treasury is paid in a round and each of its coins counts once ("pays a Reward Launch's tax by Weighted Holding ...").
-- `tests/backend/src/creator-lock.test.ts`: LaunchLab's vault, a program's account, is left out of a round ("... leaves LaunchLab's vault out of the Holding Check and the Reward Round").
+- A Creator Lock's escrow left out of a round: not tested.
 - `tests/backend/src/earnings-holders.test.ts`: earnings rounds, their `holder_dividend` entries, and a tax round and an earnings round of one coin paying side by side from separate pots.
 - `tests/ui/src/earnings.spec.ts` and `tests/ui/src/rewardsWeight.spec.ts`: a round's page.
 - `tests/ui/src/visual.spec.ts`: the coin page's Holder rewards card (`coin-rewards.png`).
-- The operations wallet left out of a snapshot: not tested by name; the eligible-holder counts of `tests/backend/src/reward-rounds.test.ts` would change if it were counted.
+- The operations wallet and the programs' vaults left out of a snapshot: not tested by name; the eligible-holder counts of `tests/backend/src/reward-rounds.test.ts` would change if either were counted.
 - `tests/backend/src/reward-engine-faults.test.ts`, on a stack of its own, with a second API that reads the chain through a stand-in (`tests/backend/src/solana-rpc.ts`):
   - "a payout transaction that fails on chain for a reason of ours goes back to unpaid, every payout of it, and a later run pays each once": a batch of two fails on chain with the operations wallet's own account frozen under it, the error a frozen holder's account gives too; sent again one by one each would fail the same way, so nothing is set aside, both are unpaid with no transaction to their name and the run fails; they are unpaid again when a later run finds them left in flight under the failed transaction; the next run pays both in one transaction, and each holder has received exactly what its payouts say;
   - "two rounds of one coin that owe the same wallet the same amount never share a payout transaction": a tax round and an earnings round whose payouts would sign to one signature on one blockhash (the `twin` check in `payRound`); the tax round is paid, the earnings round waits a run and is paid in a transaction of its own, which is the one its `holder_dividend` entry names;
@@ -126,7 +126,7 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 ## How to change it
 
 - Change the minimum holding or the threshold: announce a rules version with `POST /v1/operator/rewards/rules`, at least the lead time ahead.
-  A version states all of its rules, so the announcement must repeat `holdingWeights` as they are, or it ends them (`docs/runbooks/mainnet.md`, section 18).
+  A version states all of its rules, so the announcement must repeat `holdingWeights` as they are, or it ends them (`docs/runbooks/mainnet.md`, under "18. The Holding Weight (operator)").
   Both figures are raw units of a 6-decimal coin and are not shares of the supply: version 1's were written for the 1 billion shape and are a thousandth of the intended share on a 1 trillion coin.
 - Change the lead time: `REWARD_RULES_LEAD_SECONDS` in `apps/api/wrangler.jsonc`, once per environment.
   The same 86,400 is the fallback `REWARD_RULES_LEAD_DEFAULT_SECONDS` in `apps/api/src/env.ts`, a second copy that applies when the variable is unset.
@@ -139,7 +139,7 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
   The 200 is written twice: the default on `runRewardRounds`, and the manual job's own fallback in `apps/api/src/index.ts`, which is what the operator's run takes when it names none.
 - Run more or less often: the cron is written in both `triggers.crons` lists of `apps/api/wrangler.jsonc` and again in `CRONS` in `apps/api/src/index.ts`, which compares the firing cron with its own string, so a change to one alone stops the job.
   The same ten-minute string also starts the EVM Keeper, the EVM Reward Engine and the mentions job.
-  Three more copies follow the schedule by hand: `REWARD_ROUNDS_CRON` in `tools/stack/src/index.ts`, which the suites fire, and the words "about once every ten minutes" in `apps/web/src/components/RewardsCard.tsx` and "about every ten minutes" in `apps/web/src/app/(terminal)/rewards/page.tsx`.
+  `REWARD_ROUNDS_CRON` in `tools/stack/src/index.ts`, which the suites fire, is one more copy; the site's words follow `schedule` on `GET /v1/platform`.
 - Change what happens to a payout that cannot land (#62): all of it is `payRound` in `apps/api/src/rewards/engine.ts` and what it calls.
   - Set one more kind of failure aside, or stop setting one aside: one entry of `RECIPIENT_FAULTS` in `apps/api/src/recipientFaults.ts`, the instruction, the error code and the check that tells the holder's account from ours, with a test in `tests/backend/src/reward-engine-faults.test.ts` that brings the failure about on a local chain.
     The list is the Creator Forward's too (#76), so the same entry makes a Creator's forward wait or stop waiting, and `tests/backend/src/creator-forward-faults.test.ts` wants its twin.
@@ -165,8 +165,7 @@ Its interface is `runRewardRounds` (one run), `rulesInForce`, `publishedRules` a
 - 2026-11-10, PR stoker#193: the `earnings` source, paid by the same engine (ADR 0011).
 - 2026-11-12, PR stoker#202: payouts by Weighted Holding, `weightedTotal` on a round (ADR 0022).
 - 2026-11-29, PR stoker#301: an EVM chain's rounds in tables of their own, apart from these (stoker#255).
-- 2026-12-10, #24: this record, as the product stands on LaunchLab.
 - 2026-12-10, #52: tests for a failed payout, two rounds on one payout transaction and the stalled-round alert; #62 filed for a token payout that cannot land.
-- 2026-12-10, #14: rounds pay Reward Launches on Meteora, in the coin and in the Quote Asset (`tests/backend/src/meteora-reward.test.ts`); nothing of a round changed.
+- 2026-12-10, #14: rounds pay Reward Launches on Meteora, in the coin and in the Quote Asset (`tests/backend/src/meteora-reward.test.ts`).
 - 2026-12-10, #62: a payout its holder's own account refuses is set aside and the others of its batch are paid in the same run; a payout transaction is simulated before its payouts are claimed; the round's page says the SOL reason for a SOL payout alone, and "Finished" in place of "Paid in full" over a round with a payout returned.
-- 2026-12-10, #76: the list of failures and the function that reads it moved out of the engine to `apps/api/src/recipientFaults.ts`, shared with the Creator Forward; nothing of a round changed.
+- 2026-12-10, #76: the list of failures and the function that reads it moved out of the engine to `apps/api/src/recipientFaults.ts`, shared with the Creator Forward.

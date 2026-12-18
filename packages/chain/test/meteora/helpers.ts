@@ -7,7 +7,7 @@ import { Connection, PublicKey, type AccountMeta, type Transaction, type Transac
 import BN from "bn.js";
 import bs58 from "bs58";
 import { expect } from "vitest";
-import type { RawTransaction } from "../../src/decode";
+import type { RawTransaction } from "../../src/transaction";
 import type { BuiltConfig } from "../../src/meteora/config";
 import { DEVNET_TRANSACTIONS, MAINNET_TRANSACTIONS, type DevnetTransaction, type MainnetTransaction } from "../fixtures/transactions";
 

@@ -5,9 +5,7 @@
 // Tax harvested for a Reward Launch's holders, and a standard coin's pool fees waiting for the sweep, and a burn out of
 // it that was one coin off would destroy money that is not the rule's. So the buy delivers into an account that lives
 // only inside the transaction, the burn empties it and it is closed again, which the token program refuses unless it
-// is empty: the transaction burns exactly what the buy delivered, or does nothing at all. That also covers the one case
-// where an exact buy is not exact, a curve with fewer coins left than were asked for, which LaunchLab fills with what
-// is left instead of failing.
+// is empty: the transaction burns exactly what the buy delivered, or does nothing at all.
 //
 // Where the coin trades and how a buy there is built is its venue's (`Venue.planExactBuy`).
 import { PublicKey } from "@solana/web3.js";

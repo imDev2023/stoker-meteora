@@ -27,7 +27,7 @@ export function SiteHeader({ cluster }: { cluster: string }) {
       <header className={styles.header}>
         <div className={styles.bar}>
           <Link href="/" className={styles.wordmark}>
-            {/* The same mark the PlatformConfig names on-chain, /icon.png (runbook, section 2), drawn inline. */}
+            {/* The same mark as /icon.png, drawn inline. */}
             <Mark className={styles.mark} />
             <span className={styles.wordmarkWord}>Stoker</span>
             {cluster !== "mainnet" && <span className={`tag tag-accent ${styles.cluster}`}>{cluster}</span>}

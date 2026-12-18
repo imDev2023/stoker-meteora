@@ -1,6 +1,6 @@
 // The rules a Creator's earnings can go to instead of their wallet (ADR 0011): what every rule is handed, and what a
 // buyback hands back to be sent.
-import type { AddressLookupTableAccount, Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
+import type { Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import type { Db } from "@launchpad/db";
 import type { Config } from "../../env";
 
@@ -26,10 +26,7 @@ export type BuybackPlan = {
    */
   budget: bigint;
   instructions: TransactionInstruction[];
-  /** Keys that sign beside the operations wallet, such as a new Fee Key's mint. */
-  signers?: Keypair[];
-  lookupTables?: AddressLookupTableAccount[];
-  /** Liquidity: what the transaction is built to mint and lock, written down with it before it is sent. */
+  /** Liquidity: what the transaction is built to add and lock, written down with it before it is sent. */
   liquidity?: { lpAmount: bigint; feeKey: PublicKey; lockedLiquidity: PublicKey };
 };
 

@@ -13,7 +13,7 @@ The chain fetches them from devnet when it starts, into an ignored cache, `.cach
 A start with a warm cache asks devnet one small question, when each program was last deployed, and downloads a program again only when devnet redeployed it.
 With devnet out of reach a warm cache starts the chain as it is and says so in one line.
 With devnet out of reach and a cold cache the chain does not start, and the error says why and what to do.
-Raydium's programs stay beside them, from the committed fixtures, until the LaunchLab code leaves.
+Metaplex Token Metadata, which a launch also calls, comes from a committed fixture.
 
 ## The rule it follows
 
@@ -40,7 +40,7 @@ Agent's calls, issue #8, 2026-12-10, the owner's to overrule:
 | The cluster and its genesis hash | `tools/localnet/meteora.json`, `cluster` and `genesisHash` | devnet | The owner (ADR 0031 says devnet) |
 | The RPC fetched from | `LOCALNET_DEVNET_RPC_URL`, else `rpcUrl` in `tools/localnet/meteora.json` | the public devnet RPC | Anyone, for their own machine or for CI |
 | Where the cache is kept | `LOCALNET_PROGRAM_CACHE`, else `.cache/meteora` under `tools/localnet` | the checkout's own folder | Anyone, for their own machine |
-| The program files git may hold | `ALLOWED` in `scripts/meteora-binaries.mjs` | Raydium's three and Metaplex's | Nobody adds one; the list shrinks when LaunchLab leaves |
+| The program files git may hold | `ALLOWED` in `scripts/meteora-binaries.mjs` | Metaplex's alone | Nobody adds one |
 
 ## Where the code lives
 
@@ -67,7 +67,7 @@ Agent's calls, issue #8, 2026-12-10, the owner's to overrule:
 - The lint check passes on the fixtures and an ignored cache, and fails on a `.so` named for each of the three ids, on a program under another name, and on any program file outside the fixtures.
 
 Not tested: the first fetch from the real devnet has no test of its own, since every start of a suite on a cold cache is one (CI's every run).
-Not tested here: a launch, a trade and a Graduation on these programs, which the tracer bullet (issue #10) brings; the spike's whole flow was run by hand on both runtimes for issue #8 and is recorded there.
+A launch, a trade and a Graduation on these programs are held by every other backend file, `tests/backend/src/meteora-tracer.test.ts` first.
 
 ## How to change it
 
@@ -85,7 +85,7 @@ Not tested here: a launch, a trade and a Graduation on these programs, which the
 - One cache for every worktree: `LOCALNET_PROGRAM_CACHE=<a folder outside any checkout>`.
 - Start over: delete `.cache` under `tools/localnet`.
 - CI keeping the programs between runs is the owner's call, since it stores Meteora's binaries on GitHub.
-- When `packages/chain` holds the program ids (issue #9), `tools/localnet/meteora.json` stays the list of what is fetched; a test should hold the two equal.
+- `packages/chain` holds the same program ids (`METEORA` in `packages/chain/src/meteora/programs.ts`); `tools/localnet/meteora.json` stays the list of what is fetched. No test holds the two equal by name, but a launch on the local chain fails if they differ.
 
 What cannot change: no file of Meteora's program bytes may be committed, under any name, and nothing is built from Meteora's source.
 What depends on it: every backend and UI test of a coin on DBC or DAMM v2, and the development chain.

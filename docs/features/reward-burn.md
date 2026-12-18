@@ -1,7 +1,7 @@
 # Reward Burn
 
 - In one line: The share of every harvested Reward Tax that a Reward Launch burns instead of paying out.
-- Venue: LaunchLab coins; the burn itself is Token-2022's
+- Venue: Any: the harvest, the withdrawal and the burn are Token-2022's own, so no venue's code is in it
 
 The Reward Burn has nothing to do with the Burn of the Platform Token, which spends the platform's own revenue.
 
@@ -15,9 +15,8 @@ The Reward Burn has nothing to do with the Burn of the Platform Token, which spe
 - The burn rides in the transaction that withdraws the tax.
   The Reward Engine reads what is withheld, in the mint and in the accounts whose harvest rides with the withdrawal, and sends one transaction that harvests those accounts, withdraws what the mint then holds to the operations wallet's account of the coin and burns the share of what it read, rounded down.
   The withdrawal and the burn land together or not at all, so the wallet never holds the burned share.
-  The harvest shares that transaction since issue #14 (`docs/features/reward-launch.md`); accounts it has no room for are harvested to the mint before it.
+  The harvest shares that transaction (`docs/features/reward-launch.md`); accounts it has no room for are harvested to the mint before it.
 - Tax withheld between the read and the withdrawal, or harvested to the mint by anyone else meanwhile, goes to the holders whole.
-- The chain allows the burn in the withdrawal's own transaction on every venue: the harvest, the withdrawal and the burn are Token-2022's own instructions, so no venue has a case where it cannot.
 - The transaction is written to `job_transactions` before it is sent and settled by its signature.
   While one may still land, the coin's tax is not collected again; selling and paying go on.
 - Everything after the burn sees only what is left: a coin payout's round pays the kept share, and a Quote Asset payout's Reward Sales sell only the kept share.
@@ -75,7 +74,7 @@ The same file carries the Reward Liquidity's move in the same transaction, and `
 - `tests/ui/src/rewards.spec.ts`: the form's steps and lines, the summary's words, the tag, the coin's facts, and the card's sentence and "Burned so far".
 - `tests/ui/src/visual.spec.ts`: the launch form with a quarter burned (`launch-reward.png` and `launch-signing-reward.png`); the coin page's card in `coin-rewards.png` is a coin with no burn.
 - `tests/ui/src/creatorLock.spec.ts`: the board's tag "3% tax, a tenth burned".
-- A burn left in flight by a run that died, settled by the next run, and the coin not collected meanwhile: `tests/backend/src/meteora-reward.test.ts`, "settles a withdrawal a run that died left in flight, and collects nothing of the coin meanwhile", on a Meteora coin; the code names no venue.
+- A burn left in flight by a run that died, settled by the next run, and the coin not collected meanwhile: `tests/backend/src/meteora-reward.test.ts`, "settles a withdrawal a run that died left in flight, and collects nothing of the coin meanwhile".
 - Tax harvested by someone else between the read and the withdrawal going to holders whole: not tested.
 - A Reward Launch created without our API burning nothing: `tests/backend/src/meteora-reward.test.ts`, "takes a coin launched on our config without our API for a Reward Launch that pays in the coin and burns nothing".
 - A transaction the node refuses being marked failed: not tested.
@@ -95,8 +94,6 @@ The same file carries the Reward Liquidity's move in the same transaction, and `
 - Switch the Reward Burn off for new coins: leave only 0 in the steps; the engine keeps burning for the coins that have a share.
 - What depends on it: Reward Rounds and Reward Sales (they see what is left), the Reward Liquidity (it shares the withdrawal's transaction, the `reward_split` purpose and the cap), the Ledger's kinds, and the coin's supply on every page that shows it.
 - What cannot change: a launched coin's share, and a burn that has landed.
-- When the Meteora slices move this feature: ADR 0031 says nothing of the Reward Burn.
-  This record's reading, and no decision: the burn is Token-2022's own and rides the withdrawal, so nothing of the venue is in it.
 
 ## History
 
@@ -104,5 +101,4 @@ The same file carries the Reward Liquidity's move in the same transaction, and `
 - 2026-11-15, PR stoker#213: a Reward Launch's tag says its Reward Burn (the owner's review).
 - 2026-11-16, PR stoker#217: the withdrawal also keeps the Reward Liquidity's share, under the purpose `reward_split`; the two shares are capped at half together (stoker#214).
 - 2026-11-24, PR stoker#268: the EVM contracts take the same steps (stoker#245).
-- 2026-12-10, #24: this record, as the product stands on LaunchLab.
-- 2026-12-10, #14: the withdrawal's transaction also carries the harvest of the accounts that fit it (`withdrawalInstructions`); the in-flight withdrawal and the coin made without our API are tested, on Meteora.
+- 2026-12-10, #14: the withdrawal's transaction also carries the harvest of the accounts that fit it (`withdrawalInstructions`); the in-flight withdrawal and the coin made without our API are tested.

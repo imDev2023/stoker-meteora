@@ -1,6 +1,7 @@
-// The Helius webhook keeps itself current through Helius's webhook API (runbook, section 7): the Indexer adds each
-// graduated pool when it indexes the Graduation, so pool swaps keep arriving without anyone editing the webhook. It never
-// adds a quote mint. The stack stands in for Helius's API.
+// The Helius webhook keeps itself current through Helius's webhook API (runbook, section 7): the API adds each launch
+// config when it makes one, which every launch and curve trade on it names, and the Indexer adds each graduated pool when
+// it indexes the Graduation, so both keep arriving without anyone editing the webhook. Neither ever adds a quote mint. The
+// stack stands in for Helius's API.
 import { describe, expect, it } from "vitest";
 import { migrateCurve } from "@launchpad/localnet";
 import { connection, deliverWebhook, env, fundedWallet, launchedCoin, listQuotes, refreshQuoteRegistry, SOL, trade } from "./client";
@@ -16,8 +17,8 @@ async function webhook(apiKey = env().heliusApiKey): Promise<{ status: number; w
 describe("the Helius webhook's addresses", () => {
   it("never gain a quote mint: the Quote Registry refresh leaves the webhook as it was", async () => {
     const before = (await webhook()).webhook!;
-    // As the owner created it: our PlatformConfig, and nothing else until a pool graduates.
-    expect(before.accountAddresses).toEqual(expect.arrayContaining([env().platform.platformConfig]));
+    // As the owner created it: our operations wallet, and nothing else until a config is made or a pool graduates.
+    expect(before.accountAddresses).toEqual(expect.arrayContaining([env().platform.operationsWallet]));
     await refreshQuoteRegistry();
     // Watching a mint would deliver every transaction that names it, which for SOL is much of the chain.
     const after = (await webhook()).webhook!;

@@ -1,13 +1,12 @@
 import { Keypair, PublicKey, type Connection } from "@solana/web3.js";
 import BN from "bn.js";
 import type { Cluster } from "@launchpad/chain";
-import { LAUNCH_VENUES, type LaunchVenue } from "@launchpad/contract";
 import type { Db } from "@launchpad/db";
 import type { ApiKeyContext } from "./apiKeys";
 import type { HeliusConfig } from "./helius";
 import { jupiterMarket, staticMarket, type QuoteMarket } from "./quotes/pricing";
 import { jupiterSolRoutes, type SolRoutes } from "./solRoutes";
-import { allVenues, venueNamed } from "./venues";
+import { allVenues } from "./venues";
 
 export type Bindings = {
   CLUSTER: Cluster;
@@ -20,9 +19,6 @@ export type Bindings = {
   PUBLIC_RPC_URL?: string;
   PUBLIC_API_URL: string;
   WEB_ORIGIN: string;
-  LAUNCHLAB_PROGRAM: string;
-  CPMM_PROGRAM: string;
-  PLATFORM_CONFIG: string;
   /** The Platform Lookup Table, owned by the operations wallet; launches with a first buy only fit a transaction with it. */
   PLATFORM_LOOKUP_TABLE: string;
   GRADUATION_TARGET_LAMPORTS: string;
@@ -45,16 +41,6 @@ export type Bindings = {
    */
   JUPITER_API_URL?: string;
   /**
-   * The venue new launches are prepared on (stoker-meteora #21): one of the contract's `LAUNCH_VENUES`, "launchlab"
-   * when unset. A coin already launched, and a draft already prepared, keep the venue they were made on.
-   */
-  LAUNCH_VENUE?: string;
-  /**
-   * Curve rule writes per Quote Registry refresh, most urgent first (default 120): a first run over mainnet's hundreds
-   * of Quote Assets completes over a few runs. The local chain sets it high enough for one run.
-   */
-  QUOTE_RULE_WRITES_MAX?: string;
-  /**
    * How old a Quote Asset's stored price may be, in seconds, before the asset takes no new launches (default 900, three
    * missed refreshes): a refresh that fails leaves every row as it was, and a launch must never be priced by a registry
    * that has stopped following the market. SOL needs no price and is never stale. A stack whose refresh runs only when
@@ -62,19 +48,18 @@ export type Bindings = {
    */
   QUOTE_PRICE_MAX_AGE_SECONDS?: string;
   /**
-   * Where buys paid with SOL get their Quote Asset: "jupiter" on mainnet; "raydium-cpmm" or "meteora-damm-v2" through
-   * the pools in SOL_ROUTE_POOLS (the local chain, devnet); or "none" to offer no SOL payment on non-SOL Launches.
+   * Where buys paid with SOL get their Quote Asset: "jupiter" on mainnet; "meteora-damm-v2" through the pools in
+   * SOL_ROUTE_POOLS (the local chain, devnet); or "none" to offer no SOL payment on non-SOL Launches.
    */
-  SOL_ROUTE_SOURCE?: "jupiter" | "raydium-cpmm" | "meteora-damm-v2" | "none";
+  SOL_ROUTE_SOURCE?: "jupiter" | "meteora-damm-v2" | "none";
   /**
-   * JSON object of the pool of SOL against each Quote Asset, by quote mint, for a source that names its pools: Raydium
-   * CPMM pools for "raydium-cpmm", Meteora DAMM v2 pools for "meteora-damm-v2".
+   * JSON object of the Meteora DAMM v2 pool of SOL against each Quote Asset, by quote mint, for "meteora-damm-v2".
    * The pools' accounts belong in the Platform Lookup Table too, or a buy routed through them won't fit a transaction.
    */
   SOL_ROUTE_POOLS?: string;
-  /** The operations wallet's secret key as a JSON byte array: it signs curve rule updates as the curve rule manager (ADR 0005). */
+  /** The operations wallet's secret key as a JSON byte array: the platform's wallet at the venue, which every launch config names as its fee claimer (ADR 0031), the keeper, and the payer of every job. */
   OPERATIONS_KEY: string;
-  /** How long a sold-out curve may wait for Raydium's migration before the operator is alerted. */
+  /** How long a sold-out curve may wait for its Graduation before the operator is alerted. */
   GRADUATION_ALERT_AFTER_SECONDS: string;
   /** How long after a Graduation is indexed the graduation watch keeps reading the new pool's history for trades the webhook missed. */
   POOL_BACKFILL_SECONDS: string;
@@ -85,8 +70,7 @@ export type Bindings = {
    */
   INDEXER_POLL_SECONDS?: string;
   /**
-   * Whether the graduation watch sends a Graduation itself on a venue where any wallet may (ADR 0031): `on` unless set
-   * to `off`. Off, a sold-out curve waits for another keeper, the watch still indexes a Graduation it finds on chain,
+   * Whether the graduation watch sends Graduations itself, as any wallet may (ADR 0031): `on` unless set to `off`. Off, a sold-out curve waits for another keeper, the watch still indexes a Graduation it finds on chain,
    * and the operator is alerted once the curve has waited `GRADUATION_ALERT_AFTER_SECONDS`.
    */
   GRADUATION_KEEPER?: string;
@@ -110,7 +94,7 @@ export type Bindings = {
    */
   HOLDING_DAY_SECONDS?: string;
   /**
-   * The Creator Lock on Meteora (ADR 0031): how long a day of a lock's cliff is, in seconds; a day unless set. Only a
+   * The Creator Lock (ADR 0031): how long a day of a lock's cliff is, in seconds; a day unless set. Only a
    * test stack sets it, to see a lock released in seconds; mainnet refuses any other length. A config made under
    * another length is another config.
    */
@@ -152,7 +136,6 @@ export type Bindings = {
    * can never create a second coin. A secret: anyone holding it could sign for the address of a coin not launched yet.
    */
   MINT_KEY_SECRET: string;
-  LOCK_PROGRAM: string;
   /**
    * The cold store the Fee Collector sweeps revenue to (ADR 0004): the Treasury, an offline file keypair (owner,
    * 2026-10-06), never a key the Worker holds. Required on mainnet; without it elsewhere, revenue stays in the operations wallet.
@@ -171,8 +154,8 @@ export type Bindings = {
   CREATOR_FORWARD_MIN_LAMPORTS?: string;
   /**
    * What a coin's pot must be worth, in lamports at the Quote Registry's price, before its `liquidity` rule adds it to
-   * the pool (ADR 0011, #184): every addition opens a locked position of its own, whose rent the platform pays and whose
-   * fees it collects one by one, so a small one is not worth opening; 0.25 SOL unless set.
+   * the pool (ADR 0011, #184): every addition is a transaction of its own that leaves a little behind for the next, so a
+   * small one is not worth sending; 0.25 SOL unless set.
    */
   LIQUIDITY_ADD_MIN_LAMPORTS?: string;
   /**
@@ -187,9 +170,9 @@ export type Bindings = {
   FLYWHEEL_TOP_N?: string;
   /** A buy-and-burn under this many lamports is not worth its network fee and waits; 0.01 SOL unless set. */
   BURN_MIN_SPEND_LAMPORTS?: string;
-  /** What a referred curve trade pays its referrer, in basis points, where the Quote Asset allows a share fee; 50 unless set. */
+  /** What a referred trade on an EVM chain pays its referrer, in basis points, where the coin's terms allow it; 50 unless set. On Solana the figure is the venue's own (`feeModel.referral`). */
   REFERRAL_SHARE_BPS?: string;
-  /** How long before it applies a Platform Fee or Creator Fee change must be announced, in seconds (a day on mainnet). */
+  /** How long before it applies a change of the fees, the Creator Ladder or the Budget Table must be announced, in seconds (a day on mainnet). */
   FEE_CHANGE_LEAD_SECONDS?: string;
   /** Requests a minute one IP may make without an API key; 300 unless set. */
   ANON_RATE_LIMIT_PER_MINUTE?: string;
@@ -201,8 +184,6 @@ export type Bindings = {
    * refuses to start without it, since there is no limiter without a salt.
    */
   ANON_RATE_LIMIT_SALT: string;
-  /** The PlatformConfig's admin, the cold key that signs fee changes (ADR 0004); PLATFORM_CONFIG is derived from it. */
-  PLATFORM_ADMIN: string;
   /**
    * Permanent metadata (#44): ArDrive Turbo's upload and payment services, and the Arweave gateway every coin's on-chain
    * metadata URI is built from. The gateway address is written on-chain at launch and can never change; on mainnet it
@@ -246,19 +227,13 @@ export type Config = {
   rpcUrl: string;
   publicRpcUrl: string;
   publicApiUrl: string;
-  launchlab: PublicKey;
-  cpmm: PublicKey;
-  platformConfig: PublicKey;
-  platformAdmin: PublicKey;
-  /** The venue new launches are prepared on (`LAUNCH_VENUE`). */
-  launchVenue: LaunchVenue;
   lookupTable: PublicKey;
   graduationTargetLamports: BN;
   graduationAlertAfterSeconds: number;
   poolBackfillSeconds: number;
   /** How long a followed account waits between two reads by the Indexer's poll (`INDEXER_POLL_SECONDS`). */
   indexerPollSeconds: number;
-  /** Whether the graduation watch sends Graduations itself where the venue lets it (`GRADUATION_KEEPER`). */
+  /** Whether the graduation watch sends Graduations itself (`GRADUATION_KEEPER`). */
   graduationKeeper: boolean;
   /** The operations wallet's least SOL before the `keeper_low` alert, in lamports (`KEEPER_MIN_LAMPORTS`). */
   keeperMinLamports: bigint;
@@ -267,7 +242,6 @@ export type Config = {
   countryHeader: string | null;
   helius: HeliusConfig | null;
   mintKeySecret: string;
-  lock: PublicKey;
   treasury: PublicKey | null;
   sweepThresholdLamports: bigint;
   sweepFloatLamports: bigint;
@@ -284,7 +258,7 @@ export type Config = {
   /** The length of a Holding Day in seconds (ADR 0022): 86,400, a UTC day, everywhere but a test stack. */
   holdingDaySeconds: number;
   /**
-   * The length of a day of a Creator Lock's cliff on Meteora, in seconds, where a test stack shortens it
+   * The length of a day of a Creator Lock's cliff, in seconds, where a test stack shortens it
    * (`CREATOR_LOCK_DAY_SECONDS`); null everywhere else, where a day is the venue's own (ADR 0031).
    */
   creatorLockDaySeconds: number | null;
@@ -303,7 +277,6 @@ export type Config = {
   anonPrepareRateLimitPerMinute: number;
   /** The secret the anonymous limiter keys its hash of an IP address with. */
   anonRateLimitSalt: string;
-  quoteRuleWritesMax: number;
   /** How old a Quote Asset's stored price may be before the asset takes no new launches (`QUOTE_PRICE_MAX_AGE_SECONDS`). */
   quotePriceMaxAgeSeconds: number;
   solRoute: SolRouteConfig | null;
@@ -390,17 +363,12 @@ export const REBATE_WEEK_DEFAULT_SECONDS = 7 * 86_400;
 const REBATE_MIN_DEFAULT_LAMPORTS = 10_000_000n;
 /** What an account with no data must hold to exist: a transfer of less to an empty wallet can never land. */
 export const EMPTY_ACCOUNT_RENT_LAMPORTS = 890_880n;
-/** Curve rule writes per Quote Registry refresh; a first run over mainnet's hundreds of Quote Assets completes over a few runs. */
-const QUOTE_RULE_WRITES_DEFAULT = 120;
-/** On mainnet a fee change to every live curve is announced at least this long ahead, whatever the setting says. */
+/** On mainnet a change of the fees, the Creator Ladder or the Budget Table is announced at least this long ahead, whatever the setting says. */
 const FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS = 60 * 60;
 /** On mainnet a change to the Reward Round rules is announced at least a day ahead, whatever the setting says: ADR 0006 promises holders that day. */
 const REWARD_RULES_LEAD_MAINNET_MIN_SECONDS = 24 * 60 * 60;
 
-/** The route sources that are pools of SOL against Quote Assets, named by the deployment and read by a venue. */
-const POOL_ROUTE_SOURCES = ["raydium-cpmm", "meteora-damm-v2"] as const;
-type PoolRouteSource = (typeof POOL_ROUTE_SOURCES)[number];
-export type SolRouteConfig = { source: "jupiter" } | { source: PoolRouteSource; pools: Map<string, PublicKey> };
+export type SolRouteConfig = { source: "jupiter" } | { source: "meteora-damm-v2"; pools: Map<string, PublicKey> };
 /** Three refreshes of the Quote Registry, which runs every five minutes. */
 const QUOTE_PRICE_MAX_AGE_DEFAULT_SECONDS = 900;
 
@@ -409,7 +377,7 @@ const ANON_RATE_LIMIT_SALT_MIN_LENGTH = 32;
 
 /**
  * Every coin's metadata URL is built from this address and written on-chain at launch, where nobody can change it
- * afterwards (LaunchLab holds the metadata update authority). On mainnet it must be https on a domain we keep for
+ * afterwards. On mainnet it must be https on a domain we keep for
  * good: a workers.dev, localhost or bare IP address would leave every coin launched through it without its image.
  */
 function publicApiUrl(raw: string, cluster: Cluster) {
@@ -438,13 +406,13 @@ function publicRpcUrl(env: Bindings) {
 }
 
 /**
- * What only works on the local chain must never reach mainnet: the static prices would write curve rules from made-up
+ * What only works on the local chain must never reach mainnet: the static prices would set Graduation Targets from made-up
  * numbers, and the local route pools don't exist there.
  */
 function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
   if (env.CLUSTER !== "mainnet") return;
   if (env.PRICE_SOURCE !== "jupiter") throw new Error(`PRICE_SOURCE must be "jupiter" on mainnet, not "${env.PRICE_SOURCE}": static prices would set every Graduation Target wrong`);
-  if ((POOL_ROUTE_SOURCES as readonly string[]).includes(env.SOL_ROUTE_SOURCE ?? ""))
+  if (env.SOL_ROUTE_SOURCE === "meteora-damm-v2")
     throw new Error(`SOL_ROUTE_SOURCE "${env.SOL_ROUTE_SOURCE}" names the local chain's pools, which do not exist on mainnet; use "jupiter" or "none"`);
   if (!env.RPC_URL.startsWith("https://")) throw new Error(`RPC_URL must be https on mainnet (got ${env.RPC_URL})`);
   if (env.JUPITER_API_URL) throw new Error("JUPITER_API_URL names the local stand-in; on mainnet Jupiter's own host is chosen by the key, so leave it unset");
@@ -457,7 +425,7 @@ function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
   if (env.REBATE_WEEK_SECONDS && seconds(env.REBATE_WEEK_SECONDS, "REBATE_WEEK_SECONDS") !== REBATE_WEEK_DEFAULT_SECONDS)
     throw new Error(`REBATE_WEEK_SECONDS shortens the Rebate Week for tests; on mainnet it is a UTC week (${REBATE_WEEK_DEFAULT_SECONDS} seconds), so leave it unset`);
   if (env.FEE_CHANGE_LEAD_SECONDS && seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") < FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS)
-    throw new Error(`FEE_CHANGE_LEAD_SECONDS must be at least ${FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS} on mainnet: a fee change hits every live curve at once`);
+    throw new Error(`FEE_CHANGE_LEAD_SECONDS must be at least ${FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS} on mainnet: a change of the fees, the Creator Ladder or the Budget Table is promised ahead`);
   if (env.REWARD_RULES_LEAD_SECONDS && seconds(env.REWARD_RULES_LEAD_SECONDS, "REWARD_RULES_LEAD_SECONDS") < REWARD_RULES_LEAD_MAINNET_MIN_SECONDS)
     throw new Error(`REWARD_RULES_LEAD_SECONDS must be at least ${REWARD_RULES_LEAD_MAINNET_MIN_SECONDS} on mainnet: holders are promised a day's notice of a change to the Reward Round rules (ADR 0006)`);
 }
@@ -517,20 +485,11 @@ export function config(env: Bindings): Config {
   if (treasury && keeperMinLamports >= sweepFloatLamports)
     throw new Error(`KEEPER_MIN_LAMPORTS (${keeperMinLamports}) must be below SWEEP_FLOAT_LAMPORTS (${sweepFloatLamports}), which is what a sweep leaves the operations wallet`);
   if (env.GRADUATION_KEEPER && env.GRADUATION_KEEPER !== "on" && env.GRADUATION_KEEPER !== "off") throw new Error(`GRADUATION_KEEPER must be on or off (got ${env.GRADUATION_KEEPER})`);
-  const platformConfig = key("PLATFORM_CONFIG");
-  const platformAdmin = key("PLATFORM_ADMIN");
-  const launchVenue = venueNamed(env.LAUNCH_VENUE || "launchlab")?.name;
-  if (!launchVenue) throw new Error(`LAUNCH_VENUE must be one of ${LAUNCH_VENUES.join(", ")} (got ${env.LAUNCH_VENUE})`);
-  const cfg: Config = {
+  return {
     cluster: env.CLUSTER,
     rpcUrl: env.RPC_URL,
     publicRpcUrl: publicRpcUrl(env),
     publicApiUrl: publicApiUrl(env.PUBLIC_API_URL, env.CLUSTER),
-    launchlab: key("LAUNCHLAB_PROGRAM"),
-    cpmm: key("CPMM_PROGRAM"),
-    platformConfig,
-    platformAdmin,
-    launchVenue,
     lookupTable: key("PLATFORM_LOOKUP_TABLE"),
     graduationTargetLamports: new BN(env.GRADUATION_TARGET_LAMPORTS),
     graduationAlertAfterSeconds: seconds(env.GRADUATION_ALERT_AFTER_SECONDS, "GRADUATION_ALERT_AFTER_SECONDS"),
@@ -549,7 +508,6 @@ export function config(env: Bindings): Config {
     countryHeader: env.COUNTRY_HEADER ? env.COUNTRY_HEADER.toLowerCase() : null,
     helius: heliusConfig(env),
     mintKeySecret: mintKeySecret(env.MINT_KEY_SECRET),
-    lock: key("LOCK_PROGRAM"),
     treasury,
     sweepThresholdLamports,
     sweepFloatLamports,
@@ -569,7 +527,6 @@ export function config(env: Bindings): Config {
     anonPrepareRateLimitPerMinute: perMinute(env.ANON_PREPARE_RATE_LIMIT_PER_MINUTE, "ANON_PREPARE_RATE_LIMIT_PER_MINUTE", 25),
     anonRateLimitSalt: anonRateLimitSalt(env.ANON_RATE_LIMIT_SALT),
     feeChangeLeadSeconds: env.FEE_CHANGE_LEAD_SECONDS ? seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") : FEE_CHANGE_LEAD_DEFAULT_SECONDS,
-    quoteRuleWritesMax: env.QUOTE_RULE_WRITES_MAX ? count(env.QUOTE_RULE_WRITES_MAX, "QUOTE_RULE_WRITES_MAX") : QUOTE_RULE_WRITES_DEFAULT,
     quotePriceMaxAgeSeconds: env.QUOTE_PRICE_MAX_AGE_SECONDS
       ? seconds(env.QUOTE_PRICE_MAX_AGE_SECONDS, "QUOTE_PRICE_MAX_AGE_SECONDS")
       : QUOTE_PRICE_MAX_AGE_DEFAULT_SECONDS,
@@ -578,9 +535,6 @@ export function config(env: Bindings): Config {
     mentions: mentionsConfig(env),
     webOrigin: env.WEB_ORIGIN.split(",")[0]!.trim().replace(/\/$/, ""),
   };
-  // Each venue's own settings must agree with each other (LaunchLab: the PlatformConfig derives from its admin).
-  for (const venue of allVenues()) venue.checkConfig(cfg);
-  return cfg;
 }
 
 const HELIUS_API_URL = "https://api.helius.xyz";
@@ -610,7 +564,7 @@ function solRouteConfig(env: Bindings): SolRouteConfig | null {
   const source = env.SOL_ROUTE_SOURCE || "none";
   if (source === "none") return null;
   if (source === "jupiter") return { source };
-  if (source === "raydium-cpmm" || source === "meteora-damm-v2") {
+  if (source === "meteora-damm-v2") {
     const pools = Object.entries(JSON.parse(env.SOL_ROUTE_POOLS || "{}") as Record<string, string>);
     if (!pools.length) throw new Error(`SOL_ROUTE_SOURCE ${source} needs SOL_ROUTE_POOLS`);
     return { source, pools: new Map(pools.map(([mint, pool]) => [new PublicKey(mint).toBase58(), new PublicKey(pool)])) };
@@ -626,7 +580,7 @@ export function solRoutes(env: Bindings, cfg: Config, connection: Connection): S
   // Any other source is a venue's own pools of SOL against Quote Assets, which the venue reads.
   const venue = allVenues().find((v) => v.solRouteSource === r.source);
   if (!venue) throw new Error(`no venue serves the SOL route source ${r.source}`);
-  return venue.solRoutes(connection, cfg, r.pools);
+  return venue.solRoutes(connection, r.pools);
 }
 
 export function quoteMarket(env: Bindings): QuoteMarket {
@@ -659,7 +613,7 @@ function seconds(raw: string, name: string) {
   return n;
 }
 
-/** A setting that counts things (rule writes a run, coins the Flywheel ranks): refused in those words, never as seconds (#40). */
+/** A setting that counts things (coins the Flywheel ranks): refused in those words, never as seconds (#40). */
 function count(raw: string, name: string) {
   const n = Number(raw);
   if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a whole number above zero (got ${raw})`);

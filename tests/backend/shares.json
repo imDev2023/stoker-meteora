@@ -14,7 +14,6 @@
     "src/creator-forward.test.ts": 48,
     "src/creator-ladder-versions.test.ts": 54,
     "src/creator-ladder.test.ts": 57,
-    "src/creator-lock.test.ts": 80,
     "src/earnings-burn.test.ts": 53,
     "src/earnings-holders.test.ts": 46,
     "src/earnings-liquidity.test.ts": 83,

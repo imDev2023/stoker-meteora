@@ -4,9 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import BN from "bn.js";
-import { initializeV2Ix, programsFor, WSOL_MINT } from "@launchpad/chain";
-import { SOL_GLOBAL_CONFIG } from "@launchpad/localnet";
+import { WSOL_MINT } from "@launchpad/chain";
+import { launchIx } from "@launchpad/chain/meteora";
 import { CopyCheck } from "@launchpad/contract";
 import { chainTimePasses, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, uniqueTag } from "./client";
 import { png } from "./png";
@@ -94,7 +93,7 @@ describe("Copy Protection", () => {
     expect((await summary(coin.mint)).copyOf).toBeNull();
   }, 150_000);
 
-  it("labels a coin launched on our PlatformConfig without our API as a copy of a protected one", async () => {
+  it("labels a coin launched on a config of ours without our API as a copy of a protected one", async () => {
     const tag = uniqueTag();
     const original = await fundedWallet();
     const launched = await launch(original, { name: `Quiet Owl ${tag}`, symbol: `OWL${tag.slice(0, 4)}`, exact: true });
@@ -102,15 +101,17 @@ describe("Copy Protection", () => {
 
     const creator = await fundedWallet();
     const mint = Keypair.generate();
-    const programs = programsFor("localnet");
+    // The config the original launched on, which anyone may launch on by a call straight to the curve's program.
+    const { config } = await summary(launched.prepared.mint);
     const signature = await sendAndConfirmTransaction(connection(), new Transaction().add(
       ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
-      initializeV2Ix({
-        program: programs.launchlab, payer: creator.publicKey, creator: creator.publicKey, globalConfig: SOL_GLOBAL_CONFIG,
-        platformConfig: new PublicKey(env().platform.platformConfig), baseMint: mint.publicKey, quoteMint: WSOL_MINT,
-        quoteTokenProgram: TOKEN_PROGRAM_ID, name: `quiet owl ${tag}`, symbol: `owl${tag.slice(0, 4)}`,
-        uri: "https://example.invalid/owl.json", graduationTargetRaw: new BN(env().platform.graduationTargetLamports),
-      }),
+      launchIx(
+        {
+          config: new PublicKey(config!), creator: creator.publicKey, payer: creator.publicKey, baseMint: mint.publicKey, quoteMint: WSOL_MINT,
+          quoteTokenProgram: TOKEN_PROGRAM_ID, token2022: false,
+        },
+        { name: `quiet owl ${tag}`, symbol: `owl${tag.slice(0, 4)}`, uri: "https://example.invalid/owl.json" },
+      ),
     ), [creator, mint], { commitment: "confirmed" });
     expect(await (await deliverWebhook([signature])).json()).toEqual({ launched: 1, traded: 0, graduated: 0, airdropped: 0 });
     const copy = await summary(mint.publicKey.toBase58());

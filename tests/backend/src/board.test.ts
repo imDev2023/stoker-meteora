@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { cpmmPdas, curvePrice, launchlabPdas, loadCurve, loadPool, programsFor, WSOL_MINT } from "@launchpad/chain";
+import { WSOL_MINT } from "@launchpad/chain";
+import { decodeCurve, decodeCurveConfig, METEORA_SHARES, meteoraPdas, sqrtPriceToPrice } from "@launchpad/chain/meteora";
 import {
   HolderList, LaunchList, LaunchQuoteList, LaunchSummary, PlatformStats, PreparedTrade, TradeQuote, type LaunchListQuery, type TradeSide,
 } from "@launchpad/contract";
@@ -65,28 +66,22 @@ async function tokenBalance(owner: PublicKey, mint: string) {
   return BigInt(res?.value.amount ?? 0);
 }
 
-/** The pool vault holding a graduated coin's coins. */
-async function poolCoinVault(pool: PublicKey, mint: string) {
-  const p = (await loadPool(connection(), pool))!;
-  return (p.tokens[0].mint.toBase58() === mint ? p.tokens[0] : p.tokens[1]).vault;
-}
+/** What an account of a program's holds of a coin, such as a curve's or a pool's vault. */
+const vaultBalance = async (vault: PublicKey) => BigInt((await connection().getTokenAccountBalance(vault, "confirmed")).value.amount);
 
-/** Raydium's crank, played by the local migrate wallet: moves a sold-out curve into its pool, then waits for the pool to open. */
-async function graduate(mint: string, curve: string) {
+/** Graduates a sold-out curve into its pool as somebody else's keeper does, and delivers the Graduation to the Indexer. */
+async function graduate(curve: string) {
   const migration = await migrateCurve(connection(), new PublicKey(curve));
   await deliverWebhook([migration.signature]);
-  for (let i = 0; i < 40; i++) {
-    const res = await fetch(`${env().apiUrl}/v1/launches/${mint}/quote?side=buy&amount=1000000`);
-    if (res.ok) return migration.pool;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(`the pool of ${mint} never opened`);
+  return migration.pool;
 }
 
 /** The curve's price on-chain right now, in whole Quote Asset units per whole coin. */
 async function chainPrice(pool: string) {
-  const curve = (await loadCurve(connection(), new PublicKey(pool)))!;
-  return curvePrice(curve.reserves, curve.baseDecimals, curve.quoteDecimals);
+  const { poolState } = decodeCurve((await connection().getAccountInfo(new PublicKey(pool), "confirmed"))!.data);
+  const config = decodeCurveConfig((await connection().getAccountInfo(poolState.config, "confirmed"))!.data);
+  const { decimals } = (await connection().getTokenSupply(config.quoteMint, "confirmed")).value;
+  return sqrtPriceToPrice(poolState.sqrtPrice, config.tokenDecimal, decimals);
 }
 
 const mints = (l: LaunchList) => l.launches.map((x) => x.mint);
@@ -361,7 +356,7 @@ describe("holders", () => {
     const mint = await launchCoin(creator, "HOLD");
     const h = await holders(mint);
     expect(h.supply).toBe((await connection().getTokenSupply(new PublicKey(mint))).value.amount);
-    expect(h.holders).toEqual([{ owner: launchlabPdas(new PublicKey(env().platform.launchlab)).authority.toBase58(), kind: "curve", amount: h.supply, share: 1 }]);
+    expect(h.holders).toEqual([{ owner: meteoraPdas.dbc.poolAuthority.toBase58(), kind: "curve", amount: h.supply, share: 1 }]);
     expect(h.creator).toEqual({ address: creator.publicKey.toBase58(), amount: "0", share: 0, status: "none" });
   });
 
@@ -389,17 +384,15 @@ describe("holders", () => {
 
     const h = await holders(mint);
     const supply = BigInt(h.supply);
-    const curve = launchlabPdas(new PublicKey(env().platform.launchlab)).authority;
     const expected = [
-      { owner: curve, kind: "curve" },
+      { owner: meteoraPdas.dbc.poolAuthority, kind: "curve" },
       { owner: trader.publicKey, kind: "holder" },
       { owner: friend.publicKey, kind: "holder" },
       { owner: creator.publicKey, kind: "creator" },
     ];
     // The curve's coins sit in its vault, a program address rather than an associated token account.
-    const vault = launchlabPdas(new PublicKey(env().platform.launchlab)).vault(new PublicKey((await detail(mint)).pool), coin);
-    const balanceOf = async (e: (typeof expected)[number]) =>
-      e.kind === "curve" ? BigInt((await connection().getTokenAccountBalance(vault, "confirmed")).value.amount) : tokenBalance(e.owner, mint);
+    const vault = meteoraPdas.dbc.vault(new PublicKey((await detail(mint)).pool), coin);
+    const balanceOf = async (e: (typeof expected)[number]) => (e.kind === "curve" ? vaultBalance(vault) : tokenBalance(e.owner, mint));
     const onChain = await Promise.all(expected.map(async (e) => ({ ...e, amount: await balanceOf(e) })));
     onChain.sort((a, b) => (a.amount > b.amount ? -1 : a.amount < b.amount ? 1 : 0));
     expect(h.holders).toEqual(
@@ -437,7 +430,7 @@ describe("a graduated Launch on the board", () => {
     coin.graduating = await launchCoin(creator, "GING");
     coin.live = await launchCoin(creator, "GLIV");
     await trade(trader, coin.graduated, "buy", SOL(2));
-    pool = await graduate(coin.graduated, (await detail(coin.graduated)).pool);
+    pool = await graduate((await detail(coin.graduated)).pool);
     await trade(trader, coin.graduating, "buy", SOL(2));
     await trade(trader, coin.live, "buy", SOL(0.5));
   }, 180_000);
@@ -486,18 +479,22 @@ describe("a graduated Launch on the board", () => {
     expect(graduated.launches.every((l) => l.curve.status === "graduated" && l.graduation !== null)).toBe(true);
   });
 
-  it("labels the Raydium pool among the holders once the curve's coins have moved into it", async () => {
+  it("labels the DAMM v2 pool among the holders once the curve's coins have moved into it", async () => {
     const h = await holders(coin.graduated);
-    const coinVault = await poolCoinVault(pool, coin.graduated);
-    const inPool = BigInt((await connection().getTokenAccountBalance(coinVault, "confirmed")).value.amount);
+    const inPool = await vaultBalance(meteoraPdas.damm.vault(pool, new PublicKey(coin.graduated)));
     expect(h.holders.find((x) => x.kind === "pool")).toEqual({
-      owner: cpmmPdas(programsFor("localnet").cpmm).authority.toBase58(),
+      owner: meteoraPdas.damm.poolAuthority.toBase58(),
       kind: "pool",
       amount: inPool.toString(),
       share: Number((inPool * 1_000_000_000n) / BigInt(h.supply)) / 1_000_000_000,
     });
-    // The curve's vault is empty after the migration, so the curve no longer holds any.
-    expect(h.holders.map((x) => x.kind)).not.toContain("curve");
+    // All the curve still holds is Meteora's part of the liquidity a Graduation moves, 0.2% of the 206.9 billion coins
+    // meant for the pool, which is Meteora's to take, and what the curve's rounding neither sold nor pooled.
+    const left = await vaultBalance(meteoraPdas.dbc.vault(new PublicKey((await detail(coin.graduated)).pool), new PublicKey(coin.graduated)));
+    const venuePart = (206_900_000_000_000_000n * BigInt(METEORA_SHARES.graduatedLiquidityBps)) / 10_000n;
+    expect(left).toBeGreaterThanOrEqual(venuePart);
+    expect(left - venuePart).toBeLessThan(venuePart / 100_000n);
+    expect(BigInt(h.holders.find((x) => x.kind === "curve")?.amount ?? 0)).toBe(left);
     const traderHolds = await tokenBalance(trader.publicKey, coin.graduated);
     expect(h.holders.find((x) => x.owner === trader.publicKey.toBase58())?.amount).toBe(traderHolds.toString());
   });

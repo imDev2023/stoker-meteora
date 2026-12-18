@@ -9,24 +9,22 @@ import { pollChain, type Polled } from "./poll";
 import { venueOf } from "./venues";
 
 export type GraduationWatch = Polled & {
-  /** Launches found migrated on-chain whose migration the Indexer had missed, now indexed. */
+  /** Launches found graduated on-chain whose Graduation the Indexer did not have, our keeper's own included, now indexed. */
   recovered: string[];
-  /** Launches newly alerted as stuck: sold out past the threshold with no migration. */
+  /** Launches newly alerted as stuck: sold out past the threshold and not graduated. */
   alerted: string[];
   /** The keeper's wallet: what it holds, in lamports, and whether that is under its least (`keeper_low`). */
   keeper: { lamports: string; low: boolean };
 };
 
-// How far back through a curve's transactions to look for a migration the webhook never delivered.
+// How far back through a curve's transactions to look for a Graduation the webhook never delivered.
 const BACKFILL_SIGNATURES = 50;
 
 /**
- * The scheduled graduation watch. Each sold-out curve is put to its venue (`Venue.graduate`): one that sends Graduation
- * itself does so on every run, as the keeper, unless the deployment's keeper is switched off (`GRADUATION_KEEPER`); on
- * LaunchLab, where Raydium's crank migrates a sold-out curve within seconds and only it can (we cannot migrate our own
- * curves), the venue is asked once a Launch has waited past the threshold, since it then needs the operator. Before
- * alerting, the chain has the last word: if the curve did graduate, by our keeper or anyone's, and only the webhook
- * missed it, the Graduation is indexed instead.
+ * The scheduled graduation watch, which is the keeper (ADR 0031): each sold-out curve is put to its venue
+ * (`Venue.graduate`), which graduates it on this run, unless the deployment's keeper is switched off
+ * (`GRADUATION_KEEPER`). Before an alert, the chain has the last word: if the curve did graduate, by our keeper or
+ * anyone's, and only the webhook missed it, the Graduation is indexed instead.
  *
  * How long a curve has waited is counted on the chain's own clock, which dated the buy that sold it out: the server's
  * may be ahead of it by more than the threshold (#89). On a run in which the chain gives no time nothing is overdue:
@@ -53,11 +51,8 @@ export async function watchGraduations(db: Db, cfg: Config, operations: Keypair,
   /** How long a curve has waited since the buy that sold it out, in milliseconds. */
   const waited = (w: (typeof soldOut)[number]) => (chainTime ? chainTime.getTime() - (w.completedAt ?? w.updatedAt).getTime() : 0);
   const overdue = (w: (typeof soldOut)[number]) => waited(w) >= cfg.graduationAlertAfterSeconds * 1000;
-  // A venue whose Graduation is ours to send is asked at once; any other, and every alert, once the curve has waited.
-  const waiting = soldOut.filter((w) => venueOf(w.venue).sendsGraduation || overdue(w));
-
   const result: GraduationWatch = { recovered: [], alerted: [], ...polled, keeper: { lamports: "0", low: false } };
-  for (const w of waiting) {
+  for (const w of soldOut) {
     // A Graduation that throws (a node that refuses it, a blockhash that expires) is that coin's alone: the others are
     // still graduated, and this one is alerted like any other that waited too long.
     const state = await venueOf(w.venue)
@@ -67,14 +62,14 @@ export async function watchGraduations(db: Db, cfg: Config, operations: Keypair,
         failures.push(`the Graduation of ${w.mint}: ${e.message}`);
         return { graduated: false, stuck: `the keeper could not graduate it: ${e.message}` };
       });
-    if (state.graduated && (await backfillMigration(db, cfg, connection, w.curve))) {
+    if (state.graduated && (await backfillGraduation(db, cfg, connection, w.curve))) {
       result.recovered.push(w.mint);
       continue;
     }
     if (!overdue(w)) continue;
     const minutes = Math.max(1, Math.round(waited(w) / 60_000));
     const message = state.graduated
-      ? `${w.symbol} (${w.mint}) migrated on-chain but its migration could not be found to index. Check the Indexer.`
+      ? `${w.symbol} (${w.mint}) graduated on-chain but its Graduation could not be found to index. Check the Indexer.`
       : `${w.symbol} (${w.mint}) sold out its curve ${minutes} min ago and ${state.stuck}`;
     const raised = await db
       .insert(operatorAlerts)
@@ -152,8 +147,8 @@ export async function notifyPending(db: Db, cfg: Config) {
   }
 }
 
-/** Looks through a curve's recent transactions for its migration and indexes it; true if the Launch is now graduated. */
-async function backfillMigration(db: Db, cfg: Config, connection: Connection, curve: string) {
+/** Looks through a curve's recent transactions for its Graduation and indexes it; true if the Launch is now graduated. */
+async function backfillGraduation(db: Db, cfg: Config, connection: Connection, curve: string) {
   const signatures = await connection.getSignaturesForAddress(new PublicKey(curve), { limit: BACKFILL_SIGNATURES }, "confirmed");
   for (const s of signatures) {
     if (s.err) continue;

@@ -1,7 +1,7 @@
 # The site's shell
 
-- In one line: What every page of `apps/web` shares before it draws its own content: the light-or-dark scheme and colour themes, the design lints, the share images, and what search engines and link previews read.
-- Venue: Any: no venue in its code; a venue's words are `apps/web/src/lib/venue.ts`'s (#18)
+- In one line: What every page of `apps/web` shares before it draws its own content: the light-or-dark scheme and colour themes, the design lints, the share images, what search engines read, and a venue's words.
+- Venue: Any: its one mention of a venue is the module of words for DBC and DAMM v2, `apps/web/src/lib/venue.ts`
 
 The header's links, the landing, the board, the coin page, the charts, the welcome and the disclaimers have records of their own.
 
@@ -46,6 +46,28 @@ The header's links, the landing, the board, the coin page, the charts, the welco
 - `/llms.txt` states in plain text what the project is and what can be verified.
 - The icons are `/favicon.ico`, `/icon.svg`, `/icon.png` (512 by 512) and `/apple-touch-icon.png` (180 by 180); the mark drawn inline on the site is `Mark.tsx`.
 
+### A venue's words
+
+- Every word the site says of a venue comes from one module, `apps/web/src/lib/venue.ts`, so a sentence that names Meteora is changed in one place.
+  A coin's own page (the Graduation bar, the trade panel, the coin's facts) takes the words of the coin's venue, through `venueOf`; a page about the site takes the words of the venue new coins launch on, through `siteVenue`, which is `feeModel.venue` of `GET /v1/platform`.
+- Copy that needs no venue names none: the hero, the footer's tagline, the board's empty state, the share image and the site's description say "any listed asset".
+- The module also holds the few facts of the venue's programs a page needs, none of them a fee figure: the programs' own "slippage exceeded" code, 6002 on DBC and on DAMM v2 (`slippageCodes`), and that a coin's tax was "launched with nobody able to change it", linked to the launch transaction once the API has recorded it.
+- The footer names the venue's two programs with their addresses, for anyone who checks a site before trusting it with money.
+  The addresses come from the API (`venuePrograms` on `GET /v1/platform`), since `apps/web` imports nothing of a chain package or a DEX's SDK (ADR 0003).
+- A graduated coin's page says what the venue itself kept of the raise, as an amount in the Quote Asset; the rate behind it is the Fees page's, like every rate.
+- The file written for language models, `apps/web/public/llms.txt`, says the site is built on Meteora; it is a static file and is edited by hand.
+
+### The deployment's clocks
+
+- The site says how often a job runs and how far ahead a change is announced from the deployment's own clocks, never as fixed words.
+  `GET /v1/platform` carries `schedule`: `feeChangeLeadSeconds`, and `feeCollectorSeconds` and `rewardRoundsSeconds`, each worked out from its Cron Trigger's own expression.
+  `apps/web/src/lib/schedule.ts` turns them into "every hour", "about once an hour", "within about an hour" and "at least a day ahead"; a test stack whose lead is three seconds says "at least 3 seconds ahead".
+- One sentence is still fixed: "at least a day before it applies", of the Reward Round rules, on the Rewards page.
+
+### The legal pages
+
+- The risk disclosure and the terms state no rate: each says what a fee is for and links to the Fees page, and the three legal pages carry one "Last updated" date.
+
 ## The rule it follows
 
 No ADR covers this feature; its rules are the "Design and brand" verdicts of `docs/agents/settled.md` and the standing brief `docs/design/principles.md` (sections 3 and 10).
@@ -77,6 +99,13 @@ What an agent chose (no owner's verdict names it):
 - The type lint's rules and what each allows.
 - The share cards' layout, sizes, fonts as bundled subsets, and cache lifetimes (stoker#83).
 - The origin read from the request, the sitemap's cap, the robots rules and the structured data (stoker#83).
+
+A venue's words, the clocks and the legal pages:
+
+- ADR 0031, accepted by the owner on 2026-12-09: the venue is DBC graduating into DAMM v2, and `/fees` stays the only page with a percentage.
+- The owner, 2026-12-10, from #30's gaps, as a criterion on #18: the risk and terms pages carry no percentage and no rate, and the three legal pages are dated the day that landed.
+- The triage of #43 and #45 (2026-12-10, on #18): "at least a day ahead" and "every hour" come from the settings.
+- Agent's calls, each the owner's to overrule (recorded on #18): words without a venue where a sentence needs none; the periods derived from the cron expressions rather than a second constant; one date for the three legal pages; `llms.txt` written for Meteora outright, since it cannot read the API.
 
 ## Settings
 
@@ -178,6 +207,16 @@ Search and link previews:
 | Icons | the `icons` field in `apps/web/src/app/layout.tsx` | `/favicon.ico` (32x32), `/icon.svg`, `/icon.png` (512x512), `/apple-touch-icon.png` | the owner (the mark) |
 | `/llms.txt` | `apps/web/public/llms.txt` | a static file, edited by hand | the owner (facts only) |
 
+A venue's words, the clocks and the legal pages:
+
+| Name | Home | Value today | Who may change it |
+| --- | --- | --- | --- |
+| A venue's words and program facts | `VENUES` in `apps/web/src/lib/venue.ts` | One entry, `meteora` | a code change in that file alone |
+| The venue's programs' addresses | `programs` in `apps/api/src/venues/meteora/platform.ts` | DBC and DAMM v2, the same on every cluster | nobody |
+| The lead a fee change is announced with | `FEE_CHANGE_LEAD_SECONDS`, published as `schedule.feeChangeLeadSeconds` | a day unless set; 3 seconds on a test stack | the operator, by a deploy |
+| How often the Fee Collector and the Reward Engine run | `CRONS` in `apps/api/src/index.ts`, held to `apps/api/wrangler.jsonc` by the lint, read through `cronEverySeconds` in `apps/api/src/schedule.ts` | 3600 and 600 seconds | a deploy that changes the Cron Triggers |
+| The legal pages' date | `LEGAL_UPDATED` in `apps/web/src/lib/legal.ts` | the day the pages last changed | whoever changes the text of any of the three |
+
 ## Where the code lives
 
 Scheme and themes:
@@ -213,6 +252,13 @@ Search and link previews:
 - `apps/web/next.config.ts` turns streaming metadata off.
 - `apps/web/public/llms.txt`, `apps/web/public/icon.svg`, `apps/web/public/icon.png`, `apps/web/public/favicon.ico` and `apps/web/public/apple-touch-icon.png` are served as they are; `apps/web/src/components/Mark.tsx` draws the mark (`Mark`, with its tile from `--tile`) and the ring alone (`Ring`).
 - Every page the sitemap lists sets its metadata through `pageMeta`, `/swap`, `/fees`, `/terms`, `/privacy` and `/risk` among them since #33.
+
+A venue's words, the clocks and the legal pages:
+
+- `apps/web/src/lib/venue.ts`: `VenueWords`, `VENUES`, `siteVenue` and `venueOf`; the one place a venue's words are.
+- `apps/web/src/lib/schedule.ts`: `every`, `aboutOnce`, `withinAbout`, `span` and `leadAhead`; `apps/api/src/schedule.ts`: `cronEverySeconds`, which refuses an expression whose period it does not know.
+- `apps/api/src/index.ts` fills `venuePrograms` and `schedule` on `GET /v1/platform`, typed as `PlatformInfo` in `packages/contract/src/index.ts`.
+- What reads them: the coin page's components (`apps/web/src/components/CurveProgress.tsx`, `apps/web/src/components/TradePanel.tsx`, `apps/web/src/components/CoinFacts.tsx`), the footer (`apps/web/src/components/SiteFooter.tsx`), the landing's trust section (`apps/web/src/components/Ideas.tsx`), the stats, creator and operator views, and the Fees, risk, terms, rewards, burns, announcements and assets pages.
 
 ## What guards it
 
@@ -256,9 +302,15 @@ Search and link previews:
 - The sitemap's 10,000 cap and its paging, and the contracts page's entry: not tested.
 - The X card's `site` handle, the `Organization` data's `sameAs`, and the escaping in `JsonLd`: not tested.
 - `/llms.txt`: not tested; nothing checks that it answers or that its statements still hold.
-- That `/icon.png` is the image a PlatformConfig names on chain: not tested.
 
 The UI suite's baselines exist for `darwin` only, so none of the UI tests above run in CI.
+
+A venue's words, the clocks and the legal pages:
+
+- `tests/ui/src/pages.spec.ts`: one test opens the site's pages and `llms.txt` and holds that the only Solana venue any of them names is Meteora, that the footer names its two programs, and that a graduated coin's page names its Meteora pool and what Meteora kept; "the risk and terms pages state no rate and link to the Fees page, and the three legal pages carry one date"; and "the Fees page lists every fee from the platform facts, and the landing's footer leads to it", whose clocks are the published `schedule`.
+- `tests/ui/src/graduation.spec.ts`, "a coin graduates from the curve to its Meteora pool and keeps trading on the same page": the words at each stage, and the programs each trade invokes, as `venuePrograms` names them.
+- `tests/backend/src/budget-table.test.ts`, "are published with the platform's facts: the lead a change is announced with, and each job's period as its Cron Trigger has it".
+- `tests/ui/src/flows.spec.ts`, "no DEX's SDK, no Anchor and no chain package ships to the browser".
 
 ## How to change it
 
@@ -327,24 +379,27 @@ What else depends on this feature:
 
 - Every CSS module composes the custom properties of `apps/web/src/app/globals.css`, and nearly every pixel baseline shows them.
 - The coin chart reads the scheme and the role colours from `<html>`.
-- The mainnet runbook (`docs/runbooks/mainnet.md`, section 12) relies on the `noindex` off mainnet and on the sitemap for the search console.
+- The mainnet runbook (`docs/runbooks/mainnet.md`, under "12. Go-live checklist") relies on the `noindex` off mainnet and on the sitemap for the search console.
 
-What the Meteora rebuild will move, as far as this code shows:
+A venue's words, the clocks and the legal pages:
 
-- The words that name a venue (#18): `SITE_DESCRIPTION` and the site card's lede name none ("any other listed asset"); `apps/web/public/llms.txt`, a static file that cannot read the API, says the site is built on Meteora, with the Dynamic Bonding Curve, DAMM v2 and the one locked position, and is edited by hand when the venue changes. Every other word of a venue is in [The site on Meteora](site-on-meteora.md).
-- `apps/web/public/llms.txt` names `https://github.com/imDev2023/stoker-meteora`, this repository, as the public source.
+- A sentence that names a venue: change it in `VENUES`; a new sentence is a new field there, never a branch in a component.
+- A second venue: one more name in `LAUNCH_VENUES` in `packages/contract/src/venues.ts`, one more entry of `VENUES` (the type refuses a missing one), and its own `programs` behind the venue seam.
+- A job's period: change its Cron Trigger; the words follow.
+  A cron of a new shape must first be taught to `cronEverySeconds`, which otherwise fails `GET /v1/platform`.
+- The legal pages' text: change it, then move `LEGAL_UPDATED`; the three pages are drafts the owner approves before the site opens.
+- `apps/web/public/llms.txt` names `https://github.com/imDev2023/stoker-meteora`, this repository, as the public source, and is edited by hand when a fact in it changes.
 - A change to the site card's lede re-shoots `share-site.png`; a change to `SITE_DESCRIPTION` is held by the regular expressions of `tests/ui/src/seo.spec.ts` only up to "Launch a coin on Solana".
 
 What cannot be changed:
 
-- `/icon.png` must stay at that address while a LaunchLab PlatformConfig names it as its `img` on chain (`docs/runbooks/mainnet.md`, section 2).
 - A card already fetched by a crawler stays as it was; a coin's card is cached for a day.
 - Renaming the cookie drops every visitor's stored choice: their browser still holds the old name, which nothing reads.
 - The UI baselines are `darwin` only, so a change here is proven on a Mac, never in CI or a cloud session.
 
 ## History
 
-- 2026-10-07, stoker#71: `/icon.png` served at the address the PlatformConfig names.
+- 2026-10-07, stoker#71: `/icon.png`.
 - 2026-10-08 and 2026-10-09, stoker#37: the owner's design-phase verdicts (the landing and the terminal, the slogan, the mark).
 - 2026-10-10, stoker#90: Graphite's colours, the heating-ring mark, `icon.svg`, `theme.ts` and `ThemeOverride`.
 - 2026-10-10, stoker#93: the redesign, Teal as the direction with Cobalt and Violet as alternates, `contrast.mjs`, the mark's tile from `--tile`.
@@ -360,4 +415,5 @@ What cannot be changed:
 - 2026-12-08, stoker#329: the sitemap and the breadcrumbs name `/assets/all` in place of `/assets`.
 - 2026-12-10, #25: this record written, describing the code as copied from stoker at 2a3ec870; nothing changed.
 - 2026-12-10, #33: `tokens.mjs` reads the stylesheet as the cascade resolves it, so `contrast.mjs` checks the same 39 lines in dark as in light and fails on a pair it cannot resolve (no colour moved); `card.mjs` holds `CARD` to Teal's dark block, and `ink2`, `ink3` and `line` take the block's values (the four card baselines re-shot); the sitemap lists `/api` once, and `/swap`, `/fees`, `/terms`, `/privacy` and `/risk` use `pageMeta`.
-- 2026-12-17, #18: the site's description, the site card's lede and `llms.txt` stop naming Raydium; the legal pages take one date from `LEGAL_UPDATED`; a venue's words moved to one module ([The site on Meteora](site-on-meteora.md)).
+- 2026-12-17, #18: a venue's words in one module, `venuePrograms` and `schedule` on `GET /v1/platform`, the legal pages without rates and with one date from `LEGAL_UPDATED`.
+- 2026-12-18, #19: one venue's words; the record of the site on Meteora became part of this one.

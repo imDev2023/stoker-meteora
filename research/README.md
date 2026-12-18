@@ -1,6 +1,7 @@
 # StonkFun research and build assessment
 
-Snapshot taken 2026-09-26.
+Snapshot taken 2026-09-26, for the original Stoker, whose Solana side ran on Raydium LaunchLab.
+This repository's runs on Meteora (ADR 0031); the files that named Raydium's programs (the on-chain report with its raw accounts, transactions and IDLs, and the LaunchLab scans) left it on 2026-12-18 (#19), and are in `imDev2023/stoker` under the same paths and in this repository's history.
 Sources: stonkfun.xyz (every public page, its public API and its internal page feeds), on-chain data via Helius, DexScreener, GeckoTerminal, Jupiter charts, X @LaunchOnSF and Telegram @StonkFunXyz.
 
 ## Verdict
@@ -25,9 +26,9 @@ Only 26 graduated tokens are above $1M market cap and 252 above $100K; the long 
 
 | Piece | Program / account |
 |---|---|
-| Bonding curve (current path; first pool on-chain 2026-08-28, public release 2026-09-05) | Raydium LaunchLab `LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj` |
-| Post-graduation AMM | Raydium CPMM `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` |
-| LP lock and Fee Key NFTs | Raydium Liquidity Locking `LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE` |
+| Bonding curve (current path; first pool on-chain 2026-08-28, public release 2026-09-05) | Raydium LaunchLab |
+| Post-graduation AMM | Raydium CPMM |
+| LP lock and Fee Key NFTs | Raydium Liquidity Locking |
 | Earlier launch paths | Raydium CLMM `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`, pump.fun and PumpSwap |
 | StonkFun platform configs | standard `4E876qZTE9FJMrBzgVtBrSrzz2TLivB5Y5QXPjB4gZL7`, reward `6BwHHDg3u1854jC8PDLXvR4spTcLNaoBxLJNGC4nTESt` |
 | Fee wallet (also Fee Key holder and CPMM creator) | `5CEbueQnq1Ym2uSSx2xXds3jQAqT1BDnkA59RZobSPAG` |

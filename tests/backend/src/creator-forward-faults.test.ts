@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import postgres from "postgres";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction, type Keypair } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, calculateEpochFee, getAssociatedTokenAddressSync, getMint, getTransferFeeConfig } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { WSOL_MINT } from "@launchpad/chain";
 import { CreatorEarnings, CreatorForwardList, JobRun, LedgerPage, OperatorAlertList } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
@@ -23,7 +23,7 @@ import { startApiBehind, startSolanaRpcStandIn, type SolanaRpcStandIn } from "./
 
 const WSOL = WSOL_MINT.toBase58();
 const USDC = LOCAL_QUOTES.USDC;
-const TAXQ = LOCAL_QUOTES.TAXQ;
+const NVDAX = LOCAL_QUOTES.NVDAx;
 /** An account with no data holds this or nothing: a SOL payment that would leave less in an empty wallet cannot land. */
 const RENT_MINIMUM = 890_880n;
 
@@ -271,23 +271,20 @@ describe("a forward the Creator's own account cannot take (#76)", () => {
   });
 
   mine("waits while the Creator's account of a Token-2022 Quote Asset takes no transfer without a memo, and is paid once it takes one again", async () => {
-    const creator = await creatorOf(TAXQ, 60_000_000n);
-    const account = await mintLocalQuote(connection(), TAXQ, creator.wallet.publicKey, 5_000_000n);
+    const creator = await creatorOf(NVDAX, 60_000_000n);
+    const account = await mintLocalQuote(connection(), NVDAX, creator.wallet.publicKey, 5_000_000n);
     const before = await tokenBalance(account);
     await collect();
-    const share = await owed(creator, TAXQ);
+    const share = await owed(creator, NVDAX);
     await askForMemo(account, creator.wallet);
 
-    await waits(await forwarded(), creator, TAXQ, share, "the Creator's account takes no transfer without a memo");
+    await waits(await forwarded(), creator, NVDAX, share, "the Creator's account takes no transfer without a memo");
     expect(await written(creator)).toEqual([]);
     expect(await tokenBalance(account)).toBe(before);
 
     await stopAskingForMemo(account, creator.wallet);
-    await paidOnce(await forwarded(), creator, TAXQ, share);
-    // The Creator receives it less the issuer's own fee, as on any transfer of the asset; the Ledger holds what was sent.
-    const mint = await getMint(connection(), TAXQ, "confirmed", TOKEN_2022_PROGRAM_ID);
-    const withheld = calculateEpochFee(getTransferFeeConfig(mint)!, BigInt((await connection().getEpochInfo("confirmed")).epoch), share);
-    expect(await tokenBalance(getAssociatedTokenAddressSync(TAXQ, creator.wallet.publicKey, false, TOKEN_2022_PROGRAM_ID))).toBe(before + share - withheld);
+    await paidOnce(await forwarded(), creator, NVDAX, share);
+    expect(await tokenBalance(getAssociatedTokenAddressSync(NVDAX, creator.wallet.publicKey, false, TOKEN_2022_PROGRAM_ID))).toBe(before + share);
   });
 
   mine("in SOL waits while the wallet is empty and the amount is under an account's rent minimum, and is paid once the wallet holds SOL", async () => {

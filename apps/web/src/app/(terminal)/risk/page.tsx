@@ -12,7 +12,7 @@ export const metadata: Metadata = pageMeta({ path: "/risk", title: "Risk disclos
 
 /**
  * The risk disclosure the footer's one bold sentence links to (#131; the facts are the site's own: the fee model of
- * ADR 0009, the curve rules, the Quote Asset labels and the confirmed excluded regions). DRAFT: the owner approves
+ * ADR 0009, the launch configs, the Quote Asset labels and the confirmed excluded regions). DRAFT: the owner approves
  * this text before the site opens.
  */
 export default async function RiskPage() {

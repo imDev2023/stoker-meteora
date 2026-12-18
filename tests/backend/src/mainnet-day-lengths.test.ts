@@ -29,8 +29,6 @@ async function onMainnet(extra: Record<string, string>, check: (url: string) => 
       TREASURY_WALLET: h.treasury,
       PUBLIC_API_URL: "https://api.example.com",
       WEB_ORIGIN: "https://example.com",
-      PLATFORM_CONFIG: h.platform.platformConfig,
-      PLATFORM_ADMIN: h.platform.admin,
       PLATFORM_LOOKUP_TABLE: h.platform.lookupTable,
       GRADUATION_TARGET_LAMPORTS: h.platform.graduationTargetLamports,
       HELIUS_WEBHOOK_SECRET: WEBHOOK_SECRET,

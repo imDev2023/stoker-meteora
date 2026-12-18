@@ -24,7 +24,7 @@ Anything else a record opens with goes under them.
 # <The feature's name, in CONTEXT.md's words>
 
 - In one line: <what it does, in one sentence of 200 characters at most>
-- Venue: <what its code runs on today: LaunchLab, CPMM, DBC, DAMM v2, or "Any:" and why it names none>
+- Venue: <what its code runs on today: DBC, DAMM v2, Uniswap v4, or "Any:" and why it names none>
 
 ## What it does
 
@@ -113,7 +113,7 @@ The index is built from the records themselves instead, so two branches that eac
   `pnpm features --markdown` prints the same as a table, for an issue or a pull request.
 - The name is the record's title.
 - The one line says what the feature does, for someone choosing which record to open; what it promises in full is under "What it does".
-- The venue is what the record's code runs on today; a Meteora slice changes it as it moves the feature.
+- The venue is what the record's code runs on today; the change that moves a feature changes it.
   A feature whose code names no venue says `Any:` and why.
 - `pnpm lint` fails on a record whose first five lines are not the template's, on one that kept a placeholder, and on a one line longer than 200 characters, as it fails on a missing section, a path that does not exist, a citation by line number or a cited name its file does not hold.
 - What the index holds is decided in `scripts/feature-records.mjs` alone (`indexRow`): a new fact is a new line there, in the template above, which the lint holds to the same shape, and in every record.

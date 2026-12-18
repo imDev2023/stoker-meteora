@@ -19,7 +19,6 @@ import {
 } from "@launchpad/chain/meteora";
 import { feeKeys, graduations, launches, quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
-import type { Config } from "../../env";
 import { transactionBytes } from "../../transactions";
 import type { CoinRef, LiquidityAdded, LiquidityPlan, RewardLiquidityAdded, RewardLiquidityKept, RewardLiquidityPlan, Skipped, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type GraduatedPoolAccount } from "./chain";
@@ -94,7 +93,7 @@ const reservesOf = (state: GraduatedPoolAccount) => ({ coinReserve: state.tokenA
  * a small slack, so a pool that moved a little since the plan does not fail it; the coins it leaves stay in the rule's
  * account, and the next addition reads them there and pairs them with what it buys. The Quote Asset comes from the
  * operations wallet's own account of it; SOL is wrapped for the transaction, as much as it may take, and what it leaves
- * is unwrapped at the end. The rule's account is the one LaunchLab's additions use, at the same address.
+ * is unwrapped at the end.
  */
 export async function planLiquidityAdd(ctx: VenueContext, operations: Keypair, pot: CoinRef, amount: bigint): Promise<LiquidityPlan | Skipped> {
   const { connection } = ctx;
@@ -146,15 +145,13 @@ export async function planLiquidityAdd(ctx: VenueContext, operations: Keypair, p
     market: keys.pool,
     budget: BigInt(addition.budget.toString()),
     instructions,
-    signers: [],
-    lookupTables: [],
     // The position is the coin's one, and what collects its fees is the NFT it belongs to: nothing new is made.
     liquidity: { lpAmount: BigInt(addition.liquidity.toString()), feeKey: position.nftMint, lockedLiquidity: position.position },
   };
 }
 
 /** What a landed addition to `pool` did, from the events DAMM v2 wrote for its buy or its sale, its deposit and its lock. */
-export function decodeLiquidityAdd(_cfg: Config, tx: RawTransaction, pool: PublicKey, mint: PublicKey): LiquidityAdded | null {
+export function decodeLiquidityAdd(tx: RawTransaction, pool: PublicKey, mint: PublicKey): LiquidityAdded | null {
   const did = decodeLockedAddition(tx, pool);
   if (!did) return null;
   if (!did.baseMint.equals(mint)) throw new Error(`transaction ${tx.transaction.signatures[0]} adds to pool ${pool.toBase58()}, whose coin is ${did.baseMint.toBase58()}, not ${mint.toBase58()}`);
@@ -166,7 +163,7 @@ export function decodeLiquidityAdd(_cfg: Config, tx: RawTransaction, pool: Publi
  * known since it first claimed from it or will find in the coin's Graduation (./position), so this writes a row only
  * when an addition is the first to name it, and never a second one.
  */
-export async function recordPosition({ db }: Pick<VenueContext, "db">, _operationsWallet: PublicKey, position: { feeKey: string; lockedLiquidity: string; pool: string }) {
+export async function recordPosition({ db }: Pick<VenueContext, "db">, position: { feeKey: string; lockedLiquidity: string; pool: string }) {
   await db
     .insert(feeKeys)
     .values({
@@ -238,7 +235,7 @@ export async function planRewardLiquidity(
   ];
   fits(ops, instructions);
   return {
-    instructions, signers: [], lookupTables: [], position: position.position.toBase58(),
+    instructions, position: position.position.toBase58(),
     plannedFrom: { coins: kept.coinAccount.amount.toString(), quote: kept.quoteAccount.amount.toString(), ...reservesOf(state) },
   };
 }
@@ -248,7 +245,7 @@ export async function planRewardLiquidity(
  * that collects its fees, what its sale and its deposit moved, and the pool's Quote Asset. Throws when the transaction
  * is no addition to the coin's pool, or locked anything but what it added.
  */
-export async function readRewardLiquidity({ db }: VenueContext, _ops: PublicKey, raw: RawTransaction, mint: PublicKey): Promise<RewardLiquidityAdded> {
+export async function readRewardLiquidity({ db }: VenueContext, raw: RawTransaction, mint: PublicKey): Promise<RewardLiquidityAdded> {
   const signature = raw.transaction.signatures[0]!;
   const [launch] = await db
     .select({ quoteMint: launches.quoteMint, quoteDecimals: quoteAssets.decimals })

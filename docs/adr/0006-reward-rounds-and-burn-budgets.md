@@ -7,6 +7,10 @@ On Meteora (ADR 0031) the Burn's buy is DBC's own exact-out swap on the coin's c
 The Flywheel's rule is unchanged, graduated coins alone, so only the Burn ever buys on a curve.
 Since the same issue every buy and every liquidity addition of the two budgets is written to `job_transactions` before it is sent and settled by the next run (issue #31), as the other jobs' transactions are.
 The record is `docs/features/burn-and-flywheel.md`.
+Note (2026-12-18, issue #19 of `imDev2023/stoker-meteora`): Meteora is the only venue (ADR 0031), and the decisions below stand on it.
+A coin's tax is final from its launch, with no authority to give up: the `reward-tax-lock` job only reads the mint and records it.
+Every liquidity addition joins the coin's one locked position, so where the text says an addition opens a position, locks LP tokens or mints a Fee Key, read that it adds to that position and locks what it added; the position's fees are the coin's `pool_fee` revenue, which its Creator shares, and there is no `fee_key` revenue.
+Where the text names a curve rule or the PlatformConfig, read the launch config.
 
 A Reward Launch's coin is a Token-2022 mint whose transfer fee is the Reward Tax.
 LaunchLab's own authority holds the fee-config authority until Graduation, and the migration hands it to the PlatformConfig's fee-extension authority, our operations wallet, which gives it up for good in the next minute (the `reward-tax-lock` job), so nobody can ever change a coin's tax.

@@ -1,14 +1,12 @@
 // The operator view, alerts and fee-change announcements (#22): an internal view of every Launch, round, burn and job
-// run; alerts when a job fails, a round stalls or a Launch is stuck; and a Platform Fee or Creator Fee change that can
-// only be prepared once its announcement's lead time has passed, for the cold admin key to sign.
+// run; alerts when a job fails, a round stalls or a Launch is stuck; and the announcement of a fee change, which is public
+// a lead time ahead and says where the change stands against the fees new coins launch with. The release that carries an
+// announced change out is `meteora-config-change.test.ts`.
 import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
-import { Transaction } from "@solana/web3.js";
-import { launchlabCoder } from "@launchpad/chain";
-import { localnetKeys } from "@launchpad/localnet";
 import { freePort, startApi } from "@launchpad/stack";
-import { FeeAnnouncementList, JobRun, OperatorAlertList, OperatorOverview, PlatformInfo } from "@launchpad/contract";
-import { connection, env, fundedWallet, launchedCoin, trade, SOL } from "./client";
+import { FeeAnnouncement, FeeAnnouncementList, JobRun, OperatorAlertList, OperatorOverview, PlatformInfo } from "@launchpad/contract";
+import { env, fundedWallet, launchedCoin, trade, SOL } from "./client";
 
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" });
@@ -152,64 +150,43 @@ describe("the Operations Wallet's least balance (issue #16's `keeper_low`; its s
 });
 
 describe("fee-change announcements", () => {
-  it("can't be prepared before the announced time, and after it builds the admin's transaction which changes the fees", async () => {
-    const original = PlatformInfo.parse(await (await api("/v1/platform")).json());
-    const soon = new Date(Date.now() + 1_000).toISOString();
-    const tooSoon = await api("/v1/operator/fees/announce", {
-      method: "POST", headers: operator(), body: JSON.stringify({ platformFeeBps: 60, creatorFeeBps: 40, effectiveAt: soon, note: "too soon" }),
-    });
+  it("are public from the moment they are made, refused inside the lead time, change no fee by themselves, and say whether new coins launch with the figures yet", async () => {
+    const feeModel = async () => PlatformInfo.parse(await (await api("/v1/platform")).json()).feeModel;
+    const before = await feeModel();
+    const announce = (body: object, headers: Record<string, string> = operator()) => api("/v1/operator/fees/announce", { method: "POST", headers, body: JSON.stringify(body) });
+    const listed = async () => FeeAnnouncementList.parse(await (await api("/v1/announcements")).json()).announcements;
+    const stateOf = async (id: string) => (await listed()).find((a) => a.id === id)!.state;
+    const afterLead = () => new Date(Date.now() + env().feeChangeLeadSeconds * 1000 + 1_500).toISOString();
+    // Lower than what new coins launch with, on the curve and in the pool, so no coin has these figures.
+    const lower = { curveBps: before.curve.traderBps - 25, poolBps: before.pool.traderBps - 25 };
+
+    expect((await announce({ ...lower, effectiveAt: afterLead() }, { "content-type": "application/json" })).status).toBe(401);
+    expect((await announce({ ...lower, curveBps: 10_001, effectiveAt: afterLead() })).status).toBe(400);
+    const tooSoon = await announce({ ...lower, effectiveAt: new Date(Date.now() + 1_000).toISOString(), note: "too soon" });
     expect(tooSoon.status).toBe(422);
+    expect(((await tooSoon.json()) as { error: string }).error).toContain(`no sooner than ${env().feeChangeLeadSeconds} seconds`);
+    expect((await listed()).map((a) => a.note)).not.toContain("too soon");
 
-    const effectiveAt = new Date(Date.now() + env().feeChangeLeadSeconds * 1000 + 1_500).toISOString();
-    const announced = await api("/v1/operator/fees/announce", {
-      method: "POST", headers: operator(), body: JSON.stringify({ platformFeeBps: 60, creatorFeeBps: 40, effectiveAt, note: "rebalance" }),
-    });
+    const effectiveAt = afterLead();
+    const announced = await announce({ ...lower, effectiveAt, note: "rebalance" });
     expect(announced.status).toBe(201);
-    const { id } = (await announced.json()) as { id: string };
+    const change = FeeAnnouncement.parse(await announced.json());
+    expect(change).toMatchObject({ ...lower, effectiveAt, note: "rebalance", state: "announced" });
     // Public, so everyone sees it coming.
-    const list = FeeAnnouncementList.parse(await (await api("/v1/announcements")).json());
-    expect(list.announcements.find((a) => a.id === id)).toMatchObject({ platformFeeBps: 60, creatorFeeBps: 40, effectiveAt, appliedSignature: null });
+    expect((await listed()).find((a) => a.id === change.id)).toEqual(change);
 
-    const early = await api("/v1/operator/fees/prepare", { method: "POST", headers: operator(), body: JSON.stringify({ id }) });
-    expect(early.status).toBe(422);
-    await new Promise((r) => setTimeout(r, env().feeChangeLeadSeconds * 1000 + 2_000));
-    const ready = await api("/v1/operator/fees/prepare", { method: "POST", headers: operator(), body: JSON.stringify({ id }) });
-    expect(ready.status).toBe(200);
-    const { transaction, admin, lastValidBlockHeight } = (await ready.json()) as { transaction: string; admin: string; lastValidBlockHeight: number };
-    expect(admin).toBe(env().platform.admin);
+    // Its time comes, and it is due: a fee is a launch config's own, so nothing changes until a release makes new configs.
+    await expect.poll(() => stateOf(change.id), { timeout: 15_000 }).toBe("due");
+    expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(effectiveAt));
+    expect(await feeModel()).toEqual(before);
 
-    // The cold admin key signs it (here the local chain's admin) and the PlatformConfig changes on-chain.
-    const tx = Transaction.from(Buffer.from(transaction, "base64"));
-    const { admin: adminKey } = localnetKeys();
-    tx.sign(adminKey);
-    const signature = await connection().sendRawTransaction(tx.serialize());
-    await connection().confirmTransaction({ signature, blockhash: tx.recentBlockhash!, lastValidBlockHeight }, "confirmed");
-    const account = await connection().getAccountInfo(new (await import("@solana/web3.js")).PublicKey(env().platform.platformConfig));
-    const config = launchlabCoder.accounts.decode("PlatformConfig", account!.data) as { fee_rate: { toString(): string }; creator_fee_rate: { toString(): string } };
-    expect([config.fee_rate.toString(), config.creator_fee_rate.toString()]).toEqual(["6000", "4000"]);
-    // Once the Indexer sees the change land, the platform facts follow it and the announcement records it.
-    expect((await api(`/v1/transactions/${signature}`, { method: "POST" })).status).toBe(200);
-    const platform = PlatformInfo.parse(await (await api("/v1/platform")).json());
-    expect([platform.platformFeeBps, platform.creatorFeeBps]).toEqual([60, 40]);
-    const applied = FeeAnnouncementList.parse(await (await api("/v1/announcements")).json()).announcements.find((a) => a.id === id)!;
-    expect(applied.appliedSignature).toBe(signature);
-
-    // Back to the rates the platform started with, for the other tests, the same way.
-    const back = await api("/v1/operator/fees/announce", {
-      method: "POST", headers: operator(),
-      body: JSON.stringify({ platformFeeBps: original.platformFeeBps, creatorFeeBps: original.creatorFeeBps, effectiveAt: new Date(Date.now() + env().feeChangeLeadSeconds * 1000 + 1_500).toISOString() }),
-    });
-    const { id: backId } = (await back.json()) as { id: string };
-    await new Promise((r) => setTimeout(r, env().feeChangeLeadSeconds * 1000 + 2_000));
-    const restore = (await (await api("/v1/operator/fees/prepare", { method: "POST", headers: operator(), body: JSON.stringify({ id: backId }) })).json()) as {
-      transaction: string; lastValidBlockHeight: number;
-    };
-    const rtx = Transaction.from(Buffer.from(restore.transaction, "base64"));
-    rtx.sign(adminKey);
-    const rsig = await connection().sendRawTransaction(rtx.serialize());
-    await connection().confirmTransaction({ signature: rsig, blockhash: rtx.recentBlockhash!, lastValidBlockHeight: restore.lastValidBlockHeight }, "confirmed");
-    expect((await api(`/v1/transactions/${rsig}`, { method: "POST" })).status).toBe(200);
-    const restored = PlatformInfo.parse(await (await api("/v1/platform")).json());
-    expect([restored.platformFeeBps, restored.creatorFeeBps]).toEqual([original.platformFeeBps, original.creatorFeeBps]);
-  }, 120_000);
+    // A later announcement of the figures new coins do launch with is in force once its time has come, and takes the first one's place.
+    const back = await announce({ curveBps: before.curve.traderBps, poolBps: before.pool.traderBps, effectiveAt: afterLead() });
+    expect(back.status).toBe(201);
+    const { id: backId } = FeeAnnouncement.parse(await back.json());
+    expect(await stateOf(change.id)).toBe("due");
+    await expect.poll(() => stateOf(backId), { timeout: 15_000 }).toBe("in_force");
+    expect(await stateOf(change.id)).toBe("replaced");
+    expect(await feeModel()).toEqual(before);
+  }, 60_000);
 });

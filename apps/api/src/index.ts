@@ -64,7 +64,8 @@ import { ladderRoutes, operatorLadderRoutes } from "./routes/ladder";
 import { rebateRoutes } from "./routes/rebates";
 import { burnRoutes, operatorBurnRoutes } from "./routes/burns";
 import { feeModel } from "./fees/model";
-import { announcementRoutes, operatorFeeRoutes, operatorViewRoutes, platformFees } from "./routes/operator";
+import { announcementRoutes, operatorFeeRoutes } from "./fees/announcements";
+import { operatorViewRoutes } from "./routes/operator";
 import { runBurns } from "./burn/engine";
 import { runRewardRounds } from "./rewards/engine";
 import { runRebates } from "./rebates/engine";
@@ -112,40 +113,31 @@ app.get("/health", (c) => {
 
 app.get("/v1/platform", async (c) => {
   const cfg = c.get("cfg");
-  // The fees as the chain has them, so a fee change (#22) shows everywhere at once.
-  const fees = await platformFees(c.get("db"), cfg, c.env);
-  const [budgetTable, ladder] = await Promise.all([publishedBudgetTable(c.get("db")), publishedLadder(c.get("db"))]);
-  // The programs of the venue new coins launch on, beside its fees.
-  const programs = newLaunchVenue(cfg).programs(cfg);
+  const db = c.get("db");
+  // The fees as the chain has them, the one statement of them every page draws on. Read before the rest, not beside it:
+  // each query in flight is a connection of its own, and this is the endpoint every page asks at once.
+  const fees = await feeModel(db, cfg, () => operationsKey(c.env));
+  const [budgetTable, ladder] = await Promise.all([publishedBudgetTable(db), publishedLadder(db)]);
+  const { programs } = newLaunchVenue;
   const info: PlatformInfo = {
     cluster: cfg.cluster,
     // The browser's RPC, never the Worker's own (which carries its provider key on mainnet).
     rpcUrl: cfg.publicRpcUrl,
-    launchlabProgram: cfg.launchlab.toBase58(),
-    platformConfig: cfg.platformConfig.toBase58(),
     venuePrograms: { curve: programs.curve.toBase58(), pool: programs.pool.toBase58() },
     graduationTargetLamports: cfg.graduationTargetLamports.toString(),
     graduationFeeLamports: cfg.graduationFeeLamports.toString(),
-    // The Creator Locks a new launch may ask for, where the venue new launches use offers steps (Meteora, ADR 0031).
-    creatorLockSteps: newLaunchVenue(cfg).creatorLockSteps(cfg),
-    platformFeeBps: fees.platformFeeBps,
-    poolCreatorFeeBps: fees.poolCreatorFeeBps,
-    poolCreatorFeeShareBps: fees.poolCreatorFeeShareBps,
-    raydiumFee: { curveBps: fees.raydiumCurveFeeBps, poolBps: fees.raydiumPoolFeeBps, poolLpShareBps: fees.raydiumPoolLpShareBps },
-    creatorFeeBps: fees.creatorFeeBps,
+    creatorLockSteps: newLaunchVenue.creatorLockSteps(cfg),
     creatorForward: {
-      // The first tier's half of what the platform collects on either venue (ADR 0009): of the Platform Fee on the
-      // curve, of the pool creator fee after Graduation less the share Raydium keeps of it, all as the chain has them.
-      // After Graduation the share of the pool creator fee climbs by the ladder (ADR 0020).
+      // The first tier's half of what the platform collects (ADR 0009), on the curve and in the pool, as the chain has it.
+      // After Graduation the share climbs by the ladder (ADR 0020).
       shareBps: CREATOR_SHARE_BPS,
-      curveBps: (fees.platformFeeBps * CREATOR_SHARE_BPS) / 10_000,
-      poolBps: (fees.poolCreatorFeeBps * (10_000 - fees.poolCreatorFeeShareBps) * CREATOR_SHARE_BPS) / 100_000_000,
+      curveBps: (fees.curve.platformBps * CREATOR_SHARE_BPS) / 10_000,
+      poolBps: (fees.pool.platformBps * CREATOR_SHARE_BPS) / 10_000,
       minLamports: cfg.creatorForwardMinLamports.toString(),
       ladder,
     },
     budgetTable,
-    referralShareBps: fees.referralBps,
-    feeModel: feeModel(cfg.launchVenue, fees),
+    feeModel: fees,
     schedule: {
       feeChangeLeadSeconds: cfg.feeChangeLeadSeconds,
       feeCollectorSeconds: cronEverySeconds(CRONS.feeCollector),
@@ -186,9 +178,8 @@ app.post("/v1/launches/prepare", async (c) => {
   const copy = firstCopy(await checkCopies(c.get("db"), cfg, { name: f.name, symbol: f.symbol, imageHash: hash, creator: f.creator }));
   if (copy) return c.json({ error: copy.reason, copy }, 409);
   const connection = new Connection(cfg.rpcUrl, "confirmed");
-  // The venue new launches use (`LAUNCH_VENUE`), asked once: the draft keeps it, with the venue's config the launch
-  // will be made on, and everything below is prepared on it.
-  const venue = newLaunchVenue(cfg);
+  // The draft keeps the venue, with the launch config the launch will be made on, and everything below is prepared on it.
+  const venue = newLaunchVenue;
   const quote = await launchQuoteAsset(c.get("db"), cfg, venue, quoteMarket(c.env), f.quoteMint);
   const firstBuy = f.firstBuy ? new BN(f.firstBuy) : null;
   const airdrop = f.airdrop ?? [];
@@ -331,8 +322,8 @@ app.route("/v1", rewardRoutes);
 app.route("/v1", burnRoutes);
 app.route("/v1", budgetRoutes);
 app.route("/v1", ladderRoutes);
-app.route("/v1", rebateRoutes);
 app.route("/v1", announcementRoutes);
+app.route("/v1", rebateRoutes);
 app.route("/v1", keyRoutes);
 app.route("/v1", regionRoutes);
 app.route("/v1", statsRoutes);
@@ -372,7 +363,7 @@ async function manualJob(c: Context<AppEnv>, job: JobName, work: () => Promise<u
   return c.json(settled.run, "failure" in settled ? 500 : 200);
 }
 
-/** The Quote Registry refresh (ADR 0005): a deploy runs it until every GlobalConfig has a curve rule. */
+/** The Quote Registry refresh: a deploy runs it once, since no coin can launch against an empty registry. */
 app.post("/v1/operator/jobs/quote-registry", (c) => {
   const cfg = c.get("cfg");
   return manualJob(c, "quote-registry", () => refreshQuoteRegistry({ db: c.get("db"), cfg, market: quoteMarket(c.env), operations: operationsKey(c.env) }));
@@ -562,7 +553,7 @@ export default {
     const failures: Error[] = [];
     const job = (p: Promise<unknown>) => p.catch((e: Error) => void failures.push(e));
     try {
-      // The Quote Registry refresh and our curve rules (ADR 0005).
+      // The Quote Registry refresh: prices, and the Graduation Targets new launches carry (ADR 0031).
       // Every job takes its lease: a slow run overlapping the next Cron Trigger, or a manual run, must never act twice.
       if (run(CRONS.quoteRegistry)) {
         await job(runJob(db, "quote-registry", () => refreshQuoteRegistry({ db, cfg: config(env), market: quoteMarket(env), operations: operationsKey(env) }), { exclusive: true }));
@@ -570,10 +561,10 @@ export default {
         if (env.EVM_DEPLOYMENTS) await job(runJob(db, "evm-quotes", () => runEvmQuotes(env, db, quoteMarket(env)), { exclusive: true }));
         await job(pruneUsage(db));
       }
-      // Launches that sold out but that Raydium has not migrated, and graduated Reward Launches whose tax is not locked yet.
+      // Launches that sold out and wait for their Graduation, and taxed coins whose tax is not recorded as final yet.
       if (run(CRONS.graduationWatch)) {
         await job(runJob(db, "graduation-watch", () => watchGraduations(db, config(env), operationsKey(env)), { exclusive: true }));
-        await job(runJob(db, "reward-tax-lock", () => lockRewardTaxes(db, config(env), operationsKey(env)), { exclusive: true }));
+        await job(runJob(db, "reward-tax-lock", () => lockRewardTaxes(db, config(env)), { exclusive: true }));
         // Permanent metadata for any launch the fast path after indexing did not upload (#44).
         await job(runJob(db, "metadata-upload", () => uploadMetadata(uploadDeps(env, db)), { exclusive: true }));
         // The EVM chains' Indexer (#252), after Solana's jobs and within a budget of ranges and seconds a run; a deployment

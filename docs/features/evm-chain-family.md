@@ -1,7 +1,7 @@
 # The EVM chain family
 
 - In one line: A map record: one page for the whole of Stoker on EVM chains, pointing at the long forms.
-- Venue: Uniswap v4 on EVM chains; not touched by the Meteora rebuild
+- Venue: Uniswap v4 on EVM chains
 
 The long forms are `contracts/README.md` (the contracts, rule by rule), `contracts/GATE.md` (what stands in an audit's place), `docs/runbooks/evm-mainnet.md` (the owner's deployment runbook), `docs/adr/` (ADR 0024 to 0030) and `docs/evm/research`.
 
@@ -295,10 +295,10 @@ Their helpers are `tests/ui/src/evm.ts` and `tests/ui/src/evmWallet.ts`, and the
 
 ## How to change it
 
-A change here needs a slice that says so: the Meteora rebuild does not touch `contracts/`, `packages/evm` or the EVM tests.
+A change here needs a slice that says so (`CLAUDE.md`): this project's Solana work does not touch `contracts/`, `packages/evm` or the EVM tests.
 The owner sets `ROBINHOOD_RPC_URL` as a CI secret only if the EVM side is ever changed here (`CLAUDE.md`), and without it the fork tests and the EVM halves of the backend suite must be run locally with an archive endpoint.
 Read `docs/agents/traps/backend-tests.md`, `docs/agents/traps/api-jobs.md` and `docs/agents/traps/deploy-ops.md` first.
-Nothing in this feature is LaunchLab code; what the Meteora rebuild will move is not visible from here, except that the shared tables, the `chain` filter and Solana's jobs run beside it (`tests/backend/src/evm-robustness.test.ts` proves Solana's jobs whole with EVM coins on the board).
+Nothing in this feature is Meteora's: it shares the tables, the `chain` filter and the Worker with Solana's jobs, which run beside it (`tests/backend/src/evm-robustness.test.ts` proves Solana's jobs whole with EVM coins on the board).
 
 ### A figure of a deployment
 

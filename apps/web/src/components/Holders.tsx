@@ -8,11 +8,11 @@ import styles from "./Holders.module.css";
 const SHOWN = 10;
 
 // The venue's own accounts, named for what they hold: the curve's vault, the graduated pool's, and what holds a Creator
-// Lock's coins (ADR 0023; after Graduation LaunchLab's vault, or on Meteora the Locker's escrow, ADR 0031), which the
+// Lock's coins (ADR 0023; after Graduation the Locker's escrow, ADR 0031), which the
 // API names `lock`.
 const labels = (pool: string): Partial<Record<HolderKind, string>> => ({ curve: "Curve", pool: pool[0]!.toUpperCase() + pool.slice(1), lock: "Creator Lock" });
 
-/** Holders named next to their address: the Creator, and the platform's own wallets, which a Fee Key pays in the coin. */
+/** Holders named next to their address: the Creator, and the platform's own wallets, which a coin's tax or a sweep can bring some of it. */
 const BADGES: Partial<Record<HolderKind, string>> = { creator: "Creator", treasury: "Platform treasury", operations: "Platform operations" };
 
 /** What a holding is worth at the market cap: the share of the supply times what the whole supply is worth. */

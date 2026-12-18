@@ -16,7 +16,7 @@ export function isSol(quote: Pick<QuoteRef, "mint">) {
 }
 
 /**
- * Every new Launch's coin has 6 decimals and a supply of 1 trillion: the launch shape our curve rules pin on-chain
+ * Every new Launch's coin has 6 decimals and a supply of 1 trillion: the launch shape our launch configs pin on-chain
  * (`LAUNCH_SHAPE`, ADR 0005, #166). It is the launch form's figure alone: a coin launched on an earlier shape keeps its
  * own supply, so anything about a launched coin reads the API's figures (its market cap, its holders' supply).
  */

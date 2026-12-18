@@ -8,7 +8,8 @@ The decision below is unchanged.
 It amends #231's "The rates mirror Solana's", its "a referrer's to the referrer" and its "Graduation ... takes the Graduation Fee".
 Solana's fee model (ADR 0009), its Creator Ladder (ADR 0020), its referral share (#21) and its Graduation Fee (ADR 0015) stand untouched.
 
-On Solana a trader pays 1.00% before Graduation and 1.25% after, because the coin moves to a Raydium pool with a fee of its own.
+When this was decided, a trader on Solana paid 1.00% before Graduation and 1.25% after, because the coin moved to a Raydium pool with a fee of its own.
+Since 2026-12-18 (stoker-meteora #19, ADR 0031) they pay 1.25% on both sides of it; nothing here changes with that.
 On EVM the coin stays in one pool for life (ADR 0024), and the hook's fee is the only fee we set.
 Three findings shaped the rest.
 

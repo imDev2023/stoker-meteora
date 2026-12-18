@@ -7,13 +7,13 @@ import { Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@sol
 import {
   TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
-import { loadCurve } from "@launchpad/chain";
+import { curveCoinReserve, decodeCurve, decodeCurveConfig } from "@launchpad/chain/meteora";
 import {
   CoinRewards, LedgerPage, PreparedLaunch, REWARD_SALE_MAX_RESERVE_BPS, Revenue, RewardRoundDetail, RewardRulesPage, WalletRewards, type RewardPayoutAsset, type RewardTaxBps,
 } from "@launchpad/contract";
 import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { REWARD_ROUNDS_CRON } from "@launchpad/stack";
-import { connection, deliverWebhook, env, fundedWallet, prepare, quote, signAndSend, solOf, tokenBalance, trade, trades } from "./client";
+import { connection, deliverWebhook, env, fundedWallet, prepare, signAndSend, solOf, tokenBalance, trade, trades } from "./client";
 
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}` });
@@ -45,10 +45,12 @@ async function rewardCoin(bps: RewardTaxBps = 500, payout: RewardPayoutAsset = "
   return { creator, mint: prepared.mint, pool: new PublicKey(prepared.pool), bps };
 }
 
-/** The most one Reward Sale may sell right now: the published share of the curve's constant-product coin reserve. */
+/** The most one Reward Sale may sell on a curve right now: the published share of the coin side of its constant product. */
 async function saleCap(pool: PublicKey) {
-  const curve = (await loadCurve(connection(), pool))!;
-  return (BigInt(curve.reserves.virtualBase.toString()) - BigInt(curve.reserves.realBase.toString())) * BigInt(REWARD_SALE_MAX_RESERVE_BPS) / 10_000n;
+  const { poolState } = decodeCurve((await connection().getAccountInfo(pool, "confirmed"))!.data);
+  const config = decodeCurveConfig((await connection().getAccountInfo(poolState.config, "confirmed"))!.data);
+  const reserve = curveCoinReserve({ liquidity: BigInt(config.curve[0]!.liquidity.toString()) }, poolState.sqrtPrice);
+  return (BigInt(reserve.toString()) * BigInt(REWARD_SALE_MAX_RESERVE_BPS)) / 10_000n;
 }
 
 /** Hands coins of a Reward Launch to a wallet that has no SOL at all, the sender paying for its coin account. */
@@ -303,24 +305,20 @@ describe("Reward Rounds", () => {
     expect((await usdcOf(holder.publicKey)) - before).toBe(BigInt(round!.paid));
   });
 
-  it("sells in the coin's Raydium pool once it has graduated, and nothing while Raydium is moving it", async () => {
+  it("sells in the coin's pool once it has graduated, and nothing while it is moving there", async () => {
     await runRounds();
     const { mint, pool } = await rewardCoin(300, "quote");
     const trader = await fundedWallet(10);
     const buyout = await trade(trader, mint, "buy", 2_000_000_000n);
     expect(buyout.quote.completesCurve).toBe(true);
     await deliverWebhook([buyout.signature]);
-    // Sold out but not migrated: the tax is harvested, and the slice waits.
+    // Sold out and not graduated yet: the tax is harvested, and the slice waits.
     const waiting = await runRounds();
     expect(waiting.summary.sold.filter((s) => s.mint === mint)).toEqual([]);
-    expect(waiting.summary.unsold.find((u) => u.mint === mint)?.reason).toMatch(/Raydium is moving the coin/);
+    expect(waiting.summary.unsold.find((u) => u.mint === mint)?.reason).toBe("the curve sold out and the coin is moving to its pool");
 
     const migration = await migrateCurve(connection(), pool);
     await deliverWebhook([migration.signature]);
-    for (let i = 0; i < 40; i++) {
-      if ((await quote(mint, { side: "buy", amount: "10000000" })).ok) break;
-      await new Promise((r) => setTimeout(r, 250));
-    }
     const run = await runRounds();
     const [sale] = run.summary.sold.filter((s) => s.mint === mint);
     expect(sale).toMatchObject({ venue: "pool", outcome: "landed" });
@@ -337,4 +335,3 @@ describe("Reward Rounds", () => {
     expect(res.ok).toBe(true);
   });
 });
-

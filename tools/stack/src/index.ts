@@ -1,5 +1,5 @@
-// The whole system as a black box for tests: a throwaway Postgres, a fresh local chain with the real Raydium programs
-// from the fixtures and Meteora's fetched from devnet (tools/localnet/src/meteora.ts: a cold cache needs devnet once),
+// The whole system as a black box for tests: a throwaway Postgres, a fresh local chain with Meteora's real
+// programs fetched from devnet (tools/localnet/src/meteora.ts: a cold cache needs devnet once),
 // the API Worker under `wrangler dev`, and optionally the web app under `next dev`.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -16,7 +16,7 @@ import { runMigrations } from "@launchpad/db/migrate";
 import {
   bootstrapPlatform, LOCAL_QUOTE_LOGOS, LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTE_TOKEN_LIST, localnetKeys, retryPortTaken, startLocalnet, unluckyQuoteMint, type LocalnetState,
 } from "@launchpad/localnet";
-import { createMeteoraSolRoutes, createSolRoutes, type SolRoutes } from "@launchpad/localnet/routes";
+import { createSolRoutes, type SolRoutes } from "@launchpad/localnet/routes";
 import { startTurboStandIn, type TurboStandIn } from "./turbo";
 import { startXStandIn } from "./x";
 import { ROBINHOOD_CHAIN } from "@launchpad/evm";
@@ -61,7 +61,7 @@ export type StackEnv = {
   x: { url: string; apiKey: string };
   /** What one top-up sends Turbo, in lamports, as the API has it. */
   arweaveTopUpLamports: string;
-  /** How long a sold-out curve waits for migration before the API alerts. */
+  /** How long a sold-out curve waits for its Graduation before the API alerts. */
   graduationAlertAfterSeconds: number;
   /** How long after a Graduation the graduation watch keeps backfilling the new pool's trades. */
   poolBackfillSeconds: number;
@@ -75,9 +75,9 @@ export type StackEnv = {
   creatorForwardMinLamports: string;
   /** The Graduation Fee (ADR 0015), in lamports, withheld from a Creator's share once their coin graduates. */
   graduationFeeLamports: string;
-  /** What a referred trade pays its referrer, in basis points, as the API has it. */
+  /** What a referred trade on an EVM chain pays its referrer, in basis points, as the API has it. */
   referralShareBps: number;
-  /** How long before it applies a fee change must be announced; short, so a test can wait it out. */
+  /** How long before it applies a change of the fees, the Creator Ladder or the Budget Table must be announced; short, so a test can wait it out. */
   feeChangeLeadSeconds: number;
   /** The Creator Ladder's Active Day in seconds (ADR 0020): a UTC day unless the stack was started with a shorter one. */
   activeDaySeconds: number;
@@ -90,10 +90,8 @@ export type StackEnv = {
   platform: LocalnetState;
   /** The unlucky Quote Asset's mint (`unluckyQuote` in the options, #282), searched for once when the stack starts; null without it. */
   unluckyQuote: string | null;
-  /** The Raydium CPMM pools of SOL the API routes buys paid with SOL through, standing in for Jupiter. */
+  /** The DAMM v2 pools of SOL the API routes buys paid with SOL through, standing in for Jupiter. */
   solRoutes: SolRoutes;
-  /** The Meteora DAMM v2 pools of SOL against the same Quote Assets, for an API whose `SOL_ROUTE_SOURCE` is "meteora-damm-v2" (stoker-meteora #11). */
-  meteoraSolRoutes: SolRoutes;
   /** The API key the web server names itself with, so its server-side requests are not counted as one anonymous IP; null without the web app. */
   webApiKey: string | null;
   /** Every variable the API was started with, so a test can start a second API that differs in one setting. */
@@ -139,13 +137,6 @@ export type StackOptions = {
    * list every Quote Asset, stay as they are.
    */
   unluckyQuote?: boolean;
-  /**
-   * The venue the stack's API prepares new launches on (`LAUNCH_VENUE`, ADR 0031); LaunchLab unless set, as a deployment
-   * with no setting is. With "meteora" the API's buys paid with SOL go through the chain's DAMM v2 pools of SOL, since a
-   * Meteora coin's SOL route is Meteora's. The UI suite asks for it (stoker-meteora #18); a backend file that launches on
-   * Meteora starts a second API instead (`startMeteoraApi`), on a database of its own.
-   */
-  launchVenue?: "launchlab" | "meteora";
   /** Settings of the EVM deployment beside its addresses (#302), such as the Keeper's limit of Tax Vault coins a run. */
   evmDeployment?: { maxVaultCoins?: number };
   web?: boolean;
@@ -478,8 +469,7 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       new BN((opts.graduationTargetSol ?? 1) * LAMPORTS_PER_SOL),
     );
     // The route pools' lookup table takes a while to become usable, so the API starts meanwhile.
-    const { ready: raydiumRoutesReady, ...solRoutes } = await createSolRoutes(chain.connection);
-    const { ready: solRoutesReady, ...meteoraSolRoutes } = await createMeteoraSolRoutes(chain.connection, raydiumRoutesReady);
+    const { ready: solRoutesReady, ...solRoutes } = await createSolRoutes(chain.connection);
 
     const sink = await startAlertSink();
     cleanups.push(sink.stop);
@@ -502,8 +492,8 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
     const webUrl = webPort ? `http://127.0.0.1:${webPort}` : null;
     const apiPort = await freePort();
     const apiUrl = `http://127.0.0.1:${apiPort}`;
-    // As the owner would create the webhook: on the PlatformConfig, nothing else yet.
-    const helius = await startHeliusStandIn(`${apiUrl}/v1/webhooks/helius`, WEBHOOK_SECRET, [platform.platformConfig]);
+    // As the owner would create the webhook: on the operations wallet, nothing else yet. The API adds each config it makes.
+    const helius = await startHeliusStandIn(`${apiUrl}/v1/webhooks/helius`, WEBHOOK_SECRET, [platform.operationsWallet]);
     cleanups.push(helius.stop);
     const fees = {
       treasury: Keypair.generate().publicKey.toBase58(),
@@ -518,14 +508,12 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       RPC_URL: chain.rpcUrl,
       PUBLIC_API_URL: apiUrl,
       WEB_ORIGIN: webUrl ?? "http://127.0.0.1",
-      PLATFORM_CONFIG: platform.platformConfig,
-      PLATFORM_ADMIN: platform.admin,
       PLATFORM_LOOKUP_TABLE: platform.lookupTable,
       GRADUATION_TARGET_LAMPORTS: platform.graduationTargetLamports,
       PRICE_SOURCE: "static",
       // ETH's twin on Solana prices Robinhood Chain's native asset (#254): $3,000, so an ETH is worth 20 SOL here.
       QUOTE_PRICES_USD: JSON.stringify({ ...LOCAL_QUOTE_PRICES_USD, ...(unluckyQuote ? { [unluckyQuote]: "1" } : {}), [ROBINHOOD_CHAIN.native.priceTwin!]: "3000" }),
-      QUOTE_TOKEN_LIST: JSON.stringify(LOCAL_QUOTE_TOKEN_LIST),
+      QUOTE_TOKEN_LIST: JSON.stringify({ ...LOCAL_QUOTE_TOKEN_LIST, ...(unluckyQuote ? { [unluckyQuote]: { verified: false, liquidityUsd: null, tags: [] } } : {}) }),
       QUOTE_LOGOS: JSON.stringify(LOCAL_QUOTE_LOGOS),
       OPERATIONS_KEY: JSON.stringify(Array.from(localnetKeys().operations.secretKey)),
       GRADUATION_ALERT_AFTER_SECONDS: String(graduationAlertAfterSeconds),
@@ -582,9 +570,8 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       ANON_PREPARE_RATE_LIMIT_PER_MINUTE: "1000000",
       // The limiter hashes each caller's address with a secret, and the API refuses to start without one (stoker-meteora #39).
       ANON_RATE_LIMIT_SALT: randomBytes(32).toString("hex"),
-      ...(opts.launchVenue === "meteora"
-        ? { LAUNCH_VENUE: "meteora", SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(meteoraSolRoutes.pools) }
-        : { SOL_ROUTE_SOURCE: "raydium-cpmm", SOL_ROUTE_POOLS: JSON.stringify(solRoutes.pools) }),
+      SOL_ROUTE_SOURCE: "meteora-damm-v2",
+      SOL_ROUTE_POOLS: JSON.stringify(solRoutes.pools),
       // A stack refreshes the Quote Registry when a test asks, never on a clock, so no stored price goes stale under a
       // suite; the file that tests the limit starts an API with a short one.
       QUOTE_PRICE_MAX_AGE_SECONDS: "86400",
@@ -593,7 +580,7 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
     const api = await startApi({ port: apiPort, vars, databaseUrl: pg.url });
     cleanups.push(api.stop);
     await waitFor("API", async () => (await fetch(`${apiUrl}/health`)).ok, 30_000, api.log);
-    // As a deploy would: fill the Quote Registry and write the curve rules before anything launches.
+    // As a deploy would: fill the Quote Registry before anything launches.
     const refresh = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(QUOTE_REGISTRY_CRON)}`);
     if (!refresh.ok) throw new Error(`first Quote Registry refresh failed: ${refresh.status}\n${api.log()}`);
 
@@ -644,7 +631,7 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
         turbo: { url: turbo.url, depositAddress: turbo.depositAddress }, x: { url: x.url, apiKey: x.apiKey }, arweaveTopUpLamports,
         graduationAlertAfterSeconds, poolBackfillSeconds, ...fees, referralShareBps, feeChangeLeadSeconds, activeDaySeconds: opts.activeDaySeconds ?? 86_400,
         holdingDaySeconds: opts.holdingDaySeconds ?? 86_400,
-        rebateWeekSeconds: opts.rebateWeekSeconds ?? 7 * 86_400, rebateMinLamports: REBATE_MIN_LAMPORTS, platform, unluckyQuote, solRoutes, meteoraSolRoutes, webApiKey, apiVars: vars,
+        rebateWeekSeconds: opts.rebateWeekSeconds ?? 7 * 86_400, rebateMinLamports: REBATE_MIN_LAMPORTS, platform, unluckyQuote, solRoutes, webApiKey, apiVars: vars,
         evm,
       },
       stop,

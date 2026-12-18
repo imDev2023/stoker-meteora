@@ -29,7 +29,7 @@ beforeAll(async () => {
     market.prices.set(mint, usd);
   }
   api = await startMeteoraApi({
-    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(env().meteoraSolRoutes.pools),
+    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(env().solRoutes.pools),
   });
 }, 240_000);
 afterAll(async () => {

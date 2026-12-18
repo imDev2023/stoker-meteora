@@ -1,6 +1,6 @@
 // Reward Launches on Meteora (stoker-meteora #14, ADR 0031): a Token-2022 coin on a DBC config whose transfer fee, 1% to
 // 5%, is fixed for good, with the platform's wallet as the one that withdraws what the fee withholds. Through an API
-// whose new launches go to Meteora: a Reward Launch at every tax step, trades at the quoted wallet-side amount, the
+// of this file's own: a Reward Launch at every tax step, trades at the quoted wallet-side amount, the
 // Reward Engine's harvest from holders, the curve's vault and the graduated pool's vault in the fewest transactions the
 // chain allows, Reward Rounds in the coin and in the Quote Asset, the Reward Burn in the withdrawal's own transaction,
 // Graduation into a Compounding pool with what Meteora kept of the raise on record, and what stands guard: a withdrawal
@@ -9,6 +9,7 @@
 // The API reads the chain through a stand-in (`./solana-rpc`), which is how a withdrawal gets lost on its way and a
 // mint gets read as someone else's to change; everything else passes through it untouched.
 import { writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, sendAndConfirmTransaction, type VersionedTransaction } from "@solana/web3.js";
 import {
@@ -24,6 +25,7 @@ import {
   CoinRewards, JobRun, LaunchSummary, LedgerPage, OperatorAlertList, PreparedLaunch, REWARD_SALE_MAX_RESERVE_BPS, REWARD_TAX_RATES, RewardRoundDetail, TradeQuote,
   type RewardTaxBps,
 } from "@launchpad/contract";
+import { freePort } from "@launchpad/stack";
 import {
   SOL, confirmOutcome, connection, deliverWebhook, env, fundedWallet, getLaunch, networkFee, prepare, quote, rawTransaction, signAndSend, solOf, tokenBalance, trade,
   trades, uniqueTag, type LaunchForm,
@@ -39,17 +41,38 @@ const share = (amount: bigint, bps: number) => (amount * BigInt(bps)) / 10_000n;
 
 let rpc: SolanaRpcStandIn;
 let api: MeteoraApi;
+/**
+ * The operator's alert webhook, this file's own, and what was posted to it: a run this file fails on purpose raises an
+ * alert that is this API's own and nobody else's to count.
+ */
+let alertSink: Server;
+const posted: { alert: { kind: string; subject: string } }[] = [];
 beforeAll(async () => {
   rpc = await startSolanaRpcStandIn(env().rpcUrl);
-  // No alert webhook: a run this file fails on purpose raises an alert that is this API's own and nobody else's to count.
-  api = await startMeteoraApi({ RPC_URL: rpc.url, ALERT_WEBHOOK_URL: "" });
+  alertSink = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      posted.push(JSON.parse(body));
+      res.writeHead(204).end();
+    });
+  });
+  const port = await freePort();
+  await new Promise<void>((resolve) => alertSink.listen(port, "127.0.0.1", resolve));
+  api = await startMeteoraApi({ RPC_URL: rpc.url, ALERT_WEBHOOK_URL: `http://127.0.0.1:${port}` });
 }, 300_000);
 afterAll(async () => {
   await api?.stop();
   await rpc?.stop();
+  await new Promise<void>((resolve) => {
+    if (!alertSink) return resolve();
+    alertSink.close(() => resolve());
+    // The API's process may have left a connection open, which must not keep the file from ending.
+    alertSink.closeAllConnections();
+  });
 });
 
-/** A test on the Meteora API; afterwards the stand-in is a plain proxy again, whatever the test left on it. */
+/** A test on this file's API; afterwards the stand-in is a plain proxy again, whatever the test left on it. */
 const onMeteora = (name: string, work: () => Promise<void>, timeout = 240_000) =>
   it(name, () =>
     api.on(async () => {
@@ -254,7 +277,7 @@ describe("a Reward Launch on Meteora", () => {
 
   onMeteora("records the tax as final from the launch, on the chain's own word", async () => {
     // The every-minute run reads each coin's mint: nobody holds the authority to change its tax, so it is recorded with
-    // the launch itself as the transaction that fixed it. On LaunchLab that waits for Graduation; here nothing is owed.
+    // the launch itself as the transaction that fixed it. Nothing is owed at Graduation.
     await api.watchGraduations();
     for (const coin of launched.values()) {
       const [row] = await api.sql<{ created_signature: string }[]>`select created_signature from launches where mint = ${coin.mint}`;
@@ -538,7 +561,7 @@ describe("a Reward Launch on Meteora", () => {
     expect(next.collected.filter((c) => c.mint === coin.mint)).toEqual([]);
   });
 
-  onMeteora("alerts the operator while a coin's mint names someone who could change its tax, and ends the alert once the chain says nobody can", async () => {
+  onMeteora("alerts the operator once while a coin's mint names someone who could change its tax, and ends the alert once the chain says nobody can", async () => {
     const coin = await rewardCoin(100);
     // Nothing on a config of ours can make such a coin, so the chain is read as if one had: the mint's transfer fee
     // names a stranger as its authority. The job must take the chain's word, never the config's.
@@ -555,9 +578,12 @@ describe("a Reward Launch on Meteora", () => {
     expect(raised!.message).toContain(stranger.toBase58());
     expect(raised!.message).toContain(coin.mint);
     expect((await summaryOf(coin.mint)).rewardTax!.locked).toBeNull();
-    // Still so on the next run: the one alert stays open.
+    // Still so on the next two runs: the one alert stays open, and the operator is told of it once.
+    const told = () => posted.filter((p) => p.alert.kind === "reward_tax_unlocked" && p.alert.subject === coin.mint);
+    await api.watchGraduations();
     await api.watchGraduations();
     expect(await alert()).toMatchObject({ raisedAt: raised!.raisedAt, resolvedAt: null });
+    expect(told()).toHaveLength(1);
 
     // The chain says nobody can: the tax is recorded as final and the alert's cause is gone.
     rpc.accounts.clear();
@@ -566,6 +592,8 @@ describe("a Reward Launch on Meteora", () => {
     const over = await alert();
     expect(over!.resolvedAt).not.toBeNull();
     expect(over!.raisedAt).toBe(raised!.raisedAt);
+    await api.watchGraduations();
+    expect(told()).toHaveLength(1);
   });
 
   onMeteora("takes a coin launched on our config without our API for a Reward Launch that pays in the coin and burns nothing", async () => {

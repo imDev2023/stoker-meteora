@@ -3,8 +3,8 @@
 // the Burn buys nothing, writes nothing and tries nothing, the budget grows with every collection, and the run after it
 // passes the minimum spends it. Each row waits on its own: the Flywheel's, still under, goes on waiting.
 //
-// On a stack of its own: `burn.test.ts` counts every burn there has been on the suite's stack from nothing, so no other
-// file may spend the Burn's or the Flywheel's budget there. The suite's minimum is tiny, so that a test's revenue is
+// On a stack of its own: `burn.test.ts` reads what the suite's stack has left of the Burn's and the Flywheel's budgets, so
+// no other file may spend them there. The suite's minimum is tiny, so that a test's revenue is
 // always worth a buy; the API that waits here is a second one on this stack whose minimum is set just above what the
 // Burn's row holds.
 //

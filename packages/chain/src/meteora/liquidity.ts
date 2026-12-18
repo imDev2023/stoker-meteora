@@ -15,11 +15,21 @@ import {
   getNextSqrtPriceForCompoundingLiquidity, getSwapResultFromExactInput, getSwapResultFromExactOutput, isSwapEnabled, Rounding, TradeDirection,
   type FeeMode, type PoolState, type SwapResult2,
 } from "@meteora-ag/cp-amm-sdk";
-import type { RawTransaction } from "../decode";
-import { LIQUIDITY_BUY_SLIPPAGE_BPS, LIQUIDITY_DEPOSIT_SLACK_BPS } from "../liquidity";
+import type { RawTransaction } from "../transaction";
 import { grossForNet, withheldFee, type TransferFee } from "../transferFee";
 import { accountPositions, decodeEvent, decodeIx, EVENT_IX_TAG } from "./decode";
 import { dammProgram, METEORA } from "./programs";
+
+/** How much more than its price at planning an addition's swap may cost before the transaction fails, in basis points. */
+export const LIQUIDITY_BUY_SLIPPAGE_BPS = 100;
+
+/**
+ * The slack a deposit is sized with, in basis points. The pool can move between the plan and the transaction, and a
+ * deposit of a fixed amount of liquidity then takes a little more of one side and less of the other. So the deposit is
+ * sized to use all but this share of what is on hand. What it leaves stays in the rule's own accounts and goes into the
+ * coin's next addition.
+ */
+export const LIQUIDITY_DEPOSIT_SLACK_BPS = 100;
 
 const BPS = new BN(10_000);
 const ZERO = new BN(0);

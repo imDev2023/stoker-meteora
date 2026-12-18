@@ -12,7 +12,7 @@ import {
 } from "@meteora-ag/cp-amm-sdk";
 import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import type { PublicKey } from "@solana/web3.js";
-import { minAmountOut, type Side } from "../curve";
+import { minAmountOut, type Side } from "../trade";
 import { grossForNet, withheldFee, type TransferFee } from "../transferFee";
 import type { BuiltConfig } from "./config";
 import { curveSwapMode } from "./instructions";

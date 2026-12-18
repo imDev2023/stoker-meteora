@@ -1,7 +1,7 @@
 // Meteora's programs for the local chain: DBC, DAMM v2 and the Locker as devnet runs them (ADR 0031, "The local chain").
 //
 // Their source is under a non-commercial licence and their binaries may not be redistributed, so nothing of them is in
-// git, unlike Raydium's under `fixtures/programs`. The chain fetches the deployed programs from devnet when it starts
+// git, unlike Metaplex's under `fixtures/programs`. The chain fetches the deployed programs from devnet when it starts
 // and keeps them in an ignored cache, which it fetches again whenever devnet's copy was redeployed. With devnet out of
 // reach a warm cache starts the chain as it is, and a cold one stops it with the reason.
 //
@@ -282,7 +282,7 @@ export async function meteoraPrograms(source: MeteoraSource = {}): Promise<Meteo
  * DBC pairs a coin with a Token-2022 mint that has issuer extensions (every tokenized stock: a permanent delegate, a
  * pause switch, a transfer hook slot) only when Meteora's operator has made a token badge for it, and on mainnet it has
  * for most of them, by whole issuer catalogs. Nothing on a local chain can call that operator, so the chain stands in
- * for it the way it stands in for Raydium's admin with the GlobalConfigs: it plants the badge account itself, for every
+ * for it: it plants the badge account itself, for every
  * quote mint among `mints` (account files by address) that needs one and charges no transfer fee. A mint that charges
  * a fee gets none, as the taxed quote the chain makes for itself gets none, so both cases can be tested: badged, and in
  * need of a badge it does not have.

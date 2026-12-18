@@ -1,5 +1,5 @@
-// The tracer bullet on Meteora (stoker-meteora #10, ADR 0031): through an API whose new launches go to Meteora, a
-// Creator launches a standard coin paired with SOL on a DBC config the platform makes on first use, traders buy and
+// The tracer bullet on Meteora (stoker-meteora #10, ADR 0031): through an API on a database of its own, a Creator
+// launches a standard coin paired with SOL on a DBC config the platform makes on first use, traders buy and
 // sell it, the curve sells out, the graduation watch graduates it into a DAMM v2 pool as the keeper, and trading goes
 // on there. Every amount is the API's quote, and the coin reads from the board, the coin endpoint, the trades and the
 // candles like any other. The file ends on the chain alone, proving which figure DBC holds a trade's floor to.
@@ -79,10 +79,8 @@ describe("a standard coin on Meteora, through the API", () => {
       expect(quotes[0]).toMatchObject({ mint: WSOL, launchable: true, graduationTarget: { raw: env().platform.graduationTargetLamports } });
       const p = await platformInfo();
       // A trader pays 1.25% on the curve and after Graduation, a fifth of it Meteora's (ADR 0031, #84).
-      expect(p.platformFeeBps).toBe(100);
-      expect(p.creatorFeeBps).toBe(0);
-      expect(p.poolCreatorFeeBps).toBe(100);
-      expect(p.raydiumFee).toMatchObject({ curveBps: 25, poolBps: 25 });
+      expect(p.feeModel.curve).toEqual({ traderBps: 125, venueBps: 25, platformBps: 100, creatorBps: 0 });
+      expect(p.feeModel.pool).toEqual({ traderBps: 125, venueBps: 25, platformBps: 100 });
     }));
 
   it("launches with a First Buy on a config made on first use: the launch shape, and every amount the quote's", () =>
@@ -331,27 +329,6 @@ describe("a standard coin on Meteora, through the API", () => {
       expect(first.venue).toBe("pool");
       expect(Math.abs(buy.quote.priceBefore - before[0]!.price) / before[0]!.price).toBeLessThan(1e-6);
     }), 180_000);
-
-  it("reads a LaunchLab coin beside it: one API reaches each coin through the venue it launched on", async () => {
-    // A coin launched through the suite's own API, on LaunchLab, whose launch this API's Indexer is then handed.
-    const { prepared: onLaunchLab, signature } = await launch(await fundedWallet());
-    await deliverWebhook([signature]);
-    const asTheSuitePricesIt = await quoted(onLaunchLab.mint, "buy", SOL(0.01));
-    await api.on(async () => {
-      expect(await (await deliverWebhook([signature])).json()).toEqual({ launched: 1, traded: 0, graduated: 0, airdropped: 0 });
-      expect((await getLaunch(onLaunchLab.mint)).launch).toMatchObject({ venue: "launchlab", config: env().platform.solGlobalConfig, pool: onLaunchLab.pool });
-      const there = await quoted(onLaunchLab.mint, "buy", SOL(0.01));
-      const here = await quoted(coin.mint, "buy", SOL(0.01));
-      // LaunchLab's curve, priced to the unit as the suite's own API prices it, and the graduated coin's DAMM v2 pool.
-      expect(there).toEqual(asTheSuitePricesIt);
-      expect(there.venue).toBe("curve");
-      expect(here).toMatchObject({ venue: "pool", feeBps: { raydium: 25, platform: 100, creator: 0 } });
-      // And it trades there: the trade is LaunchLab's own transaction, built by the venue the coin launched on.
-      const buyer = await fundedWallet();
-      const bought = await trade(buyer, onLaunchLab.mint, "buy", SOL(0.01));
-      expect(await coinsOf(onLaunchLab.mint, buyer)).toBe(BigInt(bought.quote.amountOut));
-    });
-  }, 180_000);
 });
 
 describe("the figure DBC holds a trade's floor to", () => {

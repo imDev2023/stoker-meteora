@@ -10,7 +10,7 @@ The Budget Table is the one table that divides it.
 
 The Platform Net, as computed by `netLamports` in `apps/api/src/fees/budget.ts`:
 
-1. Take every Ledger entry of a revenue kind, `platform_fee`, `pool_fee` or `fee_key`, on one chain, summed per asset.
+1. Take every Ledger entry of a revenue kind, `platform_fee`, `pool_fee` or `graduation_surplus`, on one chain, summed per asset.
 2. On Solana subtract, per asset, what was collected for Creators: `creatorMoney(...).accrued`, which is the Creators' curve and pool shares collected, less the Graduation Fees withheld out of them.
    Forwarded or not makes no difference.
    A Graduation Fee withheld from a Creator's share therefore stays in the net.
@@ -69,7 +69,7 @@ What a visitor sees:
 - What the Creators' share is comes from ADR 0009 and ADR 0015 (the Graduation Fee), and its size from the Creator Ladder (ADR 0020).
 - Per-chain rows on EVM chains: stoker#254 and ADR 0030.
 - Whether the "valued at the latest prices" rule and the single rounding were the owner's or the session's call is not stated in the ADR.
-- On Meteora, ADR 0031 (Solana on Meteora, accepted by the owner on 2026-12-09, not built): the table is unchanged; the Platform Net it divides comes from what is left after Meteora's 20% of every trading fee (issue #12 of this repository), 1.00% of a trade before and after Graduation since the curve fee is 1.25% (#84): the same as on LaunchLab's curve, and less than the about 1.16% LaunchLab's pools bring.
+- ADR 0031 (owner, 2026-12-09): the table stands; the Platform Net it divides comes from what is left after Meteora's 20% of every trading fee, 1.00% of a trade before and after Graduation.
 
 ## Settings
 
@@ -82,7 +82,7 @@ What a visitor sees:
 | Lead time of a version | `FEE_CHANGE_LEAD_SECONDS`, default `FEE_CHANGE_LEAD_DEFAULT_SECONDS` in `apps/api/src/env.ts` | Default 86400; `apps/api/wrangler.jsonc` "86400" at the top level and on devnet; 3 on the test stack | The operator, by a deploy variable |
 | Mainnet floor of the lead time | `FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS` in `apps/api/src/env.ts` | 3600 | Code |
 | Longest note | `AnnounceBudgetTable` in `packages/contract/src/budget.ts` | 200 characters | Code |
-| Revenue kinds | `REVENUE_KINDS` in `apps/api/src/fees/budget.ts` | `platform_fee`, `pool_fee`, `fee_key` | Code |
+| Revenue kinds | `REVENUE_KINDS` in `apps/api/src/fees/budget.ts` | `platform_fee`, `pool_fee`, `graduation_surplus` | Code |
 | Spending kinds, Solana | `SPENT_KINDS` in `apps/api/src/fees/budget.ts` | burn: `burn`, `burn_liquidity`; flywheel: `flywheel`, `flywheel_liquidity`; rebates: `rebate` | Code, with the program that spends |
 | Spending kinds, EVM | `EVM_SPENT_KINDS` in `apps/api/src/fees/budget.ts` | burn: `burn_carry`; rebates: `rebate` | Code |
 | The carry's kind | `BURN_CARRY_KIND` in `apps/api/src/fees/budget.ts` | `burn_carry` | Code |
@@ -105,7 +105,7 @@ What a visitor sees:
 - Table: `budget_tables` in `packages/db/src/schema.ts`, created and seeded by `packages/db/migrations/0025_budget_table.sql`; Row-Level Security in `packages/db/migrations/0030_row_level_security.sql`.
 - The owner's record of a carry from an EVM chain: `POST /v1/operator/burn-carries` in `apps/api/src/routes/evm.ts` (`RecordBurnCarry` in `packages/contract/src/operator.ts`).
 - Pages: `apps/web/src/app/(terminal)/fees/page.tsx` (the six rows and any announced version); `apps/web/src/app/(terminal)/announcements/page.tsx` (versions after the first); labels and the one-line form in `apps/web/src/lib/budget.ts`; fetcher `getBudgets` in `apps/web/src/lib/api.ts`; the reference rows in `apps/web/src/app/(terminal)/api/reference.tsx`.
-- No page or operator screen announces a version: it is an API call (runbook section 14 of `docs/runbooks/mainnet.md` gives the `curl`).
+- No page or operator screen announces a version: it is an API call (`docs/runbooks/mainnet.md`, under "14. The Budget Table (operator)", gives the `curl`).
 
 ## What guards it
 
@@ -119,7 +119,7 @@ Backend, `tests/backend/src/budget-table.test.ts`:
 Backend, others:
 
 - `tests/backend/src/evm-jobs.test.ts`, "GET /v1/revenue and the Platform Net count the chain's collections, per chain and together" (needs a fork, skipped otherwise): `platformNet.lamports` is the sum of the chains' nets, the EVM chain's net is its `platform_fee` collections valued at the stack's price, `GET /v1/budgets` and `GET /v1/budgets?chain=robinhood` each answer their chain's net and the same total, and an unknown chain answers 400.
-- `tests/backend/src/burn.test.ts`, "burns the Platform Token with exactly the burn share of revenue, and the Flywheel's picks with theirs": the Burn's and the Flywheel's remainders are 6000 and 500 basis points of the net before any spending.
+- `tests/backend/src/meteora-burn.test.ts`, "buys the Platform Token on its curve before Graduation and burns exactly what it bought": the Burn's remainder is 6000 basis points of the net before any spending, and the row is drawn down by what the Ledger says it spent.
 - `tests/backend/src/burn.test.ts`, "runs on its Cron Trigger too, and the Fee Collector's sweep leaves the unspent budgets behind", and `tests/backend/src/fee-collector.test.ts`, "moves the operations wallet's SOL above its float to the treasury once it holds more than the threshold": the sweep leaves every row's remainder behind.
 - `tests/backend/src/rebates.test.ts` (second test): a `rebate` payment raises the row's `spentLamports` by exactly the payment.
 - `tests/backend/src/budget-minimum.test.ts`, on a stack of its own: a row's budget under the Burn's minimum stays the row's, to the lamport, through every run that leaves it waiting; the run that spends it raises the row's `spentLamports` by exactly what the buy cost and takes the same off its `availableLamports`, and the other row's figures do not move.
@@ -197,7 +197,7 @@ Hazards from the traps:
 
 ### Repeated figures (hazards)
 
-- Version 1's shares, 6000 / 500 / 0 / 0 / 0 / 3500: `packages/db/migrations/0025_budget_table.sql` `VALUES (1, 6000, 500, 0, 0, 0, 3500, 'first table', now(), now());`; `FIRST` in `tests/backend/src/budget-table.test.ts` and in `tests/backend/src/rebates.test.ts`, each `const FIRST: BudgetShares = { burn: 6000, flywheel: 500, rebates: 0, referrals: 0, integrators: 0, treasury: 3500 };`; `WITH_REBATES` in `tests/backend/src/evm-ladder-rebates.test.ts` (`burn: 6000, flywheel: 500, rebates: 2000, ... treasury: 1500`); `tests/backend/src/burn.test.ts`, "stays idle until the operator names the Platform Token, and refuses a coin not launched here" `expect(page.shares).toEqual({ burnBps: 6000, flywheelBps: 500, flywheelTopN: 3 });` and the literals `6000n` and `500n` in the same file, "burns the Platform Token with exactly the burn share of revenue, and the Flywheel's picks with theirs" (`before.budgets.burn`, `before.budgets.flywheel` and `expect(spent).toBeLessThanOrEqual`); the comment that opens `apps/api/src/burn/engine.ts` ("60% of the Platform Net in its first version" and "(5%)"); prose in ADR 0019, `docs/agents/settled.md`, `CLAUDE.md` and runbook section 14.
+- Version 1's shares, 6000 / 500 / 0 / 0 / 0 / 3500: `packages/db/migrations/0025_budget_table.sql` `VALUES (1, 6000, 500, 0, 0, 0, 3500, 'first table', now(), now());`; `FIRST` in `tests/backend/src/budget-table.test.ts` and in `tests/backend/src/rebates.test.ts`, each `const FIRST: BudgetShares = { burn: 6000, flywheel: 500, rebates: 0, referrals: 0, integrators: 0, treasury: 3500 };`; `WITH_REBATES` in `tests/backend/src/evm-ladder-rebates.test.ts` (`burn: 6000, flywheel: 500, rebates: 2000, ... treasury: 1500`); `tests/backend/src/burn.test.ts`, "stays idle until the operator names the Platform Token, and refuses a coin not launched here" `expect(page.shares).toEqual({ burnBps: 6000, flywheelBps: 500, flywheelTopN: 3 });`, and the literal `6000n` in `tests/backend/src/meteora-burn.test.ts`; the comment that opens `apps/api/src/burn/engine.ts` ("60% of the Platform Net in its first version" and "(5%)"); prose in ADR 0019, `docs/agents/settled.md`, `CLAUDE.md` and runbook section 14.
 - The total, 10000: `packages/contract/src/budget.ts` `export const BUDGET_TOTAL_BPS = 10_000;`; the check `budget_tables_shares_sum` of `budgetTables` in `packages/db/src/schema.ts` (`= 10000`) and the constraint of that name in `packages/db/migrations/0025_budget_table.sql`; the per-share bound in `packages/contract/src/budget.ts` `const bps = z.number().int().min(0).max(10_000);`; the message of `BudgetShares` in `packages/contract/src/budget.ts` ("the shares must sum to 10000 basis points (100%)"); `10_000n` in `share` in `tests/backend/src/budget-table.test.ts`; "summing to 10000 basis points" in `apps/web/src/app/(terminal)/api/reference.tsx`.
 - The ceiling, 2000: one constant, `TRADER_PROGRAMS_MAX_BPS` in `packages/contract/src/budget.ts`; the Fees page reads it (`pct(TRADER_PROGRAMS_MAX_BPS)` in `FeesPage` in `apps/web/src/app/(terminal)/fees/page.tsx`); tests depend on its value in `tests/backend/src/budget-table.test.ts`, "refuses a table that does not sum to 100%, one that gives the trader programs more than a fifth, and one without its lead time" (the table `greedy`, 1000 + 600 + 500 expected to be refused) and with shares of exactly 2000 in the three rebates tests; prose "20%" and "2000" in ADR 0019, `docs/agents/settled.md` and `CLAUDE.md`.
 - The row names: `BUDGET_ROWS` in `packages/contract/src/budget.ts`, the columns of `budgetTables` in `packages/db/src/schema.ts`, `sharesOf` and `announceBudgetTable` in `apps/api/src/fees/budget.ts`, `BUDGET_ROW_LABELS` in `apps/web/src/lib/budget.ts`, `uses` in `FeesPage` in `apps/web/src/app/(terminal)/fees/page.tsx`, and the list in `tests/ui/src/pages.spec.ts`, "the Fees page lists every fee from the platform facts, and the landing's footer leads to it" (the loop over `["The Burn", "burn"]` and the five after it).
@@ -217,4 +217,5 @@ Hazards from the traps:
 - 2026-11-13: Row-Level Security enabled on `budget_tables` by migration `0030_row_level_security` (stoker#201, merged as PR stoker#204).
 - 2026-11-14: stoker#184 (PR stoker#206, commit 594155ee) adds `burn_liquidity` and `flywheel_liquidity` as spending kinds.
 - 2026-11-28: stoker#254 (PR stoker#293, commit b855e65a) makes the net and the rows per chain (`chainNets`, the `chain` argument, `EVM_SPENT_KINDS`, `burn_carry`).
-- 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
+- 2026-12-10: this record written for issue #23 of this repository.
+- 2026-12-18, #19: Meteora is the only Solana venue; the feature ran on another venue before. The revenue kinds are `platform_fee`, `pool_fee` and `graduation_surplus`.

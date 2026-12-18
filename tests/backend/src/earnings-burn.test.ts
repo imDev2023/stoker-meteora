@@ -1,27 +1,27 @@
 // A coin whose Creator Earnings burn (ADR 0011): the Creator's share of what the platform collects on the coin buys
 // the coin in its own market, on the curve before Graduation and in its pool after, and burns exactly what it bought,
 // in one transaction. Every buyback is on the Ledger and among the coin's trades, the Creator's wallet is paid nothing,
-// and the rule spends only its own coin's pot. The buy on the curve is LaunchLab's exact-out buy, whose arithmetic is
-// proven here against the program first, to the unit.
+// and the rule spends only its own coin's pot. The buy on the curve is the Dynamic Bonding Curve's exact-out buy, whose
+// arithmetic is proven here against the program first, to the unit.
 import { afterAll, describe, expect, it } from "vitest";
-import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, type TransactionInstruction } from "@solana/web3.js";
 import {
   TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAccount,
   getAssociatedTokenAddressSync, getMint, getTransferFeeAmount, getTransferFeeConfig,
 } from "@solana/spl-token";
 import BN from "bn.js";
+import { signedTransaction, tradeAccounts, WSOL_MINT } from "@launchpad/chain";
 import {
-  buyExactOutInstructions, decodeTransaction, loadCurve, programsFor, quoteBuyExactOut, quoteTrade, signedTransaction, WSOL_MINT,
-} from "@launchpad/chain";
+  curveBuyExactOutIx, decodeCurve, decodeCurveConfig, decodeMeteoraTransaction, quoteCurveBuyExactOut, quoteCurveTrade, type CurveKeys, type MeteoraTrade,
+} from "@launchpad/chain/meteora";
 import { CoinEarnings, CreatorEarnings, CreatorForwardList, JobRun, LedgerPage, type LedgerEntry } from "@launchpad/contract";
-import { LOCAL_QUOTES, TAXED_QUOTE_FEE_BPS, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
+import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import {
   SOL, connection, deliverWebhook, env, fundedWallet, getLaunch, graduationFeeIn, launch, quote, rawTransaction, solOf, tokenBalance, trade, trades,
 } from "./client";
 
 const WSOL = WSOL_MINT.toBase58();
 const USDC = LOCAL_QUOTES.USDC;
-const TAXQ = LOCAL_QUOTES.TAXQ;
 /** Where burned coins are recorded as having gone on the Ledger: nowhere, the system program's address standing in. */
 const BURNED = PublicKey.default.toBase58();
 const units = (n: number) => BigInt(Math.round(n * 1e6));
@@ -29,7 +29,6 @@ const big = (n: BN) => BigInt(n.toString());
 const ops = () => new PublicKey(env().platform.operationsWallet);
 const api = (path: string, init?: RequestInit) => fetch(`${env().apiUrl}${path}`, init);
 const operator = () => ({ authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" });
-const programs = () => ({ launchlab: new PublicKey(env().platform.launchlab), cpmm: programsFor("localnet").cpmm });
 
 /** Half of a trade's Platform Fee, rounded down: the Creator's share of it (ADR 0009). */
 const halfOf = (platformFee: string) => BigInt(platformFee) / 2n;
@@ -60,7 +59,7 @@ async function forward(mint: string) {
   return { buybacks: rules.buybacks.filter((b) => b.mint === mint), skipped: rules.skipped.filter((s) => s.mint === mint) };
 }
 
-/** The Fee Collector: claims the Platform Fee vaults and the pools' fees, after which a Creator's share is the rule's. */
+/** The Fee Collector: claims the curves' Platform Fee and the pools' fees, after which a Creator's share is the rule's. */
 const collect = () => runJob("fee-collector");
 
 async function coinEarnings(mint: string) {
@@ -132,7 +131,7 @@ async function send(signer: Keypair, instructions: TransactionInstruction[]) {
   }
 }
 
-/** A migrated pool refuses swaps for its first second; the API quotes it once it has opened. */
+/** Waits until the API quotes the coin in the pool it graduated into. */
 async function poolOpen(mint: string) {
   for (let i = 0; i < 60; i++) {
     if ((await quote(mint, { side: "buy", amount: "1000000" })).ok) return;
@@ -141,13 +140,13 @@ async function poolOpen(mint: string) {
   throw new Error("the pool never opened");
 }
 
+/** How many holders the board counts for the coin, from its indexed trades. */
+const holdersOnBoard = async (mint: string) => (await getLaunch(mint)).launch!.market.holders;
+
 /**
  * Runs the Creator Forward job, which must send one buyback for the coin out of the `waiting` in its pot, and checks
  * what every landed buyback must show, whatever its venue; returns what it spent and burned.
  */
-/** How many holders the board counts for the coin, from its indexed trades. */
-const holdersOnBoard = async (mint: string) => (await getLaunch(mint)).launch!.market.holders;
-
 async function buyback(coin: { mint: string; quoteMint: PublicKey; venue: "curve" | "pool"; market: PublicKey; waiting: bigint; program?: PublicKey }) {
   const supply = await supplyOf(coin.mint, coin.program);
   const holdersBefore = await holdersOnBoard(coin.mint);
@@ -187,16 +186,23 @@ afterAll(async () => {
   await runJob("creator-forward");
 });
 
-describe("LaunchLab's exact-out buy", () => {
-  const pairings: [string, Parameters<typeof launch>[1], PublicKey][] = [
-    ["a coin paired with SOL", {}, WSOL_MINT],
-    ["a coin paired with USDC", { quoteMint: USDC.toBase58() }, USDC],
-    ["a coin paired with a Quote Asset that has a transfer fee", { quoteMint: TAXQ.toBase58() }, TAXQ],
-    ["a Reward Launch, whose coin has a transfer fee of its own", { rewardTax: "300" }, WSOL_MINT],
-    ["a Reward Launch paired with a Quote Asset that has a transfer fee", { rewardTax: "500", quoteMint: TAXQ.toBase58() }, TAXQ],
+/** A coin's curve as the chain has it, with the config it launched on, and the chain's own time, which a quote is priced at. */
+async function curveOnChain(pool: PublicKey) {
+  const conn = connection();
+  const curve = decodeCurve((await conn.getAccountInfo(pool, "confirmed"))!.data);
+  const config = decodeCurveConfig((await conn.getAccountInfo(curve.poolState.config, "confirmed"))!.data);
+  const clock = await conn.getAccountInfo(SYSVAR_CLOCK_PUBKEY, "confirmed");
+  return { curve, config, now: new BN(clock!.data.readBigInt64LE(32).toString()) };
+}
+
+describe("the curve's exact-out buy", () => {
+  const pairings: [string, Parameters<typeof launch>[1], PublicKey, number][] = [
+    ["a coin paired with SOL", {}, WSOL_MINT, 0],
+    ["a coin paired with USDC", { quoteMint: USDC.toBase58() }, USDC, 0],
+    ["a Reward Launch, whose coin has a transfer fee of its own", { rewardTax: "300" }, WSOL_MINT, 300],
   ];
 
-  it.each(pairings)("takes and delivers exactly what the math says, to the unit: %s", async (_label, form, quoteMint) => {
+  it.each(pairings)("takes and delivers exactly what the math says, to the unit: %s", async (_label, form, quoteMint, taxBps) => {
     const conn = connection();
     const creator = await fundedWallet();
     const { prepared, signature } = await launch(creator, form);
@@ -206,60 +212,45 @@ describe("LaunchLab's exact-out buy", () => {
     // Some trading first, so the reserves are not the round numbers of a new curve.
     await trade(trader, prepared.mint, "buy", quoteMint.equals(WSOL_MINT) ? 137_654_321n : 13_765_432n);
 
-    const curve = (await loadCurve(conn, pool))!;
-    const fees = { quote: curve.quoteTransferFee, base: curve.baseTransferFee };
+    const { curve, config, now } = await curveOnChain(pool);
     const asked = new BN("23456789012345677");
-    const math = quoteBuyExactOut(curve.reserves, curve.rates, asked, fees)!;
-    // Large enough that every fee is far from a rounding artefact.
-    expect(big(math.fees.platform)).toBeGreaterThan(10_000n);
+    const math = quoteCurveBuyExactOut(curve, config, { amountOut: asked, currentPoint: now });
     expect(math.amountOut.eq(asked)).toBe(true);
     // The inverse of a buy that spends: spending what the exact buy costs buys at least as many coins.
-    expect(quoteTrade(curve.reserves, curve.rates, "buy", math.amountIn, fees).amountOut.gte(asked)).toBe(true);
+    expect(quoteCurveTrade(curve, config, { side: "buy", amountIn: math.amountIn, slippageBps: 0, currentPoint: now }).amountOut.gte(asked)).toBe(true);
 
-    const account = getAssociatedTokenAddressSync(mint, trader.publicKey, false, curve.baseTokenProgram);
+    const coinProgram = taxBps ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID;
+    const keys: CurveKeys = { pool, config: curve.poolState.config, baseMint: mint, quoteMint, baseTokenProgram: coinProgram, quoteTokenProgram: TOKEN_PROGRAM_ID };
+    const account = getAssociatedTokenAddressSync(mint, trader.publicKey, false, coinProgram);
     const held = async () => {
-      const a = await getAccount(conn, account, "confirmed", curve.baseTokenProgram);
+      const a = await getAccount(conn, account, "confirmed", coinProgram);
       return { amount: a.amount, withheld: getTransferFeeAmount(a)?.withheldAmount ?? 0n };
     };
     const before = await held();
-    const buy = (maxAmountIn: BN) => buyExactOutInstructions(conn, { program: programs().launchlab, curve, trader: trader.publicKey, amountOut: asked, maxAmountIn });
-    // One unit under what the math says the buy takes, and the program refuses it (ExceededSlippage, 6004).
-    await expect(send(trader, await buy(math.amountIn.subn(1)))).rejects.toThrow(/0x1774/);
+    const buy = async (maximumAmountIn: BN) => {
+      const a = await tradeAccounts(conn, { ...keys, trader: trader.publicKey, side: "buy", amountIn: maximumAmountIn });
+      return [
+        ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }), ...a.setup,
+        curveBuyExactOutIx(keys, { trader: trader.publicKey, inputTokenAccount: a.quote, outputTokenAccount: a.base, amountOut: asked, maximumAmountIn }), ...a.cleanup,
+      ];
+    };
+    // One unit under what the math says the buy takes, and the program refuses it (ExceededSlippage, 6002): nothing moves.
+    await expect(send(trader, await buy(math.amountIn.subn(1)))).rejects.toThrow(/0x1772/);
+    expect(await held()).toEqual(before);
     const landed = await send(trader, await buy(math.amountIn));
 
-    // What left the wallet, any transfer fee of the Quote Asset included, and what reached it, the coin's own withheld.
+    // What left the wallet, and what reached it, the coin's own tax withheld on the way.
     expect(await quoteTaken(landed, trader.publicKey, quoteMint)).toBe(big(math.amountIn));
     const after = await held();
     expect(after.amount - before.amount).toBe(big(asked));
-    expect(after.withheld - before.withheld).toBe(big(math.transferFees.base));
-    expect(big(math.programAmountOut)).toBe(big(asked) + big(math.transferFees.base));
-    // The curve itself, and the fees the program says it charged.
-    const now = (await loadCurve(conn, pool))!;
-    expect([big(now.reserves.realBase), big(now.reserves.realQuote)]).toEqual([big(math.after.realBase), big(math.after.realQuote)]);
-    const event = decodeTransaction(await rawTransaction(landed), programs()).find((e) => e.kind === "trade");
-    if (event?.kind !== "trade") throw new Error("the buy emitted no trade event");
-    expect({ protocol: big(event.fees.protocol), platform: big(event.fees.platform), creator: big(event.fees.creator), share: big(event.fees.share) }).toEqual({
-      protocol: big(math.fees.protocol), platform: big(math.fees.platform), creator: big(math.fees.creator), share: big(math.fees.share),
-    });
-    // The program's event counts the coins the curve paid out and the Quote Asset that reached it.
-    expect(big(event.amountOut)).toBe(big(math.programAmountOut));
-    expect(big(event.amountIn)).toBe(big(math.amountIn) - big(math.transferFees.quote));
-  });
-
-  it("gives what is left when asked for more than the curve has, which is why a burn never trusts the number it asked for", async () => {
-    const conn = connection();
-    const creator = await fundedWallet();
-    const { prepared, signature } = await launch(creator);
-    await deliverWebhook([signature]);
-    const trader = await fundedWallet(10);
-    const curve = (await loadCurve(conn, new PublicKey(prepared.pool)))!;
-    const left = curve.reserves.totalBaseSell.sub(curve.reserves.realBase);
-    // The math refuses to price it; the program fills it short instead of failing.
-    expect(quoteBuyExactOut(curve.reserves, curve.rates, left.addn(1))).toBeNull();
-    const sent = await send(trader, await buyExactOutInstructions(conn, { program: programs().launchlab, curve, trader: trader.publicKey, amountOut: left.addn(1), maxAmountIn: new BN(SOL(5).toString()) }));
-    await deliverWebhook([sent]);
-    expect(await tokenBalance(getAssociatedTokenAddressSync(new PublicKey(prepared.mint), trader.publicKey))).toBe(big(left));
-    expect((await loadCurve(conn, new PublicKey(prepared.pool)))!.status).toBe("graduating");
+    const tax = after.withheld - before.withheld;
+    expect(tax).toBe(withheld(big(asked) + tax, taxBps));
+    // The program's own account of it: the wallet's two figures, and the fees that stayed out of the curve's reserve.
+    const [event] = decodeMeteoraTransaction(await rawTransaction(landed)).filter((e): e is MeteoraTrade => e.kind === "meteora_trade");
+    expect(big(event!.amountIn)).toBe(big(math.amountIn));
+    expect(big(event!.amountOut)).toBe(big(asked));
+    const grew = big((await curveOnChain(pool)).curve.poolState.quoteReserve) - big(curve.poolState.quoteReserve);
+    expect(grew).toBe(big(math.amountIn) - big(event!.fees.trading) - big(event!.fees.protocol));
   });
 });
 
@@ -327,20 +318,15 @@ describe("a coin whose Creator Earnings burn", () => {
     expect(await solOf(creator)).toBe(held);
   });
 
-  it.each([
-    ["USDC", USDC, 0],
-    ["a Quote Asset with a transfer fee, which the buy pays out of the pot like the rest", TAXQ, TAXED_QUOTE_FEE_BPS],
-  ] as const)("buys on the curve with the Quote Asset the wallet holds for the coin: %s", async (_label, quoteMint, feeBps) => {
+  it("buys on the curve with the Quote Asset the wallet holds for the coin, when the coin is paired with another than SOL", async () => {
     const creator = await fundedWallet();
-    const { mint, curve } = await burnCoin(creator, { quoteMint: quoteMint.toBase58() });
-    const earned = await curveBuy(mint, units(60), await traderWith(quoteMint));
+    const { mint, curve } = await burnCoin(creator, { quoteMint: USDC.toBase58() });
+    const earned = await curveBuy(mint, units(60), await traderWith(USDC));
     await collect();
-    expect(await coinEarnings(mint)).toMatchObject({ quote: { mint: quoteMint.toBase58() }, collected: earned.toString(), waiting: earned.toString() });
+    expect(await coinEarnings(mint)).toMatchObject({ quote: { mint: USDC.toBase58() }, collected: earned.toString(), waiting: earned.toString() });
 
-    const done = await buyback({ mint, quoteMint, venue: "curve", market: curve, waiting: earned });
-    // The trade lists what reached the curve; the issuer's fee on the way there, if the asset has one, was spent too.
-    expect(done.listed.baseAmount).toBe(done.burned.toString());
-    expect(done.spent - BigInt(done.listed.quoteAmount)).toBe(withheld(done.spent, feeBps));
+    const done = await buyback({ mint, quoteMint: USDC, venue: "curve", market: curve, waiting: earned });
+    expect(done.listed).toMatchObject({ baseAmount: done.burned.toString(), quoteAmount: done.spent.toString() });
     expect(await coinEarnings(mint)).toMatchObject({ applied: done.spent.toString(), waiting: (earned - done.spent).toString(), totals: { buybacks: 1, burned: done.burned.toString() } });
     // No SOL route and no wrapped SOL: the Creator was sent nothing, in any asset.
     expect(CreatorForwardList.parse(await (await api(`/v1/creators/${creator.publicKey.toBase58()}/forwards`)).json()).forwards).toEqual([]);
@@ -348,8 +334,8 @@ describe("a coin whose Creator Earnings burn", () => {
 
   it.each([
     ["SOL", WSOL_MINT, SOL(2), SOL(0.5)],
-    ["a Quote Asset with a transfer fee", TAXQ, units(300), units(40)],
-  ] as const)("waits while Raydium moves the coin to its pool, then buys in the pool: %s", { timeout: 180_000 }, async (_label, quoteMint, buyout, poolBuy) => {
+    ["USDC", USDC, units(300), units(40)],
+  ] as const)("waits while the coin moves to its pool, then buys in the pool: %s", { timeout: 180_000 }, async (_label, quoteMint, buyout, poolBuy) => {
     const creator = await fundedWallet();
     const { mint, curve } = await burnCoin(creator, { quoteMint: quoteMint.toBase58() });
     const trader = await traderWith(quoteMint);
@@ -358,16 +344,16 @@ describe("a coin whose Creator Earnings burn", () => {
     await deliverWebhook([sold.signature]);
     const onCurve = halfOf(sold.quote.fees.platform);
 
-    // Sold out and not yet migrated: the share is collected and waits, and the run says why.
+    // Sold out and not graduated yet: the share is collected and waits, and the run says why.
     await collect();
     expect(await coinEarnings(mint)).toMatchObject({ collected: onCurve.toString(), waiting: onCurve.toString() });
-    expect(await forward(mint)).toEqual({ buybacks: [], skipped: [{ mint, reason: expect.stringMatching(/Raydium is moving the coin to its pool/) }] });
+    expect(await forward(mint)).toEqual({ buybacks: [], skipped: [{ mint, reason: expect.stringMatching(/the curve sold out and the coin is moving to its pool/) }] });
     expect(await coinEarnings(mint)).toMatchObject({ applied: "0", waiting: onCurve.toString(), buybacks: [] });
 
     const migration = await migrateCurve(connection(), curve);
     await deliverWebhook([migration.signature]);
     await poolOpen(mint);
-    // Trading in the pool, whose creator fee the Fee Collector collects and the Creator shares in.
+    // Trading in the pool, whose fee the Fee Collector collects and the Creator shares in.
     const bought = await trade(trader, mint, "buy", poolBuy);
     await deliverWebhook([bought.signature]);
     await collect();
@@ -378,8 +364,8 @@ describe("a coin whose Creator Earnings burn", () => {
     expect(waiting).toBe(BigInt(page.collected) - BigInt(page.withheld));
     expect(waiting).toBeGreaterThan(onCurve - BigInt(page.withheld));
 
-    // The wallet's own account of the coin can hold coins that are not the rule's: the locked liquidity's fees in the
-    // coin, between their collection and the sweep, or coins anyone sent there, as here. The burn takes none of them.
+    // The wallet's own account of the coin can hold coins that are not the rule's, such as coins anyone sent there, as
+    // here. The burn takes none of them.
     const coin = new PublicKey(mint);
     const own = getAssociatedTokenAddressSync(coin, ops());
     const others = 123_456_789_012n;
@@ -424,11 +410,12 @@ describe("a coin whose Creator Earnings burn", () => {
     let waiting = BigInt((await coinEarnings(mint)).waiting!);
     let inMint = await taxInMint();
     const onCurve = await buyback({ mint, quoteMint: WSOL_MINT, venue: "curve", market: curve, waiting, program: TOKEN_2022_PROGRAM_ID });
-    // The curve paid out more than was burned: the buy's own Reward Tax, withheld on the way. The burn is exactly what
-    // the buy delivered, and the tax is in the mint, where the Reward Engine collects it for the holders.
-    const paidOut = BigInt(onCurve.listed.baseAmount);
-    expect(onCurve.burned).toBe(paidOut - withheld(paidOut, TAX_BPS));
-    expect((await taxInMint()) - inMint).toBe(withheld(paidOut, TAX_BPS));
+    // The trade lists what reached the buyer, which is what was burned; the buy's own Reward Tax was withheld from what
+    // the curve paid out, and is in the mint, where the Reward Engine collects it for the holders.
+    expect(onCurve.listed.baseAmount).toBe(onCurve.burned.toString());
+    const curveTax = (await taxInMint()) - inMint;
+    expect(curveTax).toBeGreaterThan(0n);
+    expect(curveTax).toBe(withheld(onCurve.burned + curveTax, TAX_BPS));
     // The wallet's account of the coin is as it was: the harvested tax, to the coin.
     expect(await heldByWallet()).toEqual(harvested);
 

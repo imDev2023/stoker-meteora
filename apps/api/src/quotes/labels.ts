@@ -62,7 +62,7 @@ export function mintLabels(m: QuoteMintInfo, ticker: string): QuoteLabel[] {
       const changing = scheduled ? `, changing to ${percent(scheduled.bps)}` : "";
       const when = scheduled ? ` It changes to ${percent(scheduled.bps)} from epoch ${scheduled.epoch}.` : "";
       out.push(label("transfer_fee", "info", `${percent(currentBps)} transfer fee${changing}`,
-        `The issuer withholds ${percent(currentBps)} of every transfer of ${ticker}, on the way into a curve or pool and out of it.${when}${canChange}`, MINT_SOURCE));
+        `The issuer withholds ${percent(currentBps)} of every transfer of ${ticker}.${when}${canChange}`, MINT_SOURCE));
     } else if (authority) {
       out.push(label("transfer_fee", "info", "Can add a transfer fee",
         `${ticker} charges no transfer fee today, but its issuer (${short(authority)}) can add one at any time.`, MINT_SOURCE));

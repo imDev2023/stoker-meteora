@@ -82,10 +82,10 @@ export type WeekPlan = {
 
 /**
  * The platform's own wallets, which earn no rebate: the operations wallet trades for the Burn, the Flywheel, the Reward
- * Sales and the Creators' buybacks, and a rebate to it, the treasury or the admin would only move the row's money back.
+ * Sales and the Creators' buybacks, and a rebate to it or to the treasury would only move the row's money back.
  */
 export function platformWallets(cfg: Config, operations: PublicKey) {
-  return [...new Set([operations, cfg.platformAdmin, ...(cfg.treasury ? [cfg.treasury] : [])].map((k) => k.toBase58()))];
+  return [...new Set([operations, ...(cfg.treasury ? [cfg.treasury] : [])].map((k) => k.toBase58()))];
 }
 
 /** The stretches of a week in which trades earn, and the largest share the row had in force in it: the cap on what the week gives. */

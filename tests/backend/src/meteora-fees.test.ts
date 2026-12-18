@@ -1,5 +1,5 @@
-// The Fee Collector on Meteora (stoker-meteora #12, ADR 0031): through an API whose launches go to Meteora, the
-// platform's revenue is claimed coin by coin, a curve's trading fees while the curve sells, the fees of the one locked
+// The Fee Collector on Meteora (stoker-meteora #12, ADR 0031): through an API of this file's own, the platform's
+// revenue is claimed coin by coin, a curve's trading fees while the curve sells, the fees of the one locked
 // position after Graduation, and a Graduation's surplus, and every claim is on the Ledger under its coin. Meteora keeps
 // a fifth of every trading fee, which never arrives: what the Ledger holds is what the trades paid less that fifth.
 // The fee figures the read API states are held to the config, to the pool and to what the programs really took.
@@ -33,7 +33,7 @@ const ops = () => api.operations.publicKey;
 const lamportsOf = async (owner: PublicKey) => BigInt(await connection().getBalance(owner, "confirmed"));
 
 type Sent = { purpose: string; subject: string; signature: string; outcome: string; entries: number; error?: string };
-type Summary = { settled: { signature: string; outcome: string; entries: number }[]; sent: Sent[]; leftToGrow: number; positionsLeftForLater: number; sweep: string; problems: string[] };
+type Summary = { settled: { signature: string; outcome: string; entries: number }[]; sent: Sent[]; leftToGrow: number; claimsLeftForLater: number; sweep: string; problems: string[] };
 const summaryOf = (run: JobRun) => run.summary as Summary;
 
 /** Runs this API's Fee Collector once and answers its summary; the run must have succeeded. */
@@ -145,19 +145,17 @@ describe("the fee model the read API states for Meteora", () => {
         venue: "meteora",
         curve: { traderBps: curve.total, venueBps: curve.venue, platformBps: curve.platform, creatorBps: config.creatorTradingFeePercentage },
         pool: { traderBps: pool.total, venueBps: pool.venue, platformBps: pool.platform },
-        referral: { bps: curve.referral, paidBy: "venue" },
+        referral: { bps: curve.referral },
         venueKeeps: {
           feeShareBps: METEORA_SHARES.feeShareBps, graduationLiquidityBps: METEORA_SHARES.graduatedLiquidityBps, graduationSurplusShareBps: METEORA_SHARES.surplusShareBps,
           taxedRaiseShare: true,
         },
       });
       // Meteora's part is a fifth of each fee, and the platform collects the rest: the figures add up to what a trader pays.
-      expect(p.feeModel.curve.venueBps * 10_000).toBe(p.feeModel.curve.traderBps * p.feeModel.venueKeeps.feeShareBps!);
+      expect(p.feeModel.curve.venueBps * 10_000).toBe(p.feeModel.curve.traderBps * p.feeModel.venueKeeps.feeShareBps);
       expect(p.feeModel.curve.platformBps + p.feeModel.curve.venueBps).toBe(p.feeModel.curve.traderBps);
       expect(p.feeModel.pool.platformBps + p.feeModel.pool.venueBps).toBe(p.feeModel.pool.traderBps);
-      // The older names carry the same figures, and the Creator's first-tier half is half of what the platform collects.
-      expect(p).toMatchObject({ platformFeeBps: curve.platform, creatorFeeBps: 0, poolCreatorFeeBps: pool.platform, poolCreatorFeeShareBps: 0, referralShareBps: curve.referral });
-      expect(p.raydiumFee).toEqual({ curveBps: curve.venue, poolBps: pool.venue, poolLpShareBps: 0 });
+      // The Creator's first-tier half is half of what the platform collects.
       expect(p.creatorForward).toMatchObject({ curveBps: curve.platform / 2, poolBps: pool.platform / 2 });
       // The curve's program, as the read API names it for anyone checking the site against the chain (stoker-meteora
       // #18), is the one that owns this coin's curve.
@@ -171,7 +169,7 @@ describe("the fee model the read API states for Meteora", () => {
       expect(big(first!.fees.trading)).toBe(BigInt(c.firstBuy!.fees.platform));
     }), 180_000);
 
-  it("charges a trader 1.25% of a curve buy, as on LaunchLab, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)", () =>
+  it("charges a trader 1.25% of a curve buy, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)", () =>
     api.on(async () => {
       const c = await coin();
       const buyer = await fundedWallet(5);
@@ -356,12 +354,12 @@ describe("the Fee Collector on Meteora", () => {
       const first = await collect();
       const claimed = (run: Summary) => run.sent.filter((s) => s.purpose === "platform_fee").map((s) => s.subject);
       expect(claimed(first).sort()).toEqual(coins.slice(1, 26).map((c) => c.curve.toBase58()).sort());
-      expect(first.positionsLeftForLater).toBe(1);
+      expect(first.claimsLeftForLater).toBe(1);
       expect(first.leftToGrow).toBe(1);
 
       const second = await collect();
       expect(claimed(second)).toEqual([smallest.curve.toBase58()]);
-      expect(second).toMatchObject({ positionsLeftForLater: 0, leftToGrow: 1 });
+      expect(second).toMatchObject({ claimsLeftForLater: 0, leftToGrow: 1 });
       // The coin with too little keeps its fee in its curve, to grow with its next trades.
       expect(big((await curveOnChain(tooSmall.curve)).curve.poolState.partnerQuoteFee)).toBe(BigInt(tooSmall.firstBuy!.fees.platform));
       expect((await ledger()).filter((e) => e.launch?.mint === tooSmall.mint)).toEqual([]);

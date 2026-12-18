@@ -9,7 +9,6 @@ const REFUSED = [
   "@launchpad/chain",
   "@launchpad/chain/meteora",
   "@launchpad/evm",
-  "@raydium-io/raydium-sdk-v2",
   "@coral-xyz/anchor",
   // Meteora's SDKs are a dependency of packages/chain alone (ADR 0031).
   "@meteora-ag/dynamic-bonding-curve-sdk",

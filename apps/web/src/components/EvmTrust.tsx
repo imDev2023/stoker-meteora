@@ -103,7 +103,7 @@ export function EvmTrustCard({ trust, lock = null, chainName }: Figures & {
   if (trust === null) rows.push({ term: "Creator", tone: "none", text: "Not checked yet." });
   else {
     const record = trust.creator.launches === 1 ? "Their first coin here." : `${count(trust.creator.launches, "coin")} here, ${trust.creator.graduated} graduated.`;
-    const firstBuy = firstBuyShare(trust, 0);
+    const firstBuy = firstBuyShare(trust);
     rows.push({ term: "Creator", tone: "none", text: record, detail: firstBuy ? `First Buy at launch: ${firstBuy}.` : "No First Buy at launch." });
   }
 

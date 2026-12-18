@@ -1,23 +1,23 @@
 // Paying with SOL on a Launch paired with another Quote Asset: one transaction swaps an exact amount of SOL into the
 // Quote Asset, in the trader's own account for it, and then trades the least the swap may deliver; the rest of what it
-// delivers stays in the wallet. On the local fork the swap goes through a Raydium CPMM pool of SOL against USDC,
-// standing in for Jupiter (the API's "raydium-cpmm" route source); tools/localnet seeds it at SOL = 150 USDC.
-import { describe, expect, it } from "vitest";
-import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
+// delivers stays in the wallet. On the local chain the swap goes through a Meteora DAMM v2 pool of SOL against USDC,
+// standing in for Jupiter (the API's "meteora-damm-v2" route source); tools/localnet seeds it at SOL = 150 USDC.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { ACCOUNT_SIZE, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import type BN from "bn.js";
-import { launchlabCoder, launchlabPdas, loadPool, programsFor, ROUTE_TOLERANCE_BPS, WSOL_MINT } from "@launchpad/chain";
+import BN from "bn.js";
+import { ROUTE_TOLERANCE_BPS, tradeAccounts, WSOL_MINT } from "@launchpad/chain";
+import { curveClaimsWaiting, curveStatus, decodeCurve, decodeCurveConfig, METEORA, meteoraPdas, poolSwapIx } from "@launchpad/chain/meteora";
 import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { swapThroughSolRoute } from "@launchpad/localnet/routes";
 import { PlatformInfo, PreparedTrade, TradeQuote } from "@launchpad/contract";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, launch, launchedCoin, networkFee, prepareTrade, quote, signAndSend, solOf,
+  SOL, coinsOf, connection, curveFees, deliverWebhook, env, feeRates, fundedWallet, launch, launchedCoin, networkFee, prepareTrade, quote, signAndSend, solOf,
   sendLanding, tokenBalance, trade, trades,
 } from "./client";
 
 const USDC = LOCAL_QUOTES.USDC;
 const usdc = (n: number) => BigInt(Math.round(n * 1e6));
-const programs = programsFor("localnet");
 const routePool = (mint = USDC) => new PublicKey(env().solRoutes.pools[mint.toBase58()]!);
 const rent = async () => BigInt(await connection().getMinimumBalanceForRentExemption(ACCOUNT_SIZE));
 
@@ -58,38 +58,65 @@ async function moveRoutePool(lamports: bigint) {
   await swapThroughSolRoute(connection(), await fundedWallet(Number(lamports / SOL(1)) + 2), USDC, lamports);
 }
 
-/** Where a curve trade's USDC fees end up: Raydium's counter in the curve, the Platform Fee vault and the Creator Fee vault. */
-async function usdcFees(curve: PublicKey, creator: Keypair) {
-  const pdas = launchlabPdas(programs.launchlab);
-  const account = await connection().getAccountInfo(curve, "confirmed");
-  const state = launchlabCoder.accounts.decode("PoolState", account!.data) as { quote_protocol_fee: BN };
-  return {
-    raydium: BigInt(state.quote_protocol_fee.toString()),
-    platform: await tokenBalance(pdas.platformFeeVault(new PublicKey(env().platform.platformConfig), USDC)),
-    creator: await tokenBalance(pdas.creatorFeeVault(creator.publicKey, USDC)),
-  };
+/** A curve and its config as the chain has them now. */
+async function curveOnChain(pool: PublicKey) {
+  const curve = decodeCurve((await connection().getAccountInfo(pool, "confirmed"))!.data);
+  const config = decodeCurveConfig((await connection().getAccountInfo(curve.poolState.config, "confirmed"))!.data);
+  return { curve, config };
+}
+
+/** What a curve's trades have left in it in USDC fees: Meteora's part, and what the platform can claim. */
+async function usdcFees(pool: PublicKey) {
+  const { curve, config } = await curveOnChain(pool);
+  return { venue: BigInt(curve.poolState.protocolQuoteFee.toString()), platform: BigInt(curveClaimsWaiting(curve, config).fees.quote.toString()) };
 }
 
 async function routeVaults() {
-  const pool = (await loadPool(connection(), routePool()))!;
-  const vault = (mint: PublicKey) => pool.tokens.find((t) => t.mint.equals(mint))!.vault;
-  return { sol: await tokenBalance(vault(WSOL_MINT)), usdc: await tokenBalance(vault(USDC)) };
+  const vault = (mint: PublicKey) => tokenBalance(meteoraPdas.damm.vault(routePool(), mint));
+  return { sol: await vault(WSOL_MINT), usdc: await vault(USDC) };
 }
 
+/** What tools/localnet opens the route pool with against its 1,000 SOL, at the stack's prices. */
+const ROUTE_POOL_USDC = usdc(150_000);
+
+/**
+ * Brings the route pool back to the price it was opened at. Every file's buys paid with SOL go through this one pool
+ * and make USDC a little dearer in it, and this file moves it on purpose. The pool takes its fee in SOL alone, so its
+ * USDC vault is its reserve and nothing else: selling back what has left the vault undoes every buy.
+ */
+async function resetRoutePool() {
+  const missing = ROUTE_POOL_USDC - (await routeVaults()).usdc;
+  // Opening the pool rounds its amounts, so a raw unit or so is always missing, and is worth no SOL.
+  if (missing < usdc(0.01)) return;
+  const seller = await fundedWallet();
+  await mintLocalQuote(connection(), USDC, seller.publicKey, missing);
+  const amountIn = new BN(missing.toString());
+  // The pool's token A is the Quote Asset and its token B is SOL, as in `swapThroughSolRoute`.
+  const keys = { pool: routePool(), baseMint: USDC, quoteMint: WSOL_MINT, baseTokenProgram: TOKEN_PROGRAM_ID, quoteTokenProgram: TOKEN_PROGRAM_ID };
+  const accounts = await tradeAccounts(connection(), { ...keys, trader: seller.publicKey, side: "sell", amountIn });
+  const swap = poolSwapIx(keys, { trader: seller.publicKey, inputTokenAccount: accounts.base, outputTokenAccount: accounts.quote, amountIn, minimumAmountOut: new BN(1) });
+  await sendAndConfirmTransaction(
+    connection(), new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }), ...accounts.setup, swap, ...accounts.cleanup), [seller], { commitment: "confirmed" },
+  );
+}
+
+beforeAll(resetRoutePool);
+afterAll(resetRoutePool);
+
 describe("paying with SOL on a USDC-paired Launch", () => {
-  it("is offered by the platform, through the local chain's Raydium pool", async () => {
+  it("is offered by the platform, through the local chain's DAMM v2 pool", async () => {
     const info = PlatformInfo.parse(await (await fetch(`${env().apiUrl}/v1/platform`)).json());
-    expect(info.solRoute).toBe("raydium-cpmm");
+    expect(info.solRoute).toBe("meteora-damm-v2");
   });
 
   it("swaps exactly the SOL, spends the least USDC the swap may deliver, and leaves the rest of it in the trader's wallet", async () => {
-    const { creator, mint, pool } = await usdcCoin();
+    const { mint, pool } = await usdcCoin();
     const trader = await fundedWallet();
     const shown = TradeQuote.parse(await (await quote(mint, solQuery(SOL(0.1)))).json());
     // 0.1 SOL buys about 14.96 USDC in the 1,000 SOL : 150,000 USDC pool after its 0.25% fee.
     expect(shown.route).toEqual({
-      source: "raydium-cpmm",
-      via: ["Raydium CPMM"],
+      source: "meteora-damm-v2",
+      via: ["Meteora DAMM v2"],
       solIn: SOL(0.1).toString(),
       maxSolIn: SOL(0.1).toString(),
       quoteOut: shown.amountIn,
@@ -105,15 +132,12 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     // The trade spends what the swap is sure to deliver: 0.3% under what the price gives now.
     expect(BigInt(r.quoteOut)).toBe(leastOf(expected));
     expect(BigInt(r.fee!)).toBe((BigInt(r.solIn) * 2500n + 999_999n) / 1_000_000n);
-    // The trade's fees are 1.25% of the USDC it spends, in USDC.
-    expect(Object.values(shown.fees).reduce((a, b) => a + BigInt(b), 0n)).toBe((BigInt(r.quoteOut) * 12_500n + 999_999n) / 1_000_000n);
+    // The trade's fees are the curve's on the USDC it spends, in USDC.
+    const charged = curveFees(BigInt(r.quoteOut), await feeRates());
+    expect(shown.fees).toEqual({ raydium: charged.venue.toString(), platform: charged.platform.toString(), creator: "0" });
 
-    const fees = await usdcFees(pool, creator);
+    const fees = await usdcFees(pool);
     const vaults = await routeVaults();
-    const newFeeVaults = (await Promise.all([
-      launchlabPdas(programs.launchlab).platformFeeVault(new PublicKey(env().platform.platformConfig), USDC),
-      launchlabPdas(programs.launchlab).creatorFeeVault(creator.publicKey, USDC),
-    ].map((v) => connection().getAccountInfo(v)))).filter((a) => !a).length;
     const sol = await solOf(trader);
 
     const p = await preparedWithSol(trader, mint, SOL(0.1));
@@ -121,19 +145,17 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     const signature = await signAndSend(p, trader);
 
     expect(await coinsOf(mint, trader)).toBe(BigInt(shown.amountOut));
-    // The trader pays exactly the SOL they named, the network fee, and rent for their coin account, their USDC account
-    // and any fee vault this trade opens; the temporary wrapped-SOL account is closed and refunded.
-    expect(sol - (await solOf(trader))).toBe(SOL(0.1) + (await networkFee(signature)) + (await rent()) * BigInt(2 + newFeeVaults));
+    // The trader pays exactly the SOL they named, the network fee, and rent for their coin account and their USDC
+    // account; the temporary wrapped-SOL account is closed and refunded.
+    expect(sol - (await solOf(trader))).toBe(SOL(0.1) + (await networkFee(signature)) + (await rent()) * 2n);
     // Nothing moved in the route pool since the quote, so the swap delivered what was expected and the trader keeps
     // the difference in USDC.
     expect(await tokenAccounts(trader)).toEqual(holdings(mint, shown.amountOut, r.kept));
     const after = await routeVaults();
     expect(after.sol - vaults.sol).toBe(SOL(0.1));
     expect(vaults.usdc - after.usdc).toBe(expected);
-    const d = await usdcFees(pool, creator);
-    expect({ raydium: d.raydium - fees.raydium, platform: d.platform - fees.platform, creator: d.creator - fees.creator }).toEqual({
-      raydium: BigInt(shown.fees.raydium), platform: BigInt(shown.fees.platform), creator: BigInt(shown.fees.creator),
-    });
+    const held = await usdcFees(pool);
+    expect({ venue: held.venue - fees.venue, platform: held.platform - fees.platform }).toEqual({ venue: BigInt(shown.fees.raydium), platform: BigInt(shown.fees.platform) });
 
     // The Indexer sees a USDC buy on the curve; the route's swap is in a pool none of our Launches graduated into.
     expect(await (await deliverWebhook([signature])).json()).toEqual({ launched: 0, traded: 1, graduated: 0, airdropped: 0 });
@@ -174,8 +196,8 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     // Programs an instruction calls are always written out in the message, never looked up.
     const keys = tx.message.staticAccountKeys;
     const programOf = (step: string) => p.steps.flatMap((s, i) => (s === step ? [keys[tx.message.compiledInstructions[i]!.programIdIndex]!.toBase58()] : []));
-    expect(programOf("route")).toEqual([programs.cpmm.toBase58()]);
-    expect(programOf("trade")).toEqual([programs.launchlab.toBase58()]);
+    expect(programOf("route")).toEqual([METEORA.dammV2.toBase58()]);
+    expect(programOf("trade")).toEqual([METEORA.dbc.toBase58()]);
     // It goes out as v0 through the Platform Lookup Table, which holds the route pools' accounts too and keeps it under
     // the size limit.
     expect(tx.message.addressTableLookups.map((l) => l.accountKey.toBase58())).toEqual([env().platform.lookupTable]);
@@ -190,10 +212,11 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     await moveRoutePool(SOL(20));
     const sol = await solOf(trader);
     const { signature, err } = await sendLanding(p, trader);
-    expect(err).toEqual({ InstructionError: [expect.any(Number), { Custom: 6005 }] }); // CPMM ExceededSlippage
+    expect(err).toEqual({ InstructionError: [expect.any(Number), { Custom: 6002 }] }); // DAMM v2's ExceededSlippage
     expect(p.steps[err!.InstructionError![0]]).toBe("route");
     expect(sol - (await solOf(trader))).toBe(await networkFee(signature));
     expect(await tokenAccounts(trader)).toEqual([]);
+    await resetRoutePool();
   });
 
   it("fails as a whole when the coin moved more than the trade's slippage allows, costing only the network fee", async () => {
@@ -205,7 +228,7 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     await trade(fast, mint, "buy", usdc(40));
     const sol = await solOf(trader);
     const { signature, err } = await sendLanding(p, trader);
-    expect(err).toEqual({ InstructionError: [expect.any(Number), { Custom: 6004 }] }); // LaunchLab ExceededSlippage
+    expect(err).toEqual({ InstructionError: [expect.any(Number), { Custom: 6002 }] }); // DBC's ExceededSlippage
     expect(p.steps[err!.InstructionError![0]]).toBe("trade");
     expect(sol - (await solOf(trader))).toBe(await networkFee(signature));
     expect(await tokenAccounts(trader)).toEqual([]);
@@ -224,16 +247,15 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     expect(BigInt(r.kept) * 100n).toBeLessThan(BigInt(r.quoteOut));
     const sol = await solOf(trader);
     const signature = await signAndSend(p, trader);
-    const state = launchlabCoder.accounts.decode("PoolState", (await connection().getAccountInfo(pool, "confirmed"))!.data) as {
-      status: number; total_base_sell: BN;
-    };
-    expect(state.status).toBe(1);
-    expect(await coinsOf(mint, trader)).toBe(BigInt(state.total_base_sell.toString()));
-    expect(await tokenAccounts(trader)).toEqual(holdings(mint, state.total_base_sell.toString(), r.kept));
-    // Rent for the coin account and the USDC account, and for up to two fee vaults.
-    const spent = sol - (await solOf(trader)) - (await networkFee(signature));
-    expect(spent - BigInt(r.solIn)).toBeGreaterThanOrEqual((await rent()) * 2n);
-    expect(spent - BigInt(r.solIn)).toBeLessThanOrEqual((await rent()) * 4n);
+    const { curve, config } = await curveOnChain(pool);
+    expect(curveStatus(curve)).toBe("graduating");
+    // Every coin the curve sells went to the trader, to the few raw units DBC's rounding keeps.
+    const unsold = BigInt(config.swapBaseAmount.toString()) - BigInt(p.quote.amountOut);
+    expect(unsold).toBeGreaterThanOrEqual(0n);
+    expect(unsold).toBeLessThan(10_000n);
+    expect(await tokenAccounts(trader)).toEqual(holdings(mint, p.quote.amountOut, r.kept));
+    // The SOL the swap took, and rent for the coin account and the USDC account.
+    expect(sol - (await solOf(trader)) - (await networkFee(signature))).toBe(BigInt(r.solIn) + (await rent()) * 2n);
   });
 
   it("works in a graduated coin's pool too", async () => {
@@ -243,11 +265,10 @@ describe("paying with SOL on a USDC-paired Launch", () => {
     await trade(holder, mint, "buy", usdc(200));
     const migration = await migrateCurve(connection(), curve);
     await deliverWebhook([migration.signature]);
-    for (let i = 0; i < 40 && !(await quote(mint, solQuery(SOL(0.01)))).ok; i++) await new Promise((r) => setTimeout(r, 250));
 
     const trader = await fundedWallet();
     const shown = TradeQuote.parse(await (await quote(mint, solQuery(SOL(0.1)))).json());
-    expect(shown).toMatchObject({ venue: "pool", route: { source: "raydium-cpmm", quoteOut: shown.amountIn } });
+    expect(shown).toMatchObject({ venue: "pool", route: { source: "meteora-damm-v2", quoteOut: shown.amountIn } });
     const sol = await solOf(trader);
     const p = await preparedWithSol(trader, mint, SOL(0.1));
     const signature = await signAndSend(p, trader);

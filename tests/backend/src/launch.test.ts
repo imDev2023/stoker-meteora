@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import BN from "bn.js";
-import {
-  createCurveRuleIx, createPlatformConfigIx, initializeV2Ix, launchlabCoder, launchlabPdas, metadataPda, WSOL_MINT,
-} from "@launchpad/chain";
-import { CPSWAP_CONFIG, SOL_GLOBAL_CONFIG } from "@launchpad/localnet";
+import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { metadataPda, WSOL_MINT } from "@launchpad/chain";
+import { decodeCurve, decodeCurveConfig } from "@launchpad/chain/meteora";
 import { LINK_HOSTS, PreparedLaunch } from "@launchpad/contract";
 import { connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listLaunches, PNG, prepare } from "./client";
 
@@ -26,18 +22,18 @@ describe("launching a SOL-paired coin", () => {
       exact: true,
     });
 
-    // The pool and the coin exist on-chain, created by our platform and priced in SOL.
+    // The curve and the coin exist on-chain, the Creator's, on a launch config whose fees are ours and which is priced in SOL.
     const pool = await connection().getAccountInfo(new PublicKey(prepared.pool));
     expect(pool).not.toBeNull();
-    const state = launchlabCoder.accounts.decode("PoolState", pool!.data) as {
-      platform_config: PublicKey; quote_mint: PublicKey; creator: PublicKey; total_quote_fund_raising: BN;
-    };
-    expect(state.platform_config.toBase58()).toBe(env().platform.platformConfig);
-    expect(state.quote_mint.toBase58()).toBe(WSOL_MINT.toBase58());
-    expect(state.creator.toBase58()).toBe(creator.publicKey.toBase58());
-    expect(state.total_quote_fund_raising.toString()).toBe(env().platform.graduationTargetLamports);
+    const { poolState } = decodeCurve(pool!.data);
+    expect(poolState.baseMint.toBase58()).toBe(prepared.mint);
+    expect(poolState.creator.toBase58()).toBe(creator.publicKey.toBase58());
+    const config = decodeCurveConfig((await connection().getAccountInfo(poolState.config))!.data);
+    expect(config.feeClaimer.toBase58()).toBe(env().platform.operationsWallet);
+    expect(config.quoteMint.toBase58()).toBe(WSOL_MINT.toBase58());
+    expect(config.migrationQuoteThreshold.toString()).toBe(env().platform.graduationTargetLamports);
 
-    // The on-chain token metadata points at the metadata the API stored.
+    // The on-chain coin metadata points at the metadata the API stored.
     const onChainMetadata = await connection().getAccountInfo(metadataPda(new PublicKey(prepared.mint)));
     expect(onChainMetadata!.data.toString("utf8")).toContain(prepared.metadataUri);
 
@@ -51,6 +47,8 @@ describe("launching a SOL-paired coin", () => {
     expect(board[0]).toMatchObject({
       mint: prepared.mint,
       pool: prepared.pool,
+      venue: "meteora",
+      config: poolState.config.toBase58(),
       creator: creator.publicKey.toBase58(),
       quote: { mint: WSOL_MINT.toBase58(), symbol: "SOL", name: "Solana", decimals: 9 },
       name: "Tracer Bullet",
@@ -118,51 +116,6 @@ describe("indexing", () => {
     const { prepared, signature } = await launch(creator);
     expect((await deliverWebhook([signature], "wrong")).status).toBe(401);
     expect((await getLaunch(prepared.mint)).status).toBe(404);
-  });
-
-  it("ignores launches on other platforms", async () => {
-    const other = await fundedWallet(20);
-    const program = new PublicKey(env().platform.launchlab);
-    const otherPlatform = launchlabPdas(program).platformConfig(other.publicKey);
-    const conn = connection();
-    await sendAndConfirmTransaction(conn, new Transaction().add(
-      createPlatformConfigIx(program, other.publicKey, {
-        feeRate: new BN(10_000), creatorFeeRate: new BN(0), name: "Someone else", web: "", img: "",
-        operationsWallet: other.publicKey, cpswapConfig: CPSWAP_CONFIG,
-      }),
-      createCurveRuleIx(program, other.publicKey, otherPlatform, SOL_GLOBAL_CONFIG),
-    ), [other], { commitment: "confirmed" });
-    const mint = Keypair.generate();
-    const signature = await sendAndConfirmTransaction(conn, new Transaction().add(
-      ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
-      initializeV2Ix({
-        program, payer: other.publicKey, creator: other.publicKey, globalConfig: SOL_GLOBAL_CONFIG, platformConfig: otherPlatform,
-        baseMint: mint.publicKey, quoteMint: WSOL_MINT, quoteTokenProgram: TOKEN_PROGRAM_ID,
-        name: "Elsewhere", symbol: "ELSE", uri: "https://example.invalid/else.json", graduationTargetRaw: new BN(30_000_000_000),
-      }),
-    ), [other, mint], { commitment: "confirmed" });
-    expect(await (await deliverWebhook([signature])).json()).toEqual({ launched: 0, traded: 0, graduated: 0, airdropped: 0 });
-    expect((await getLaunch(mint.publicKey.toBase58())).status).toBe(404);
-  });
-});
-
-describe("the launch shape is enforced on-chain", () => {
-  it("rejects a launch built outside our API with a different Graduation Target", async () => {
-    const creator = await fundedWallet();
-    const program = new PublicKey(env().platform.launchlab);
-    const mint = Keypair.generate();
-    const tx = new Transaction().add(
-      ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
-      initializeV2Ix({
-        program, payer: creator.publicKey, creator: creator.publicKey, globalConfig: SOL_GLOBAL_CONFIG,
-        platformConfig: new PublicKey(env().platform.platformConfig), baseMint: mint.publicKey, quoteMint: WSOL_MINT,
-        quoteTokenProgram: TOKEN_PROGRAM_ID, name: "Cheap", symbol: "CHP", uri: "https://example.invalid/c.json",
-        graduationTargetRaw: new BN(env().platform.graduationTargetLamports).divn(2),
-      }),
-    );
-    await expect(sendAndConfirmTransaction(connection(), tx, [creator, mint], { commitment: "confirmed" })).rejects.toThrow(
-      /0x1789|CurveParamNotMatchPlatformRule/,
-    );
   });
 });
 

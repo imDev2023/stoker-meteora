@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { Keypair, LAMPORTS_PER_SOL, PACKET_DATA_SIZE, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import BN from "bn.js";
-import { launchlabCoder, launchlabPdas, standardLaunchConstraints, updateCurveRuleIx, WSOL_MINT } from "@launchpad/chain";
-import { LOCAL_QUOTES, localnetKeys, mintLocalQuote, send } from "@launchpad/localnet";
+import { LAUNCH_SHAPE, WSOL_MINT } from "@launchpad/chain";
+import { decodeCurve, meteoraPdas } from "@launchpad/chain/meteora";
+import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import {
   AirdropCreators, AirdropStatus, CreatorEarnings, FirstBuyQuote, HolderList, LaunchPermissions, PreparedAirdrop, PreparedLaunch, TradeList,
 } from "@launchpad/contract";
 import {
-  connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listLaunches, prepare, refreshQuoteRegistry, signAndSend, confirmOutcome,
+  connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listLaunches, prepare, signAndSend, confirmOutcome, tokenBalance,
 } from "./client";
 
 const SOL = (n: number) => BigInt(Math.round(n * LAMPORTS_PER_SOL));
@@ -30,9 +30,10 @@ async function coinsOf(mint: string, owner: PublicKey) {
 
 const solOf = async (owner: PublicKey) => BigInt(await connection().getBalance(owner, "confirmed"));
 
-async function poolState(pool: string) {
+/** A coin's curve as the chain has it, or null while there is none. */
+async function curveState(pool: string) {
   const account = await connection().getAccountInfo(new PublicKey(pool), "confirmed");
-  return account && (launchlabCoder.accounts.decode("PoolState", account.data) as { real_base: BN; real_quote: BN });
+  return account && decodeCurve(account.data).poolState;
 }
 
 const retry = (mint: string) => api(`/v1/launches/${mint}/prepare`, { method: "POST" });
@@ -64,9 +65,13 @@ describe("a first buy", () => {
     // The Creator holds exactly what was quoted, and it is everything the curve has sold: nobody bought before them.
     const bought = BigInt(quote.firstBuy.amountOut);
     expect(await coinsOf(prepared.mint, creator.publicKey)).toBe(bought);
-    expect(BigInt((await poolState(prepared.pool))!.real_base.toString())).toBe(bought);
+    const left = await tokenBalance(meteoraPdas.dbc.vault(new PublicKey(prepared.pool), new PublicKey(prepared.mint)));
+    expect(BigInt(LAUNCH_SHAPE.supply.toString()) - left).toBe(bought);
+    // And what the curve has raised is what they paid, less the fee.
+    const { fees } = quote.firstBuy;
+    expect(BigInt((await curveState(prepared.pool))!.quoteReserve.toString())).toBe(SOL(0.2) - BigInt(fees.raydium) - BigInt(fees.platform));
     // A First Buy is a curve trade, so it pays the Platform Fee like any other; the chain pays the Creator nothing (ADR 0009).
-    expect(quote.firstBuy.fees.creator).toBe("0");
+    expect(fees.creator).toBe("0");
 
     // One transaction created the coin and made the buy.
     expect(await (await deliverWebhook([signature])).json()).toEqual({ launched: 1, traded: 1, graduated: 0, airdropped: 0 });
@@ -98,7 +103,7 @@ describe("a first buy", () => {
     const signature = await conn.sendTransaction(tx, { skipPreflight: true });
     const { err } = await confirmOutcome(conn, signature, tx.message.recentBlockhash, prepared.lastValidBlockHeight);
     expect(err).not.toBeNull();
-    expect(await poolState(prepared.pool)).toBeNull();
+    expect(await curveState(prepared.pool)).toBeNull();
     expect(await conn.getAccountInfo(new PublicKey(prepared.mint))).toBeNull();
   });
 
@@ -165,34 +170,6 @@ describe("retrying a launch", () => {
     expect(await res.json()).toMatchObject({ error: "This coin has already launched.", details: { mint: prepared.mint } });
     expect((await getLaunch(prepared.mint)).launch?.createdSignature).toBe(signature);
     expect((await listLaunches()).filter((l) => l.mint === prepared.mint)).toHaveLength(1);
-  });
-
-  it("keeps the Graduation Target it was prepared at, and refuses once the price has moved our curve rule past it", async () => {
-    const usdc = LOCAL_QUOTES.USDC;
-    const creator = await fundedWallet();
-    const first = PreparedLaunch.parse(await (await prepare({ creator: creator.publicKey.toBase58(), quoteMint: usdc.toBase58() })).json());
-    const again = PreparedLaunch.parse(await (await retry(first.mint)).json());
-    expect(again.graduationTarget).toEqual(first.graduationTarget);
-
-    // USDC's price moves far enough that our curve rule no longer accepts the old target.
-    const { operations } = localnetKeys();
-    const platformConfig = new PublicKey(env().platform.platformConfig);
-    const program = new PublicKey(env().platform.launchlab);
-    const target = new BN(first.graduationTarget.raw);
-    await send(connection(), [
-      updateCurveRuleIx(program, operations.publicKey, platformConfig, launchlabPdas(program).globalConfig(usdc), 0, standardLaunchConstraints({
-        min: target.muln(2), max: target.muln(3),
-      })),
-    ], [operations]);
-    try {
-      const moved = await retry(first.mint);
-      expect(moved.status).toBe(409);
-      expect(((await moved.json()) as { error: string }).error).toMatch(/price moved.*Start a new launch\.$/);
-    } finally {
-      // The refresh puts the rule back where the price is.
-      await refreshQuoteRegistry();
-    }
-    expect((await retry(first.mint)).status).toBe(200);
   });
 
   it("needs a launch that was prepared", async () => {
@@ -290,7 +267,7 @@ describe("an airdrop", () => {
     const creator = Keypair.generate().publicKey.toBase58();
     const one = (amount = "1000000") => ({ wallet: wallets(1)[0]!.toBase58(), amount });
     const firstBuy = SOL(0.1).toString();
-    const programAccount = launchlabPdas(new PublicKey(env().platform.launchlab)).platformFeeVault(new PublicKey(env().platform.platformConfig), WSOL_MINT);
+    const programAccount = meteoraPdas.dbc.poolAuthority;
     const same = one();
     const cases: [string, Parameters<typeof prepare>[0]][] = [
       ["no first buy to pay it from", { creator, airdrop: [one()] }],

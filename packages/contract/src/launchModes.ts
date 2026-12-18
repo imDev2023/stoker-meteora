@@ -81,20 +81,9 @@ export const EARNINGS_DESTINATIONS = ["wallet", "holders", "burn", "liquidity"] 
 export const CreatorEarningsDestination = z.enum(EARNINGS_DESTINATIONS);
 export type CreatorEarningsDestination = z.infer<typeof CreatorEarningsDestination>;
 
-/**
- * A Creator Lock (ADR 0023, #186): coins kept back from the curve's sale for the Creator, which LaunchLab holds and the
- * Creator's own wallet claims once the coin has graduated. Nothing unlocks for the cliff after the curve sells out, then
- * the coins unlock evenly over the unlock time (all at once when the cliff ends, with none). The limits are the chain's
- * (`CREATOR_LOCK` in `@launchpad/chain`), repeated here for clients: a fifth of the supply at most, and the cap a Quote
- * Asset allows (`creatorLockCapBps` on GET /v1/quotes); seven days at least from the sell-out to the last coin; a cliff
- * and an unlock time of four years each at most.
- */
-export const CREATOR_LOCK_LIMITS = {
-  maxBps: 2_000,
-  minSeconds: 7 * 86_400,
-  maxCliffSeconds: 1_461 * 86_400,
-  maxUnlockSeconds: 1_461 * 86_400,
-} as const;
+// A Creator Lock (ADR 0023, ADR 0031): coins kept back from the curve's sale for the Creator, which the chain holds and the
+// Creator's own wallet claims once the coin has graduated. It comes in steps, which `GET /v1/platform` states
+// (`creatorLockSteps`), and is released at one moment, so `unlockSeconds` is 0.
 
 /** A Creator Lock as a launch was prepared with it, or as the coin has it. */
 export const CreatorLockTerms = z.object({
@@ -156,11 +145,9 @@ export const LaunchModeFields = z.object({
    */
   earningsDestination: z.union([CreatorEarningsDestination, z.literal("")]).optional().transform((v) => v || undefined),
   /**
-   * A Creator Lock's size in basis points of the supply (1 to the Quote Asset's `creatorLockCapBps`); empty for none.
-   * With one, `lockCliffSeconds` and `lockUnlockSeconds` give its schedule (each 0 when left out) and must add up to
-   * seven days at least; without one, both must be left out. Where `GET /v1/platform` answers `creatorLockSteps` (a
-   * launch on Meteora, ADR 0031) a lock is one of those steps and nothing else: `lockBps` one of the sizes,
-   * `lockCliffSeconds` one of the lock times, `lockUnlockSeconds` left out, and never on a coin with a tax.
+   * A Creator Lock's size in basis points of the supply, and how long after the curve sells out it is released, in
+   * seconds; both empty for none. Each is one of the steps `GET /v1/platform` states (`creatorLockSteps`), and
+   * `lockUnlockSeconds` is left out, since a lock is released at one moment. Refused on a coin with a tax.
    */
   lockBps: wholeField("lockBps"),
   lockCliffSeconds: wholeField("lockCliffSeconds"),
@@ -184,9 +171,8 @@ export const LaunchModeFields = z.object({
 });
 
 /**
- * A Reward Launch's Reward Tax: the rate its coin withholds on every transfer for its holders. LaunchLab's own authority
- * holds the coin's fee-config authority until Graduation, so nobody can change the rate; at Graduation it passes to the
- * platform, which gives it up for good in `locked`.
+ * A Reward Launch's Reward Tax: the rate its coin withholds on every transfer for its holders, fixed when the coin is
+ * made, with no authority left that could change it (ADR 0031).
  */
 export const RewardTax = z.object({
   bps: z.number().int(),
@@ -196,7 +182,7 @@ export const RewardTax = z.object({
   burnBps: z.number().int(),
   /** The Reward Liquidity: the share of every harvested tax added to the coin's pool as locked liquidity, basis points, fixed at launch; 0 for none. */
   liquidityBps: z.number().int(),
-  /** The transaction in which the platform gave the tax authority up after Graduation; null until then. */
+  /** The transaction that fixed the tax for good, the launch, once the chain was seen to agree; null until it was read. */
   locked: z.object({ signature: z.string(), at: z.iso.datetime() }).nullable(),
 });
 export type RewardTax = z.infer<typeof RewardTax>;
@@ -204,11 +190,11 @@ export type RewardTax = z.infer<typeof RewardTax>;
 /**
  * A Liquidity Launch's tax (#215): the rate its coin withholds on every transfer, all of it added to the coin's own pool
  * as locked liquidity once the coin has graduated. Its holders are paid nothing from it: no Reward Round is ever opened
- * for the coin. The rate is locked the way a Reward Tax is.
+ * for the coin. The rate is fixed the way a Reward Tax is.
  */
 export const LiquidityTax = z.object({
   bps: z.number().int(),
-  /** The transaction in which the platform gave the tax authority up after Graduation; null until then. */
+  /** The transaction that fixed the tax for good, the launch, once the chain was seen to agree; null until it was read. */
   locked: z.object({ signature: z.string(), at: z.iso.datetime() }).nullable(),
 });
 export type LiquidityTax = z.infer<typeof LiquidityTax>;

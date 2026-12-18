@@ -19,13 +19,14 @@ The wallet that launched a coin and is entitled to its Creator Earnings.
 _Avoid_: Dev, deployer, owner
 
 **Graduation**:
-The moment a Launch's curve sells out and its liquidity moves to its Venue's pool (a Raydium CPMM pool, or on Meteora a DAMM v2 pool), after which it trades like any other coin.
-On LaunchLab only Raydium can send it; on Meteora it is ours to send, and the graduation watch does, as the keeper, with the Operations Wallet (ADR 0031).
-On Meteora any other wallet may send it too, so a Graduation is stored with its sender, and the graduated liquidity is the platform's whoever that was.
+The moment a Launch's curve sells out and its liquidity moves to its Venue's pool, a DAMM v2 pool, after which it trades like any other coin.
+It is ours to send, and the graduation watch does, as the keeper, with the Operations Wallet (ADR 0031).
+Any other wallet may send it too, so a Graduation is stored with its sender, and the graduated liquidity is the platform's whoever that was.
 _Avoid_: Migration (that is the Venue's mechanism), bonding, completion
 
 **Venue**:
-Where a Solana Launch's curve lives and the pool it graduates into: `launchlab` (Raydium LaunchLab, then a Raydium CPMM pool), or `meteora` (Meteora's Dynamic Bonding Curve, then a DAMM v2 pool; ADR 0031), which new coins move to slice by slice.
+Where a Solana Launch's curve lives and the pool it graduates into.
+There is one, `meteora`: Meteora's Dynamic Bonding Curve, then a DAMM v2 pool (ADR 0031).
 A Launch keeps the Venue it launched on for good, with the on-chain config it was made on, and the API reaches the chain for it through that Venue alone (`docs/features/venue-seam.md`).
 A coin on an EVM chain has none: it trades in its chain's Uniswap v4 pool from launch.
 _Avoid_: DEX, AMM, platform, protocol; and "venue" for whether a trade ran on the curve or in the pool, which is the trade's own `venue` in the contract
@@ -36,12 +37,12 @@ _Avoid_: Bonding target, market cap target, fund raising
 
 **Launch Config**:
 The on-chain config a Launch is made on at its Venue, kept on the Launch for good.
-On Meteora it is a Dynamic Bonding Curve config of the platform's, which pins a Quote Asset, a Graduation Target and a set of launch options (a standard coin, a Creator Lock step or a tax step) and can never be closed or changed; on LaunchLab it is the Quote Asset's GlobalConfig, which Raydium made.
+It is a Dynamic Bonding Curve config of the platform's, which pins a Quote Asset, a Graduation Target, the fees and a set of launch options (a standard coin, a Creator Lock step or a tax step) and can never be closed or changed.
 _Avoid_: Pool config, curve config, partner config; "the config" for a deployment's settings
 
 **Config Registry**:
-The platform's record of the Launch Configs it has made on Meteora, one for each Quote Asset, set of launch options and Graduation Target, each made by the Operations Wallet the first time a launch asks for it (`docs/features/config-registry.md`).
-A coin on Meteora is the platform's when its Launch Config is in the registry, whoever sent its launch.
+The platform's record of the Launch Configs it has made, one for each Quote Asset, set of launch options and Graduation Target, each made by the Operations Wallet the first time a launch asks for it (`docs/features/config-registry.md`).
+A Solana coin is the platform's when its Launch Config is in the registry, whoever sent its launch.
 _Avoid_: Config list, whitelist, partner registry
 
 **Followed Account**:
@@ -55,16 +56,16 @@ A delivery of the same transaction (the webhook's, the site's, the poll's) only 
 _Avoid_: Reindex, resync, backfill (a backfill reads what was never indexed)
 
 **Launch Shape**:
-What every new Launch's coin and curve are, pinned on-chain by our curve rules: a supply of 1 trillion coins at 6 decimals, 793.1 billion of them sold on the curve, the rest moving to the pool at Graduation, with no vesting (since #166; coins launched before it keep the 1 billion shape, 793.1 million sold).
+What every new Launch's coin and curve are, pinned on-chain by its Launch Config: a supply of 1 trillion coins at 6 decimals, 793.1 billion of them sold on the curve, the rest moving to the pool at Graduation, with nothing set aside but a Creator Lock where its Creator chose one (#166).
 A coin with a Creator Lock sells that many fewer coins on the curve; its supply and the pool's share are the same.
 _Avoid_: Tokenomics, curve settings
 
 **Creator Lock**:
 Coins a Launch sets aside for its Creator, taken out of what the curve sells: the chain holds them from launch, nothing unlocks until the cliff has passed after the curve sells out, a claim needs Graduation, and the Creator's own wallet claims what has unlocked (ADR 0023, #186).
-The clock starts at the buy that sells the curve out, on LaunchLab and on Meteora alike, never at Graduation, which follows it.
-At most a fifth of the supply, lasting at least seven days from the sell-out, all of it the Creator's and fixed at launch.
-On Meteora (ADR 0031) a lock is one of the steps, 5%, 10% or 20% of the supply released all at once 7 or 30 days after the sell-out, on a standard coin alone: the coins wait in the curve's vault and move at Graduation to an escrow of the Locker (Jupiter Lock) in the Creator's name.
-_Avoid_: Vesting (LaunchLab's word for the mechanism), team allocation, dev supply, locked liquidity (that is the pool's, behind a Fee Key)
+The clock starts at the buy that sells the curve out, never at Graduation, which follows it.
+It is one of the steps, 5%, 10% or 20% of the supply released all at once 7 or 30 days after the sell-out, on a standard coin alone, all of it the Creator's and fixed at launch (ADR 0031).
+The coins wait in the curve's vault and move at Graduation to an escrow of the Locker (Jupiter Lock) in the Creator's name.
+_Avoid_: Vesting (the curve's word for the mechanism), team allocation, dev supply, locked liquidity (that is the pool's, behind a Fee Key)
 
 **Quote Asset**:
 The existing token a Launch is priced and traded against, such as SOL, a community token or a tokenized stock.
@@ -94,7 +95,7 @@ _Avoid_: Bot (the wallet, not the program), insider
 
 **Bundle Radar**:
 The part of the trust figures that lists the snipers, what they bought in the Snipe Window and what they hold by their trades since, and marks the bundle among them.
-Labels only: nothing is refused or taxed, since LaunchLab has one platform-wide fee and no sniper tax.
+Labels only: nothing is refused or taxed, since every trade on a curve pays the same fee and there is no sniper tax.
 _Avoid_: Anti-sniper (nothing is stopped), bundle checker
 
 **Chart Mark**:
@@ -141,26 +142,25 @@ _Avoid_: Pair with anything, multi-quote
 
 **Platform Fee**:
 Our share of every trade on a Launch, collected by the platform.
-On the curve LaunchLab pays it into one vault per Quote Asset; after Graduation it is the CPMM pool's creator fee, since the platform is every graduated pool's creator, less the share of it Raydium keeps at collection (the config's `creator_fee_share_rate`, 5% on mainnet).
+It is what is left of the trading fee once the Venue has kept its own part, a fifth: the Operations Wallet is the fee claimer of every Launch Config, so each coin's curve keeps it there to be claimed, and after Graduation the coin's one locked position earns it (ADR 0031).
 Half of it is the Creator's, more of a graduated coin's by its Creator Tier, paid on as the Creator Forward (ADR 0009, ADR 0020).
-_Avoid_: Protocol fee (that is Raydium's cut)
+_Avoid_: Protocol fee (that is Meteora's part)
 
 **Fee Key**:
-The NFT Raydium mints when liquidity is locked in a pool, which entitles its holder to the trading fees that locked position earns; the platform holds every one.
-A pool has the one from its Graduation and one more for every liquidity addition a Creator's earnings or the Burn's or the Flywheel's budget paid for (ADR 0011, #184).
-On Meteora (ADR 0031) a graduated coin has one locked position for good, the platform's, made by its Graduation: every liquidity addition joins it and is locked in the addition's own transaction, so no addition makes a Fee Key, and what collects the position's fees is the NFT the position belongs to.
+The NFT a locked position belongs to, which entitles its holder to the trading fees that position earns; the platform holds every one.
+A graduated coin has one locked position for good, the platform's, made by its Graduation: every liquidity addition joins it and is locked in the addition's own transaction, so no addition makes a Fee Key (ADR 0031).
 _Avoid_: LP NFT, position NFT
 
 **Creator Fee**:
-LaunchLab's on-chain creator share of curve trades, set per platform: 0 on ours (ADR 0009), so nothing ever collects in a Creator's LaunchLab vault and there is nothing to claim.
-The term stays because the chain, the fee-change flow and the announcements name it.
+The curve's on-chain creator share of its trading fee, set by the Launch Config: 0 on ours (ADR 0009), so nothing ever collects for a Creator on-chain and there is nothing to claim.
+The term stays because the chain and the read API name it.
 _Avoid_: using it for what a Creator earns (that is Creator Earnings)
 
 **Creator Forward**:
-What the platform pays a Creator out of what it has collected on their Launch's trades, straight to the Creator's wallet in the Quote Asset: half of each curve trade's Platform Fee, and of each pool creator fee collection after Graduation the share of the coin's Creator Tier, half on the first (ADR 0009, ADR 0020).
+What the platform pays a Creator out of what it has collected on their Launch's trades, straight to the Creator's wallet in the Quote Asset: half of each curve trade's Platform Fee, and of each collection of the pool's fees after Graduation the share of the coin's Creator Tier, half on the first (ADR 0009, ADR 0020).
 Also one such payment.
 Only the coins whose Creator Earnings Destination is the wallet are paid this way.
-_Avoid_: Creator Fee (that is LaunchLab's on-chain term), payout, rebate, revenue share, claim
+_Avoid_: Creator Fee (that is the curve's on-chain term), payout, rebate, revenue share, claim
 
 **Creator Earnings**:
 What a Creator's Launches have earned them, their share of what the platform collected on those coins' trades: earned, kept as Graduation Fees, sent as Creator Forwards or applied by a coin's Earnings Rule, and still to come, per Quote Asset and per Launch on their own page (`/creator`), which only the connected wallet sees and is offered once it has launched a coin; there is no public creator page (owner, 2026-10-08).
@@ -215,14 +215,14 @@ _Avoid_: Fee wallet, hot wallet (on its own)
 
 **Treasury**:
 The cold wallet that platform revenue is swept to: a file keypair kept offline (owner, 2026-10-06; ADR 0004's note), whose key no server ever holds.
-_Avoid_: Vault (LaunchLab's fee vaults are something else), cold wallet (on its own)
+_Avoid_: Vault (a pool's own accounts are something else), cold wallet (on its own)
 
 **Sweep**:
 Moving revenue from the Operations Wallet to the Treasury, so the hot wallet never holds much.
 _Avoid_: Withdrawal, transfer (on its own)
 
 **Fee Collector**:
-The scheduled job that claims every Platform Fee and Fee Key into the Operations Wallet and sweeps it to the Treasury, less what is owed to Creators.
+The scheduled job that claims every Platform Fee, from each coin's curve and then from its locked position, into the Operations Wallet and sweeps it to the Treasury, less what is owed to Creators.
 _Avoid_: Fee cron, claimer
 
 **Ledger**:
@@ -266,8 +266,8 @@ _Avoid_: Tax burn, auto-burn, deflation fee, Burn (on its own: that is the Platf
 
 **Reward Liquidity**:
 The share of every harvested Reward Tax that a Reward Launch adds to its own pool as locked liquidity instead of paying out, chosen by its Creator at launch from the same steps as the Reward Burn and never changed; the two together are half of every harvest at most, so holders keep at least half (#214).
-It is kept apart in the transaction that withdraws the tax, waits until the coin has graduated and is worth a locked position, and is then added, part sold for the Quote Asset half, with the operations wallet holding the Fee Key; every addition is on the Ledger, and it is the holders' tax, never revenue.
-On Meteora it is added to the coin's one locked position and locked in the same transaction; on every venue it waits while its Quote Asset has no price, since nobody can then say whether it is worth the minimum.
+It is kept apart in the transaction that withdraws the tax, waits until the coin has graduated and is worth a locked position, and is then added, part sold for the Quote Asset half, into the coin's one locked position and locked in the same transaction; every addition is on the Ledger, and it is the holders' tax, never revenue.
+It waits while its Quote Asset has no price, since nobody can then say whether it is worth the minimum.
 _Avoid_: Auto-liquidity, LP tax, liquidity fee, protocol-owned liquidity (that is the Burn's and the Flywheel's, #184)
 
 **Stoke Launch**:
@@ -277,7 +277,7 @@ The name is display only and may change: in code, the contract, the database and
 _Avoid_: Liquidity Launch (in copy; it is the identifier), LP launch, auto-LP coin, Reward Launch (it pays no rewards)
 
 **Stoke Tax**:
-The percentage withheld from every transfer of a Stoke Launch's coin, in that same coin, at the rates a Reward Tax may have; collected by the Reward Engine, kept until the coin has graduated and added to its pool as the Reward Liquidity is, with the operations wallet holding the Fee Key (on Meteora, into the coin's one locked position).
+The percentage withheld from every transfer of a Stoke Launch's coin, in that same coin, at the rates a Reward Tax may have; collected by the Reward Engine, kept until the coin has graduated and added to its pool as the Reward Liquidity is, into the coin's one locked position.
 It is the pool's, never the holders' and never revenue.
 _Avoid_: Reward Tax (that pays holders), liquidity tax (in copy; `liquidityTax` is the identifier), LP tax, transfer fee (the chain's mechanism)
 
@@ -519,8 +519,8 @@ Only a wallet that stakes STOKER can buy one, and the more it stakes, the larger
 The header's "Curated" section lists them; none exists before the Platform Token does.
 
 **Platform Net**:
-What the platform keeps of its revenue: everything the Ledger records as collected (Platform Fee, pool creator fee, Fee Key) less the Creators' share of it, valued in SOL at the Quote Registry's latest prices (ADR 0019).
-Fee Key collections enter it whole, since no Creator's share comes out of them.
+What the platform keeps of its revenue: everything the Ledger records as collected (the Platform Fee on the curve and in the pool, and the platform's part of what a curve raised above its Graduation Target) less the Creators' share of it, valued in SOL at the Quote Registry's latest prices (ADR 0019).
+That surplus enters it whole, since no Creator's share comes out of it.
 _Avoid_: Profit, the platform's half (the Creator's share is more than half on a higher Creator Tier), revenue (that is before the Creators' share)
 
 **Budget Table**:
@@ -550,6 +550,6 @@ The rule is the graduated coins with the most trading volume over the last 24 ho
 _Avoid_: Top-10 buyback, support buys
 
 **Protocol-Owned Liquidity**:
-Liquidity the Burn's or the Flywheel's budget added to a graduated coin's own pool and locked for good, the platform holding each position's Fee Key and collecting its fees as revenue (#184, ADR 0006 amended); shown on the Stats page as its own figure.
+Liquidity the Burn's or the Flywheel's budget added to a graduated coin's own pool and locked for good in the coin's one position, whose Fee Key the platform holds (#184, ADR 0006 amended); shown on the Stats page as its own figure.
 A Creator's additions under the Liquidity destination are the Creator's earnings, not this.
 _Avoid_: POL (in copy), LP, treasury liquidity

@@ -215,8 +215,8 @@ Things to know before relying on it:
 
 What depends on this feature: the Chart Marks (ADR 0018) read the gate; every page carries the footer; the launch forms and trade panels of both chain families wait on the acceptance; the UI suite's fixture depends on the key; `/privacy` describes both the stored acknowledgement and the country read.
 
-What the Meteora rebuild moved (#18): nothing in the gate or in the regions named in `apps/web/src/lib/legal.ts` changed, and the copy beside the notice names the venue new coins launch on, read from the API through `siteVenue` in `apps/web/src/lib/venue.ts`: the footer's "an interface to Meteora's programs on Solana" with the two programs' addresses, and the risk and terms pages.
-Those two pages state no rate any more (the owner's criterion of 2026-12-10 on #18): each says what a fee is for and links to the Fees page.
+The copy beside the notice names the venue new coins launch on, read from the API through `siteVenue` in `apps/web/src/lib/venue.ts`: the footer's "an interface to Meteora's programs on Solana" with the two programs' addresses, and the risk and terms pages.
+Those two pages state no rate (the owner's criterion of 2026-12-10 on #18): each says what a fee is for and links to the Fees page.
 The three legal pages carry one date, `LEGAL_UPDATED` in `apps/web/src/lib/legal.ts`, moved whenever the text of any of them is; the pages are still drafts the owner approves before the site opens.
 
 What cannot be changed: nothing here is on a chain.

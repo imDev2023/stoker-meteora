@@ -8,8 +8,7 @@ import {
 } from "@solana/spl-token";
 import BN from "bn.js";
 import bs58 from "bs58";
-import { serialized } from "./launch";
-import type { RawTransaction } from "./decode";
+import { serialized, type RawTransaction } from "./transaction";
 
 /** One wallet an airdrop pays, and how many coins (raw units) it gets. */
 export type AirdropRecipient = { wallet: PublicKey; amount: BN };
