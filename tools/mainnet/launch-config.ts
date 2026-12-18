@@ -9,7 +9,7 @@
 //   pnpm --filter @launchpad/mainnet launch-config build --rpc <url> --cluster mainnet --operations operations.json \
 //     --quote <mint> --target <raw units> [--tax-bps 300 | --lock-bps 1000 --lock-days 30] [--send]
 //   pnpm --filter @launchpad/mainnet launch-config build ... --api https://...   the target the API offers, in place of
-//     --target, and a check that the API names the same config for a standard coin
+//     --target, and a check that the API's operations wallet and fees are the ones used here
 //   pnpm --filter @launchpad/mainnet launch-config check ...   the same arguments: reads the config back from the chain
 import type { Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
@@ -113,7 +113,9 @@ async function main() {
   const a: LaunchConfigArgs = { operations: keypairArg(f.need("operations")), quoteMint, target, options: launchOptionsArg(f) };
   const built = await buildLaunchConfig(connection, a);
   console.log(`Launch config ${built.address.toBase58()}: ${launchOptionsKey(a.options)}, paired with ${quoteMint.toBase58()}, Graduation Target ${target} raw units`);
-  if (offered && launchOptionsKey(a.options) === "standard" && offered.launchConfig !== built.address.toBase58())
+  // The API names its standard coin's config alone, and a wrong key or other fees show there whatever the options are.
+  const standard = offered && (await buildLaunchConfig(connection, { ...a, options: {} }));
+  if (offered && offered.launchConfig !== standard!.address.toBase58())
     throw new Error(`the API names ${offered.launchConfig} for this Quote Asset: its operations wallet or its fees are not the ones used here`);
 
   const problems = await checkLaunchConfig(connection, a);

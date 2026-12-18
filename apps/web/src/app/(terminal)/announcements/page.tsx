@@ -34,7 +34,7 @@ export default async function AnnouncementsPage() {
     <div className={`shell ${styles.page}`}>
       <h1 className={`t-h1 ${styles.title}`}>Fee changes</h1>
       <p className={styles.lead}>
-        Every coin&apos;s curve pays the Platform Fee and the Creator Fee as the chain has them, which the <Link href="/fees">Fees page</Link>{` shows for a coin launched now. ${siteVenue(platform).feeChange(lead)}`}
+        A trade pays one fee on a coin&apos;s curve and one in its pool, Meteora&apos;s part and the platform&apos;s together, and the <Link href="/fees">Fees page</Link>{` shows both for a coin launched now. ${siteVenue(platform).feeChange(lead)}`}
       </p>
       <section className={`card ${styles.card}`} aria-labelledby="announcements-title">
         <h2 id="announcements-title" className={`t-h3 ${styles.cardTitle}`}>Announcements</h2>

@@ -20,7 +20,8 @@ function standing(rows: Row[], model: FeeModel, now: number): FeeAnnouncement[] 
   const inForce = (r: Row) => r.curveBps === model.curve.traderBps && r.poolBps === model.pool.traderBps;
   return rows.map((r) => ({
     id: r.id, curveBps: r.curveBps, poolBps: r.poolBps, note: r.note, announcedAt: r.announcedAt.toISOString(), effectiveAt: r.effectiveAt.toISOString(),
-    state: r.effectiveAt.getTime() > now ? "announced" : r !== latest ? "replaced" : inForce(r) ? "in_force" : "due",
+    // One that was in force and is no longer has had other fees follow it, announced or not: it is never due again.
+    state: r.effectiveAt.getTime() > now ? "announced" : r !== latest ? "replaced" : inForce(r) ? "in_force" : r.inForceAt ? "replaced" : "due",
   }));
 }
 
@@ -29,10 +30,9 @@ export const announcementRoutes = new Hono<AppEnv>();
 
 announcementRoutes.get("/announcements", async (c) => {
   const db = c.get("db");
-  const [rows, model] = await Promise.all([
-    db.select().from(feeAnnouncements).orderBy(desc(feeAnnouncements.effectiveAt)).limit(LISTED), feeModel(db, c.get("cfg"), () => operationsKey(c.env)),
-  ]);
-  const res: FeeAnnouncementList = { announcements: standing(rows, model, Date.now()) };
+  // One query after the other: every page asks this beside `GET /v1/platform`, and each query in flight is a connection.
+  const rows = await db.select().from(feeAnnouncements).orderBy(desc(feeAnnouncements.effectiveAt)).limit(LISTED);
+  const res: FeeAnnouncementList = { announcements: rows.length ? standing(rows, await feeModel(db, c.get("cfg"), () => operationsKey(c.env)), Date.now()) : [] };
   return c.json(res);
 });
 

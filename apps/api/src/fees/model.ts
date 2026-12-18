@@ -3,9 +3,9 @@
 // (`Venue.feeModel`); this module keeps it in the database as last read, so every page shows it without an RPC call.
 // Nothing here is a rate of its own. `docs/features/fee-model.md` is the record.
 import { Connection, type Keypair } from "@solana/web3.js";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lte } from "drizzle-orm";
 import { FeeModel } from "@launchpad/contract";
-import { platformSettings, type Db } from "@launchpad/db";
+import { feeAnnouncements, platformSettings, type Db } from "@launchpad/db";
 import type { Config } from "../env";
 import { newLaunchVenue } from "../venues";
 
@@ -15,7 +15,16 @@ const SETTING = "fee_model";
 export async function refreshFeeModel(db: Db, cfg: Config, connection: Connection, operations: Keypair): Promise<FeeModel> {
   const model = await newLaunchVenue.feeModel({ db, cfg, connection }, operations);
   const value = JSON.stringify(model);
-  await db.insert(platformSettings).values({ key: SETTING, value }).onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedAt: new Date() } });
+  const now = new Date();
+  await db.insert(platformSettings).values({ key: SETTING, value }).onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedAt: now } });
+  // An announced change whose time has come and whose fees these are has been made, whatever the fees are later.
+  await db
+    .update(feeAnnouncements)
+    .set({ inForceAt: now })
+    .where(and(
+      isNull(feeAnnouncements.inForceAt), lte(feeAnnouncements.effectiveAt, now),
+      eq(feeAnnouncements.curveBps, model.curve.traderBps), eq(feeAnnouncements.poolBps, model.pool.traderBps),
+    ));
   return model;
 }
 

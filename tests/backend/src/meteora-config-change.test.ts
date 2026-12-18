@@ -214,5 +214,7 @@ describe("a fee and a launch shape changed by a deploy", () => {
       expect(await api.refreshQuotes()).toMatchObject({ ok: true });
       expect(await stated()).toEqual(statedAt(await feeOf(made.earlier), made.earlier));
       expect((await offeredList()).find((c) => c.config === made.today)).toMatchObject({ offered: false });
+      // The change was made and then taken back: it is not one still to be made, which a banner would tell every visitor.
+      expect(await announcements()).toEqual([{ ...announcement, state: "replaced" }]);
     }), 180_000);
 });

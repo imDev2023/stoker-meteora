@@ -17,6 +17,7 @@ ALTER TABLE "fee_announcements" DROP COLUMN "applied_signature";--> statement-br
 ALTER TABLE "fee_announcements" DROP COLUMN "applied_at";--> statement-breakpoint
 ALTER TABLE "fee_announcements" ADD COLUMN "curve_bps" integer NOT NULL;--> statement-breakpoint
 ALTER TABLE "fee_announcements" ADD COLUMN "pool_bps" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "fee_announcements" ADD COLUMN "in_force_at" timestamp with time zone;--> statement-breakpoint
 -- The fees as last read from the chain are one row now (`fee_model`), in the read API's own words; these were LaunchLab's names.
 DELETE FROM "platform_settings" WHERE "key" IN (
   'platform_fee_bps', 'creator_fee_bps', 'pool_creator_fee_bps', 'pool_creator_fee_share_bps', 'raydium_curve_fee_bps', 'raydium_pool_fee_bps',

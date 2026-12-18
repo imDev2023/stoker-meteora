@@ -67,7 +67,6 @@ The type has no module of its own: it is one branch of the Reward Engine and one
 - `apps/web/src/lib/liquidityLaunch.ts`: every word of the type on the site.
 - `apps/web/src/components/LaunchOptions.tsx`: the launch type's row and its rate.
 - `apps/web/src/components/LiquidityTaxCard.tsx`: the coin page's card, from the liquidity-tax read.
-- `apps/web/src/lib/coinTax.ts`: the coin's rate for its page, whichever kind it is.
 
 ## What guards it
 

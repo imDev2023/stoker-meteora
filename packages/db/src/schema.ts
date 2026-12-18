@@ -1066,6 +1066,11 @@ export const feeAnnouncements = pgTable(
     note: text("note"),
     announcedAt: timestamp("announced_at", { withTimezone: true }).notNull().defaultNow(),
     effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
+    /**
+     * When new coins were first seen to launch with these fees, at or after `effectiveAt`; null until they are. It is what
+     * keeps a change that was made, and then followed by another, from reading as one still to be made.
+     */
+    inForceAt: timestamp("in_force_at", { withTimezone: true }),
   },
   (t) => [index("fee_announcements_effective_idx").on(t.effectiveAt)],
 ).enableRLS();

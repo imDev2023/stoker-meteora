@@ -27,7 +27,9 @@ Every other page says what a fee is for in words and links to `/fees` ("Every fe
 
 A change of the fees is for the coins launched after it, since a config on chain is never changed.
 The operator announces the new figures ahead (a banner on every page plus `/announcements`), and releases the API with them when their time comes; no transaction makes the change.
-Each announcement says where it stands, read against the fees new coins really launch with: `announced`, `due` (its time has come and new coins do not launch with it yet), `in_force`, or `replaced` by a later one.
+Each announcement says where it stands, read against the fees new coins really launch with: `announced`, `due` (its time has come and new coins do not launch with it yet), `in_force`, or `replaced` by a later one or by other fees since.
+The Quote Registry refresh records when an announced change was first in force (`fee_announcements.in_force_at`), so one that was made never reads as `due` again.
+The banner speaks of a `due` change for a day (`DUE_BANNER_MS` in `apps/web/src/app/layout.tsx`), since after that it was delayed or dropped.
 
 On an EVM chain the same endpoint and page report that chain's figures, read from its contracts: the factory's `platformFeeBps` (1.00%, for the coin's life), no Graduation Fee, the Referrer Fee's cap range across Listings, the tax rates, the Opening Fee and Uniswap's protocol fee on the chain's Stoker pools.
 A chain that cannot be read is listed with `figures: null` and the page shows its name and no figure.

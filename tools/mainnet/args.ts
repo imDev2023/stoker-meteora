@@ -52,7 +52,9 @@ const GENESIS: Record<string, Cluster> = {
 /** Throws unless the RPC serves the cluster named, by its first block, so no script can act on a chain nobody meant. */
 export async function assertCluster(connection: Connection, cluster: Cluster) {
   const genesis = await connection.getGenesisHash();
-  const serves = GENESIS[genesis] ?? "localnet";
+  // A chain with neither's first block is the local one only on this machine; anywhere else it is a chain nobody named.
+  const local = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(connection.rpcEndpoint).hostname);
+  const serves = GENESIS[genesis] ?? (local ? "localnet" : "a chain that is neither mainnet nor devnet");
   if (serves !== cluster) throw new Error(`the RPC serves ${serves} (its genesis hash is ${genesis}), not ${cluster}`);
 }
 

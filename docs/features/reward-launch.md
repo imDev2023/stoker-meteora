@@ -106,7 +106,7 @@ The venue's part is in `apps/api/src/venues/meteora`, behind the venue seam (`do
 - `packages/contract/src/launchModes.ts`: the `rewardTax` field of prepare and of the launch quote, and the `RewardTax` a coin's summary carries.
 - `packages/db/src/schema.ts`: `launches` and `launch_drafts`; migrations `packages/db/migrations/0008_reward_launch.sql` and `packages/db/migrations/0034_liquidity_launch.sql`.
 - `apps/web/src/components/LaunchOptions.tsx`: the launch type and the rate on the form.
-- `apps/web/src/lib/coinTax.ts`: a coin's rate and what reaches a wallet after it, for the coin's page.
+- `apps/web/src/lib/coinTax.ts`: the First Buy's share for the coin's page, from what reached the wallet after the tax.
 - `apps/web/src/components/RewardsCard.tsx`: the coin page's Holder Rewards card.
 - `apps/web/src/components/CoinFacts.tsx`: the tax as fixed since the launch, and what Meteora kept at Graduation.
 - `apps/web/src/app/(terminal)/fees/page.tsx`: the offered rates as figures.
@@ -153,7 +153,7 @@ Beside it:
 - Change who withdraws the tax, or let someone change it: both are written into a config when it is made, so only configs made after the deploy differ, at new addresses, and `readLaunchConfig` must read the new ones.
   A coin already launched keeps what its config said.
 - Change a Reward Sale's bound or slippage: the two constants of `docs/features/payout-asset.md`; the measure a bound is taken of is `planSale` in `apps/api/src/venues/meteora/market.ts`.
-- The rounding of the tax (up, to a whole unit) is Token-2022's and is written three times: `withheldFee` in `packages/chain/src/transferFee.ts`, `afterCoinTax` in `apps/web/src/lib/coinTax.ts` and `receivedAfterTax` in `apps/web/src/lib/creatorLock.ts`.
+- The rounding of the tax (up, to a whole unit) is Token-2022's and is written twice: `withheldFee` in `packages/chain/src/transferFee.ts` and `receivedAfterTax` in `apps/web/src/lib/creatorLock.ts`.
   The web cannot import the chain package (ADR 0003), which is why it has its own; the two in the web are one more than it needs.
   All three assume a tax with no cap per transfer, which is what `REWARD_TAX_MAXIMUM_FEE` in `packages/chain/src/transferFee.ts` says.
 - Harvest more or less often: the cron is written in both `triggers.crons` lists of `apps/api/wrangler.jsonc` and again in `CRONS` in `apps/api/src/index.ts`, which compares the firing cron with its own string, so a change to one alone stops the job.

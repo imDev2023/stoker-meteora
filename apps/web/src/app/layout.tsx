@@ -63,10 +63,15 @@ export async function generateViewport(): Promise<Viewport> {
 
 export const dynamic = "force-dynamic";
 
+/** How long the banner speaks of a fee change whose time has come and that is not in place yet. */
+const DUE_BANNER_MS = 24 * 3600_000;
+
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // The next fee change, which everyone should see coming; the banner is left out rather than the page failing if the API is down.
   const [platform, announcements, jar] = await Promise.all([getPlatform(), listAnnouncements().catch(() => null), cookies()]);
-  const upcoming = announcements?.announcements.findLast((a) => a.state === "announced" || a.state === "due") ?? null;
+  // One whose time has come and that is not in place yet is news for a day: after that it was delayed or dropped, which the
+  // Announcements page says and a banner on every page need not.
+  const upcoming = announcements?.announcements.findLast((a) => a.state === "announced" || (a.state === "due" && Date.parse(a.effectiveAt) > Date.now() - DUE_BANNER_MS)) ?? null;
   // Dark unless the account menu's toggle (SchemeToggle) chose light, which its cookie holds (src/lib/scheme.ts).
   const scheme = schemeOf(jar.get(SCHEME_COOKIE)?.value);
   // The chains this visitor is shown (src/lib/chains.ts): the public list, and the preview chains for a browser with the cookie.

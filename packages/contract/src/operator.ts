@@ -81,7 +81,8 @@ export type AnnounceFeeChange = z.infer<typeof AnnounceFeeChange>;
 
 /**
  * Where an announced change stands: `announced` before its time; `in_force` once its time has come and new coins launch
- * with its figures; `due` when its time has come and they do not yet; `replaced` by a later one.
+ * with its figures; `due` when its time has come and they have not yet; `replaced` by a later one, or by other fees new coins have
+ * launched with since.
  */
 export const FeeAnnouncementState = z.enum(["announced", "due", "in_force", "replaced"]);
 export type FeeAnnouncementState = z.infer<typeof FeeAnnouncementState>;

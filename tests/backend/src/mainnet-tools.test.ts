@@ -96,6 +96,11 @@ describe("tools/mainnet/launch-config", () => {
       expect(await lamports(api.operations.publicKey)).toBe(before);
       expect(await checkLaunchConfig(connection(), a)).toBeNull();
       expect((await script("launch-config", "check", ...common)).said).toMatch(/not on the chain yet/);
+      // Another wallet's key, or a checkout with other fees, would make a config the API never uses: refused for any options.
+      const stranger = keyFile("stranger", await fundedWallet(1));
+      const wrong = await script("launch-config", "build", ...common.map((v) => (v === operations ? stranger : v)), "--tax-bps", "300", "--send");
+      expect(wrong).toMatchObject({ code: 1 });
+      expect(wrong.said).toMatch(/its operations wallet or its fees are not the ones used here/);
 
       await sendLaunchConfig(connection(), built);
       expect(before - (await lamports(api.operations.publicKey))).toBe(costLamports);
