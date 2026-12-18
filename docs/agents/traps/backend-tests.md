@@ -86,6 +86,12 @@ The text is the original's, one sentence a line.
   A wallet that must be a sniper buys before the first `watch()`: the Snipe Window is 40 slots, about 16 seconds, and one run of the watch with its wait takes a quarter of that.
   The alert sink is the suite's, shared by every API a file starts: count the posts for a subject of the test's own (a mint), or for `solana` filter by the wallet in the text.
 
+- What an earlier version of the code left in a database is tested with that version, not with rows written by hand (#90, 2026-12-18): `startMeteoraApi(settings, entry)` starts the Worker at another script, which changes a constant and then exports the Worker (`fixtures/earlier-terms/worker.mjs`), and `api.redeploy()` puts today's code in its place on the same database, bucket and wallets.
+  The order of that script's imports is the point: `packages/chain/src/meteora/config.ts` reads the launch shape once, as it loads.
+  It is an `.mjs` so that the type checker does not pull the Worker into this package, which has no Workers types.
+  `wrangler dev --alias` looks like the shorter way and does nothing: wrangler (2026-12) takes the flag for `dev` and never hands it to the build, so both builds are today's and the test proves nothing.
+  `wrangler dev <script>` looks for its configuration beside the script, not in the folder it is started from, and runs with none (no bindings, no `nodejs_compat`) when it finds none there, so `startApi` names `apps/api/wrangler.jsonc`.
+
 ## The EVM side (#252)
 
 - A fork carries on from its block's time (2026-11-22 for L2 block 120,800,000), so its trades would fall outside every "last 24 hours" figure; the stack sets the fork's clock to now before it deploys (`deployStoker` in `tools/stack/src/evm.ts`), and a test that moves the fork's clock must leave it no earlier; moving it forward dates every later EVM coin in the future, on top of the shared board, where a Solana test reads its own coin first (`launch.test.ts` failed that way once), so no test moves it; a deadline is still the fork's latest block's time plus a margin (`deadline` in `tests/backend/src/evm.ts`).

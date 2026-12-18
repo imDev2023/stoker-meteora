@@ -16,6 +16,7 @@ import { decode } from "./decode";
 import { followedAccounts } from "./follow";
 import { graduate } from "./graduate";
 import { decodeRevenue, feeClaims } from "./fees";
+import { offeredConfigs } from "./configs";
 import { launchAddress, launchConfig, prepareLaunch, quoteFirstBuy } from "./launch";
 import { decodeLiquidityAdd, planLiquidityAdd, planRewardLiquidity, readRewardLiquidity, recordPosition } from "./liquidity";
 import { graduatedPool, holderKinds, planExactBuy, planSale, planSolBuy, tradeMarket } from "./market";
@@ -40,6 +41,7 @@ export const meteora: Venue = {
   creatorLockSteps,
   quoteFirstBuy,
   launchConfig,
+  offeredConfigs,
   launchAddress,
   prepareLaunch,
   tradeMarket,

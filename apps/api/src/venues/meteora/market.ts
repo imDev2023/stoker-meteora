@@ -5,7 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { ComputeBudgetProgram, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, getMint, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
-import { LAUNCH_SHAPE, minAmountOut, rewardTaxFee, routedQuoteAccount, steppedTransaction, tradeAccounts, transferFeeBps, WSOL_MINT, type PreparedTrade } from "@launchpad/chain";
+import { minAmountOut, rewardTaxFee, routedQuoteAccount, steppedTransaction, tradeAccounts, transferFeeBps, WSOL_MINT, type PreparedTrade } from "@launchpad/chain";
 import {
   curveBuyExactOutIx, curveCoinReserve, curveCoinsSold, curveFeeBps, curveSwapIx, graduatedPoolFeeBps, graduatedPoolKeys, graduationStep, meteoraPdas, poolBuyExactOutIx, poolSwapIx, poolTakesSwaps,
   quoteCurveBuyExactOut, quoteCurveTrade, quotePoolBuyExactOut, quotePoolSwap, sqrtPriceToPrice,
@@ -131,7 +131,7 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef): Promise<Tra
   const [asset] = await db.select({ tokenProgram: quoteAssets.tokenProgram, decimals: quoteAssets.decimals }).from(quoteAssets).where(eq(quoteAssets.mint, config.quoteMint.toBase58())).limit(1);
   if (!asset) throw new Error(`launch ${coin.mint} is paired with ${config.quoteMint.toBase58()}, which is not in the Quote Registry`);
   const keys = curveKeys(pool, configAddress, config, baseMint, new PublicKey(asset.tokenProgram));
-  const price = (sqrtPrice: BN) => sqrtPriceToPrice(sqrtPrice, LAUNCH_SHAPE.decimals, asset.decimals);
+  const price = (sqrtPrice: BN) => sqrtPriceToPrice(sqrtPrice, config.tokenDecimal, asset.decimals);
   const taxBps = config.transferFeeFlag === 1 ? config.transferFeeBasisPoints : 0;
   const step = graduationStep(curve);
   // A Token-2022 Quote Asset's own mint goes into a curve quote with the epoch, so a transfer fee its issuer starts to
@@ -277,6 +277,8 @@ type BuyingMarket = {
   /** The curve's or the pool's address. */
   market: PublicKey;
   keys: CurveKeys;
+  /** The coin's decimals, as the config it launched on gave them. */
+  decimals: number;
   /** The coin carries a tax, so a buy leaves a withheld share of it in the account it delivers into. */
   taxed: boolean;
   /**
@@ -313,7 +315,7 @@ async function buyingMarket({ db, connection }: VenueContext, coin: CoinRef): Pr
 
   if (step === "selling") {
     return {
-      venue: "curve", market: pool, keys, taxed: taxBps > 0,
+      venue: "curve", market: pool, keys, decimals: config.tokenDecimal, taxed: taxBps > 0,
       buy: (budget, slippageBps) => {
         const forBudget = priced(() => quoteCurveTrade(curve, config, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now }));
         const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
@@ -332,7 +334,7 @@ async function buyingMarket({ db, connection }: VenueContext, coin: CoinRef): Pr
   if (!poolTakesSwaps(state, now)) return { skipped: "the pool is not open for trading right now" };
   const tax = rewardTaxFee(taxBps);
   return {
-    venue: "pool", market: graduated.pool, keys, taxed: taxBps > 0,
+    venue: "pool", market: graduated.pool, keys, decimals: config.tokenDecimal, taxed: taxBps > 0,
     buy: (budget, slippageBps) => {
       const forBudget = priced(() => quotePoolSwap(state, { side: "buy", amountIn: budget, slippageBps: 0, currentPoint: now, baseTransferFee: tax }));
       const coins = forBudget ? minAmountOut(forBudget.amountOut, slippageBps) : null;
@@ -356,7 +358,7 @@ export async function planExactBuy(ctx: VenueContext, coin: CoinRef, buyer: Publ
   const bought = market.buy(budget, slippageBps);
   if ("skipped" in bought) return bought;
   return {
-    venue: market.venue, market: market.market, coins: bought.coins, decimals: LAUNCH_SHAPE.decimals, tokenProgram: market.keys.baseTokenProgram, taxed: market.taxed,
+    venue: market.venue, market: market.market, coins: bought.coins, decimals: market.decimals, tokenProgram: market.keys.baseTokenProgram, taxed: market.taxed,
     instructions: async (destination) => {
       // The Quote Asset comes from the wallet's own account of it, SOL through a wrapped-SOL account that lives inside
       // the transaction and is funded with the whole budget: closing it hands back what the buy did not take.
@@ -385,7 +387,7 @@ export async function planSolBuy(ctx: VenueContext, routes: SolRoutes | null, co
   if ("skipped" in market) return market;
   const { keys } = market;
   const budget = new BN(lamports.toString());
-  const sized = { decimals: LAUNCH_SHAPE.decimals, tokenProgram: keys.baseTokenProgram };
+  const sized = { decimals: market.decimals, tokenProgram: keys.baseTokenProgram };
   if (keys.quoteMint.equals(WSOL_MINT)) {
     const bought = market.buy(budget, slippageBps);
     if ("skipped" in bought) return bought;

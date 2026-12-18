@@ -14,7 +14,7 @@
 import { Connection, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from "@solana/web3.js";
 import postgres from "postgres";
 import { JobRun } from "@launchpad/contract";
-import { freePort, GRADUATION_WATCH_CRON, QUOTE_REGISTRY_CRON, runMigrations, startApi, type StackEnv } from "@launchpad/stack";
+import { freePort, GRADUATION_WATCH_CRON, newStorage, QUOTE_REGISTRY_CRON, runMigrations, startApi, type StackEnv } from "@launchpad/stack";
 import { env, onStack } from "./client";
 
 /** What the API's operations wallet starts with: rent for its configs and for the pools it graduates, with room. */
@@ -41,17 +41,24 @@ export type MeteoraApi = {
    * turn, or `burn`, the Burn and the Flywheel, which has a Cron Trigger of its own.
    */
   job: (name: "fee-collector" | "creator-forward" | "rebates" | "burn", query?: string) => Promise<JobRun>;
-  /** What this API has logged so far. */
+  /** What this API has logged so far: after a `redeploy`, what the build in its place has. */
   log: () => string;
+  /**
+   * Puts another build of the API in this one's place, on the same database, bucket and wallets, as a deploy does: today's
+   * code, or the Worker at `entry`. No job runs by itself afterwards, as none does in the minutes after a deploy: `refreshQuotes` is
+   * the first one due.
+   */
+  redeploy: (entry?: string) => Promise<void>;
   stop: () => Promise<void>;
 };
 
 /**
  * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would.
  * `settings` are this API's own in place of the suite's, as a file needs them (a short day for a Creator Lock's cliff,
- * a price source the file moves by hand, a SOL route source).
+ * a price source the file moves by hand, a SOL route source); `entry` is the Worker it starts, by its
+ * path (`startApi`), today's unless named.
  */
-export async function startMeteoraApi(settings: Record<string, string> = {}): Promise<MeteoraApi> {
+export async function startMeteoraApi(settings: Record<string, string> = {}, entry?: string): Promise<MeteoraApi> {
   const suite = env();
   const name = `launchpad_meteora_${process.pid}_${Date.now()}`;
   const admin = postgres(suite.databaseAdminUrl, { max: 1, onnotice: () => {} });
@@ -82,7 +89,8 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
     const apiVars: Record<string, string> = {
       ...suiteVars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), TREASURY_WALLET: treasury, ...settings,
     };
-    const api = await startApi({ port, databaseUrl, vars: apiVars });
+    const storage = newStorage();
+    let api = await startApi({ port, databaseUrl, vars: apiVars, entry, storage });
     const stack: StackEnv = {
       ...suite, apiUrl, databaseUrl, databaseAdminUrl: withDatabase(suite.databaseAdminUrl, name), evm: null, apiVars, treasury,
       sweepThresholdLamports: apiVars.SWEEP_THRESHOLD_LAMPORTS!, sweepFloatLamports: apiVars.SWEEP_FLOAT_LAMPORTS!, collectMinLamports: apiVars.COLLECT_MIN_LAMPORTS!,
@@ -91,11 +99,11 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
     };
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
     const scheduled = async (cron: string) => {
-      const res = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(cron)}`);
+      const res = await fetch(`${stack.apiUrl}/__scheduled?cron=${encodeURIComponent(cron)}`);
       if (!res.ok) throw new Error(`the Meteora API's ${cron} run failed: ${res.status} ${await res.text()}\n${api.log().slice(-4000)}`);
     };
     try {
-      const health = await fetch(`${apiUrl}/health`);
+      const health = await fetch(`${stack.apiUrl}/health`);
       if (!health.ok) throw new Error(`the Meteora API is not healthy: ${health.status} ${await health.text()}\n${api.log().slice(-4000)}`);
       await scheduled(QUOTE_REGISTRY_CRON);
     } catch (e) {
@@ -108,18 +116,27 @@ export async function startMeteoraApi(settings: Record<string, string> = {}): Pr
       on: (work) => onStack(stack, work),
       watchGraduations: () => scheduled(GRADUATION_WATCH_CRON),
       refreshQuotes: async () => {
-        const res = await fetch(`${apiUrl}/__scheduled?cron=${encodeURIComponent(QUOTE_REGISTRY_CRON)}`);
+        const res = await fetch(`${stack.apiUrl}/__scheduled?cron=${encodeURIComponent(QUOTE_REGISTRY_CRON)}`);
         return { ok: res.ok, status: res.status, text: await res.text() };
       },
       sql,
       operations,
       treasury: treasuryKey,
       job: async (job, query = "") => {
-        const res = await fetch(`${apiUrl}/v1/operator/jobs/${job}${query}`, { method: "POST", headers: { authorization: `Bearer ${suite.operatorToken}` } });
+        const res = await fetch(`${stack.apiUrl}/v1/operator/jobs/${job}${query}`, { method: "POST", headers: { authorization: `Bearer ${suite.operatorToken}` } });
         // A failed run answers 500 with the run's own record, which a test of a failure reads.
         return JobRun.parse(await res.json());
       },
-      log: api.log,
+      log: () => api.log(),
+      redeploy: async (next) => {
+        await api.stop();
+        // A port of its own, so the build before it can be slow to let go of the last one.
+        const nextPort = await freePort();
+        const url = `http://127.0.0.1:${nextPort}`;
+        api = await startApi({ port: nextPort, databaseUrl, vars: { ...apiVars, PUBLIC_API_URL: url }, entry: next, storage });
+        stack.apiUrl = url;
+        apiVars.PUBLIC_API_URL = url;
+      },
       stop: async () => {
         await sql.end();
         await api.stop();

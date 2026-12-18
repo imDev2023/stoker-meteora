@@ -458,8 +458,11 @@ export interface Venue {
   /** The venue's own programs on this deployment's cluster: where a coin's curve lives, and where it trades after Graduation. */
   programs(cfg: Config): { curve: PublicKey; pool: PublicKey };
 
-  /** The fees as the chain has them now. */
-  platformFees(ctx: VenueContext): Promise<PlatformFees>;
+  /**
+   * The fees new coins launch with, as the chain has them now. `operations` is the wallet a venue's own configs belong
+   * to, for a venue whose fees are its configs'.
+   */
+  platformFees(ctx: VenueContext, operations: Keypair): Promise<PlatformFees>;
   /** The transaction that sets the fees traders pay on the venue's curves, for the platform's admin to sign. */
   prepareFeeChange(ctx: VenueContext, fees: { platformFeeBps: number; creatorFeeBps: number }): Promise<{ transaction: string; lastValidBlockHeight: number }>;
 
@@ -492,6 +495,11 @@ export interface Venue {
    * wallet; it refuses, with the reason in words for the Creator, the choices it cannot carry.
    */
   launchConfig(ctx: VenueContext, quote: LaunchQuote, options: LaunchOptions, operations: Keypair): Promise<PublicKey>;
+  /**
+   * Which of these on-chain configs of the venue new launches are still made on. A draft whose config is no longer one
+   * of them is not prepared again: it would launch with the fees, the shape or the target of before a change.
+   */
+  offeredConfigs(ctx: Pick<VenueContext, "db" | "cfg">, operations: Keypair, configs: string[]): Promise<Set<string>>;
   /** Where a draft's coin will trade once it has launched, on the config the draft was prepared on: the address whose existence says it already has. */
   launchAddress(cfg: Config, draft: { mint: string; quoteMint: string; config: string }): PublicKey;
   /** Builds the launch transaction, signed by the mint's key. */
@@ -523,10 +531,10 @@ export interface Venue {
   /**
    * What a confirmed transaction did on this venue, in the order it did it: launches, curve trades and Graduations of
    * this platform alone, on the launch shape alone, and every swap in a pool of the venue. Nothing for a transaction
-   * that is not the venue's. A venue whose configs are its own tells the platform's coins by its config registry, which
-   * is why it is handed the database.
+   * that is not the venue's. A venue whose configs are its own tells the platform's coins by its config registry, and
+   * reads what a coin launched with from its config, which is why it is handed the database and the chain.
    */
-  decode(ctx: Pick<VenueContext, "db" | "cfg">, tx: RawTransaction): Promise<IndexEvent[]>;
+  decode(ctx: VenueContext, tx: RawTransaction): Promise<IndexEvent[]>;
   /**
    * The accounts whose history holds every launch, curve trade and Graduation of this venue's coins, for the Indexer's
    * poll to read beside the webhook (`apps/api/src/poll.ts`): on Meteora, the registry's configs, which each of those

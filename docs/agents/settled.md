@@ -208,7 +208,7 @@ These are this repository's own verdicts, from the spike in `spike/meteora-dbc-d
 - The Creator Lock (owner): standard coins only, in steps of 5%, 10% or 20% for 7 or 30 days, a config each; a Reward or Stoke Launch has none, since DBC refuses a lock on a taxed config.
 - Taxed coins: the tax is fixed for good at launch, the platform's wallet harvests it, and the graduated pool is Compounding; Meteora keeps the tax rate's share of the raise at Graduation, which `/fees` says.
 - Graduation is ours to send and to pay for (the graduation watch); Meteora's mainnet keeper is the backstop; the whole graduated liquidity is the platform's, permanently locked, in one position that every later addition joins.
-- Configs are made lazily, are never closed or changed, and a stale Graduation Target is a new config; anyone may launch on ours.
+- Configs are made lazily, are never closed or changed, and a stale Graduation Target is a new config, as is a changed fee or launch shape (#90); anyone may launch on ours.
 - The local chain (owner): Meteora's programs are fetched from devnet at start, in CI too, and never committed.
 
 

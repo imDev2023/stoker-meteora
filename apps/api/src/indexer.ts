@@ -85,9 +85,10 @@ async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result:
     else if (written === "corrected") result.corrected++;
     return written === "new";
   };
+  const connection = new Connection(cfg.rpcUrl, "confirmed");
   // A transaction is one venue's or nobody's: each venue decodes only its own programs' events, in the order they ran.
   for (const venue of allVenues()) {
-    for (const e of await venue.decode({ db, cfg }, tx)) {
+    for (const e of await venue.decode({ db, cfg, connection }, tx)) {
       if (e.kind === "pool_trade") count("traded", await indexPoolTrade(db, e, mode));
       else if (e.kind === "platform_fees") await indexPlatformFees(db, e);
       else if (e.kind === "launch") count("launched", await indexLaunch(db, cfg, venue.name, e, mode));
@@ -98,7 +99,7 @@ async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result:
         // dropped, since the pool was not ours yet. Now that it is, its history so far is indexed and counted here. The
         // graduation watch carries on from there, for the minutes a webhook takes to start delivering a new address.
         if (graduated) {
-          const backfilled = await indexAccountHistory(db, cfg, new Connection(cfg.rpcUrl, "confirmed"), e.pool, null);
+          const backfilled = await indexAccountHistory(db, cfg, connection, e.pool, null);
           for (const k of Object.keys(backfilled.indexed) as (keyof IndexResult)[]) result[k] += backfilled.indexed[k];
           await db.update(graduations).set({ backfilledUntil: backfilled.newest }).where(eq(graduations.mint, e.mint.toBase58()));
         }

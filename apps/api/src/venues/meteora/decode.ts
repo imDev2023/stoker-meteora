@@ -3,12 +3,10 @@
 // config of ours by calling DBC themselves, and such a coin is a Stoker coin like any other (ADR 0031), while a coin
 // on any other config, whoever its fee claimer is, is not.
 import BN from "bn.js";
-import { LAUNCH_SHAPE, type RawTransaction } from "@launchpad/chain";
+import type { RawTransaction } from "@launchpad/chain";
 import { curveSqrtPriceAt, decodeMeteoraTransaction, graduatedPoolPrices, sqrtPriceToPrice, type MeteoraPoolSwap } from "@launchpad/chain/meteora";
 import type { IndexEvent, PoolTradeIndexed, VenueContext } from "../venue";
-import { lockOf, registeredConfig } from "./configs";
-
-const bn = (v: bigint) => new BN(v.toString());
+import { registeredConfig } from "./configs";
 
 /** A DAMM v2 swap as a trade of the pool's coin: a pool a curve graduated into has the coin as its first token. */
 function poolTrade(e: MeteoraPoolSwap): PoolTradeIndexed {
@@ -47,20 +45,20 @@ function poolTrade(e: MeteoraPoolSwap): PoolTradeIndexed {
 
 /**
  * What a confirmed transaction did on DBC and DAMM v2. A launch, a curve trade and a Graduation count only on a config
- * of the registry; a pool swap is passed on whatever its pool, for the Indexer to keep when the pool is one of ours.
+ * of the registry, and what each is worth is worked out from that config as the chain has it, since a config keeps the
+ * launch shape it was made with; a pool swap is passed on whatever its pool, for the Indexer to keep when it is one of ours.
  */
-export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: RawTransaction): Promise<IndexEvent[]> {
+export async function decode(ctx: VenueContext, tx: RawTransaction): Promise<IndexEvent[]> {
   const events: IndexEvent[] = [];
   for (const e of decodeMeteoraTransaction(tx)) {
     if (e.kind === "meteora_pool_swap") {
       events.push(poolTrade(e));
       continue;
     }
-    const config = await registeredConfig(db, e.config.toBase58());
+    const config = await registeredConfig(ctx, e.config);
     if (!config) continue;
     const landed = { signature: e.signature, slot: e.slot, blockTime: e.blockTime };
     if (e.kind === "meteora_launch") {
-      const lock = lockOf(cfg, config.options);
       events.push({
         kind: "launch",
         ...landed,
@@ -73,18 +71,16 @@ export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: 
         symbol: e.symbol,
         uri: e.uri,
         decimals: e.decimals,
-        // The launch shape, as the config fixes it: the whole supply, and the coins its curve sells, which is the
-        // shape's sale to within DBC's rounding (ADR 0031), less a Creator Lock.
-        supply: LAUNCH_SHAPE.supply,
-        totalBaseSell: bn(config.sold),
-        graduationTarget: bn(config.target),
-        rewardTaxBps: config.options.taxBps ?? null,
-        lock: lock && { lockedAmount: new BN(lock.lockedAmount), cliffSeconds: lock.cliffSeconds, unlockSeconds: lock.unlockSeconds },
-        openingPrice: sqrtPriceToPrice(bn(config.curve.sqrtStartPrice), e.decimals, e.quoteDecimals),
+        supply: config.supply,
+        totalBaseSell: config.sold,
+        graduationTarget: config.target,
+        rewardTaxBps: config.taxBps,
+        lock: config.lock,
+        openingPrice: sqrtPriceToPrice(new BN(config.curve.sqrtStartPrice.toString()), e.decimals, e.quoteDecimals),
       });
     } else if (e.kind === "meteora_trade") {
       const buy = e.side === "buy";
-      const sold = (vault: BN) => LAUNCH_SHAPE.supply.sub(vault);
+      const sold = (vault: BN) => config.supply.sub(vault);
       events.push({
         kind: "curve_trade",
         ...landed,
@@ -112,7 +108,7 @@ export async function decode({ db, cfg }: Pick<VenueContext, "db" | "cfg">, tx: 
       // the pool. That is its 0.2% of the graduated liquidity and, on a coin with a tax, the tax rate's share of the
       // rest, since the pool's coins pay the coin's own tax on the way in and take that much less beside them. DBC
       // books the same figure on the curve (`protocol_migration_quote_fee_amount`).
-      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: e.sender, venueKept: bn(config.target).sub(e.curveSent.quote) });
+      events.push({ kind: "graduation", ...landed, mint: e.baseMint, pool: e.pool, sender: e.sender, venueKept: config.target.sub(e.curveSent.quote) });
     }
   }
   return events;
