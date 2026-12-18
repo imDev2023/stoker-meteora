@@ -79,8 +79,8 @@ operatorViewRoutes.get("/overview", async (c) => {
  * The config registry (stoker-meteora #11, `docs/features/config-registry.md`): every launch config the platform made,
  * newest first, each with the Quote Asset, the launch options and the Graduation Target it pins, its age, what it cost
  * (the Ledger's `launch_config` entry of its creating transaction) and how many coins launched on it. `offered` says
- * whether new launches are still prepared on it: its venue is the one new launches use, and its target is the one the
- * Quote Registry offers for its asset now. A config that is no longer offered stays on chain, and its coins trade on.
+ * whether new launches are still prepared on it: its venue is the one new launches use, its target is the one the Quote
+ * Registry offers for its asset now, and its fees and launch shape are today's (`Venue.offeredConfigs`). A config that is no longer offered stays on chain, and its coins trade on.
  */
 operatorViewRoutes.get("/configs", async (c) => {
   const db = c.get("db");

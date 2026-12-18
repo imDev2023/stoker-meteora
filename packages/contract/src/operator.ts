@@ -46,7 +46,7 @@ export const OperatorLaunchConfig = z.object({
   options: z.string(),
   /** The Graduation Target it pins, in the Quote Asset's raw units. */
   graduationTarget: z.string().regex(/^\d+$/),
-  /** Whether new launches are still prepared on it: its target is the one the Quote Registry offers for its asset now. */
+  /** Whether new launches are still prepared on it: its target is the one the Quote Registry offers for its asset now, and its fees and launch shape are today's. */
   offered: z.boolean(),
   createdAt: z.iso.datetime(),
   /** How long ago it was made, in seconds. */

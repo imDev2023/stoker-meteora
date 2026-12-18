@@ -342,3 +342,4 @@ What the Meteora rebuild moves (ADR 0031, accepted 2026-12-09):
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the Indexer decodes through every venue (`Venue.decode`) and writes each Launch's `venue` and `config`; what it stores for a LaunchLab coin is unchanged.
 - 2026-12-10, #40: the trade list pages by a cursor (`next`, `before`) and takes its `limit` through the contract (`TradeListQuery`); a `limit` outside 1 to 100, once clamped in silence, answers 400.
+- 2026-12-18, #90: on Meteora a coin's supply, sale, tax, Creator Lock and curve are read from its own config's account, so a coin keeps the shape it launched with whatever the launch shape is later.

@@ -60,12 +60,14 @@ Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`do
 - A fee: change `METEORA_FEES`, and the test "carries the fees of ADR 0031"; `docs/features/fee-model.md` lists the rest.
   Rerun `packages/chain/test/fixtures/simulate-configs.ts`, whose recorded answers the tests read back against today's constant.
   New configs carry the new fee; every config already on chain keeps its own for good, and so does every coin launched on it.
-  `readLaunchConfig` compares against today's constant, so a registry must keep knowing the configs it made at the old fee (by address), or the old figure must be accepted there on purpose.
+  Once deployed, every pairing's next launch makes a config at the new fee, and the registry knows the older ones by their address (#90, `docs/features/config-registry.md`).
+  `readLaunchConfig` compares against today's constant and answers null for a config of an earlier fee or shape; the registry asks it only about the config a launch is about to use.
 - A Creator Lock step: add it to `CREATOR_LOCK_STEPS`; `LAUNCH_OPTIONS` and the tests follow, and each new step is a new config per Quote Asset.
   Rerun `packages/chain/test/fixtures/simulate-configs.ts` (devnet, nothing sent) so the new option has devnet's answer.
 - A tax step: `REWARD_TAX_BPS`; DBC itself refuses above 10%.
 - The graduated pool's fee mode or the liquidity's owner: in `buildConfig`, with ADR 0031 amended first; a taxed coin's pool can only be Compounding.
-- The launch shape: `LAUNCH_SHAPE`, which the LaunchLab code and the Indexer's shape checks also read.
+- The launch shape: `LAUNCH_SHAPE`, which the LaunchLab code and its Indexer checks also read.
+  On Meteora it reaches new launches as a fee does, and a coin on an older config is indexed, quoted and priced from that config's own account.
 - Switching a launch option off: stop offering it in the registry; a config on chain can never be closed, and anyone can still launch on it by calling DBC.
 - What cannot change: any config already on chain, and any coin already launched.
 
@@ -76,3 +78,4 @@ Its caller is the config registry, `apps/api/src/venues/meteora/configs.ts` (`do
 - 2026-12-10, issue #13: the lock steps' configs are made through the API; the length of a lock's day is an argument of the builder and the reader.
 - 2026-12-10, issue #14: the tax steps' configs are made through the API, for Reward Launches.
 - 2026-12-17, issue #84: the curve fee is 1.25%, and devnet's answers are recorded again at it.
+- 2026-12-18, issue #90: a change to what this module writes reaches every pairing at its next launch.

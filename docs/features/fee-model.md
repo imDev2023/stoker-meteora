@@ -119,7 +119,7 @@ On Meteora:
 On Meteora (#12):
 
 - `packages/chain/src/meteora/fees.ts`: `curveFeeBps` and `graduatedPoolFeeBps` divide a rate into the trader's whole, Meteora's part, the platform's and a referrer's; `METEORA_SHARES` is what Meteora keeps beside a trade's fee.
-- `apps/api/src/venues/meteora/platform.ts`: `platformFees` reads the figures from the config standard coins paired with SOL launch on, or from what that config will be built with until the first launch makes it.
+- `apps/api/src/venues/meteora/platform.ts`: `platformFees` reads the figures from the config the next standard coin paired with SOL launches on (`nextConfig`, `docs/features/config-registry.md`), or from what that config will be built with until a launch makes it: the first one ever, or the first since a fee changed.
 - `apps/api/src/fees/model.ts`: `feeModel`, the one function that turns either venue's figures into the contract's `FeeModel` (`packages/contract/src/index.ts`).
 - `apps/api/src/venues/meteora/market.ts`: a quote's `feeBps` and `fees` come from the coin's own config, and after Graduation from its pool's account.
 
@@ -186,11 +186,14 @@ The Fees page's rows on a Meteora deployment are held by the UI test above since
 On Meteora:
 
 - The curve's or the pool's fee: change `METEORA_FEES` in `packages/chain/src/meteora/config.ts` and nothing else.
-  It reaches the configs made after it: a config on chain is never changed, so a coin already launched keeps its config's fee for good.
-  A pairing that already has a config in the database does not get a new one by itself: the registry's key holds the Quote Asset, the options and the target and not the fee, so the next launch would go on the old config (#90, to be settled before a fee is ever changed on a live chain).
+  Once deployed it reaches every pairing at its next launch, one that already has a config included: the registry offers a config only while it is the one today's terms make, so that launch makes a new config at the new fee, for its rent, and the old one keeps its row (#90, `docs/features/config-registry.md`).
+  A config on chain is never changed, so a coin already launched keeps its config's fee for good: its quotes state it, its trades pay it, and the pool it graduates into carries its config's pool fee.
+  `GET /v1/platform` and `/fees` state the new figure from the first Quote Registry refresh after the deploy, within five minutes; `POST /v1/operator/jobs/quote-registry` runs one at once.
+  A launch prepared before the deploy lands at the old fee if its Creator had signed it, and is refused, "Start a new launch.", if it is prepared again.
   The tests that name the rate, and change with it: `tests/backend/src/meteora-tracer.test.ts` (the venue's and the platform's part, and a sell's whole fee), `tests/backend/src/meteora-fees.test.ts`, "charges a trader 1.25% of a curve buy, as on LaunchLab, and leaves the platform 1.00% of it to claim (the owner's verdict, #84)", and `packages/chain/test/meteora/config.test.ts`; every other Meteora file reads it from the config or from `GET /v1/platform`.
   Then run `packages/chain/test/fixtures/simulate-configs.ts` again, so the recorded answers of devnet's program are for the new configs, and shoot the UI baselines again: `/fees` shows the figure, and every price, chart and position after a trade moves with it.
 - Meteora's own shares cannot be changed by us; if Meteora changes one, the SDK update that carries it changes `METEORA_SHARES`, and the fee tests fail until the figures agree with what the programs pay.
+- `tests/backend/src/meteora-config-change.test.ts` runs such a change end to end, from a fee of 1.00% to today's and back; its earlier fee is `EARLIER_CURVE_BPS` in `tests/backend/src/fixtures/earlier-terms/terms.ts`, which must differ from `METEORA_FEES.curveBps`.
 - A reader of the API should take `feeModel`; the site's Meteora rows read nothing else since #18, and the oldest names stay for its LaunchLab rows until LaunchLab leaves (#19).
 
 ### Repeated figures (hazards)
@@ -243,3 +246,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10, #12: the fee model on Meteora: the venue's figures under the oldest names, `feeModel` on `GET /v1/platform` with Meteora's shares, six more stored figures, and a test that holds them to the config and to what the programs took.
 - 2026-12-17, #18: the Fees page's rows by venue from `feeModel`, with Meteora's part of each fee, the referral it pays itself and what it keeps at a Graduation; `/risk`, `/terms` and `/api` state no rate; `poolBpsAt` reads `creatorForward` alone.
 - 2026-12-17, #84: the curve fee on Meteora is 1.25%, the owner's verdict: a trader pays what they pay on LaunchLab and the platform collects 1.00%; devnet's program was asked again about all 36 configs (simulated, nothing sent) and takes them.
+- 2026-12-18, #90: a changed fee on Meteora reaches every pairing at its next launch, and the figures of `GET /v1/platform` are those of the config that launch uses.
