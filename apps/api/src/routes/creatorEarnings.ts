@@ -32,8 +32,8 @@ function addressParam(value: string, what: string) {
 const creatorParam = (value: string) => addressParam(value, "creator address");
 
 /**
- * How to show amounts in each Quote Asset: from the Quote Registry, which lists every GlobalConfig a Launch can be made
- * against, or, for a mint it no longer lists, just the mint and the decimals the row carries.
+ * How to show amounts in each Quote Asset: from the Quote Registry, which lists every asset a Launch can be paired
+ * with, or, for a mint it no longer lists, just the mint and the decimals the row carries.
  */
 async function quoteRefs(db: Db, decimals: Map<string, number>) {
   const mints = [...decimals.keys()];
@@ -112,7 +112,7 @@ creatorEarningsRoutes.get("/creators/:address/earnings", async (c) => {
       symbol: l.symbol,
       image: l.hasMetadata ? `${cfg.publicApiUrl}/metadata/${l.mint}/image` : null,
       quote: quotes.get(l.quote.mint)!,
-      // A Launch nobody has traded yet is live; one Raydium has migrated is graduated whatever its last curve trade said.
+      // A Launch nobody has traded yet is live; one that has graduated is graduated whatever its last curve trade said.
       status: l.graduated ? "graduated" : (l.status ?? "live"),
       curve: byLaunch.curve.get(l.mint) ?? "0",
       pool: byLaunch.pool.get(l.mint) ?? "0",

@@ -85,7 +85,7 @@ async function queryLaunches(db: Db, notHolders: string[], given: Filters, sort:
       .having(sql`sum(case when ${trades.side} = 'buy' then ${trades.baseAmount} else -${trades.baseAmount} end) > 0`),
   );
   const holders = db.$with("holders").as(db.select({ mint: holding.mint, n: sql<number>`count(*)::int`.as("n") }).from(holding).groupBy(holding.mint));
-  // Graduated once Raydium has migrated it (the same rule as curveProgress); otherwise the curve's status, live until it
+  // Graduated once it is in its pool (the same rule as curveProgress); otherwise the curve's status, live until it
   // sells out. A Launch nobody has traded yet has no curve row.
   const status = sql<string>`case when ${graduations.mint} is not null then 'graduated' else coalesce(${curves.status}, 'live') end`;
   const whole = (raw: SQL | typeof launches.supply, decimals: SQL | typeof launches.decimals) =>
@@ -160,7 +160,7 @@ async function queryLaunches(db: Db, notHolders: string[], given: Filters, sort:
     .leftJoin(volume, eq(volume.mint, launches.mint))
     .leftJoin(holders, eq(holders.mint, launches.mint))
     // Amounts need the Quote Asset's decimals, so a Launch shows once the registry lists its Quote Asset. Every Launch the API
-    // built already is; only one sent straight to a GlobalConfig newer than the last refresh waits for the next one. An
+    // built already is; only one whose asset the registry does not hold waits for a refresh that lists it. An
     // EVM coin's Quote Asset is read by its chain's Indexer before the coin is written (#252).
     .leftJoin(quoteAssets, and(eq(launches.chain, "solana"), eq(quoteAssets.mint, launches.quoteMint)))
     .leftJoin(evmQuoteAssets, and(eq(evmQuoteAssets.chain, launches.chain), eq(evmQuoteAssets.address, launches.quoteMint)))
@@ -419,10 +419,9 @@ const HOLDER_ACCOUNTS = 20;
 /**
  * The coin's top holders and the Creator's holding, read from the chain rather than summed from indexed trades: balances
  * also move by plain transfers, airdrops and Reward Tax, none of which are trades. Program-owned holdings are labelled by
- * their owner as the coin's venue names it (`Venue.holderKinds`): on LaunchLab the curve's vault authority before
- * Graduation and the CPMM pool authority after, so the list stays right as the coins move from the curve to the pool;
- * after Graduation the curve's vault holds only a Creator Lock (`lock`). On Meteora a Creator Lock leaves the curve at
- * Graduation for the coin's own escrow in the Locker, which is the `lock` there.
+ * their owner as the coin's venue names it (`Venue.holderKinds`): the curve's vault authority before
+ * Graduation and the pool's after, so the list stays right as the coins move from the curve to the pool. A Creator Lock's
+ * coins leave the curve with them, for the coin's own escrow in the Locker (`lock`).
  */
 launchRoutes.get("/launches/:mint/holders", async (c) => {
   const cfg = c.get("cfg");
@@ -456,7 +455,7 @@ launchRoutes.get("/launches/:mint/holders", async (c) => {
   const total = BigInt(supply.value.amount);
   const share = (amount: bigint) => (total === 0n ? 0 : Number((amount * 1_000_000_000n) / total) / 1_000_000_000);
   const labels = new Map<string, HolderKind>([
-    ...venueOf(launch.venue).holderKinds(cfg, { pool: launch.pool, locked: launch.lockedAmount !== null, graduated: launch.graduated !== null }),
+    ...venueOf(launch.venue).holderKinds({ pool: launch.pool, locked: launch.lockedAmount !== null }),
     [launch.creator, "creator"],
     [operationsKey(c.env).publicKey.toBase58(), "operations"],
     ...(cfg.treasury ? [[cfg.treasury.toBase58(), "treasury"] as const] : []),

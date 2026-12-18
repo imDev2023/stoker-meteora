@@ -5,8 +5,8 @@ import type { SolRouteSource } from "@launchpad/contract";
 
 /**
  * Where a buy paid with SOL gets its Quote Asset. Like pricing (./quotes/pricing), the source is pluggable: Jupiter on
- * mainnet, and on the local chain a venue's own pools of SOL against the Quote Asset that we name in configuration
- * (`Venue.solRoutes`; LaunchLab's are Raydium CPMM pools, ./venues/launchlab/solRoute).
+ * mainnet, and on the local chain DAMM v2 pools of SOL against the Quote Asset that we name in configuration
+ * (`Venue.solRoutes`).
  * Every source swaps an exact amount of SOL and promises the least it will deliver, `ROUTE_TOLERANCE_BPS` under what
  * the current price gives, into the taker's own account for the Quote Asset. Jupiter's Swap API offers nothing else
  * (v2 has no exact-out), so the local source works the same way and the tests run what mainnet runs.

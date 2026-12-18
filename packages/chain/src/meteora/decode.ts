@@ -13,8 +13,8 @@ import { PublicKey } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import bs58 from "bs58";
-import type { Side } from "../curve";
-import type { RawTransaction } from "../decode";
+import type { Side } from "../trade";
+import type { RawTransaction } from "../transaction";
 import type { CurveStatus } from "../trade";
 import { dammProgram, dbcProgram, METEORA } from "./programs";
 

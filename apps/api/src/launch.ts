@@ -104,8 +104,8 @@ const lockTerms = (c: CreatorLockChoice): CreatorLockTerms => ({
 });
 
 /**
- * Checks a Creator Lock against what the venue launches: our limits (ADR 0023) and the Quote Asset's cap on LaunchLab,
- * the steps on Meteora, where a coin with a tax has no lock at all (ADR 0031). A lock the chain would refuse is refused
+ * Checks a Creator Lock against what the venue launches: one of its steps (ADR 0023, ADR 0031), and none at all on a coin
+ * with a tax. A lock the chain would refuse is refused
  * here, in words, before anything is priced or built.
  */
 export function checkCreatorLock(venue: Venue, cfg: Config, quote: QuoteAsset, c: CreatorLockChoice, coin: { rewardTaxBps: RewardTaxBps | null }) {

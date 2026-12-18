@@ -1,6 +1,6 @@
 import type { PublicKey } from "@solana/web3.js";
 import { eq, inArray } from "drizzle-orm";
-import type { RawTransaction } from "@launchpad/chain";
+import { decodeSweep, type RawTransaction } from "@launchpad/chain";
 import type { RevenueAsset } from "@launchpad/contract";
 import { evmQuoteAssets, graduations, launches, launchMetadata, ledgerEntries, quoteAssets, type Db } from "@launchpad/db";
 import type { Config } from "../env";
@@ -11,25 +11,26 @@ export type RevenueContext = { cfg: Config; operationsWallet: PublicKey };
 
 export const revenueContext = (cfg: Config, operationsWallet: PublicKey): RevenueContext => ({ cfg, operationsWallet });
 
+/** One entry of revenue on the Ledger: a venue's claim, or what the sweep took on to the treasury. */
+type Movement = Omit<RevenueMovement, "kind"> & { kind: RevenueMovement["kind"] | "sweep" };
+
 /**
- * The platform revenue a confirmed transaction moved, as the venues decode it (`Venue.decodeRevenue`). A transaction
- * of the Fee Collector is one venue's claim or the sweep, so the first venue that finds any movement in it has them all:
- * the sweep, a plain transfer every venue's decoder knows, is never counted twice.
+ * The platform revenue a confirmed transaction moved: a venue's claim, as the venue decodes it (`Venue.decodeRevenue`),
+ * or the sweep, a plain transfer to the treasury that is no venue's. A transaction of the Fee Collector is one or the
+ * other, so the sweep is looked for only where no venue finds a claim.
  */
-function decodeRevenue(raw: RawTransaction, ctx: RevenueContext): RevenueMovement[] {
-  for (const venue of allVenues()) {
-    const movements = venue.decodeRevenue(ctx.cfg, ctx.operationsWallet, raw);
-    if (movements.length) return movements;
-  }
-  return [];
+function decodeRevenue(raw: RawTransaction, { cfg, operationsWallet }: RevenueContext): Movement[] {
+  const claims = allVenues().flatMap((venue) => venue.decodeRevenue(operationsWallet, raw));
+  if (claims.length || !cfg.treasury) return claims;
+  const treasury = cfg.treasury;
+  return decodeSweep(raw, operationsWallet, treasury).map((s) => ({ ...s, kind: "sweep", source: operationsWallet, destination: treasury, pool: null, curve: null }));
 }
 
 const time = (blockTime: number | null) => new Date((blockTime ?? Math.floor(Date.now() / 1000)) * 1000);
 
 /**
- * Writes the revenue a confirmed transaction moved to the Ledger. Pool fees and Fee Key collections are tied to the
- * graduated coin whose pool paid them, and on a venue that claims its curves one by one, a curve's fees and its
- * surplus to the coin whose curve it is. Idempotent: an entry already recorded is left as it is. Returns the new entries.
+ * Writes the revenue a confirmed transaction moved to the Ledger. A pool's fees are tied to the graduated coin whose
+ * pool paid them, and a curve's fees and its surplus to the coin whose curve it is. Idempotent: an entry already recorded is left as it is. Returns the new entries.
  */
 export async function recordRevenue(db: Db, ctx: RevenueContext, raw: RawTransaction) {
   const movements = decodeRevenue(raw, ctx);
@@ -41,7 +42,7 @@ export async function recordRevenue(db: Db, ctx: RevenueContext, raw: RawTransac
     ...(pools.length ? (await db.select({ pool: graduations.pool, mint: graduations.mint }).from(graduations).where(inArray(graduations.pool, pools))).map((g): [string, string] => [g.pool, g.mint]) : []),
     ...(curvesPaid.length ? (await db.select({ pool: launches.pool, mint: launches.mint }).from(launches).where(inArray(launches.pool, curvesPaid))).map((l): [string, string] => [l.pool, l.mint]) : []),
   ]);
-  const paidBy = (m: RevenueMovement) => m.pool ?? m.curve ?? null;
+  const paidBy = (m: Movement) => m.pool ?? m.curve;
   const inserted = await db
     .insert(ledgerEntries)
     .values(

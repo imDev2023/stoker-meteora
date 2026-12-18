@@ -1,15 +1,13 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { CREATOR_SHARE_FLOOR_BPS, type CreatorEarningsDestination, type LaunchVenue } from "@launchpad/contract";
 import { creatorBuybacks, creatorForwards, graduations, launches, ledgerEntries, quoteAssets, rewardPayouts, rewardRounds, trades, type Db } from "@launchpad/db";
-import { allVenues } from "../venues";
 import { poolShareBps } from "./ladder";
 
 /**
- * What Creators earn (ADR 0009, ADR 0020): their share of what the platform collects on their Launches' trades, on
- * either venue, which on Meteora is a fifth less than a trader paid (ADR 0031).
+ * What Creators earn (ADR 0009, ADR 0020): their share of what the platform collects on their Launches' trades,
+ * which is a fifth less than a trader paid (ADR 0031).
  * - on the curve, half of each trade's Platform Fee, as the trade's own row carries it;
- * - after Graduation, each `pool_fee` collection from the coin's pool (LaunchLab's pool creator fee, the fees of
- *   Meteora's locked position) at the share of the Creator Tier the coin held when it was collected: half on the first
+ * - after Graduation, each `pool_fee` collection from the coin's pool (the fees of its locked position) at the share of the Creator Tier the coin held when it was collected: half on the first
  *   tier, more on the second and the top (`ladder.ts`).
  * Both are in the Launch's Quote Asset, and each share is rounded down on its own, so a sum per Creator, per Launch or
  * per asset is the same whichever way the fees are grouped. Everything here is a sum over indexed trades, the Ledger,
@@ -47,24 +45,12 @@ const poolShare = sql`coalesce(sum(floor(${ledgerEntries.amount} * ${poolShareBp
 const ledgerTime = (time: Date) => sql`${time.toISOString()}::timestamptz`;
 
 /**
- * As SQL over `launches` and a Ledger entry `le`: the entry is a claim that took this coin's curve fees. Where a venue
- * keeps one vault for every coin of a Quote Asset (LaunchLab), that is any claim of the Quote Asset that names no coin;
- * where every curve is claimed from by itself (Meteora, ADR 0031), it is a claim of the coin's own. Each venue says
- * which it is (`Venue.curveClaims`), so one database can hold coins of both and neither's claims pay for the other's.
- */
-const claimsCoin = () => {
-  const perCoin = allVenues().filter((v) => v.curveClaims === "per-coin").map((v) => v.name);
-  const ofQuoteAsset = sql`(le.launch_mint is null and le.asset_mint = ${launches.quoteMint})`;
-  return perCoin.length ? sql`(case when ${inArray(launches.venue, perCoin)} then le.launch_mint = ${launches.mint} else ${ofQuoteAsset} end)` : ofQuoteAsset;
-};
-
-/**
- * A curve trade's fee has been collected once a Platform Fee claim that took its coin's fees landed at or after the
- * trade: what it had paid was moved into the operations wallet. With `before`, only claims that landed before that
+ * A curve trade's fee has been collected once a Platform Fee claim of its own coin landed at or after the trade, since
+ * every curve is claimed from by itself and a claim takes all it holds (ADR 0031): what it had paid was moved into the operations wallet. With `before`, only claims that landed before that
  * time count, which is what had been collected by then.
  */
 const collected = (before?: Date) => sql`${trades.slot} <= coalesce(
-  (select max(le.slot) from ${ledgerEntries} le where le.chain = 'solana' and le.kind = 'platform_fee' and ${claimsCoin()}${before ? sql` and le.block_time < ${ledgerTime(before)}` : sql``}), -1)`;
+  (select max(le.slot) from ${ledgerEntries} le where le.chain = 'solana' and le.kind = 'platform_fee' and le.launch_mint = ${launches.mint}${before ? sql` and le.block_time < ${ledgerTime(before)}` : sql``}), -1)`;
 
 type Scope = {
   /** Only what the platform has already collected, which is what it owes; otherwise everything earned so far. */

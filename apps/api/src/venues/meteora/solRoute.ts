@@ -6,7 +6,6 @@ import type { Connection, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import { ROUTE_TOLERANCE_BPS, temporaryTokenAccount, WSOL_MINT } from "@launchpad/chain";
 import { poolSwapIx, poolTakesSwaps, quotePoolSwap, type GraduatedPoolKeys } from "@launchpad/chain/meteora";
-import type { Config } from "../../env";
 import type { SolRoutes } from "../../solRoutes";
 import { chainTime, loadGraduatedPool, type GraduatedPoolAccount } from "./chain";
 
@@ -23,7 +22,7 @@ const programOf = (flag: number) => (flag === 1 ? TOKEN_2022_PROGRAM_ID : TOKEN_
  * DAMM v2 pools of SOL against Quote Assets, one per Quote Asset. The quote is the program's own arithmetic, so it is
  * exact for the moment it was read. Each pool is read once per request.
  */
-export function solRoutes(connection: Connection, _cfg: Config, pools: Map<string, PublicKey>): SolRoutes {
+export function solRoutes(connection: Connection, pools: Map<string, PublicKey>): SolRoutes {
   const loaded = new Map<string, Promise<{ keys: GraduatedPoolKeys; state: GraduatedPoolAccount; now: BN } | null>>();
   const read = async (address: PublicKey, quoteMint: PublicKey) => {
     const [state, now] = await Promise.all([loadGraduatedPool(connection, address), chainTime(connection)]);

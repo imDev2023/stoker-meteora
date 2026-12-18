@@ -14,7 +14,6 @@ import {
 import type { HolderKind, TradeSide } from "@launchpad/contract";
 import { quoteAssets } from "@launchpad/db";
 import { eq } from "drizzle-orm";
-import type { Config } from "../../env";
 import type { SolRoutes } from "../../solRoutes";
 import type { CoinRef, ExactBuy, MarketQuote, PlannedSale, ReferralPlan, RoutedBuy, Skipped, SolBuy, TradeMarket, VenueContext } from "../venue";
 import { chainTime, loadCurve, loadGraduatedPool, type ConfigAccount } from "./chain";
@@ -30,27 +29,24 @@ const TRADE_COMPUTE_UNITS = 200_000;
 /**
  * A referral on a curve (ADR 0031): DBC itself pays a referred trade's referrer, out of Meteora's own part of the fee,
  * into the referrer's account of the Quote Asset. The trader pays what an unreferred trade pays and the platform
- * collects the same; the rate is the program's, never a setting of ours (`REFERRAL_SHARE_BPS` is LaunchLab's alone).
- * `rate` is only a mark here that the trade names the referrer's account.
+ * collects the same; the rate is the program's, never a setting of ours.
  */
 const curveReferral = (fee: FeeSplit) => (referrer: PublicKey): ReferralPlan => ({
   referrer,
-  rate: new BN(1),
   referral: { referrer: referrer.toBase58(), applies: true, bps: Math.floor(fee.referral), fee: "0", reason: null },
 });
 
-/** After Graduation no referral is paid, as on every venue: the referral is the curve's (`docs/features/referrals.md`). */
+/** After Graduation no referral is paid: the referral is the curve's (`docs/features/referrals.md`). */
 const noPoolReferral = (referrer: PublicKey): ReferralPlan => ({
   referrer,
-  rate: new BN(0),
   referral: { referrer: referrer.toBase58(), applies: false, bps: 0, fee: "0", reason: "This coin trades in its pool now, which pays no referral fee." },
 });
 
-const refers = (referral: ReferralPlan | null) => Boolean(referral && !referral.rate.isZero());
+const refers = (referral: ReferralPlan | null) => Boolean(referral?.referral.applies);
 
 /**
  * The referrer's account of the Quote Asset, which DBC pays the referral into, and what opens it when the referrer has
- * none: the trader does, as on LaunchLab (a referrer paid in SOL gets it wrapped there, theirs to unwrap).
+ * none: the trader does (a referrer paid in SOL gets it wrapped there, theirs to unwrap).
  */
 function referralAccount(keys: Pick<CurveKeys, "quoteMint" | "quoteTokenProgram">, trader: PublicKey, referrer: PublicKey) {
   const account = getAssociatedTokenAddressSync(keys.quoteMint, referrer, true, keys.quoteTokenProgram);
@@ -164,7 +160,7 @@ export async function tradeMarket(ctx: VenueContext, coin: CoinRef): Promise<Tra
             side,
             amountIn: q.amountIn.toString(),
             amountOut: q.amountOut.toString(),
-            // Under the contract's names of today: `raydium` is the venue's own part of the fee, Meteora's here, and
+            // Under the contract's oldest name: `raydium` is the venue's own part of the fee, Meteora's here, and
             // `platform` what the pool's one locked position, the platform's, can claim.
             fees: { raydium: q.fees.protocol.add(q.fees.referral).toString(), platform: q.fees.claiming.add(q.fees.compounding).toString(), creator: "0" },
             feeBps: { raydium: fee.venue, platform: fee.platform, creator: 0 },
@@ -432,9 +428,8 @@ const big = (v: BN) => BigInt(v.toString());
 /**
  * A sale of one slice of the coins `seller` holds, a wallet of ours (a Reward Sale): on the coin's curve while it
  * sells, in its DAMM v2 pool once it has graduated. The slice is bounded to `maxReserveBps` of the coins the market
- * holds against the Quote Asset: the coin side of the curve's constant product at its price (`curveCoinReserve`), which
- * is what the same bound measured on LaunchLab's curve, and the pool's own coin reserve after Graduation. A curve also
- * takes back no more than it has sold. The limit is `slippageBps` under the quote, on what reaches the wallet. Nothing
+ * holds against the Quote Asset: the coin side of the curve's constant product at its price (`curveCoinReserve`), and
+ * the pool's own coin reserve after Graduation. A curve also takes back no more than it has sold. The limit is `slippageBps` under the quote, on what reaches the wallet. Nothing
  * is sold between the curve's last buy and the pool's opening, or when the slice would sell for nothing.
  */
 export async function planSale(
@@ -490,7 +485,7 @@ export async function planSale(
  * rest until Graduation, and DAMM v2's every graduated pool's. At Graduation a lock's coins leave the curve for the
  * coin's own escrow in the Locker.
  */
-export function holderKinds(_cfg: Config, coin: { pool: string; locked: boolean }): [string, HolderKind][] {
+export function holderKinds(coin: { pool: string; locked: boolean }): [string, HolderKind][] {
   return [
     [meteoraPdas.dbc.poolAuthority.toBase58(), "curve"],
     [meteoraPdas.damm.poolAuthority.toBase58(), "pool"],

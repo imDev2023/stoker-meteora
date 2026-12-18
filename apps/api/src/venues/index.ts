@@ -1,16 +1,15 @@
-// Which venue a coin is reached through. A Launch records the venue it launched on (`launches.venue`), fixed for good;
-// new launches use the one the deployment's `LAUNCH_VENUE` setting names (`cfg.launchVenue`). A second venue is one
-// more entry in `VENUES`, one more name in the contract's `LAUNCH_VENUES`, and nothing else here.
+// Which venue a coin is reached through. A Launch records the venue it launched on (`launches.venue`), fixed for good.
+// There is one, Meteora, which every new launch uses. A second venue is one more entry in `VENUES`, one more name in the
+// contract's `LAUNCH_VENUES`, and the choice of which of them a launch uses, in `newLaunchVenue`.
 import { eq } from "drizzle-orm";
 import { LAUNCH_VENUES, type LaunchVenue } from "@launchpad/contract";
 import { launches, type Db } from "@launchpad/db";
-import { launchlab } from "./launchlab";
 import { meteora } from "./meteora";
 import type { Venue } from "./venue";
 
 export type * from "./venue";
 
-const VENUES: Record<LaunchVenue, Venue> = { launchlab, meteora };
+const VENUES: Record<LaunchVenue, Venue> = { meteora };
 
 /** Every venue, in the contract's order: what a job that reads the whole chain goes through (the Indexer, the Fee Collector, the Quote Registry). */
 export const allVenues = (): Venue[] => LAUNCH_VENUES.map((name) => VENUES[name]);
@@ -21,11 +20,8 @@ export function venueOf(name: LaunchVenue | null): Venue {
   return VENUES[name];
 }
 
-/** The venue new launches are prepared on: the deployment's `LAUNCH_VENUE`. */
-export const newLaunchVenue = (cfg: { launchVenue: LaunchVenue }): Venue => VENUES[cfg.launchVenue];
-
-/** The venue named in a setting, or null when no venue has that name. */
-export const venueNamed = (name: string): Venue | null => ((LAUNCH_VENUES as readonly string[]).includes(name) ? VENUES[name as LaunchVenue] : null);
+/** The venue new launches are prepared on. */
+export const newLaunchVenue: Venue = VENUES.meteora;
 
 /** The venue of a coin known only by its mint, for a job that settles an earlier run's transaction: read from the Launch. */
 export async function venueOfCoin(db: Db, mint: string): Promise<Venue> {

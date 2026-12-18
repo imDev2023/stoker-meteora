@@ -13,15 +13,11 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
 
 /**
  * What a Ledger entry records.
- * - `platform_fee`: the Platform Fee curve trades paid. On LaunchLab, claimed from the one vault of a Quote Asset; on
- *   Meteora (ADR 0031), claimed from a coin's own curve, so the entry names the coin: the platform's four fifths of the
- *   curve's trading fee, Meteora's fifth never arriving.
- * - `pool_fee`: what the platform collects of a graduated coin's pool and shares with its Creator (ADR 0009): on
- *   LaunchLab the CPMM pool's creator fee; on Meteora the fees of the coin's one locked position in its DAMM v2 pool,
- *   again less Meteora's fifth.
- * - `fee_key`: the LP fees of a graduated pool's locked liquidity, collected with its Fee Key, in both of the pool's
- *   tokens; LaunchLab's alone, since on Meteora the position's fees are the `pool_fee`.
- * - `graduation_surplus`: on Meteora, the platform's part of what a coin's curve raised above its Graduation Target,
+ * - `platform_fee`: the Platform Fee curve trades paid, claimed from a coin's own curve, so the entry names the coin: the
+ *   platform's four fifths of the curve's trading fee, Meteora's fifth never arriving (ADR 0031).
+ * - `pool_fee`: what the platform collects of a graduated coin's pool and shares with its Creator (ADR 0009): the fees of
+ *   the coin's one locked position in its DAMM v2 pool, again less Meteora's fifth.
+ * - `graduation_surplus`: the platform's part of what a coin's curve raised above its Graduation Target,
  *   claimed once after Graduation with the last of the curve's fees; nothing a Creator has a share of. A curve of ours
  *   ends at its Graduation price, so this is a raw unit of rounding where it is anything at all.
  * - `sweep`: revenue moved from the operations wallet to the treasury (ADR 0004).
@@ -32,7 +28,7 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
  * - `metadata_upload`: what one Launch's permanent metadata cost in those credits, in lamports at the SOL price Turbo
  *   quoted when it was uploaded; keyed by the launch transaction, one entry per item (image, metadata JSON) that was
  *   not free. No SOL moves: the credits bought by a top-up are spent.
- * - `launch_config`: what a launch config on Meteora cost the operations wallet when it was made (stoker-meteora #11,
+ * - `launch_config`: what a launch config cost the operations wallet when it was made (stoker-meteora #11,
  *   ADR 0031): the config account's rent and the transaction's fee, in lamports, keyed by the transaction that created
  *   it, from the operations wallet to the config's address. A cost, never revenue.
  * - `reward_sale`: a Reward Sale (ADR 0006, #43): a Reward Launch's collected tax sold into its own market for its
@@ -87,7 +83,7 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
  *   from a Reward Round of the coin's Reward Tax or of its Creator's earnings (Holder Dividends).
  */
 export const LedgerKind = z.enum([
-  "platform_fee", "pool_fee", "fee_key", "graduation_surplus", "sweep", "creator_forward", "burn", "flywheel", "arweave_top_up", "metadata_upload", "reward_sale", "graduation_fee",
+  "platform_fee", "pool_fee", "graduation_surplus", "sweep", "creator_forward", "burn", "flywheel", "arweave_top_up", "metadata_upload", "reward_sale", "graduation_fee",
   "launch_config",
   "holder_dividend", "creator_burn", "creator_liquidity", "rebate", "reward_burn",
   "burn_liquidity", "flywheel_liquidity", "reward_liquidity",
@@ -97,7 +93,7 @@ export const LedgerKind = z.enum([
 export type LedgerKind = z.infer<typeof LedgerKind>;
 
 /**
- * An asset revenue arrives in: a Quote Asset, or a graduated coin (a Fee Key pays out both of its pool's tokens).
+ * An asset revenue arrives in: a Quote Asset, or a graduated coin.
  * Coins carry their image as `logo`. Quote Asset categories don't apply to coins, so there is none.
  */
 export const RevenueAsset = QuoteRef.omit({ category: true, issuer: true, chain: true, multiplier: true });
@@ -113,13 +109,13 @@ export const LedgerEntry = z.object({
   asset: RevenueAsset,
   amount: raw,
   /**
-   * Where it came from: a Platform Fee vault, a CPMM pool, or the operations wallet for a sweep; on an EVM chain (#254)
+   * Where it came from: a coin's curve, its graduated pool, or the operations wallet for a sweep; on an EVM chain (#254)
    * our hook, the Tax Vault, a Destination or the Keeper.
    */
   source: ChainAddress,
   /** Where it went: the operations wallet, the treasury for a sweep, or the Creator for a Creator Forward. A Graduation Fee names the Creator as its source and the operations wallet as its destination, though nothing moves. On an EVM chain the owner a Credit was paid to, the coin's pool for Support Liquidity, or the Tax Vault or the Distributor for a Destination's work. */
   destination: ChainAddress.or(PoolRef),
-  /** The graduated coin whose pool paid it, or whose Graduation Fee it is; null for the Platform Fee (one vault collects every Launch's) and sweeps. */
+  /** The coin whose curve or pool paid it, or whose Graduation Fee it is; null for a sweep. */
   launch: z.object({ mint: ChainAddress, symbol: z.string(), name: z.string() }).nullable(),
   slot: z.number().int(),
   time: z.iso.datetime(),
@@ -149,8 +145,7 @@ export const RevenueStreams = z.object({
   /** What the curves paid: `platform_fee` entries, and with them any `graduation_surplus`. */
   platformFee: raw,
   poolFee: raw,
-  feeKey: raw,
-  /** All three streams together. */
+  /** Both streams together. */
   total: raw,
 });
 export type RevenueStreams = z.infer<typeof RevenueStreams>;

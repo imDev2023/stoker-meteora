@@ -52,8 +52,8 @@ export function quoteSpent(raw: RawTransaction, operationsWallet: PublicKey, quo
 }
 
 /** What a landed buyback did beyond what it spent, by its rule; an addition is read back by the coin's venue. */
-function outcomeOf(venue: Venue | null, cfg: Config, raw: RawTransaction, operationsWallet: PublicKey, row: BuybackRow): BuybackOutcome {
-  return venue ? decodeLiquidityRun(venue, cfg, raw, row) : decodeBurnRun(raw, operationsWallet, row);
+function outcomeOf(venue: Venue | null, raw: RawTransaction, operationsWallet: PublicKey, row: BuybackRow): BuybackOutcome {
+  return venue ? decodeLiquidityRun(venue, raw, row) : decodeBurnRun(raw, operationsWallet, row);
 }
 
 /**
@@ -62,7 +62,7 @@ function outcomeOf(venue: Venue | null, cfg: Config, raw: RawTransaction, operat
  */
 export async function sendBuyback({ db, cfg, operations, connection }: RuleDeps, pot: RulePot, kind: Kind, plan: BuybackPlan): Promise<BuybackReport> {
   const ops = operations.publicKey;
-  const tx = await signedTransaction(connection, operations, plan.instructions, plan.lookupTables ?? [], plan.signers ?? []);
+  const tx = await signedTransaction(connection, operations, plan.instructions);
   const base = { mint: pot.mint, kind, venue: plan.venue, signature: tx.signature };
   const row = {
     signature: tx.signature, mint: pot.mint, kind, venue: plan.venue, market: plan.market.toBase58(), quoteMint: pot.quoteMint, quoteDecimals: pot.quoteDecimals,
@@ -120,7 +120,7 @@ export async function settleBuyback(
     const spent = quoteSpent(raw, ops, row.quoteMint);
     // A burn is read back from Token's own instruction; an addition from the pool's events, which its venue knows.
     const venue = row.kind === "liquidity" ? await venueOfCoin(db, row.mint) : null;
-    const did = outcomeOf(venue, cfg, raw, ops, row);
+    const did = outcomeOf(venue, raw, ops, row);
     const time = new Date((raw.blockTime ?? Math.floor(Date.now() / 1000)) * 1000);
     const entry = { signature: row.signature, kind: LEDGER_KIND[row.kind], source: ops.toBase58(), launchMint: row.mint, slot: raw.slot, blockTime: time };
     // The Ledger first: if the run dies between the writes, the buyback is still `sending`, still counted at its
@@ -134,7 +134,7 @@ export async function settleBuyback(
           : { ...entry, eventIndex: 1, assetMint: row.mint, assetDecimals: row.coinDecimals, amount: (did.coinsAdded ?? 0n).toString(), destination: row.market },
       ])
       .onConflictDoNothing();
-    if (venue) await registerFeeKey(venue, db, ops, row);
+    if (venue) await registerFeeKey(venue, db, row);
     // The buy is a trade of the coin like anyone else's, on the chart and in the history without waiting for the webhook.
     await indexTransactions(db, cfg, [raw]).catch((e) => console.error(`indexing buyback ${row.signature} failed`, e));
     await db

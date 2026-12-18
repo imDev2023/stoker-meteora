@@ -3,8 +3,8 @@
 // graduation watch the Indexer also reads the chain itself, in two passes that share one budget of transactions:
 //
 // - a newly graduated pool's history on every run, for `POOL_BACKFILL_SECONDS` after its Graduation was indexed;
-// - the followed accounts in rotation: each venue's accounts that name every transaction of its curves (on Meteora, the
-//   registry's configs) and each graduated pool once its first pass has closed, read again from its own cursor once
+// - the followed accounts in rotation: each venue's accounts that name every transaction of its curves (the registry's
+//   configs) and each graduated pool once its first pass has closed, read again from its own cursor once
 //   `INDEXER_POLL_SECONDS` have passed since its last read, the longest-waiting first.
 //
 // Indexing is idempotent, so a transaction the webhook did deliver is counted once, and one the webhook never

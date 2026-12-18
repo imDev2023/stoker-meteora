@@ -253,8 +253,7 @@ export const LaunchSummary = z.object({
   venue: LaunchVenue.nullable(),
   /**
    * The on-chain config the coin launched on at its venue, fixed at launch: on Meteora the Dynamic Bonding Curve config
-   * that pins its Quote Asset, its Graduation Target and its launch options; on LaunchLab its Quote Asset's
-   * GlobalConfig. Null on an EVM chain, which has none.
+   * that pins its Quote Asset, its Graduation Target and its launch options. Null on an EVM chain, which has none.
    */
   config: z.string().nullable(),
   /** The coin's address: its mint on Solana, its ERC-20 contract on an EVM chain. */
@@ -277,7 +276,7 @@ export const LaunchSummary = z.object({
    */
   supply: z.string().regex(/^\d+$/),
   curve: CurveProgress,
-  /** Set once Raydium has moved the Launch into its CPMM pool, where it trades from then on. */
+  /** Set once the Launch has graduated into its pool, where it trades from then on. */
   graduation: Graduation.nullable(),
   /** A Reward Launch's Reward Tax; null for a standard coin and for a Liquidity Launch, which pays its holders nothing. */
   rewardTax: RewardTax.nullable(),
@@ -324,34 +323,30 @@ export type ApiError = z.infer<typeof ApiError>;
 
 /**
  * The fee model of the venue new coins launch on (ADR 0031), every figure read from that venue's chain accounts, in
- * basis points of a trade unless a line says otherwise. A page that states a fee draws it from here.
+ * basis points of a trade unless a line says otherwise. The one statement of a fee the API makes: a page that states a
+ * fee draws it from here.
  */
 export const FeeModel = z.object({
-  /** The venue the figures are of: where new coins launch. A coin that launched earlier, on another venue, keeps that venue's fees, which its own quotes state. */
+  /** The venue the figures are of: where new coins launch. A coin keeps the fees of the config it launched on, which its own quotes state. */
   venue: LaunchVenue,
   /**
-   * A trade on a curve: all a trader pays (`traderBps`), the venue's own part of it (`venueBps`: Raydium's fee on
-   * LaunchLab, Meteora's fifth on DBC), what the platform collects (`platformBps`, the Platform Fee, which a Creator's
-   * share is a share of), and the on-chain Creator Fee, 0 on our platform (ADR 0009).
+   * A trade on a curve: all a trader pays (`traderBps`), the venue's own part of it (`venueBps`, Meteora's fifth), and
+   * what the platform collects (`platformBps`, the Platform Fee, which a Creator's share is a share of).
    */
-  curve: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number(), creatorBps: z.number() }),
-  /** A trade in the pool a coin graduates into: all a trader pays, the venue's part, and what the platform collects. */
+  curve: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number() }),
+  /** A trade in the pool a coin graduates into: the same three. */
   pool: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number() }),
-  /**
-   * What a referred curve trade pays its referrer, where the Quote Asset allows one, and who gives it up: the `trader`
-   * pays it on top (LaunchLab's share fee), or the `venue` pays it out of its own part and the trader pays nothing more
-   * (Meteora).
-   */
-  referral: z.object({ bps: z.number(), paidBy: z.enum(["trader", "venue"]) }),
+  /** What a referred curve trade pays its referrer, out of the venue's own part: the trader pays nothing more for it. */
+  referral: z.object({ bps: z.number() }),
   /** What the venue keeps beside its part of each trade. */
   venueKeeps: z.object({
-    /** Its part of every trading fee, in basis points of the fee, where that is one figure (2000 on Meteora, a fifth); null where its fee is a rate of its own (LaunchLab). */
-    feeShareBps: z.number().nullable(),
-    /** Its part of the liquidity a Graduation moves into the pool, both sides (20 on Meteora, 0.2%); 0 where it takes none. */
+    /** Its part of every trading fee, in basis points of the fee (2000, a fifth). */
+    feeShareBps: z.number(),
+    /** Its part of the liquidity a Graduation moves into the pool, both sides (20, 0.2%). */
     graduationLiquidityBps: z.number(),
-    /** Its part of what a curve raised above its Graduation Target, in basis points of that surplus; 0 where there is none. */
+    /** Its part of what a curve raised above its Graduation Target, in basis points of that surplus. */
     graduationSurplusShareBps: z.number(),
-    /** Whether, on a taxed coin, it also keeps the tax rate's share of the raise at Graduation (Meteora: the pool's coins pay the coin's own tax on the way in). */
+    /** Whether, on a taxed coin, it also keeps the tax rate's share of the raise at Graduation: the pool's coins pay the coin's own tax on the way in. */
     taxedRaiseShare: z.boolean(),
   }),
 });
@@ -361,13 +356,9 @@ export type FeeModel = z.infer<typeof FeeModel>;
 export const PlatformInfo = z.object({
   cluster: z.enum(["localnet", "devnet", "mainnet"]),
   rpcUrl: z.string(),
-  /** Raydium's LaunchLab program on this cluster, for anyone building a transaction without our API. */
-  launchlabProgram: base58,
-  platformConfig: base58,
   /**
    * The programs of the venue new coins launch on (`feeModel.venue`), for anyone who checks the site against the chain:
-   * `curve` is where a coin's curve lives and `pool` where it trades after Graduation. On Meteora, the Dynamic Bonding
-   * Curve and DAMM v2 (ADR 0031); on LaunchLab, `launchlabProgram` and Raydium's CPMM.
+   * `curve` is where a coin's curve lives, the Dynamic Bonding Curve, and `pool` where it trades after Graduation, DAMM v2.
    */
   venuePrograms: z.object({ curve: base58, pool: base58 }),
   /** Every Launch's Graduation Target is worth this much SOL, in lamports, at the moment it launches. */
@@ -378,47 +369,17 @@ export const PlatformInfo = z.object({
    */
   graduationFeeLamports: z.string(),
   /**
-   * The Creator Locks a new launch may ask for, where they come in steps and nothing between (a coin on Meteora, ADR
-   * 0031): `sizesBps`, the sizes in basis points of the supply, and `cliffSeconds`, how long after the curve sells out a
-   * lock is released, all at once. A launch names one of each as `lockBps` and `lockCliffSeconds` and leaves
-   * `lockUnlockSeconds` out; a coin with a tax has no lock. Null where new launches take any lock within
-   * `CREATOR_LOCK_LIMITS` and the Quote Asset's cap (LaunchLab).
+   * The Creator Locks a new launch may ask for, which come in steps and nothing between (ADR 0031): `sizesBps`, the
+   * sizes in basis points of the supply, and `cliffSeconds`, how long after the curve sells out a lock is released, all
+   * at once. A launch names one of each as `lockBps` and `lockCliffSeconds` and leaves `lockUnlockSeconds` out; a coin
+   * with a tax has no lock.
    */
-  creatorLockSteps: z.object({ sizesBps: z.array(z.number().int()), cliffSeconds: z.array(z.number().int()) }).nullable().default(null),
-  platformFeeBps: z.number(),
-  /** LaunchLab's on-chain creator fee on curve trades, as the chain has it: 0 on our platform (ADR 0009). */
-  creatorFeeBps: z.number(),
-  /** The creator fee of the CPMM config graduated pools use, which the platform collects after Graduation (1% on mainnet). */
-  poolCreatorFeeBps: z.number(),
-  /**
-   * The share of that creator fee Raydium keeps for itself when it is collected (`creator_fee_share_rate` on the CPMM
-   * config), in basis points of the fee: 500 on mainnet's 1% config, so of a pool trade's `poolCreatorFeeBps` the
-   * platform receives `poolCreatorFeeBps * (1 - poolCreatorFeeShareBps / 10_000)` and Raydium the rest on top of
-   * `raydiumFee.poolBps`.
-   */
-  poolCreatorFeeShareBps: z.number(),
-  /**
-   * Raydium's own fee on a trade, which a trader pays on top of the platform's: on the curve the GlobalConfig's trade
-   * fee (SOL's, the same on every GlobalConfig when checked), after Graduation the CPMM config's trade fee. A trader
-   * pays `platformFeeBps + creatorFeeBps + raydiumFee.curveBps` on the curve and `poolCreatorFeeBps + raydiumFee.poolBps`
-   * in the pool.
-   */
-  raydiumFee: z.object({
-    curveBps: z.number(),
-    poolBps: z.number(),
-    /**
-     * The share of the pool trade fee that stays with the liquidity providers, in basis points of that fee (8400 on
-     * mainnet's config; Raydium keeps the rest as its protocol and fund fees). Every graduated pool's liquidity is locked
-     * with the platform holding its Fee Key, so this share reaches the platform.
-     */
-    poolLpShareBps: z.number(),
-  }),
+  creatorLockSteps: z.object({ sizesBps: z.array(z.number().int()), cliffSeconds: z.array(z.number().int()) }),
   /**
    * The Creator Forward (ADR 0009): what the platform pays a Creator out of what it collects on their coin's trades.
    * `shareBps` is the first Creator Tier's share, half: `curveBps` of every curve trade (out of the Platform Fee) and
-   * `poolBps` of every pool trade (out of the pool creator fee at the rate of the CPMM config graduated pools use, less
-   * Raydium's share of it). After Graduation the share of the pool creator fee climbs with the coin's Active Days,
-   * by `ladder` (ADR 0020): the version in force and any announced for later. Paid in the Quote Asset once the amount
+   * `poolBps` of every pool trade (out of what the platform collects there). After Graduation the share climbs with the
+   * coin's Active Days, by `ladder` (ADR 0020): the version in force and any announced for later. Paid in the Quote Asset once the amount
    * owed is worth `minLamports`.
    */
   creatorForward: z.object({
@@ -429,16 +390,10 @@ export const PlatformInfo = z.object({
    * Flywheel, the trader programs and the treasury, as the version in force and any announced for later.
    */
   budgetTable: PublishedBudgetTable,
-  /** What a referred curve trade pays its referrer, in basis points, where the Quote Asset allows one: `feeModel.referral.bps`. */
-  referralShareBps: z.number().int(),
-  /**
-   * The same fees in words no venue owns, with what the venue keeps beside its part of each trade. The older fields
-   * above carry each venue's figures under LaunchLab's names; this is what a new reader should use.
-   */
   feeModel: FeeModel,
   /**
    * The deployment's clocks, in seconds, so a page says "every hour" or "a day ahead" from the settings and never as
-   * fixed words: how long before it applies a change to the fees, the Creator Ladder or the Budget Table is announced
+   * fixed words: how long before it applies a change to the Creator Ladder or the Budget Table is announced
    * (`feeChangeLeadSeconds`), how often the Fee Collector runs, with the Creator Forward and the Volume Rebates behind
    * it (`feeCollectorSeconds`), and how often the Reward Engine runs (`rewardRoundsSeconds`); the last two are their
    * Cron Triggers' own periods.
@@ -456,7 +411,7 @@ export const PlatformInfo = z.object({
 });
 export type PlatformInfo = z.infer<typeof PlatformInfo>;
 
-/** Something the operator must act on, such as a Launch whose curve sold out but that Raydium has not migrated. */
+/** Something the operator must act on, such as a Launch whose curve sold out but that has not graduated. */
 export const OperatorAlert = z.object({
   /** `indexer_skipped`: an EVM chain's Indexer set aside transactions it could not write, and went on (#252): one alert a chain (#279), the chain its subject, the count in its message. */
   kind: z.enum(["graduation_stuck", "reward_tax_unlocked", "job_failed", "reward_round_stalled", "indexer_skipped", "indexer_behind", "keeper_low", "round_root_mismatch"]),
@@ -464,7 +419,7 @@ export const OperatorAlert = z.object({
   subject: z.string(),
   message: z.string(),
   raisedAt: z.iso.datetime(),
-  /** When the cause went away, such as the migration finally landing; null while it still needs attention. */
+  /** When the cause went away, such as the Graduation finally landing; null while it still needs attention. */
   resolvedAt: z.iso.datetime().nullable(),
 });
 export type OperatorAlert = z.infer<typeof OperatorAlert>;

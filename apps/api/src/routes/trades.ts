@@ -11,7 +11,7 @@ import {
   type TradeQuote,
 } from "@launchpad/contract";
 import { curves, launches, quoteAssets, trades, type Db } from "@launchpad/db";
-import { solRoutes, type AppEnv, type Bindings, type Config } from "../env";
+import { operationsKey, solRoutes, type AppEnv, type Bindings, type Config } from "../env";
 import { isEvmAddress, prepareEvmTrade, quoteEvmTrade } from "../evm/trade";
 import { venueOf, type ReferralPlan, type TradeMarket } from "../venues";
 
@@ -137,7 +137,7 @@ tradeRoutes.get("/launches/:mint/candles", async (c) => {
 
 /**
  * Curve progress for a Launch summary. A Launch nobody has traded yet has raised nothing and has no traded price; one
- * Raydium has migrated is graduated whatever the last indexed curve trade said.
+ * that has moved into its pool is graduated whatever the last indexed curve trade said.
  */
 export function curveProgress(row: typeof curves.$inferSelect | null, graduated: boolean): CurveProgress {
   const status = graduated ? "graduated" : (row?.status ?? "live");
@@ -217,7 +217,8 @@ async function routedMarket(
     console.error("SOL route source failed", e);
     return new HTTPException(503, { message: "The SOL route is unavailable right now. Try again in a minute." });
   };
-  const taker = trader ?? cfg.platformAdmin;
+  // Nobody in particular asks for a quote alone, and a route is worked out for a wallet: the platform's own stands in.
+  const taker = trader ?? operationsKey(env).publicKey;
   const swapIn = (amount: BN) =>
     routes.swapIn({ mint: market.quoteMint, tokenProgram: market.quoteTokenProgram }, amount, taker).catch((e: unknown) => Promise.reject(unavailable(e)));
   let plan = await swapIn(lamports);

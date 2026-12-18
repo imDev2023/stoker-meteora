@@ -1,8 +1,8 @@
 // Meteora's programs are never in git (ADR 0031, "The local chain"; CLAUDE.md, Hard rules).
 //
 // Their binaries may not be redistributed and this repository is public, so the local chain fetches DBC, DAMM v2 and
-// the Locker from devnet when it starts and keeps them in an ignored cache (tools/localnet/src/meteora.ts). Raydium's
-// programs, which stoker commits under tools/localnet/fixtures/programs, are the only program files git may hold.
+// the Locker from devnet when it starts and keeps them in an ignored cache (tools/localnet/src/meteora.ts). Metaplex's
+// Token Metadata, under tools/localnet/fixtures/programs, is the only program file git may hold.
 // This check fails the lint when git tracks, or is about to track (a file neither tracked nor ignored), either
 //   - a file named for one of Meteora's program ids that is a program (`<id>.so`, or any file of that name with a
 //     program's first bytes), or
@@ -23,15 +23,9 @@ const root = rootArg === -1 ? here : resolve(process.argv[rootArg + 1]);
 const listed = JSON.parse(readFileSync(resolve(here, "tools/localnet/meteora.json"), "utf8"));
 const METEORA = new Map(listed.programs.map((p) => [p.id, p.name]));
 
-// The program files git holds: Raydium's three devnet programs and Metaplex Token Metadata (fixtures/README.md).
-// They leave with the last of the LaunchLab code, and nothing is to be added here: a program this project may not
-// redistribute is fetched at start, as Meteora's are.
-const ALLOWED = new Set([
-  "tools/localnet/fixtures/programs/DRay25Usp3YJAi7beckgpGUC7mGJ2cR1AVPxhYfwVCUX.so",
-  "tools/localnet/fixtures/programs/DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6.so",
-  "tools/localnet/fixtures/programs/DRaycpLY18LhpbydsBWbVJtxpNv9oXPgjRSfpF2bWpYb.so",
-  "tools/localnet/fixtures/programs/metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s.so",
-]);
+// The one program file git holds: Metaplex Token Metadata (fixtures/README.md). Nothing is to be added here: a program
+// this project may not redistribute is fetched at start, as Meteora's are.
+const ALLOWED = new Set(["tools/localnet/fixtures/programs/metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s.so"]);
 
 // Every Solana program is an ELF file, which opens with these four bytes.
 const ELF = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
@@ -62,7 +56,7 @@ for (const path of files) {
   if (program && (so || isProgram(path))) {
     problems.push(`${path} is ${program[1]}'s program (${program[0]}), which is Meteora's and may not be redistributed`);
   } else if (!ALLOWED.has(path) && (so || isProgram(path))) {
-    problems.push(`${path} is a program file, and the only ones git holds are Raydium's and Metaplex's fixtures`);
+    problems.push(`${path} is a program file, and the only one git holds is Metaplex's fixture`);
   }
 }
 

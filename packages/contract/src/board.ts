@@ -129,9 +129,9 @@ export type LaunchQuoteList = z.infer<typeof LaunchQuoteList>;
 
 /**
  * Who holds a coin, labelled where the holder is not a person: the Launch's curve holds the coins not sold yet, and after
- * Graduation its Raydium pool holds the coins it trades against, and LaunchLab, under the same authority as the curve,
- * holds a Creator Lock's coins that are not claimed yet (`lock`, ADR 0023). The platform's own wallets are labelled too:
- * a graduated coin's Fee Key pays out in the coin, so the operations wallet and the treasury can hold some.
+ * Graduation its pool holds the coins it trades against, and a Creator Lock's escrow holds the coins that are not claimed
+ * yet (`lock`, ADR 0023). The platform's own wallets are labelled too: the Reward Tax of a taxed coin passes through
+ * the operations wallet, and the treasury can hold coins a sweep brought it.
  */
 export const HolderKind = z.enum(["curve", "pool", "lock", "creator", "treasury", "operations", "holder"]);
 export type HolderKind = z.infer<typeof HolderKind>;

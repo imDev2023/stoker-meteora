@@ -5,8 +5,8 @@ import BN from "bn.js";
 /**
  * A Token-2022 transfer fee: the issuer's cut of every transfer of the mint, withheld from what arrives. A tokenized
  * stock or a reward-style coin used as a Quote Asset can carry one, and so does every Reward Launch's coin (its Reward
- * Tax). LaunchLab and CPMM move tokens with `transfer_checked`, so the fee applies on the way into a curve or pool and
- * on the way out, and every quote has to allow for it (issue #29).
+ * Tax). A curve and a pool move tokens with `transfer_checked`, so the fee applies on the way in and on the way out, and
+ * every quote has to allow for it (issue #29).
  */
 export type TransferFee = {
   /** Basis points of the amount transferred. */
@@ -52,3 +52,9 @@ export async function readTransferFees(connection: Connection, mints: PublicKey[
   const [infos, { epoch }] = await Promise.all([connection.getMultipleAccountsInfo(mints, "confirmed"), connection.getEpochInfo("confirmed")]);
   return new Map(mints.map((m, i) => [m.toBase58(), transferFeeOf(m, infos[i] ?? null, epoch)]));
 }
+
+/** A Reward Tax is never capped: the maximum fee is set above the whole supply, so the rate is the whole story. */
+const REWARD_TAX_MAXIMUM_FEE = new BN("18446744073709551615");
+
+/** The transfer fee a taxed coin carries, as a quote sees it. */
+export const rewardTaxFee = (bps: number | null | undefined): TransferFee | null => (bps ? { bps, maximumFee: REWARD_TAX_MAXIMUM_FEE } : null);

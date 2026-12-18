@@ -20,9 +20,8 @@ export const launches = pgTable(
      */
     venue: text("venue", { enum: LAUNCH_VENUES }),
     /**
-     * The on-chain config the coin launched on, which pins its Quote Asset and its curve's terms at the venue: on
-     * LaunchLab the Quote Asset's GlobalConfig (the column was `global_config` until migration 0040). Null on an EVM
-     * chain, which has none.
+     * The on-chain config the coin launched on, which pins its Quote Asset, its Graduation Target and its launch
+     * options at the venue. Null on an EVM chain, which has none.
      */
     config: text("config"),
     name: text("name").notNull(),
@@ -85,15 +84,15 @@ export const launches = pgTable(
      * A Creator Lock (ADR 0023, #186): the coins the launch kept back from its sale for the Creator, raw units, and its
      * schedule in seconds (nothing unlocks for the cliff after the curve sells out, then the coins unlock evenly over the
      * unlock time). Read from the launch transaction itself, so a coin launched without our API carries its own lock; the
-     * three are null together for a coin that locked nothing. LaunchLab holds the coins, and who may claim them and what
-     * has been claimed are read from the chain, never stored.
+     * three are null together for a coin that locked nothing. The chain holds the coins, and who may claim them and what
+     * has been claimed are read from it, never stored.
      */
     lockedAmount: numeric("locked_amount", { precision: 40, scale: 0 }),
     lockCliffSeconds: integer("lock_cliff_seconds"),
     lockUnlockSeconds: integer("lock_unlock_seconds"),
     /**
-     * The transaction in which the operations wallet gave up the coin's transfer-fee-config authority for good, once
-     * Raydium's migration handed it over; from then on nobody can change the Reward Tax. Null until then.
+     * The transaction that fixed the coin's tax for good: its launch, since a launch config makes the coin with nobody
+     * able to change its tax (ADR 0031). Written once the coin's own mint was read and agrees; null until then.
      */
     rewardTaxLockedSignature: text("reward_tax_locked_signature"),
     rewardTaxLockedAt: timestamp("reward_tax_locked_at", { withTimezone: true }),
@@ -191,8 +190,8 @@ export const launchMetadata = pgTable("launch_metadata", {
 }).enableRLS();
 
 /**
- * One row per trade of a Launch's coin: on its curve (from LaunchLab's TradeEvent) and, after Graduation, in its CPMM
- * pool (from CPMM's SwapEvent).
+ * One row per trade of a Launch's coin: on its curve and, after Graduation, in its pool, from the events the two
+ * programs write.
  */
 export const trades = pgTable(
   "trades",
@@ -203,7 +202,7 @@ export const trades = pgTable(
     /** Position among the trades in the transaction. */
     eventIndex: integer("event_index").notNull(),
     mint: text("mint").notNull(),
-    /** Where the trade happened: the Launch's curve, or its CPMM pool after Graduation. */
+    /** Where the trade happened: the Launch's curve, or its pool after Graduation. */
     venue: text("venue", { enum: ["curve", "pool"] }).notNull().default("curve"),
     trader: text("trader").notNull(),
     side: text("side", { enum: ["buy", "sell"] }).notNull(),
@@ -211,11 +210,11 @@ export const trades = pgTable(
     baseAmount: numeric("base_amount", { precision: 40, scale: 0 }).notNull(),
     /** Quote Asset paid including fees (buy) or received after fees (sell), raw units. */
     quoteAmount: numeric("quote_amount", { precision: 40, scale: 0 }).notNull(),
-    /** Raydium's fee: in the Quote Asset, except on a pool sell, where the pool takes it from the coins sold. */
+    /** The venue's own part of the fee, in the Quote Asset: Meteora's fifth on Solana, the pool's protocol fee on an EVM chain. */
     protocolFee: numeric("protocol_fee", { precision: 40, scale: 0 }).notNull(),
     platformFee: numeric("platform_fee", { precision: 40, scale: 0 }).notNull(),
     creatorFee: numeric("creator_fee", { precision: 40, scale: 0 }).notNull(),
-    /** The share fee a referred curve trade paid its referrer, in the Quote Asset; 0 on an unreferred trade. */
+    /** What a referred curve trade paid its referrer, in the Quote Asset, out of the venue's part; 0 on an unreferred trade. */
     shareFee: numeric("share_fee", { precision: 40, scale: 0 }).notNull().default("0"),
     /** The wallet the share fee went to; null on an unreferred trade. */
     referrer: text("referrer"),
@@ -254,7 +253,7 @@ export const curves = pgTable("curves", {
   status: text("status", { enum: ["live", "graduating", "graduated"] }).notNull(),
   /** Slot of the trade this state is from. */
   slot: bigint("slot", { mode: "number" }).notNull(),
-  /** When the buy that sold the curve out landed: from then on the Launch waits for Raydium to migrate it. */
+  /** When the buy that sold the curve out landed: from then on the Launch waits for its Graduation. */
   completedAt: timestamp("completed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
@@ -287,19 +286,18 @@ export const launchConfigs = pgTable("launch_configs", {
 }).enableRLS();
 
 /**
- * The Quote Registry: one row per Quote Asset (a quote mint with a LaunchLab GlobalConfig), rewritten by the scheduled refresh.
- * The price and Graduation Target are as of `pricedAt`; the rule band mirrors our on-chain curve rule once the refresh has written it.
+ * The Quote Registry: one row per Quote Asset (a mint the price source's own list offers), rewritten by the scheduled refresh.
+ * The price is as of `pricedAt`; the Graduation Target is the one the offered launch configs pin.
  */
 export const quoteAssets = pgTable("quote_assets", {
   /** The chain the row is on (#252): `solana` for every row from before the EVM chains, and every Solana row since. */
   chain: text("chain").notNull().default("solana"),
   mint: text("mint").primaryKey(),
   /**
-   * The on-chain config a standard coin paired with the asset launches on now: on LaunchLab the asset's GlobalConfig;
-   * on Meteora the launch config for `graduationTarget`, by its address, made or not, and null while no coin can be
-   * paired with the asset (stoker-meteora #11).
+   * The launch config a standard coin paired with the asset launches on now, the one for `graduationTarget`, by its
+   * address, made or not; null while no coin can be paired with the asset (stoker-meteora #11).
    */
-  globalConfig: text("global_config").unique(),
+  launchConfig: text("launch_config").unique(),
   tokenProgram: text("token_program").notNull(),
   decimals: integer("decimals").notNull(),
   symbol: text("symbol"),
@@ -314,31 +312,27 @@ export const quoteAssets = pgTable("quote_assets", {
   priceSol: numeric("price_sol"),
   pricedAt: timestamp("priced_at", { withTimezone: true }),
   /**
-   * Raw units of the Quote Asset a new launch paired with it raises. On LaunchLab the Graduation Target in SOL at
-   * `pricedAt`; on Meteora the target the offered configs pin, set from the price when it last left the band.
+   * Raw units of the Quote Asset a new launch paired with it raises: the target the offered configs pin, set from the
+   * price when it last left the band.
    */
   graduationTarget: numeric("graduation_target", { precision: 40, scale: 0 }),
   /**
-   * The Graduation Targets the venue of new launches admits for the asset, as the last refresh found them; null while
-   * it admits none. On LaunchLab our curve rule's band; on Meteora the band around `graduationTarget` within which the
-   * target at the live price leaves the offered config as it is (stoker-meteora #11).
+   * The band around `graduationTarget` within which the target at the live price leaves the offered config as it is
+   * (stoker-meteora #11); null while no coin can be paired with the asset.
    */
   ruleMin: numeric("rule_min", { precision: 40, scale: 0 }),
   ruleMax: numeric("rule_max", { precision: 40, scale: 0 }),
   /**
-   * The largest Creator Lock (ADR 0023) our curve rule for this Quote Asset admits on-chain, in basis points of the
-   * supply, as the last refresh read it back: ours (a fifth), less where Raydium's GlobalConfig allows less; 0 while the
-   * rule admits none.
+   * The largest Creator Lock (ADR 0023) a coin paired with the asset may have, in basis points of the supply: the
+   * venue's largest step, and 0 while no coin can be paired with it.
    */
   creatorLockCapBps: integer("creator_lock_cap_bps").notNull().default(0),
   /**
    * Why the venue of new launches cannot pair a coin with the asset whatever its price, in words for the Creator, as
-   * the last refresh found it; null when nothing of the kind stands in the way. On Meteora: a Token-2022 mint that needs
+   * the last refresh found it; null when nothing of the kind stands in the way: a Token-2022 mint that needs
    * Meteora's token badge and has none, or one that charges a fee on transfers (stoker-meteora #11).
    */
   launchBlocker: text("launch_blocker"),
-  /** The GlobalConfig's `max_share_fee_rate` (1e6 denominator): the most a referred trade may pay its referrer; 0 on most. */
-  maxShareFeeRate: bigint("max_share_fee_rate", { mode: "number" }).notNull().default(0),
   /** The token list's USD liquidity for the mint at the last refresh, null when the list doesn't know it: how prominent an asset is, for the chooser's order. */
   liquidityUsd: doublePrecision("liquidity_usd"),
   /**
@@ -351,19 +345,19 @@ export const quoteAssets = pgTable("quote_assets", {
   refreshedAt: timestamp("refreshed_at", { withTimezone: true }).notNull(),
 }).enableRLS();
 
-/** One row per graduated Launch: Raydium's migration of its curve into a CPMM pool, and the pool's latest price. */
+/** One row per graduated Launch: the move of its curve into its pool, and the pool's latest price. */
 export const graduations = pgTable("graduations", {
   /** The chain the row is on (#252): `solana` for every row from before the EVM chains, and every Solana row since. */
   chain: text("chain").notNull().default("solana"),
   mint: text("mint").primaryKey(),
-  /** The CPMM pool the Launch trades in after Graduation. */
+  /** The pool the Launch trades in after Graduation. */
   pool: text("pool").notNull().unique(),
   signature: text("signature").notNull(),
   slot: bigint("slot", { mode: "number" }).notNull(),
   graduatedAt: timestamp("graduated_at", { withTimezone: true }).notNull(),
   /**
-   * The wallet that sent the Graduation (stoker-meteora #16): on Meteora any wallet may, ours as the keeper or anyone
-   * else's; on LaunchLab, Raydium's migrate wallet. Null for a row from before the column, and on an EVM chain.
+   * The wallet that sent the Graduation (stoker-meteora #16): any wallet may, ours as the keeper or anyone else's.
+   * Null for a row from before the column, and on an EVM chain.
    */
   sender: text("sender"),
   /** Price of one whole coin in whole Quote Asset units after the latest indexed pool trade; null before the first. */
@@ -380,10 +374,10 @@ export const graduations = pgTable("graduations", {
   backfillClosedAt: timestamp("backfill_closed_at", { withTimezone: true }),
   /**
    * What the venue kept of the raise at this Graduation (ADR 0031, stoker-meteora #14), in raw units of the Launch's
-   * Quote Asset: on Meteora, the part of the Graduation Target that did not reach the pool, which is Meteora's 0.2% of
+   * Quote Asset: the part of the Graduation Target that did not reach the pool, which is Meteora's 0.2% of
    * the graduated liquidity and, on a coin with a tax, the tax rate's share of the rest. Read from the migration's own
-   * transaction when it is indexed and never changed. Null on LaunchLab, on an EVM chain, and for a Graduation indexed
-   * before the figure was kept.
+   * transaction when it is indexed and never changed. Null on an EVM chain, and for a Graduation indexed before the
+   * figure was kept.
    */
   venueKept: numeric("venue_kept", { precision: 40, scale: 0 }),
   /**
@@ -407,7 +401,7 @@ export const graduations = pgTable("graduations", {
 /**
  * The accounts the Indexer's poll follows beside the webhook (stoker-meteora #16): each one's history is read again
  * from its cursor now and then, so a transaction the webhook never delivered is indexed all the same. A venue's
- * accounts that name every launch, curve trade and Graduation of its coins (on Meteora, the registry's configs) are
+ * accounts that name every launch, curve trade and Graduation of its coins (the registry's configs) are
  * followed from the first poll that finds them; a graduated pool, of any venue, from the moment its pool backfill closes.
  * Only `apps/api/src/poll.ts` reads and writes it.
  */
@@ -424,7 +418,7 @@ export const followedAccounts = pgTable("followed_accounts", {
 
 /**
  * Something the operator must act on, raised once per subject and resolved when the cause goes away, such as a Launch
- * whose curve sold out but that Raydium has not migrated.
+ * whose curve sold out but that has not graduated.
  */
 export const operatorAlerts = pgTable(
   "operator_alerts",
@@ -457,11 +451,11 @@ export const launchDrafts = pgTable(
     mintKeyNonce: text("mint_key_nonce"),
     quoteMint: text("quote_mint").notNull(),
     /**
-     * The venue the launch was prepared on (stoker-meteora #21), as the setting stood then: a retry rebuilds the launch
-     * on the same venue whatever the setting says since. Drafts are Solana's alone.
+     * The venue the launch was prepared on (stoker-meteora #21), on which a retry rebuilds the launch. Drafts are
+     * Solana's alone.
      */
-    venue: text("venue", { enum: LAUNCH_VENUES }).notNull().default("launchlab"),
-    /** The on-chain config the launch was prepared on at that venue: on LaunchLab the Quote Asset's GlobalConfig. */
+    venue: text("venue", { enum: LAUNCH_VENUES }).notNull(),
+    /** The launch config the launch was prepared on at that venue. */
     config: text("config").notNull(),
     /** Raw units of the Quote Asset, fixed from its price when the launch was first prepared; a retry keeps it. */
     graduationTarget: numeric("graduation_target", { precision: 40, scale: 0 }).notNull(),
@@ -555,7 +549,7 @@ export const airdropRecipients = pgTable(
 
 /**
  * The Ledger: the append-only public record of platform revenue, one row per movement in a confirmed transaction, such as
- * a Platform Fee claim, a pool creator fee or Fee Key collection, or a sweep to the treasury. Rows are only ever inserted,
+ * a Platform Fee claim, a locked position's fee claim, or a sweep to the treasury. Rows are only ever inserted,
  * keyed by transaction signature, so a retried job or a replayed transaction never records anything twice.
  * `kind` is open text so later jobs (Reward Rounds, Burns, Flywheel buys) add their own kinds without a migration.
  */
@@ -574,11 +568,11 @@ export const ledgerEntries = pgTable(
     assetDecimals: integer("asset_decimals").notNull(),
     /** Raw units that moved. */
     amount: numeric("amount", { precision: 40, scale: 0 }).notNull(),
-    /** Where it came from: a Platform Fee vault, a CPMM pool, or the operations wallet. */
+    /** Where it came from: a coin's curve, its graduated pool, or the operations wallet. */
     source: text("source").notNull(),
     /** Where it went: the operations wallet, the treasury for a sweep, or the Creator for a Creator Forward. */
     destination: text("destination").notNull(),
-    /** The Launch it came from, when one did: a graduated coin's pool fees and Fee Key. A Platform Fee vault pools every Launch. */
+    /** The Launch it came from, when one did: the coin whose curve or pool paid it. */
     launchMint: text("launch_mint"),
     slot: bigint("slot", { mode: "number" }).notNull(),
     blockTime: timestamp("block_time", { withTimezone: true }).notNull(),
@@ -602,7 +596,7 @@ export const jobTransactions = pgTable("job_transactions", {
   job: text("job").notNull(),
   /** What the transaction does, such as a revenue kind. */
   purpose: text("purpose").notNull(),
-  /** The account it acts on: a fee vault, a pool, a locked position's Fee Key, or the treasury. */
+  /** The account it acts on: a curve, a pool, a locked position's Fee Key, or the treasury. */
   subject: text("subject").notNull(),
   status: text("status", { enum: ["pending", "landed", "failed", "expired"] }).notNull().default("pending"),
   /** Past this block height an unconfirmed transaction can never land. */
@@ -963,7 +957,7 @@ export const rewardSales = pgTable(
     chain: text("chain").notNull().default("solana"),
     signature: text("signature").primaryKey(),
     mint: text("mint").notNull(),
-    /** Where the slice was sold: the coin's curve, or its CPMM pool after Graduation. */
+    /** Where the slice was sold: the coin's curve, or its pool after Graduation. */
     venue: text("venue", { enum: ["curve", "pool"] }).notNull(),
     status: text("status", { enum: ["sending", "landed", "failed", "expired"] }).notNull().default("sending"),
     /** Coins sold, raw units, as the transaction was built. */
@@ -1000,7 +994,7 @@ export const creatorBuybacks = pgTable(
     signature: text("signature").primaryKey(),
     mint: text("mint").notNull(),
     kind: text("kind", { enum: ["burn", "liquidity"] }).notNull(),
-    /** Where the coin was bought: its curve, or its CPMM pool after Graduation. Liquidity is only ever added to the pool. */
+    /** Where the coin was bought: its curve, or its pool after Graduation. Liquidity is only ever added to the pool. */
     venue: text("venue", { enum: ["curve", "pool"] }).notNull(),
     /** The curve's or the pool's address. */
     market: text("market").notNull(),
@@ -1019,9 +1013,9 @@ export const creatorBuybacks = pgTable(
     /** Liquidity: the coins and the Quote Asset that went into the pool, raw units. Null until it has landed, and for a burn. */
     coinsAdded: numeric("coins_added", { precision: 40, scale: 0 }),
     quoteAdded: numeric("quote_added", { precision: 40, scale: 0 }),
-    /** Liquidity: the LP tokens the deposit minted and the lock took, as the transaction was built. Null for a burn. */
+    /** Liquidity: how much liquidity the deposit added and the lock took, in the pool's own units, as the transaction was built. Null for a burn. */
     lpAmount: numeric("lp_amount", { precision: 40, scale: 0 }),
-    /** Liquidity: the Fee Key of the locked position this run opened (its NFT mint), and the position. Null for a burn. */
+    /** Liquidity: the Fee Key of the locked position this run added to (its NFT mint), and the position. Null for a burn. */
     feeKey: text("fee_key"),
     lockedLiquidity: text("locked_liquidity"),
     /** Past this block height an unconfirmed transaction can never land. */
@@ -1056,27 +1050,6 @@ export const apiKeyUsage = pgTable(
   (t) => [primaryKey({ columns: [t.keyId, t.minute] })],
 ).enableRLS();
 
-/**
- * A Platform Fee or Creator Fee change the operator announced (#22): public from the moment it is announced, preparable
- * for the admin to sign once its effective time has passed, and marked applied by the Indexer when the change lands.
- */
-export const feeAnnouncements = pgTable(
-  "fee_announcements",
-  {
-    /** The chain the row is on (#252): `solana` for every row from before the EVM chains, and every Solana row since. */
-    chain: text("chain").notNull().default("solana"),
-    id: text("id").primaryKey(),
-    platformFeeBps: integer("platform_fee_bps").notNull(),
-    creatorFeeBps: integer("creator_fee_bps").notNull(),
-    note: text("note"),
-    announcedAt: timestamp("announced_at", { withTimezone: true }).notNull().defaultNow(),
-    effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
-    appliedSignature: text("applied_signature"),
-    appliedAt: timestamp("applied_at", { withTimezone: true }),
-  },
-  (t) => [index("fee_announcements_effective_idx").on(t.effectiveAt)],
-).enableRLS();
-
 /** Settings the operator sets at run time, such as the Platform Token once it has launched. */
 export const platformSettings = pgTable("platform_settings", {
   key: text("key").primaryKey(),
@@ -1085,9 +1058,9 @@ export const platformSettings = pgTable("platform_settings", {
 }).enableRLS();
 
 /**
- * The Fee Keys the operations wallet holds: the NFT of each locked liquidity position in a graduated coin's pool, with
- * which the Fee Collector collects the position's LP fees. A pool has the position Raydium's migration locked, and one
- * more for every liquidity addition a Creator's earnings paid for (ADR 0011, #184), so a pool can have many.
+ * The Fee Keys the operations wallet holds: the NFT of each graduated coin's one locked position (ADR 0031), with which
+ * the Fee Collector claims the position's fees. It is read once from the coin's Graduation, whose own key made the
+ * NFT's mint, and kept; every later liquidity addition joins the same position.
  */
 export const feeKeys = pgTable(
   "fee_keys",
@@ -1099,14 +1072,8 @@ export const feeKeys = pgTable(
     lockedLiquidity: text("locked_liquidity").notNull(),
     pool: text("pool").notNull(),
     foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
-    /**
-     * When the Fee Collector last looked at what this position has earned; null before the first look. A run looks at
-     * the positions it has not looked at for longest, a bounded number of them, so its work stays within a Cron
-     * Trigger's time however many positions there are.
-     */
-    checkedAt: timestamp("checked_at", { withTimezone: true }),
   },
-  (t) => [index("fee_keys_pool_idx").on(t.pool), index("fee_keys_checked_at_idx").on(t.checkedAt)],
+  (t) => [index("fee_keys_pool_idx").on(t.pool)],
 ).enableRLS();
 
 

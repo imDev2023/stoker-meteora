@@ -31,22 +31,20 @@ export function stalePrice(cfg: Pick<Config, "quotePriceMaxAgeSeconds">, r: Pick
 }
 
 /**
- * A registry row as the API shows it: launchable only if the latest price and what the venue of new launches admits
- * agree, as the last refresh stored them, and the stored price is still fresh.
+ * A registry row as the API shows it: launchable only if the latest price and what the venue admits agree, as the last refresh stored them, and the stored price is still fresh.
  */
 export function toQuoteAsset(cfg: Config, r: Row): QuoteAsset {
   const target = r.graduationTarget ? BigInt(r.graduationTarget) : null;
-  const venue = newLaunchVenue(cfg);
-  const reason = venue.launchBlocker(r) ?? stalePrice(cfg, r);
+  const reason = newLaunchVenue.launchBlocker(r) ?? stalePrice(cfg, r);
   return {
     ...toQuoteRef(r),
-    globalConfig: r.globalConfig,
+    launchConfig: r.launchConfig,
     tokenProgram: r.tokenProgram,
     price: r.priceSol && r.pricedAt ? { sol: r.priceSol, usd: r.priceUsd, at: r.pricedAt.toISOString() } : null,
     graduationTarget: target === null ? null : { raw: target.toString(), lamports: cfg.graduationTargetLamports.toString() },
     launchable: reason === null,
     reason,
-    referralShare: venue.referralShare(cfg, r.maxShareFeeRate),
+    referralShare: newLaunchVenue.referralShare(cfg),
     creatorLockCapBps: r.creatorLockCapBps,
     liquidityUsd: r.liquidityUsd,
     labels: r.labels ?? null,

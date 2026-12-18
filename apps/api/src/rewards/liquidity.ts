@@ -1,10 +1,9 @@
 // The Reward Liquidity (#214, ADR 0006 amended): a Reward Launch whose Creator fixed a share at launch has that share of
 // every harvested Reward Tax kept apart, in the transaction that withdraws the tax (`burns.ts`), in an account of its
-// own the operations wallet holds. Once the coin has graduated and what is kept is worth a locked position of its own
+// own the operations wallet holds. Once the coin has graduated and what is kept is worth an addition
 // (`LIQUIDITY_ADD_MIN_LAMPORTS`), one transaction sells part of the kept coins in the coin's pool for its Quote Asset,
-// deposits the pair and locks it for good, as the Creator Earnings `liquidity` rule does (ADR 0011): on LaunchLab as a
-// position of its own under Raydium's lock program, whose Fee Key the operations wallet keeps, and on Meteora into the
-// coin's one locked position (ADR 0031). Like every job transaction it is written down before it is sent and settled by
+// deposits the pair and locks it for good, as the Creator Earnings `liquidity` rule does (ADR 0011): into
+// the coin's one locked position (ADR 0031). Like every job transaction it is written down before it is sent and settled by
 // its signature, so a run that dies leaves it for the next run, which records what landed; and the coins it adds are
 // the account's own, so no run can ever add them twice.
 //
@@ -33,7 +32,7 @@ const POLL_MS = 400;
  */
 const WAITS = {
   enough: null,
-  "too-little": "waits until what is kept is worth a locked position of its own",
+  "too-little": "waits until what is kept is worth an addition",
   unpriced: "waits for a price of its Quote Asset: without one nobody can say whether what is kept is worth the minimum",
 } as const;
 
@@ -90,7 +89,7 @@ export async function addRewardLiquidity(
     WAITS[(await worthAgainst(db, cfg.liquidityAddMinLamports))(quoteMint, amount)]);
   if ("waits" in plan) return { ...none, waits: plan.waits };
   const { position, plannedFrom } = plan;
-  const tx = await signedTransaction(connection, operations, plan.instructions, plan.lookupTables, plan.signers);
+  const tx = await signedTransaction(connection, operations, plan.instructions);
   await db
     .insert(jobTransactions)
     .values({ signature: tx.signature, job: JOB, purpose: KIND, subject: coin.mint, lastValidBlockHeight: tx.lastValidBlockHeight })
@@ -168,7 +167,7 @@ async function settle(
 async function recordAddition(db: Db, cfg: Config, connection: Connection, venue: Venue, ops: PublicKey, raw: RawTransaction, mint: PublicKey): Promise<Did> {
   const signature = raw.transaction.signatures[0]!;
   const meta = raw.meta as (RawTransaction["meta"] & { postTokenBalances?: { mint: string; uiTokenAmount: { decimals: number } }[] }) | null;
-  const did = await venue.readRewardLiquidity({ db, cfg, connection }, ops, raw, mint);
+  const did = await venue.readRewardLiquidity({ db, cfg, connection }, raw, mint);
   const { pool, quoteMint } = did;
   const { feeKey, lockedLiquidity } = did.position;
   const decimals = (m: PublicKey, fallback: number) => meta?.postTokenBalances?.find((b) => b.mint === m.toBase58())?.uiTokenAmount.decimals ?? fallback;
@@ -187,7 +186,7 @@ async function recordAddition(db: Db, cfg: Config, connection: Connection, venue
       },
     ])
     .onConflictDoNothing();
-  await venue.recordPosition({ db }, ops, { feeKey: feeKey.toBase58(), lockedLiquidity: lockedLiquidity.toBase58(), pool: pool.toBase58() });
+  await venue.recordPosition({ db }, { feeKey: feeKey.toBase58(), lockedLiquidity: lockedLiquidity.toBase58(), pool: pool.toBase58() });
   await indexTransactions(db, cfg, [raw]).catch((e) => console.error(`indexing Reward Liquidity addition ${signature} failed`, e));
   return { coinsSold: did.coinsSold.toString(), coinsAdded: did.coinsAdded.toString(), quoteAdded: did.quoteAdded.toString() };
 }

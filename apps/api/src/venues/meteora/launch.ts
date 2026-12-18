@@ -6,7 +6,6 @@ import { getMint, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-to
 import BN from "bn.js";
 import { LAUNCH_SHAPE, loadLookupTable, tradeAccounts, TransactionTooLargeError } from "@launchpad/chain";
 import { curveFeeBps, launchInstructions, meteoraPdas, quoteFirstBuy as priceFirstBuy, sqrtPriceToPrice, type CurveQuote, type LaunchKeys } from "@launchpad/chain/meteora";
-import type { Config } from "../../env";
 import type { BuiltLaunch, FirstBuy, LaunchOptions, LaunchQuote, LaunchRequest, VenueContext } from "../venue";
 import { chainTime } from "./chain";
 import { builtConfig, configDay, configOptions, ensureConfig } from "./configs";
@@ -52,7 +51,7 @@ export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: La
       // The First Buy lands with the launch as the curve's first trade, so it fills exactly as quoted.
       minAmountOut: q.amountOut.toString(),
       slippageBps: 0,
-      // Under the contract's names of today: `raydium` is the venue's own part of the fee, Meteora's here.
+      // Under the contract's oldest name: `raydium` is the venue's own part of the fee, Meteora's here.
       fees: { raydium: q.fees.protocol.toString(), platform: q.fees.trading.toString(), creator: "0" },
       feeBps: { raydium: fee.venue, platform: fee.platform, creator: 0 },
       transferFees: { quote: q.transferFees.in.toString(), base: q.transferFees.out.toString() },
@@ -87,7 +86,7 @@ export async function launchConfig(ctx: VenueContext, quote: LaunchQuote, option
 }
 
 /** The curve a draft's launch creates: DBC derives it from the config, the coin and the Quote Asset. */
-export const launchAddress = (_cfg: Config, draft: { mint: string; quoteMint: string; config: string }) =>
+export const launchAddress = (draft: { mint: string; quoteMint: string; config: string }) =>
   meteoraPdas.dbc.pool(new PublicKey(draft.config), new PublicKey(draft.mint), new PublicKey(draft.quoteMint));
 
 /**

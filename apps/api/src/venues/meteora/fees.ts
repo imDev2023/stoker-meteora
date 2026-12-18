@@ -1,4 +1,4 @@
-// What the platform collects on Meteora, as the Fee Collector claims it (ADR 0031), coin by coin:
+// What the platform collects, as the Fee Collector claims it (ADR 0031), coin by coin:
 // - a curve's trading fees, the platform's four fifths of what its trades paid (`claim_trading_fee`);
 // - a graduated pool's fees, through the one locked position the platform holds (`claim_position_fee`);
 // - a Graduation's surplus, the platform's part of what the curve raised above its target (`partner_withdraw_surplus`),
@@ -19,7 +19,6 @@ import {
   positionClaimInstructions, positionFeesWaiting, type CurveKeys,
 } from "@launchpad/chain/meteora";
 import { curves, graduations, jobTransactions, launches, ledgerEntries, quoteAssets, trades } from "@launchpad/db";
-import type { Config } from "../../env";
 import { valuer } from "../../fees/value";
 import type { FeeClaim, RevenueMovement, VenueContext } from "../venue";
 import { loadConfig } from "./chain";
@@ -99,9 +98,9 @@ const largestFirst = <T>(items: T[], amount: (item: T) => bigint) => [...items].
 /** Every claim with something worth collecting, in the Fee Collector's order: the curves' fees and surpluses, then the locked positions' fees. */
 export async function* feeClaims(
   { db, cfg, connection }: VenueContext, ops: PublicKey, problems: string[],
-): AsyncGenerator<FeeClaim, { positionsLeftForLater: number; leftToGrow: number }> {
+): AsyncGenerator<FeeClaim, { leftForLater: number; leftToGrow: number }> {
   const due = await claimsDue(db);
-  if (!due.length) return { positionsLeftForLater: 0, leftToGrow: 0 };
+  if (!due.length) return { leftForLater: 0, leftToGrow: 0 };
   const worth = await valuer(db, cfg.collectMinLamports);
   const fromCurve = (d: Due) => BigInt(d.curveFees) + BigInt(d.surplus);
   const fromPool = (d: Due) => BigInt(d.poolFees);
@@ -181,17 +180,16 @@ export async function* feeClaims(
       instructions: await positionClaimInstructions(connection, keys, { nftMint: held.nftMint, owner: ops }, !waiting.base.isZero()),
     };
   }
-  return { positionsLeftForLater: leftForLater, leftToGrow };
+  return { leftForLater, leftToGrow };
 }
 
 /**
  * The platform revenue a confirmed transaction moved on this venue: the operations wallet's own claims, each under the
  * Ledger kind it is revenue of. A curve's fees are the Platform Fee of its trades, a locked position's are the pool's
- * fee after Graduation, which the Creator has a share of as of a pool creator fee on LaunchLab (ADR 0031), and a
- * surplus is neither. A claim that paid some of the coin too is two movements. The sweep is no venue's: it is decoded
- * with LaunchLab's claims, where it has always been.
+ * fee after Graduation, both of which the Creator has a share of (ADR 0009), and a surplus is neither. A claim that paid
+ * some of the coin too is two movements. The sweep is no venue's (`fees/ledger.ts`).
  */
-export function decodeRevenue(_cfg: Config, operationsWallet: PublicKey, tx: RawTransaction): RevenueMovement[] {
+export function decodeRevenue(operationsWallet: PublicKey, tx: RawTransaction): RevenueMovement[] {
   const KIND = { curve_fee: "platform_fee", position_fee: "pool_fee", surplus: "graduation_surplus" } as const;
   const decimalsOf = (mint: PublicKey) => {
     const balance = [...(tx.meta?.postTokenBalances ?? []), ...(tx.meta?.preTokenBalances ?? [])].find((b) => b.mint === mint.toBase58());

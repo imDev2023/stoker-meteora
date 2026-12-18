@@ -2,16 +2,15 @@ import { Connection, type PublicKey } from "@solana/web3.js";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { writableAccounts, type RawTransaction } from "@launchpad/chain";
 import type { LaunchVenue } from "@launchpad/contract";
-import { curves, feeAnnouncements, graduations, launchDrafts, launches, launchMetadata, operatorAlerts, trades, type Db } from "@launchpad/db";
+import { curves, graduations, launchDrafts, launches, launchMetadata, operatorAlerts, trades, type Db } from "@launchpad/db";
 import { checkCopies, firstCopy, launchKeys } from "./copies/check";
 import { indexAirdropPayments } from "./airdrop";
 import type { Config } from "./env";
 import { watchAddresses } from "./helius";
 import { differs, insertTrade, openMarket, rewriteTrade, type TradeWritten } from "./market";
 import { relabelQuoteMints } from "./quotes/labels";
-import { recordPlatformFees } from "./routes/operator";
 import { fetchRawTransaction } from "./transactions";
-import { allVenues, type CurveTradeIndexed, type GraduationIndexed, type LaunchIndexed, type PlatformFeesChanged, type PoolTradeIndexed } from "./venues";
+import { allVenues, type CurveTradeIndexed, type GraduationIndexed, type LaunchIndexed, type PoolTradeIndexed } from "./venues";
 
 export type IndexResult = { launched: number; traded: number; graduated: number; airdropped: number };
 
@@ -90,7 +89,6 @@ async function indexTransaction(db: Db, cfg: Config, tx: RawTransaction, result:
   for (const venue of allVenues()) {
     for (const e of await venue.decode({ db, cfg, connection }, tx)) {
       if (e.kind === "pool_trade") count("traded", await indexPoolTrade(db, e, mode));
-      else if (e.kind === "platform_fees") await indexPlatformFees(db, e);
       else if (e.kind === "launch") count("launched", await indexLaunch(db, cfg, venue.name, e, mode));
       else if (e.kind === "curve_trade") count("traded", await indexTrade(db, e, mode));
       else {
@@ -165,7 +163,7 @@ const time = (blockTime: number | null) => new Date((blockTime ?? Math.floor(Dat
 async function indexLaunch(db: Db, cfg: Config, venue: LaunchVenue, e: LaunchIndexed, mode: Mode): Promise<TradeWritten> {
   // A Reward Launch's Payout Asset (ADR 0006, #43), Reward Burn (#183) and Reward Liquidity (#214), and where the
   // Creator's earnings go (ADR 0011, #113) are the Creator's choices at prepare time, kept with the draft; a coin launched
-  // on our PlatformConfig without our API has no draft, pays its Holder Rewards in the coin, as every Reward Launch did
+  // on a config of ours without our API has no draft, pays its Holder Rewards in the coin, as every Reward Launch did
   // before, burns none of them, keeps none for its pool, and pays its earnings to the Creator's wallet. What a coin's tax
   // is for (#215) is the draft's too: a coin with a tax and no draft is a Reward Launch, and a Liquidity Launch, whose
   // whole tax goes to its pool, has no Payout Asset, Reward Burn or Reward Liquidity share at all.
@@ -296,37 +294,9 @@ const writeTrade = async (db: Db, mode: Mode, row: Parameters<typeof insertTrade
   mode.replay ? rewriteTrade(db, row) : (await insertTrade(db, row)) ? "new" : "same";
 
 /**
- * The admin changed the fees traders pay on a venue's curves (on LaunchLab, our PlatformConfig's): the earliest announcement that named these rates and is not yet applied
- * records the transaction that applied it (#22). The block time is not compared with the announced time: the local
- * chain's clock lags the wall clock, and a change the admin applied early is still that announcement applied.
- */
-async function indexPlatformFees(db: Db, e: PlatformFeesChanged) {
-  await recordPlatformFees(db, { platformFeeBps: e.platformFeeBps, creatorFeeBps: e.creatorFeeBps });
-  const [due] = await db
-    .select({ id: feeAnnouncements.id })
-    .from(feeAnnouncements)
-    .where(
-      and(
-        eq(feeAnnouncements.platformFeeBps, e.platformFeeBps),
-        eq(feeAnnouncements.creatorFeeBps, e.creatorFeeBps),
-        isNull(feeAnnouncements.appliedSignature),
-      ),
-    )
-    .orderBy(feeAnnouncements.effectiveAt)
-    .limit(1);
-  if (!due) return 0;
-  const updated = await db
-    .update(feeAnnouncements)
-    .set({ appliedSignature: e.signature, appliedAt: time(e.blockTime) })
-    .where(and(eq(feeAnnouncements.id, due.id), isNull(feeAnnouncements.appliedSignature)))
-    .returning({ id: feeAnnouncements.id });
-  return updated.length;
-}
-
-/**
  * One of our curves moved into its pool: the Launch has graduated, and any alert about it waiting is resolved. The new
  * pool joins the Helius webhook first, where one is configured, so its swaps keep arriving; if that fails the
- * migration is not recorded, the batch fails, and Helius delivers it again. The Graduation Fee (ADR 0015) is fixed
+ * Graduation is not recorded, the batch fails, and Helius delivers it again. The Graduation Fee (ADR 0015) is fixed
  * here, as the setting stands, for the Fee Collector and the Creator Forward to withhold from the Creator's share, and
  * so is what the venue kept of the raise (`venueKept`, ADR 0031), which the coin's summary shows.
  */

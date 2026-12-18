@@ -4,7 +4,7 @@ import { CoinCreatorTier } from "./ladder";
 
 /**
  * Trading a Launch's coin: quotes, prepared trade transactions, trade history, price candles and curve progress.
- * A coin trades on its curve until Graduation and in its Raydium CPMM pool after, through the same endpoints.
+ * A coin trades on its curve until Graduation and in its pool after, through the same endpoints.
  */
 
 const base58 = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "must be a base58 address");
@@ -14,11 +14,11 @@ const raw = z.string().regex(/^\d+$/, "must be a whole number of raw units");
 export const TradeSide = z.enum(["buy", "sell"]);
 export type TradeSide = z.infer<typeof TradeSide>;
 
-/** Live: trading on the curve. Graduating: sold out, waiting for Raydium to move it to a CPMM pool. Graduated: moved. */
+/** Live: trading on the curve. Graduating: sold out, waiting for its Graduation. Graduated: trading in its pool. */
 export const CurveStatus = z.enum(["live", "graduating", "graduated"]);
 export type CurveStatus = z.infer<typeof CurveStatus>;
 
-/** Where a trade happens: the Launch's curve before Graduation, its Raydium CPMM pool after. */
+/** Where a trade happens: the Launch's curve before Graduation, its pool after. */
 export const TradeVenue = z.enum(["curve", "pool"]);
 export type TradeVenue = z.infer<typeof TradeVenue>;
 
@@ -54,8 +54,8 @@ export const PrepareTradeRequest = TradeQuoteQuery.extend({ mint: base58, trader
 export type PrepareTradeRequest = z.infer<typeof PrepareTradeRequest>;
 
 /**
- * The referral on a trade: whether the share fee applies here (only on a curve, and only where the Quote Asset's
- * GlobalConfig allows one), the rate and the fee the chain pays the referrer, in the Quote Asset's raw units.
+ * The referral on a trade: whether a share is paid here (on a curve alone), the rate and the share the chain pays the
+ * referrer, in the Quote Asset's raw units. It comes out of the venue's own part of the fee: the trader pays the same.
  */
 export const Referral = z.object({
   referrer: base58,
@@ -68,10 +68,9 @@ export const Referral = z.object({
 export type Referral = z.infer<typeof Referral>;
 
 /**
- * Every fee a trade pays, in raw units of the Quote Asset. The one exception is a sell in the pool, where the pool takes
- * Raydium's fee from the coins sold, so `raydium` is in the coin's raw units.
- * On the curve: Raydium's protocol fee, our Platform Fee and the Creator Fee. In the pool: the pool's trade fee and its
- * creator fee, which is our platform's because the platform creates every graduated pool (ADR 0001); `creator` is 0.
+ * Every fee a trade pays, in raw units of the Quote Asset: the venue's own part, the Platform Fee, and the on-chain
+ * Creator Fee, which is 0 (ADR 0009). `raydium` is the venue's part, Meteora's on Solana and the pool's protocol fee on
+ * an EVM chain: the field is older than either venue and keeps the name it was published under.
  */
 export const TradeFees = z.object({
   raydium: raw,
@@ -85,10 +84,10 @@ export const TradeFeeRates = z.object({ raydium: z.number(), platform: z.number(
 export type TradeFeeRates = z.infer<typeof TradeFeeRates>;
 
 /**
- * Where a buy paid with SOL gets its Quote Asset: Jupiter (mainnet), or pools of SOL against Quote Assets that we name
- * (the local chain, devnet): Raydium CPMM pools, or Meteora DAMM v2 pools (stoker-meteora #11).
+ * Where a buy paid with SOL gets its Quote Asset: Jupiter (mainnet), or DAMM v2 pools of SOL against Quote Assets that
+ * the deployment names (the local chain, devnet).
  */
-export const SolRouteSource = z.enum(["raydium-cpmm", "meteora-damm-v2", "jupiter"]);
+export const SolRouteSource = z.enum(["meteora-damm-v2", "jupiter"]);
 export type SolRouteSource = z.infer<typeof SolRouteSource>;
 
 /**
@@ -99,7 +98,7 @@ export type SolRouteSource = z.infer<typeof SolRouteSource>;
  */
 export const SolRoute = z.object({
   source: SolRouteSource,
-  /** The venues the swap goes through, such as "Raydium CPMM", or the hops Jupiter picked. */
+  /** The venues the swap goes through, such as "Meteora DAMM v2", or the hops Jupiter picked. */
   via: z.array(z.string()),
   /** Lamports the swap takes, exactly. */
   solIn: raw,
@@ -246,7 +245,7 @@ export type CandleQuery = z.input<typeof CandleQuery>;
 export const CandleList = z.object({ interval: CandleInterval, candles: z.array(Candle) });
 export type CandleList = z.infer<typeof CandleList>;
 
-/** Where a Launch's curve stands, from its latest indexed trade and its migration. */
+/** Where a Launch's curve stands, from its latest indexed trade and its Graduation. */
 export const CurveProgress = z.object({
   status: CurveStatus,
   /** Quote Asset raised toward the Graduation Target so far, raw units, fees excluded. */
@@ -258,7 +257,6 @@ export const CurveProgress = z.object({
 });
 export type CurveProgress = z.infer<typeof CurveProgress>;
 
-/** A graduated Launch's Raydium CPMM pool. */
 /**
  * The Graduation Fee of one graduated coin (ADR 0015): a set worth in SOL, withheld from the Creator's share of what the
  * platform collects on the coin, in the coin's Quote Asset at the Quote Registry's price at each withholding, until paid.
@@ -276,14 +274,14 @@ export const GraduationFee = z.object({
 export type GraduationFee = z.infer<typeof GraduationFee>;
 
 export const Graduation = z.object({
-  /** Its Raydium CPMM pool on Solana; on an EVM chain the coin's own v4 pool id, where it has traded from launch (#244). */
+  /** Its DAMM v2 pool on Solana; on an EVM chain the coin's own v4 pool id, where it has traded from launch (#244). */
   pool: PoolRef,
   /** The transaction that moved the curve into the pool. */
   signature: z.string(),
   graduatedAt: z.iso.datetime(),
   /**
-   * The wallet that sent that transaction (stoker-meteora #16): on Meteora any wallet may, the platform's keeper or
-   * anyone else's; on LaunchLab, Raydium's migrate wallet. Null for a Graduation indexed before it was kept, and on an EVM chain.
+   * The wallet that sent that transaction (stoker-meteora #16): any wallet may, the platform's keeper or anyone
+   * else's. Null for a Graduation indexed before it was kept, and on an EVM chain.
    */
   sender: z.string().nullable(),
   /** Price of one whole coin in whole Quote Asset units after the latest pool trade; null before the first. */
@@ -292,9 +290,9 @@ export const Graduation = z.object({
   fee: GraduationFee.nullable(),
   /**
    * What the venue itself kept of the raise at Graduation (ADR 0031), raw units of the coin's Quote Asset as a decimal
-   * string: on Meteora, the part of the Graduation Target that did not reach the pool, which is Meteora's 0.2% of the
+   * string: the part of the Graduation Target that did not reach the pool, which is Meteora's 0.2% of the
    * graduated liquidity and, on a coin with a tax, the tax rate's share of the rest. Read from the Graduation's own
-   * transaction. Null on LaunchLab and on an EVM chain, where no such figure is read.
+   * transaction. Null on an EVM chain, where no such figure is read.
    */
   venueKept: z.string().regex(/^\d+$/).nullable(),
   /**

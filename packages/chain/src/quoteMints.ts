@@ -4,48 +4,7 @@ import {
   getScaledUiAmountConfig, getTransferFeeConfig, getTransferHook, NATIVE_MINT, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, unpackMint,
 } from "@solana/spl-token";
 import { unpack as unpackTokenMetadata } from "@solana/spl-token-metadata";
-import type BN from "bn.js";
-import { launchlabCoder } from "./coder";
-import { launchlabPdas, metadataPda } from "./pda";
-import type { RuleConstraint } from "./shape";
-
-/** A LaunchLab GlobalConfig: Raydium's per-quote-mint config that makes a token usable as a Quote Asset. */
-export type GlobalConfigInfo = {
-  address: PublicKey;
-  quoteMint: PublicKey;
-  index: number;
-  /** The most a referred trade may pay its referrer, in the 1e6 denominator; 0 on most configs (1% on SOL's). */
-  maxShareFeeRate: BN;
-  /**
-   * Raydium's own limits on a launch's shape, in the 1e6 denominator: the most of the supply a launch may lock, and the
-   * least it must sell on the curve. They bound a Creator Lock (`creatorLockCapBps`); on mainnet SOL's config allows a
-   * lock of 80% and wants 20% sold, most others allow nearly anything, and a few allow no lock at all.
-   */
-  maxLockRate: BN;
-  minBaseSellRate: BN;
-};
-
-/**
- * Every constant-product GlobalConfig of the program, one per quote mint (the lowest index where Raydium made several,
- * as devnet has for SOL). Our launch shape is constant-product, so other curve types are not Quote Assets for us.
- */
-export async function listGlobalConfigs(connection: Connection, program: PublicKey): Promise<GlobalConfigInfo[]> {
-  const accounts = await connection.getProgramAccounts(program, { filters: [{ memcmp: launchlabCoder.accounts.memcmp("GlobalConfig") }] });
-  const byMint = new Map<string, GlobalConfigInfo>();
-  for (const { pubkey, account } of accounts) {
-    const c = launchlabCoder.accounts.decode("GlobalConfig", account.data) as {
-      curve_type: number; index: number; quote_mint: PublicKey; max_share_fee_rate: BN; max_lock_rate: BN; min_base_sell_rate: BN;
-    };
-    if (c.curve_type !== 0) continue;
-    const seen = byMint.get(c.quote_mint.toBase58());
-    if (!seen || c.index < seen.index)
-      byMint.set(c.quote_mint.toBase58(), {
-        address: pubkey, quoteMint: c.quote_mint, index: c.index, maxShareFeeRate: c.max_share_fee_rate,
-        maxLockRate: c.max_lock_rate, minBaseSellRate: c.min_base_sell_rate,
-      });
-  }
-  return [...byMint.values()];
-}
+import { metadataPda } from "./pda";
 
 export type QuoteMintInfo = {
   mint: PublicKey;
@@ -129,7 +88,7 @@ export async function readQuoteMints(connection: Connection, mints: PublicKey[])
     if (!account || !(account.owner.equals(TOKEN_PROGRAM_ID) || account.owner.equals(TOKEN_2022_PROGRAM_ID))) return;
     const mint = unpackMint(address, account, account.owner);
     const named = address.equals(NATIVE_MINT)
-      ? { name: "Solana", symbol: "SOL" } // wrapped SOL is how LaunchLab takes SOL; people know it as SOL
+      ? { name: "Solana", symbol: "SOL" } // wrapped SOL is how a curve takes SOL; people know it as SOL
       : (token2022Metadata(mint.tlvData) ?? metaplexMetadata(metadataAccounts[i]?.data));
     out.set(address.toBase58(), {
       mint: address,
@@ -180,29 +139,3 @@ function metaplexMetadata(data: Uint8Array | undefined) {
 }
 
 const clean = (s: string) => s.replace(/\0/g, "").trim();
-
-/** Our curve rule's groups for each GlobalConfig, by group id, or null where the rule account doesn't exist yet. */
-export async function readCurveRuleGroups(
-  connection: Connection, program: PublicKey, platformConfig: PublicKey, globalConfigs: PublicKey[],
-): Promise<Map<string, Map<number, RuleConstraint[]> | null>> {
-  const pdas = launchlabPdas(program);
-  const accounts = await getAccounts(connection, globalConfigs.map((g) => pdas.curveRule(platformConfig, g)));
-  const out = new Map<string, Map<number, RuleConstraint[]> | null>();
-  globalConfigs.forEach((g, i) => {
-    const account = accounts[i];
-    if (!account) return out.set(g.toBase58(), null);
-    const rule = launchlabCoder.accounts.decode("PlatformCurveRule", account.data) as {
-      groups: { group_id: number; constraints: { field: number; op: number; value: BN }[] }[];
-    };
-    out.set(g.toBase58(), new Map(rule.groups.map((x) => [x.group_id, x.constraints])));
-  });
-  return out;
-}
-
-/** Our curve rule's standard group (id 0) for each GlobalConfig, or null where the rule account doesn't exist yet. */
-export async function readCurveRules(
-  connection: Connection, program: PublicKey, platformConfig: PublicKey, globalConfigs: PublicKey[],
-): Promise<Map<string, RuleConstraint[] | null>> {
-  const groups = await readCurveRuleGroups(connection, program, platformConfig, globalConfigs);
-  return new Map([...groups].map(([g, rule]) => [g, rule ? (rule.get(0) ?? []) : null]));
-}

@@ -1,9 +1,9 @@
-// The Meteora venue's part of the Quote Registry (stoker-meteora #11, ADR 0031): which mints a coin can be paired with,
-// and the Graduation Target the launch configs offered for each one pin.
+// The venue's part of the Quote Registry (stoker-meteora #11, ADR 0031): which mints a coin can be paired with, and the
+// Graduation Target the launch configs offered for each one pin.
 //
 // A DBC config pins its Graduation Target in the Quote Asset's raw units for good, and every other target is another
-// config, with rent of its own. So a launch does not take the target at the live price, as on LaunchLab: the registry
-// keeps one offered target per asset (`quote_assets.graduation_target`), every launch paired with the asset is made on
+// config, with rent of its own. So a launch does not take the target at the live price: the registry keeps one offered
+// target per asset (`quote_assets.graduation_target`), every launch paired with the asset is made on
 // a config at that target, and the offered target moves only when the target at the latest price has left the band
 // around it. The Quote Registry refresh moves it, and so does a launch that is priced outside the band. The configs of
 // the old target stay on chain and in the config registry, their coins untouched; they are just no longer offered.
@@ -14,7 +14,7 @@ import { WSOL_MINT } from "@launchpad/chain";
 import { createConfigIx } from "@launchpad/chain/meteora";
 import { quoteAssets as registry } from "@launchpad/db";
 import { quoteTicker } from "../../quotes/ticker";
-import type { LaunchRule, QuoteAssetRow, VenueContext, VenueQuoteAsset } from "../venue";
+import type { LaunchRule, QuoteAssetRow, VenueContext } from "../venue";
 import { builtConfig, configDay, nextConfig } from "./configs";
 import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
 import { quotePairing, quotePairings } from "./pairing";
@@ -24,13 +24,13 @@ const BPS = 10_000n;
 
 /**
  * The registry's band: how far the Graduation Target at the latest price may stand from the target an asset's configs
- * pin before new launches get a new config, either side, in basis points. 5% is the drift at which ADR 0005 (as the
- * owner amended it on 2026-10-24) has a curve rule rewritten, which is what a new config is here. Narrower keeps a
+ * pin before new launches get a new config, either side, in basis points. 5% is the drift ADR 0005 (as the
+ * owner amended it on 2026-10-24) lets a Graduation Target stand at before it is set anew. Narrower keeps a
  * coin's target closer to the deployment's in SOL and makes more configs; a config is made only when a launch asks.
  */
 export const TARGET_BAND_BPS = 500n;
 
-/** Below this a raw target loses precision to rounding and the curve trades in coarse steps: the figure LaunchLab's rules used. */
+/** Below this a raw target loses precision to rounding and the curve trades in coarse steps: an agent's figure, older than this venue. */
 const MIN_TARGET_RAW = 10_000n;
 
 export type Band = { min: bigint; max: bigint };
@@ -72,13 +72,12 @@ const standardConfig = (cfg: VenueContext["cfg"], operations: Keypair, quoteMint
 /**
  * The Quote Assets of this venue: SOL, and every mint the price source's own list offers. No account of anybody's is
  * needed to pair a coin with a mint (ADR 0031), so there is no list on chain to read, and which of these can really be
- * paired is each one's launch rule (`syncLaunchRules`). No config stands for an asset by itself: it follows the target.
- * A Creator Lock's steps are the coin's config's, so no asset limits them.
+ * paired is each one's launch rule (`launchRules`).
  */
-export async function quoteAssets(_ctx: VenueContext, _operations: Keypair, listed: () => Promise<PublicKey[]>): Promise<VenueQuoteAsset[]> {
+export async function quoteAssets(listed: () => Promise<PublicKey[]>): Promise<PublicKey[]> {
   const mints = new Map<string, PublicKey>([[WSOL, WSOL_MINT]]);
   for (const mint of await listed()) mints.set(mint.toBase58(), mint);
-  return [...mints.values()].map((mint) => ({ mint, config: null, maxShareFeeRate: 0, creatorLockCapBps: CREATOR_LOCK_CAP_BPS }));
+  return [...mints.values()];
 }
 
 /**
@@ -88,17 +87,17 @@ export async function quoteAssets(_ctx: VenueContext, _operations: Keypair, list
  * Token-2022 mint without the badge it needs) is offered at no target, with the reason. A Creator Lock is the coin's
  * config's and no asset's, so every asset a coin can be paired with admits the largest step.
  */
-export async function syncLaunchRules(
-  { db, cfg, connection }: VenueContext, operations: Keypair, assets: { asset: VenueQuoteAsset; ticker: string; target: bigint | null; exact: boolean }[],
-): Promise<{ rules: Map<string, LaunchRule>; missing: number; landed: number; failed: number }> {
+export async function launchRules(
+  { db, cfg, connection }: VenueContext, operations: Keypair, assets: { mint: PublicKey; ticker: string; target: bigint | null; exact: boolean }[],
+): Promise<Map<string, LaunchRule>> {
   const [stored, pairings] = await Promise.all([
     db.select({ mint: registry.mint, graduationTarget: registry.graduationTarget }).from(registry),
-    quotePairings(connection, assets.map((q) => ({ mint: q.asset.mint, ticker: q.ticker }))),
+    quotePairings(connection, assets.map((q) => ({ mint: q.mint, ticker: q.ticker }))),
   ]);
   const rows = new Map(stored.map((r) => [r.mint, r]));
   const closed = (blocked: string | null, target: bigint | null): LaunchRule => ({ band: null, creatorLockCapBps: 0, target, config: null, blocked });
-  const rules = new Map(assets.map((q): [string, LaunchRule] => {
-    const mint = q.asset.mint.toBase58();
+  return new Map(assets.map((q): [string, LaunchRule] => {
+    const mint = q.mint.toBase58();
     const blocked = pairings.get(mint)?.blocked ?? null;
     if (blocked) return [mint, closed(blocked, null)];
     if (q.target === null || q.target <= 0n) return [mint, closed(null, null)];
@@ -107,10 +106,9 @@ export async function syncLaunchRules(
     if (targetProblem(q.ticker, target)) return [mint, closed(null, q.target)];
     return [mint, {
       band: bandAround(target, q.exact), creatorLockCapBps: CREATOR_LOCK_CAP_BPS, target, blocked: null,
-      config: standardConfig(cfg, operations, q.asset.mint, target),
+      config: standardConfig(cfg, operations, q.mint, target),
     }];
   }));
-  return { rules, missing: 0, landed: 0, failed: 0 };
 }
 
 /**
@@ -148,12 +146,12 @@ export function launchBlocker(asset: QuoteAssetRow): string | null {
  * when a fee or the launch shape has changed since the last refresh.
  */
 export async function offerTarget({ db, cfg }: Pick<VenueContext, "db" | "cfg">, operations: Keypair, asset: QuoteAssetRow, target: bigint) {
-  const globalConfig = standardConfig(cfg, operations, new PublicKey(asset.mint), target).toBase58();
-  if (asset.graduationTarget === target.toString() && asset.globalConfig === globalConfig) return;
+  const launchConfig = standardConfig(cfg, operations, new PublicKey(asset.mint), target).toBase58();
+  if (asset.graduationTarget === target.toString() && asset.launchConfig === launchConfig) return;
   const band = bandAround(target, asset.mint === WSOL);
   const moved = await db
     .update(registry)
-    .set({ graduationTarget: target.toString(), ruleMin: band.min.toString(), ruleMax: band.max.toString(), globalConfig })
+    .set({ graduationTarget: target.toString(), ruleMin: band.min.toString(), ruleMax: band.max.toString(), launchConfig })
     .where(and(eq(registry.mint, asset.mint), asset.graduationTarget === null ? isNull(registry.graduationTarget) : eq(registry.graduationTarget, asset.graduationTarget)))
     .returning({ mint: registry.mint });
   if (!moved.length) throw new HTTPException(409, { message: `${quoteTicker(asset)}'s price just moved. Try again.` });

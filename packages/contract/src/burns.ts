@@ -28,14 +28,14 @@ export type BurnEvent = z.infer<typeof BurnEvent>;
 
 /**
  * Where a budget's buys go (#184, ADR 0006 amended): `burn` destroys every coin bought (the default), `liquidity` adds
- * them with SOL to the coin's own graduated pool and locks the LP tokens for good, the operations wallet keeping the
- * new position's Fee Key. An operator setting per budget, changed without a deploy.
+ * them with SOL to the coin's own graduated pool as liquidity locked for good, in the one position whose
+ * Fee Key the operations wallet holds. An operator setting per budget, changed without a deploy.
  */
 export const BUDGET_DESTINATIONS = ["burn", "liquidity"] as const;
 export const BudgetDestination = z.enum(BUDGET_DESTINATIONS);
 export type BudgetDestination = z.infer<typeof BudgetDestination>;
 
-/** One addition of protocol-owned liquidity: the SOL a budget put into a coin's pool, and the locked position it opened. */
+/** One addition of protocol-owned liquidity: the SOL a budget put into a coin's pool, and the locked position it joined. */
 export const LiquidityAdditionEvent = z.object({
   /** The chain it was made on (#252); the Platform Token lives on Solana alone (ADR 0030). */
   chain: Chain,
@@ -47,7 +47,7 @@ export const LiquidityAdditionEvent = z.object({
   lamports: raw,
   /** Coins that went into the pool, raw units. */
   amount: raw,
-  /** The locked position's record in Raydium's lock program. */
+  /** The locked position, the coin's one in its DAMM v2 pool. */
   position: base58,
   /** The position's Fee Key, the NFT the operations wallet holds to collect its fees; null until it is on record. */
   feeKey: base58.nullable(),
@@ -78,7 +78,7 @@ export const BurnsPage = z.object({
   events: z.array(BurnEvent),
   /**
    * Protocol-owned liquidity: what the Burn and the Flywheel have added to their coins' pools as locked liquidity, all
-   * time, and the additions newest first. The Fee Keys' collections come back as `fee_key` revenue.
+   * time, and the additions newest first. What they earn comes back as the coin's `pool_fee` revenue.
    */
   liquidity: z.object({
     /** SOL put into locked liquidity so far, lamports. */

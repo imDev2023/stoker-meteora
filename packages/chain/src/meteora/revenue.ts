@@ -5,7 +5,7 @@
 import BN from "bn.js";
 import bs58 from "bs58";
 import { PublicKey } from "@solana/web3.js";
-import type { RawTransaction } from "../decode";
+import type { RawTransaction } from "../transaction";
 import { accountPositions, decodeEvent, decodeIx, EVENT_IX_TAG } from "./decode";
 import { dammProgram, dbcProgram, METEORA } from "./programs";
 
