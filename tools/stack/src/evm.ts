@@ -1,5 +1,5 @@
 // The test stack's EVM side (#252): a local fork of Robinhood Chain at the contracts' pinned block with our contracts
-// deployed against the chain's real PoolManager, as the local chain with Raydium's programs serves Solana. The bytecode
+// deployed against the chain's real PoolManager, as the local chain with Meteora's programs serves Solana. The bytecode
 // is the contracts' own build (`@launchpad/evm/bytecode`, checked equal to `forge build` in CI), deployed in the order
 // contracts/README.md gives for #251: the keys, the Quote Registry, then the factory, whose constructor makes the hook
 // at the salt mined here, and the native asset listed.

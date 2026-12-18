@@ -1,14 +1,14 @@
 // `pnpm --filter @launchpad/localnet snapshot`: takes a snapshot of mainnet's Quote Assets into `fixtures/mainnet`, so
-// the development chain quotes what mainnet quotes (see `fixtures/README.md`): every LaunchLab GlobalConfig's quote
-// mint (the mint account, and its Metaplex metadata account where it has one), each GlobalConfig's referral allowance,
-// and what Jupiter said about each mint on the day (its price, logo, verified flag, liquidity and tags), which the
-// Jupiter stand-in in tools/stack serves to the API in Jupiter's own shapes.
+// the development chain quotes what mainnet quotes (see `fixtures/README.md`): the mints the API's Quote Registry would
+// list, Jupiter's verified ones with the deepest markets first (the mint account, and its Metaplex metadata account
+// where it has one), and what Jupiter said about each on the day (its price, logo, verified flag, liquidity and tags),
+// which the Jupiter stand-in in tools/stack serves to the API in Jupiter's own shapes.
 // Needs RPC_URL (a mainnet endpoint) and takes JUPITER_API_KEY (the keyed host; the free one without).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, PublicKey, type AccountInfo } from "@solana/web3.js";
-import { listGlobalConfigs, metadataPda, programsFor } from "@launchpad/chain";
+import { metadataPda } from "@launchpad/chain";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "mainnet");
 
@@ -17,8 +17,6 @@ export type SnapshotAccount = { lamports: number; data: [string, "base64"]; owne
 
 export type SnapshotQuote = {
   mint: string;
-  /** The GlobalConfig's `max_share_fee_rate` (1e6 denominator): the most a referred trade may pay its referrer. */
-  maxShareFeeRate: string;
   mintAccount: SnapshotAccount;
   /** The Metaplex metadata account, for a mint named through it; null for a Token-2022 mint named in its own extension, or an unnamed one. */
   metadataAccount: SnapshotAccount | null;
@@ -38,7 +36,8 @@ export type MarketSnapshot = { takenAt: string; prices: Record<string, SnapshotP
 
 const ACCOUNTS_PER_CALL = 100;
 const JUPITER_PRICE_IDS_MAX = 50;
-const JUPITER_TOKEN_IDS_MAX = 50;
+/** How many mints the API's own list takes (`JUPITER_LISTED_MAX` in `apps/api/src/quotes/pricing.ts`), so the snapshot holds the same. */
+const LISTED_MAX = 1_000;
 
 const toSnapshotAccount = (a: AccountInfo<Buffer>): SnapshotAccount => ({
   lamports: a.lamports, data: [a.data.toString("base64"), "base64"], owner: a.owner.toBase58(), executable: a.executable, rentEpoch: 0, space: a.data.length,
@@ -88,23 +87,21 @@ async function main() {
   const connection = new Connection(rpcUrl, "confirmed");
   const takenAt = new Date().toISOString();
 
-  const configs = await listGlobalConfigs(connection, programsFor("mainnet").launchlab);
-  console.log(`${configs.length} GlobalConfigs`);
-  const mints = configs.map((c) => c.quoteMint);
+  type TokenBody = { id: string; name?: string; symbol?: string; icon?: string; isVerified?: boolean; liquidity?: number | null; tags?: string[] | null; launchpad?: string | null };
+  const verified = (await jupiter(host, apiKey, () => "/tokens/v2/tag?query=verified", ["verified"], 1, (body) => (body ?? []) as TokenBody[]))
+    .sort((a, b) => (b.liquidity ?? 0) - (a.liquidity ?? 0))
+    .slice(0, LISTED_MAX);
+  console.log(`${verified.length} verified tokens`);
+  const mints = verified.map((t) => new PublicKey(t.id));
   const { slot, accounts: mintAccounts } = await readAccounts(connection, mints);
   const { accounts: metadataAccounts } = await readAccounts(connection, mints.map(metadataPda));
 
   const quotes: SnapshotQuote[] = [];
-  configs.forEach((c, i) => {
+  mints.forEach((address, i) => {
     const mint = mintAccounts[i];
-    if (!mint) return console.warn(`${c.quoteMint.toBase58()} has a GlobalConfig but no mint account; left out`);
+    if (!mint) return console.warn(`${address.toBase58()} is on Jupiter's list and has no mint account; left out`);
     const metadata = metadataAccounts[i];
-    quotes.push({
-      mint: c.quoteMint.toBase58(),
-      maxShareFeeRate: c.maxShareFeeRate.toString(),
-      mintAccount: toSnapshotAccount(mint),
-      metadataAccount: metadata ? toSnapshotAccount(metadata) : null,
-    });
+    quotes.push({ mint: address.toBase58(), mintAccount: toSnapshotAccount(mint), metadataAccount: metadata ? toSnapshotAccount(metadata) : null });
   });
   quotes.sort((a, b) => a.mint.localeCompare(b.mint));
 
@@ -115,9 +112,8 @@ async function main() {
     if (typeof p?.usdPrice !== "number") continue;
     prices[mint] = p.scaledUiConfig?.usdPricePrescaled !== undefined ? { usdPrice: p.usdPrice, scaledUiConfig: { usdPricePrescaled: p.scaledUiConfig.usdPricePrescaled } } : { usdPrice: p.usdPrice };
   }
-  type TokenBody = { id: string; name?: string; symbol?: string; icon?: string; isVerified?: boolean; liquidity?: number | null; tags?: string[] | null; launchpad?: string | null };
   const tokens: Record<string, SnapshotToken> = {};
-  for (const t of await jupiter(host, apiKey, (b) => `/tokens/v2/search?query=${b.join(",")}`, ids, JUPITER_TOKEN_IDS_MAX, (body) => ((body ?? []) as TokenBody[]))) {
+  for (const t of verified) {
     if (!ids.includes(t.id)) continue;
     tokens[t.id] = {
       name: t.name ?? null,

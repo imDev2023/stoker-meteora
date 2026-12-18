@@ -15,12 +15,11 @@ import {
 } from "@solana/spl-token";
 import { createInitializeInstruction as createInitializeMetadataInstruction, pack as packTokenMetadata } from "@solana/spl-token-metadata";
 import { createHash } from "node:crypto";
-import BN from "bn.js";
-import bs58 from "bs58";
+import type BN from "bn.js";
+import { METADATA_PROGRAM, metadataPda } from "@launchpad/chain";
 import {
-  createPlatformConfigIx, launchlabCoder, launchlabPdas, METADATA_PROGRAM, metadataPda, platformLookupAddresses, prepareMigration, programsFor,
-  sharedMigrationAccounts, updatePlatformConfigIx, WSOL_MINT,
-} from "@launchpad/chain";
+  createLockerInstructions, decodeCurve, decodeCurveConfig, GRADUATION_COMPUTE_UNITS, graduationIx, graduationStep, meteoraPdas, platformLookupAddresses, type CurveKeys,
+} from "@launchpad/chain/meteora";
 import { METEORA_CLUSTER, meteoraPrograms, type MeteoraPrograms, type MeteoraSource } from "./meteora";
 
 export {
@@ -32,32 +31,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURES = join(ROOT, "fixtures");
 const KEYS = join(ROOT, ".keys");
 
-/** The devnet SOL GlobalConfig, loaded from fixtures. */
-export const SOL_GLOBAL_CONFIG = new PublicKey("7ZR4zD7PYfY2XxoG1Gxcy2EgEeGYrpxrwzPuwdUBssEt");
 const SOL_QUOTE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
-
-/** Devnet CPMM config index 0. */
-/**
- * The CPMM config graduated pools use: the data of mainnet's index 11 (`CRRS5i...`, the 1% creator fee the runbook picks,
- * section 2), placed at the address that index derives under the devnet CPMM program the local chain runs, since LaunchLab
- * checks the config is its index's PDA. So the local site reads what mainnet will (one creator figure for both venues;
- * owner, 2026-10-25). Devnet has no such config, so the rehearsal keeps `5MxLgy...` (0.25%), still among the fixtures.
- */
-export const CPSWAP_CONFIG = new PublicKey("DHHEU8YC277qyBsc3hjZsHkQY1zdDhzumBZdErv6qEes");
-
-/**
- * The CPMM config of the SOL route pools (routes.ts), which stand in for the real pools Jupiter routes through on
- * mainnet: devnet's index 0 (0.25% trade fee, 0.25% creator fee), never the graduation config above, whose 1% creator fee
- * would make every SOL swap cost what no real route does.
- */
-export const ROUTE_POOL_CONFIG = new PublicKey("5MxLgy9oPdTC3YgkiePHqr3EoCRD9uLVYRQS2ANAs7wy");
-
-/**
- * Where the development site answers: this code's own web port (`pnpm dev` in apps/web, `WEB_ORIGIN` in
- * apps/api/wrangler.jsonc). The local PlatformConfig names it as the platform's site; port 3000, which it named until
- * stoker-meteora #34, is another project's.
- */
-export const LOCAL_WEB_URL = "http://localhost:3100";
 
 /**
  * A Token-2022 quote mint with a 1% transfer fee, made on the local chain at bootstrap (there is no fixture: the chain
@@ -180,7 +154,7 @@ export const LOCAL_QUOTE_PRICES_USD: Record<string, string> = {
 export type QuoteSet = "cases" | "mainnet";
 
 type SnapshotAccount = AccountFixture["account"] & { lamports: number };
-type SnapshotQuote = { mint: string; maxShareFeeRate: string; mintAccount: SnapshotAccount; metadataAccount: SnapshotAccount | null };
+type SnapshotQuote = { mint: string; mintAccount: SnapshotAccount; metadataAccount: SnapshotAccount | null };
 type Snapshot = { takenAt: string; quotes: SnapshotQuote[]; liquidityUsd: Map<string, number> };
 
 /**
@@ -205,34 +179,31 @@ function mainnetSnapshot(): Snapshot {
   const quotes = JSON.parse(readFileSync(join(FIXTURES, "mainnet", "quotes.json"), "utf8")) as { takenAt: string; quotes: SnapshotQuote[] };
   const market = mainnetMarketSnapshot();
   const liquidityUsd = new Map(Object.entries(market.tokens).flatMap(([mint, t]) => (t.liquidity === null ? [] : [[mint, t.liquidity] as const])));
-  // Wrapped SOL is every chain's own; the validator makes its mint, and SOL's GlobalConfig is the template below.
+  // Wrapped SOL is every chain's own; the validator makes its mint.
   snapshot = { takenAt: quotes.takenAt, quotes: quotes.quotes.filter((q) => q.mint !== SOL_QUOTE_MINT.toBase58()), liquidityUsd };
   return snapshot;
 }
 
 /**
- * How many of mainnet's Quote Assets the local lookup tables list beyond the cases: the deepest markets, as mainnet's
- * Platform Lookup Table will list SOL and the busiest Quote Assets (a table holds 256 addresses, a launch needs four
- * per Quote Asset). A coin paired with any other asset still launches; only a launch with a First Buy needs the table.
+ * How many of mainnet's Quote Assets the local lookup table lists beyond the cases: the deepest markets, as mainnet's
+ * Platform Lookup Table will list SOL and the busiest Quote Assets (a table holds 256 addresses). A coin paired with any
+ * other asset launches all the same; the table only makes its transactions shorter.
  */
 const LOOKUP_QUOTES_FROM_SNAPSHOT = 40;
 
 
 /**
- * `migrate` stands in for Raydium's migrate wallet (its crank), the only key allowed to graduate a curve. It is kept
- * apart from our admin so nothing local can lean on a power the platform does not have on a real cluster.
- * `liquidity` stands in for the market: it seeds the pools a buy paid with SOL routes through (`./routes`).
+ * `admin` is the local issuer: every cloned quote mint's mint authority. `operations` is the platform's wallet.
+ * `keeper` is somebody else's keeper, such as Meteora's on mainnet: any wallet may graduate a sold-out curve (ADR 0031),
+ * and one apart from ours leaves the operations wallet's balance to the API's own jobs. `liquidity` stands in for the
+ * market: it seeds the pools a buy paid with SOL routes through (`./routes`).
  */
-export type LocalnetKeys = { admin: Keypair; operations: Keypair; migrate: Keypair; liquidity: Keypair };
+export type LocalnetKeys = { admin: Keypair; operations: Keypair; keeper: Keypair; liquidity: Keypair };
 
 export type LocalnetState = {
   rpcUrl: string;
-  launchlab: string;
-  platformConfig: string;
-  solGlobalConfig: string;
   /** The Platform Lookup Table, which keeps a launch with a first buy within one transaction. */
   lookupTable: string;
-  admin: string;
   operationsWallet: string;
   graduationTargetLamports: string;
   /** Which Quote Assets the chain quotes, and how many mints that is, SOL included. */
@@ -248,60 +219,11 @@ export function localnetKeys(): LocalnetKeys {
     if (!existsSync(path)) writeFileSync(path, JSON.stringify(Array.from(Keypair.generate().secretKey)));
     return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(path, "utf8"))));
   };
-  return { admin: load("admin"), operations: load("operations"), migrate: load("migrate"), liquidity: load("liquidity") };
+  return { admin: load("admin"), operations: load("operations"), keeper: load("keeper"), liquidity: load("liquidity") };
 }
-
-// GlobalConfig offsets: discriminator, epoch, curve_type, index and eight u64 fields come before quote_mint,
-// then four pubkeys before migrate_to_cpswap_wallet.
-const QUOTE_MINT_OFFSET = 8 + 8 + 1 + 2 + 8 * 8;
-const MIGRATE_TO_CPSWAP_WALLET_OFFSET = QUOTE_MINT_OFFSET + 32 * 4;
-// ...and max_share_fee_rate is the third u64, after migrate_fee and trade_fee_rate.
-const MAX_SHARE_FEE_RATE_OFFSET = 8 + 8 + 1 + 2 + 8 * 2;
 
 type AccountFixture = { pubkey: string; account: { data: [string, string]; owner: string; rentEpoch: number } };
 const readFixture = (path: string) => JSON.parse(readFileSync(path, "utf8")) as AccountFixture;
-
-/**
- * The local chain's GlobalConfigs, written to `dir` as account files keyed by address.
- * Devnet's SOL GlobalConfig is the template. Raydium's admin creates GlobalConfigs, so for every quote mint of the set
- * the local chain plants a copy of the template at that mint's PDA with only the quote mint changed.
- * Only a GlobalConfig's migrate wallet may migrate a graduated pool, and there is no Raydium crank locally,
- * so every copy names a local stand-in key as its migrate wallet.
- */
-function globalConfigFixtures(dir: string, migrateWallet: PublicKey, set: QuoteSet, extra: PublicKey[] = []): Map<string, string> {
-  const template = readFixture(join(FIXTURES, "accounts", `${SOL_GLOBAL_CONFIG.toBase58()}.json`));
-  const decoded = launchlabCoder.accounts.decode("GlobalConfig", Buffer.from(template.account.data[0], "base64")) as {
-    quote_mint: PublicKey; migrate_to_cpswap_wallet: PublicKey;
-  };
-  const program = programsFor("localnet").launchlab;
-  // SOL's config allows a 1% share (referral) fee; most mainnet configs, every stock's among them, allow none. On the
-  // test chain JTO stands in for those, so tests see both; on the development chain each config allows what mainnet's does.
-  const shareFeeRates = new Map(set === "mainnet" ? mainnetSnapshot().quotes.map((q) => [q.mint, BigInt(q.maxShareFeeRate)] as const) : []);
-  if (set === "cases") shareFeeRates.set(LOCAL_QUOTES.JTO.toBase58(), 0n);
-  const out = new Map<string, string>();
-  for (const quoteMint of [decoded.quote_mint, ...localQuoteMints(set), ...extra]) {
-    const data = Buffer.from(template.account.data[0], "base64");
-    patchKey(data, QUOTE_MINT_OFFSET, decoded.quote_mint, quoteMint);
-    patchKey(data, MIGRATE_TO_CPSWAP_WALLET_OFFSET, decoded.migrate_to_cpswap_wallet, migrateWallet);
-    const shareFeeRate = shareFeeRates.get(quoteMint.toBase58());
-    if (shareFeeRate !== undefined) {
-      if (data.readBigUInt64LE(MAX_SHARE_FEE_RATE_OFFSET) !== 10_000n) throw new Error("GlobalConfig layout changed; update the offsets");
-      data.writeBigUInt64LE(shareFeeRate, MAX_SHARE_FEE_RATE_OFFSET);
-    }
-    const address = launchlabPdas(program).globalConfig(quoteMint).toBase58();
-    // rentEpoch is u64::MAX in the dump, which JSON.parse turns into a float the validator rejects; 0 means the same (rent-exempt).
-    const fixture = { pubkey: address, account: { ...template.account, data: [data.toString("base64"), "base64"], rentEpoch: 0 } };
-    const path = join(dir, `global_config_${address}.json`);
-    writeFileSync(path, JSON.stringify(fixture));
-    out.set(address, path);
-  }
-  return out;
-}
-
-function patchKey(data: Buffer, offset: number, expected: PublicKey, value: PublicKey) {
-  if (!data.subarray(offset, offset + 32).equals(expected.toBuffer())) throw new Error("GlobalConfig layout changed; update the offsets");
-  value.toBuffer().copy(data, offset);
-}
 
 const TOKEN_PROGRAMS = new Set([TOKEN_PROGRAM_ID.toBase58(), TOKEN_2022_PROGRAM_ID.toBase58()]);
 
@@ -321,7 +243,7 @@ function quoteMintFixtures(dir: string, authority: PublicKey, set: QuoteSet): Ma
       authority.toBuffer().copy(data, 4);
     }
     const path = join(dir, `quote_mint_${fixture.pubkey}.json`);
-    // As for GlobalConfigs: a JSON round-trip turns rentEpoch u64::MAX into a float the validator rejects.
+    // A JSON round-trip turns rentEpoch u64::MAX into a float the validator rejects; 0 means the same (rent-exempt).
     writeFileSync(path, JSON.stringify({ ...fixture, account: { ...fixture.account, data: [data.toString("base64"), "base64"], rentEpoch: 0 } }));
     out.set(fixture.pubkey, path);
   };
@@ -407,7 +329,7 @@ export function localQuoteMints(set: QuoteSet = "cases"): PublicKey[] {
 }
 
 /**
- * The quote mints the lookup tables list: all of them on the test chain; on the development chain the cases and the
+ * The quote mints the lookup table lists: all of them on the test chain; on the development chain the cases and the
  * deepest markets of the snapshot, as mainnet's table will list SOL and the busiest Quote Assets.
  */
 function lookupQuoteMints(set: QuoteSet): PublicKey[] {
@@ -538,26 +460,22 @@ export function localnetRuntime(): LocalnetRuntime {
 
 /**
  * The account files the chain loads besides programs, by address: the fixtures as they are, and the ones written for
- * this chain into `generated` (the quote mints and GlobalConfigs as patched, and for mainnet's set its hundreds of
- * mints and metadata accounts), which the validator loads as one directory.
+ * this chain into `generated` (the quote mints as patched, Meteora's badges, and for mainnet's set its hundreds of mints
+ * and metadata accounts), which the validator loads as one directory.
  */
 function accountFiles(dir: string, set: QuoteSet, unluckyQuote: boolean, meteora: MeteoraPrograms) {
-  const { admin, migrate, operations } = localnetKeys();
+  const { admin, operations } = localnetKeys();
   const generated = join(dir, "accounts");
   mkdirSync(generated, { recursive: true });
   const quoteMints = quoteMintFixtures(generated, admin.publicKey, set);
   const unlucky = unluckyQuote ? unluckyQuoteMint(operations.publicKey) : null;
   if (unlucky) for (const [address, path] of unluckyQuoteFixtures(generated, admin.publicKey, unlucky)) quoteMints.set(address, path);
   const files = new Map<string, string>();
-  for (const folder of ["accounts", "quotes"]) {
-    for (const f of readdirSync(join(FIXTURES, folder))) {
-      const address = f.replace(/\.json$/, "");
-      if (!f.endsWith(".json") || address === SOL_GLOBAL_CONFIG.toBase58() || quoteMints.has(address)) continue;
-      files.set(address, join(FIXTURES, folder, f));
-    }
+  for (const f of readdirSync(join(FIXTURES, "quotes"))) {
+    const address = f.replace(/\.json$/, "");
+    if (f.endsWith(".json") && !quoteMints.has(address)) files.set(address, join(FIXTURES, "quotes", f));
   }
   for (const [address, path] of quoteMints) files.set(address, path);
-  for (const [address, path] of globalConfigFixtures(generated, migrate.publicKey, set, unlucky ? [unlucky] : [])) files.set(address, path);
   // What Meteora's programs need beside themselves: DAMM v2's migration config and DBC's pool authority with its SOL.
   for (const [address, path] of meteora.accounts) files.set(address, path);
   // Meteora's token badge for every stock token of the chain, as its operator made them on mainnet (`./meteora`).
@@ -569,9 +487,8 @@ export type LocalnetOptions = {
   rpcPort?: number;
   quotes?: QuoteSet;
   /**
-   * Adds the unlucky Quote Asset (`unluckyQuoteMint`, of this checkout's operations wallet) to the chain: its mint, its
-   * metadata and a GlobalConfig. It is in no lookup table, so a coin paired with it launches without a First Buy and is
-   * never migrated. Off unless asked for: the backend suite asks.
+   * Adds the unlucky Quote Asset (`unluckyQuoteMint`, of this checkout's operations wallet) to the chain: its mint and its
+   * metadata. Off unless asked for: the backend suite asks.
    */
   unluckyQuote?: boolean;
   /** Where Meteora's programs come from and where they are kept (`./meteora`); devnet and the ignored cache unless a test says otherwise. */
@@ -585,7 +502,7 @@ export type LocalnetOptions = {
 };
 
 /**
- * Starts a fresh local chain with the Raydium devnet programs and accounts from fixtures and Meteora's devnet programs
+ * Starts a fresh local chain with Metaplex's program and the quote mints from fixtures and Meteora's devnet programs
  * from the cache (`./meteora`, fetched from devnet when the cache is cold or devnet's were redeployed): a
  * `solana-test-validator` when one is installed, otherwise Surfpool embedded in this process (see `localnetRuntime`).
  * Without an `rpcPort` the chain takes free ports; with one, on either runtime, it answers there and refuses to start
@@ -639,7 +556,7 @@ async function programsNotRun(connection: Connection, payer: PublicKey, meteora:
   return names;
 }
 
-/** Every program the chain runs, by address: Raydium's and Metaplex's from the fixtures, Meteora's from the cache. */
+/** Every program the chain runs, by address: Metaplex's from the fixtures, Meteora's from the cache. */
 function programFiles(meteora: MeteoraPrograms): Map<string, string> {
   const files = new Map<string, string>();
   for (const f of readdirSync(join(FIXTURES, "programs"))) files.set(f.replace(/\.so$/, ""), join(FIXTURES, "programs", f));
@@ -857,51 +774,24 @@ export async function mintLocalQuote(connection: Connection, mint: PublicKey, ow
 }
 
 /**
- * Creates our PlatformConfig with the ADR 0009 fee rates and the operations wallet in every day-to-day role (ADR 0004),
- * turns on curve-rule enforcement and makes the operations wallet the curve rule manager (ADR 0005).
- * The curve rules themselves are written by the API's Quote Registry refresh.
- * Idempotent: an existing PlatformConfig is left as it is.
+ * Makes the chain ready for the platform: SOL for its wallets, the taxed quote mint, and the Platform Lookup Table. There
+ * is no account of the platform's to create at the venue (ADR 0031): a launch config is made by the API, from the
+ * operations wallet, when a launch first asks for it. Idempotent: what exists is left as it is.
  */
 export async function bootstrapPlatform(connection: Connection, rpcUrl: string, graduationTargetLamports: BN, opts: { quotes?: QuoteSet } = {}): Promise<LocalnetState> {
   const set = opts.quotes ?? "cases";
-  const { admin, operations, migrate } = localnetKeys();
-  const program = programsFor("localnet").launchlab;
-  const platformConfig = launchlabPdas(program).platformConfig(admin.publicKey);
-  if (!(await connection.getAccountInfo(platformConfig))) {
+  const { admin, operations, keeper } = localnetKeys();
+  if (!(await connection.getAccountInfo(LOCAL_QUOTES.TAXQ, "confirmed"))) {
     await airdrop(connection, admin.publicKey, 100);
     await airdrop(connection, operations.publicKey, 10);
-    // Each migration pays CPMM's 0.15 SOL pool fee plus rent, as Raydium's crank does on real clusters.
-    await airdrop(connection, migrate.publicKey, 100);
+    // Each Graduation costs its sender about 0.025 SOL of rent and fees.
+    await airdrop(connection, keeper.publicKey, 100);
     await ensureTaxedQuote(connection);
-    await send(connection, [
-      createPlatformConfigIx(program, admin.publicKey, {
-        // 1.00% Platform Fee and no on-chain Creator Fee: the Creator's share is forwarded (ADR 0009).
-        feeRate: new BN(10_000),
-        creatorFeeRate: new BN(0),
-        name: "Stoker (localnet)",
-        web: LOCAL_WEB_URL,
-        img: `${LOCAL_WEB_URL}/icon.png`,
-        operationsWallet: operations.publicKey,
-        cpswapConfig: CPSWAP_CONFIG,
-      }),
-      updatePlatformConfigIx(program, admin.publicKey, { PlatformCPCreator: [operations.publicKey] }),
-      updatePlatformConfigIx(program, admin.publicKey, { RestrictCurveParam: [new BN(1)] }),
-      updatePlatformConfigIx(program, admin.publicKey, { CurveRuleManager: [operations.publicKey] }),
-    ], [admin]);
-    await createMigrationLookupTable(connection, platformConfig, set);
   }
-  // SOL first: a SOL launch with a First Buy only fits a transaction with SOL's accounts in the table.
-  const quotes = [WSOL_MINT, ...lookupQuoteMints(set)].map((quoteMint) => ({ quoteMint, globalConfig: launchlabPdas(program).globalConfig(quoteMint) }));
-  // With what a liquidity addition to a graduated pool names (ADR 0011), which only fits a transaction through the table.
-  const pools = { cpmm: programsFor("localnet").cpmm, lock: programsFor("localnet").lock, cpswapConfig: CPSWAP_CONFIG };
-  const lookupTable = await ensureLookupTable(connection, operations, platformLookupAddresses(program, platformConfig, quotes, pools));
+  const lookupTable = await ensureLookupTable(connection, operations, platformLookupAddresses(lookupQuoteMints(set)));
   return {
     rpcUrl,
-    launchlab: program.toBase58(),
-    platformConfig: platformConfig.toBase58(),
-    solGlobalConfig: SOL_GLOBAL_CONFIG.toBase58(),
     lookupTable: lookupTable.toBase58(),
-    admin: admin.publicKey.toBase58(),
     operationsWallet: operations.publicKey.toBase58(),
     graduationTargetLamports: graduationTargetLamports.toString(),
     quotes: set,
@@ -910,132 +800,44 @@ export async function bootstrapPlatform(connection: Connection, rpcUrl: string, 
 }
 
 /**
- * The migrate wallet's address lookup table of the accounts migrations share, for every Quote Asset on the local chain,
- * created with the platform. A migration is too big for a legacy transaction, so it goes out as v0 through this table.
- * The validator only resolves a lookup table for new transactions once its last extension is rooted (about 32 slots,
- * 15 s locally), so the table is made once, up front, rather than per migration.
+ * Plays somebody else's keeper for one sold-out curve (ADR 0031: any wallet may graduate one): moves a Creator Lock's
+ * coins into their escrow first where the coin has a lock, then the curve into its DAMM v2 pool. Returns the Graduation's
+ * signature and the pool. The API's own keeper is its graduation watch; this one is for a test that needs a coin
+ * graduated with nothing of the API's run, or by a wallet that is not ours.
  */
-async function createMigrationLookupTable(connection: Connection, platformConfig: PublicKey, set: QuoteSet) {
-  const { migrate } = localnetKeys();
-  const programs = programsFor("localnet");
-  const shared = new Map<string, PublicKey>();
-  for (const quoteMint of [SOL_QUOTE_MINT, ...lookupQuoteMints(set)]) {
-    const globalConfig = launchlabPdas(programs.launchlab).globalConfig(quoteMint);
-    for (const a of await sharedMigrationAccounts(connection, programs, platformConfig, globalConfig)) shared.set(a.toBase58(), a);
-  }
-  const addresses = [...shared.values()];
-  const [create, table] = AddressLookupTableProgram.createLookupTable({
-    authority: migrate.publicKey, payer: migrate.publicKey, recentSlot: await connection.getSlot("finalized"),
-  });
-  await send(connection, [create], [migrate]);
-  // An extension carries 32 bytes per address, so a transaction takes about 25.
-  for (let i = 0; i < addresses.length; i += 25) {
-    const extend = AddressLookupTableProgram.extendLookupTable({
-      lookupTable: table, authority: migrate.publicKey, payer: migrate.publicKey, addresses: addresses.slice(i, i + 25),
-    });
-    await send(connection, [extend], [migrate]);
-  }
-  return table;
+export async function migrateCurve(connection: Connection, curve: PublicKey) {
+  const { keeper } = localnetKeys();
+  const read = async (address: PublicKey) => {
+    const account = await connection.getAccountInfo(address, "confirmed");
+    if (!account) throw new Error(`no account at ${address.toBase58()}`);
+    return account;
+  };
+  const sold = decodeCurve((await read(curve)).data);
+  const { poolState } = sold;
+  const config = decodeCurveConfig((await read(poolState.config)).data);
+  const keys: CurveKeys = {
+    pool: curve, config: poolState.config, baseMint: poolState.baseMint, quoteMint: config.quoteMint,
+    baseTokenProgram: (await read(poolState.baseMint)).owner, quoteTokenProgram: (await read(config.quoteMint)).owner,
+  };
+  if (graduationStep(sold) === "locker")
+    await send(connection, createLockerInstructions(keys, { creator: poolState.creator, payer: keeper.publicKey }), [keeper]);
+  const [first, second] = [Keypair.generate(), Keypair.generate()];
+  const signature = await send(connection, [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: GRADUATION_COMPUTE_UNITS }),
+    graduationIx(keys, { payer: keeper.publicKey, firstPositionNft: first.publicKey, secondPositionNft: second.publicKey }),
+  ], [keeper, first, second]);
+  return { signature, pool: meteoraPdas.damm.pool(keys.baseMint, keys.quoteMint) };
 }
 
 // Address lookup table layout: type (u32), deactivation slot, last extended slot, start index (u8), then the authority
 // as an option (u8 tag and 32 bytes).
 const LOOKUP_TABLE_AUTHORITY_OFFSET = 4 + 8 + 8 + 1 + 1;
 
-async function migrationLookupTable(connection: Connection) {
-  const { migrate } = localnetKeys();
-  const [found] = await connection.getProgramAccounts(AddressLookupTableProgram.programId, {
-    commitment: "confirmed",
-    filters: [{ memcmp: { offset: LOOKUP_TABLE_AUTHORITY_OFFSET, bytes: migrate.publicKey.toBase58() } }],
-  });
-  if (!found) throw new Error("the migrate wallet has no lookup table; was the platform bootstrapped by this version?");
-  const table = (await connection.getAddressLookupTable(found.pubkey, { commitment: "confirmed" })).value!;
-  while ((await connection.getSlot("finalized")) <= Number(table.state.lastExtendedSlot)) await new Promise((r) => setTimeout(r, 250));
-  return table;
-}
-
-/**
- * Plays Raydium's crank for one sold-out curve: `migrate_to_cpswap` signed by the GlobalConfig's migrate wallet, which
- * moves the Launch into its CPMM pool. Returns the migration signature and the pool.
- */
-export async function migrateCurve(connection: Connection, curve: PublicKey) {
-  const { migrate } = localnetKeys();
-  const m = await prepareMigration(connection, { programs: programsFor("localnet"), curve, payer: migrate.publicKey });
-  const table = await migrationLookupTable(connection);
-  const latest = await connection.getLatestBlockhash("confirmed");
-  const message = new TransactionMessage({
-    payerKey: migrate.publicKey,
-    recentBlockhash: latest.blockhash,
-    instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 }), m.instruction],
-  }).compileToV0Message([table]);
-  const tx = new VersionedTransaction(message);
-  tx.sign([migrate, m.feeNftMint]);
-  const signature = await connection.sendTransaction(tx).catch((e: Error & { transactionLogs?: string[] }) => {
-    const accounts = m.instruction.keys.map((k, i) => `  ${i}: ${k.pubkey.toBase58()}`).join("\n");
-    throw new Error(`migrating curve ${curve.toBase58()} failed: ${e.message}\n${(e.transactionLogs ?? []).join("\n")}\naccounts:\n${accounts}`);
-  });
-  const result = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
-  if (result.value.err) throw new Error(`migration ${signature} failed: ${JSON.stringify(result.value.err)}`);
-  return { signature, pool: m.pool };
-}
-
-// PoolState offset of `status`: discriminator, epoch, auth_bump. Status 1 is sold out and waiting for migration.
-const CURVE_STATUS_OFFSET = 8 + 8 + 1;
-const WAITING_FOR_MIGRATION = 1;
-
-/**
- * Raydium's crank for the local chain, for development: every few seconds it migrates any of our platform's curves that
- * sold out, the way Raydium's crank does on devnet within seconds. Tests do not run it; they migrate explicitly.
- */
-export function startCrank(connection: Connection, platformConfig: PublicKey, opts: { intervalMs?: number; log?: (line: string) => void } = {}) {
-  const program = programsFor("localnet").launchlab;
-  const discriminator = launchlabCoder.accounts.memcmp("PoolState");
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const failing = new Map<string, { attempts: number; at: number }>();
-  const tick = async () => {
-    try {
-      const waiting = await connection.getProgramAccounts(program, {
-        commitment: "confirmed",
-        filters: [
-          { memcmp: { offset: 0, bytes: discriminator.bytes! } },
-          { memcmp: { offset: CURVE_STATUS_OFFSET, bytes: bs58.encode([WAITING_FOR_MIGRATION]) } },
-        ],
-      });
-      for (const { pubkey, account } of waiting) {
-        const s = launchlabCoder.accounts.decode("PoolState", account.data) as { platform_config: PublicKey };
-        if (!s.platform_config.equals(platformConfig)) continue;
-        // One curve whose migration fails must not hold up the others: it is tried again with a growing wait.
-        const retryAt = failing.get(pubkey.toBase58());
-        if (retryAt && retryAt.at > Date.now()) continue;
-        try {
-          const { signature, pool } = await migrateCurve(connection, pubkey);
-          failing.delete(pubkey.toBase58());
-          opts.log?.(`crank: migrated curve ${pubkey.toBase58()} into pool ${pool.toBase58()} (${signature})`);
-        } catch (e) {
-          const attempts = (retryAt?.attempts ?? 0) + 1;
-          failing.set(pubkey.toBase58(), { attempts, at: Date.now() + Math.min(60_000, 3_000 * 2 ** attempts) });
-          opts.log?.(`crank: migrating ${pubkey.toBase58()} failed (attempt ${attempts}): ${(e as Error).message}`);
-        }
-      }
-    } catch (e) {
-      opts.log?.(`crank: ${(e as Error).message}`);
-    }
-    if (!stopped) timer = setTimeout(tick, opts.intervalMs ?? 3_000);
-  };
-  void tick();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-  };
-}
-
 const LOOKUP_EXTEND_BATCH = 20;
 
 /**
  * The Platform Lookup Table, owned by the operations wallet (ADR 0004), holding at least `addresses`: the one this
- * wallet already owns, extended with anything missing, or a new one. Launch transactions use it; it is ours, unlike the
- * migrate wallet's table above, which stands in for Raydium's crank. Returns once every address is usable, which the
+ * wallet already owns, extended with anything missing, or a new one. Returns once every address is usable, which the
  * validator allows once the last extension is rooted.
  */
 export async function ensureLookupTable(connection: Connection, authority: Keypair, addresses: PublicKey[]): Promise<PublicKey> {
