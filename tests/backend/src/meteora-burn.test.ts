@@ -85,9 +85,13 @@ async function collect() {
   if (run.status !== "succeeded") throw new Error(`the Fee Collector failed: ${JSON.stringify(run)}`);
 }
 
-/** The Ledger's entries of one transaction, in order. */
+/**
+ * The Ledger's entries of one transaction, in order. Solana's alone: this API reads the suite's fork too, the Ledger lists
+ * by slot whatever the chain, and the fork's block numbers are far above the local chain's slots, so once the EVM files
+ * have run their entries fill a page of every chain's.
+ */
 const entriesOf = async (signature: string): Promise<LedgerEntry[]> =>
-  LedgerPage.parse(await (await call("/v1/ledger?limit=100")).json()).entries.filter((e) => e.signature === signature).sort((a, b) => a.index - b.index);
+  LedgerPage.parse(await (await call("/v1/ledger?chain=solana&limit=100")).json()).entries.filter((e) => e.signature === signature).sort((a, b) => a.index - b.index);
 
 /** A trade through the API, indexed. */
 async function traded(trader: Keypair, mint: string, side: "buy" | "sell", amount: bigint) {
