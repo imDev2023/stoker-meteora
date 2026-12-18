@@ -23,7 +23,7 @@ What a Creator, an integrator and the operator can rely on:
    If the buy fails, no coin is created.
    A First Buy that would get no coins, or take every coin on the curve, is refused, and so is one in an asset the Creator's wallet holds too little of.
 7. A retry can never create a second coin: `POST /v1/launches/:mint/prepare` rebuilds the same launch for the same coin address from the stored draft, and answers 409 "This coin has already launched." (indexing the coin on the way) when an earlier attempt landed unseen.
-   A retry is refused with "Start a new launch." once the price has moved the curve rule past the target the draft was prepared at.
+   A retry is refused with "Start a new launch." once the price has moved the curve rule past the target the draft was prepared at, and on Meteora also once a fee or the launch shape has changed since (#90, `docs/features/config-registry.md`).
    A retry is also held to Copy Protection, as the first prepare was (#40): a draft holds no name, so when another wallet has launched its name, ticker or picture since, the retry answers 409 with that coin until its window has ended (`docs/features/copy-protection.md`).
 8. A coin's address is derived, never stored: its mint key comes from `MINT_KEY_SECRET` and a nonce kept with the draft.
    The one exception is the chosen-mint-key path: the operator stores a keypair for one Creator wallet, that wallet's next launch takes its address (the Platform Token's vanity address), a retry keeps it, and the wallet's launch after that derives again.
@@ -254,3 +254,4 @@ Issue #9 builds the DBC venue in `packages/chain`, #10 launches the first coin o
 - 2026-12-10, #22: this record written, as the product stands on LaunchLab.
 - 2026-12-10, #21: the launch flow reaches LaunchLab through the venue seam, and a draft and a Launch record their venue and config (migration `0040`); no field, refusal or transaction changed.
 - 2026-12-10, #40: the retry prepare runs Copy Protection's check on the draft's name, ticker and stored picture.
+- 2026-12-18, #90: a retry of a draft whose config new launches are no longer made on is refused, in words; on LaunchLab nothing changes.

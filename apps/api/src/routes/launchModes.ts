@@ -11,7 +11,7 @@ import { launchDrafts, type Db } from "@launchpad/db";
 import { airdropSource, claimForSending, needsScan, paymentStatus } from "../airdrop";
 import { airdropCreators, allowAirdropCreator, disallowAirdropCreator, mayAirdrop } from "../airdropAccess";
 import { checkCopies, firstCopy } from "../copies/check";
-import { quoteMarket, type AppEnv, type Config } from "../env";
+import { operationsKey, quoteMarket, type AppEnv, type Config } from "../env";
 import { indexAccountHistory } from "../indexer";
 import {
   buildLaunch, checkCreatorLock, checkLiquidityLaunch, checkRewardShares, launchQuoteAsset, loadDraft, quoteLaunchFirstBuy, refuseWith, resolveDraftModes, taxChoice, type LoadedDraft,
@@ -78,7 +78,7 @@ launchModeRoutes.post("/launches/:mint/prepare", async (c) => {
   const copy = firstCopy(await checkCopies(db, cfg, { name, symbol, imageHash, creator }));
   if (copy) return c.json({ error: copy.reason, copy }, 409);
   const ctx = { db, cfg, connection };
-  const modes = await resolveDraftModes(ctx, loaded).catch(refuseWith(409));
+  const modes = await resolveDraftModes(ctx, loaded, operationsKey(c.env)).catch(refuseWith(409));
   return c.json(await buildLaunch(ctx, loaded, modes.quote, modes.firstBuy, modes.summary));
 });
 

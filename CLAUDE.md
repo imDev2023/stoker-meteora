@@ -79,7 +79,7 @@ Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they 
 - Traders pay 1.25%, before and after Graduation, as on LaunchLab; Meteora keeps 20%, so the platform collects 1.00%; no opening fee.
 - The Creator Lock: standard coins only, in steps (5%, 10%, 20%; 7 or 30 days), a config each; none on taxed coins.
 - Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
-- Configs are lazy, never closed or changed; a stale target is a new config; anyone may launch on ours.
+- Configs are lazy, never closed or changed; a stale target, or a changed fee or shape, is a new config; anyone may launch on ours.
 - The local chain fetches Meteora's programs from devnet at start, in CI too; none is ever committed.
 - This project is `stoker.markets` and will replace the current site (owner, 2026-12-10).
 

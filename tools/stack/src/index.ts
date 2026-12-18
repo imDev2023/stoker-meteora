@@ -379,19 +379,25 @@ async function startHeliusStandIn(webhookUrl: string, authHeader: string, addres
   return { url: `http://127.0.0.1:${port}`, stop: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
+/** An empty folder for an API's bucket. */
+export const newStorage = () => mkdtempSync(join(tmpdir(), "launchpad-api-"));
+
 /**
  * Runs the API Worker under `wrangler dev` with the given vars. Resolves once it answers HTTP at all, so a test can
- * also start a deliberately misconfigured API and look at how it fails.
+ * also start a deliberately misconfigured API and look at how it fails. `entry` runs another script in
+ * the Worker's place, by its path: the same Worker with a constant of the code changed first, for a test of what another
+ * version of the code left behind. `storage` is the folder its bucket is kept in, for an API that takes another's place;
+ * a new one unless named.
  */
-export async function startApi(opts: { port: number; vars: Record<string, string>; databaseUrl: string }) {
-  const { port, vars, databaseUrl } = opts;
+export async function startApi(opts: { port: number; vars: Record<string, string>; databaseUrl: string; entry?: string; storage?: string }) {
+  const { port, vars, databaseUrl, entry, storage = newStorage() } = opts;
   const url = `http://127.0.0.1:${port}`;
   const api = run(
     `api-${port}`,
     "pnpm",
     [
-      "exec", "wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--inspector-port", String(await freePort()),
-      "--persist-to", mkdtempSync(join(tmpdir(), "launchpad-api-")),
+      "exec", "wrangler", "dev", ...(entry ? [entry, "--config", join(REPO, "apps", "api", "wrangler.jsonc")] : []), "--port", String(port), "--ip", "127.0.0.1", "--inspector-port", String(await freePort()),
+      "--persist-to", storage,
       // Exposes /__scheduled, so tests run the Cron Trigger jobs on demand.
       "--test-scheduled",
       ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]),

@@ -320,12 +320,19 @@ function draftLock(d: typeof launchDrafts.$inferSelect): CreatorLockChoice | nul
   return d.creatorLockBps === null ? null : { bps: d.creatorLockBps, cliffSeconds: d.creatorLockCliffSeconds ?? 0, unlockSeconds: d.creatorLockUnlockSeconds ?? 0 };
 }
 
-/** Re-checks a stored draft's Quote Asset and launch modes against the chain as it is now, on the draft's own venue, for a retry. */
-export async function resolveDraftModes(ctx: VenueContext, loaded: LoadedDraft) {
+/**
+ * Re-checks a stored draft's Quote Asset, its config and its launch modes against the chain as it is now, on the draft's
+ * own venue, for a retry. A config new launches are no longer made on is refused: the coin would launch with the fees or
+ * the shape of before a change, on terms no page states any more.
+ */
+export async function resolveDraftModes(ctx: VenueContext, loaded: LoadedDraft, operations: Keypair) {
   const { draft, recipients } = loaded;
+  const venue = venueOf(draft.venue);
   const quote = await draftQuoteAsset(ctx.db, ctx.cfg, draft);
+  if (!(await venue.offeredConfigs(ctx, operations, [draft.config])).has(draft.config))
+    throw new LaunchModeError("The fees or the shape of new coins have changed since this launch was prepared, so it can't launch as it was. Start a new launch.");
   const modes = await resolveLaunchModes(
-    venueOf(draft.venue),
+    venue,
     ctx,
     quote,
     new PublicKey(draft.creator),

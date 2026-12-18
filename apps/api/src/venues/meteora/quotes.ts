@@ -15,7 +15,7 @@ import { createConfigIx } from "@launchpad/chain/meteora";
 import { quoteAssets as registry } from "@launchpad/db";
 import { quoteTicker } from "../../quotes/ticker";
 import type { LaunchRule, QuoteAssetRow, VenueContext, VenueQuoteAsset } from "../venue";
-import { builtConfig, configAddress, configDay } from "./configs";
+import { builtConfig, configDay, nextConfig } from "./configs";
 import { CREATOR_LOCK_CAP_BPS } from "./creatorLock";
 import { quotePairing, quotePairings } from "./pairing";
 
@@ -65,6 +65,10 @@ function offeredTarget(asset: Pick<QuoteAssetRow, "mint" | "graduationTarget">, 
   return offered !== null && offered > 0n && !exact && within(bandAround(offered, false), live) ? offered : live;
 }
 
+/** The config the next standard coin paired with an asset launches on, which is the one the registry's row names. */
+const standardConfig = (cfg: VenueContext["cfg"], operations: Keypair, quoteMint: PublicKey, target: bigint) =>
+  nextConfig(operations, { quoteMint, target, options: {}, ...configDay(cfg) }).address;
+
 /**
  * The Quote Assets of this venue: SOL, and every mint the price source's own list offers. No account of anybody's is
  * needed to pair a coin with a mint (ADR 0031), so there is no list on chain to read, and which of these can really be
@@ -103,7 +107,7 @@ export async function syncLaunchRules(
     if (targetProblem(q.ticker, target)) return [mint, closed(null, q.target)];
     return [mint, {
       band: bandAround(target, q.exact), creatorLockCapBps: CREATOR_LOCK_CAP_BPS, target, blocked: null,
-      config: configAddress(operations, { quoteMint: q.asset.mint, target, options: {}, ...configDay(cfg) }),
+      config: standardConfig(cfg, operations, q.asset.mint, target),
     }];
   }));
   return { rules, missing: 0, landed: 0, failed: 0 };
@@ -139,16 +143,17 @@ export function launchBlocker(asset: QuoteAssetRow): string | null {
  * row that still stands as the launch read it, so of two launches priced at the same moment one moves the target and
  * the other is asked to try again, when it is priced within the new band and reuses the first one's config. Without
  * that, each of them would have the operations wallet pay for a config of its own.
+ *
+ * The row names the config a standard coin launches on too, so a launch at the target already offered writes it anew
+ * when a fee or the launch shape has changed since the last refresh.
  */
 export async function offerTarget({ db, cfg }: Pick<VenueContext, "db" | "cfg">, operations: Keypair, asset: QuoteAssetRow, target: bigint) {
-  if (asset.graduationTarget === target.toString()) return;
+  const globalConfig = standardConfig(cfg, operations, new PublicKey(asset.mint), target).toBase58();
+  if (asset.graduationTarget === target.toString() && asset.globalConfig === globalConfig) return;
   const band = bandAround(target, asset.mint === WSOL);
   const moved = await db
     .update(registry)
-    .set({
-      graduationTarget: target.toString(), ruleMin: band.min.toString(), ruleMax: band.max.toString(),
-      globalConfig: configAddress(operations, { quoteMint: new PublicKey(asset.mint), target, options: {}, ...configDay(cfg) }).toBase58(),
-    })
+    .set({ graduationTarget: target.toString(), ruleMin: band.min.toString(), ruleMax: band.max.toString(), globalConfig })
     .where(and(eq(registry.mint, asset.mint), asset.graduationTarget === null ? isNull(registry.graduationTarget) : eq(registry.graduationTarget, asset.graduationTarget)))
     .returning({ mint: registry.mint });
   if (!moved.length) throw new HTTPException(409, { message: `${quoteTicker(asset)}'s price just moved. Try again.` });
