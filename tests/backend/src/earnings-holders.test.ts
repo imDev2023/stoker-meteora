@@ -3,7 +3,7 @@
 // the coin's own pot instead, pro rata in the Quote Asset; the Reward Engine pays it, and every payout transaction is
 // one `holder_dividend` entry on the Ledger. A standard coin has such rounds as well as a Reward Launch, whose tax
 // rounds keep a pot of their own.
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Keypair, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { WSOL_MINT } from "@launchpad/chain";
@@ -12,7 +12,7 @@ import {
 } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, launchedCoin, rawTransaction, solOf, tokenBalance, trade, trades,
+  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, rawTransaction, solOf, tokenBalance, trade, trades,
 } from "./client";
 
 const WSOL = WSOL_MINT.toBase58();
@@ -120,16 +120,6 @@ function byTransaction(detail: RewardRoundDetail) {
   for (const p of detail.payouts) if (p.status === "paid") paid.set(p.signature!, (paid.get(p.signature!) ?? 0n) + BigInt(p.amount));
   return paid;
 }
-
-afterAll(async () => {
-  // Every Reward Engine run above also sold a slice of tax for each Quote Asset payout coin on the stack, other files'
-  // coins among them, and each sale on a curve left a Platform Fee in its Quote Asset's vault that is too small to be
-  // claimed on its own. `fee-collector.test.ts` allows for that in USDC's vault but starts from an empty SOL one, so
-  // this file leaves it empty: one buy whose fee is worth claiming, and a collection, which takes whatever is there.
-  const { mint } = await launchedCoin();
-  await buy(await fundedWallet(), mint, SOL(0.02));
-  await collect();
-});
 
 describe("a standard coin whose Creator Earnings go to its holders", () => {
   it("pays the Creator's share to the holders pro rata in SOL, round by round, each payout transaction on the Ledger, and the Creator's wallet nothing", async () => {
@@ -385,9 +375,7 @@ describe("a Reward Launch whose Creator Earnings also go to its holders", () => 
     await payRounds();
     const creator = await fundedWallet(10);
     // Both pots in one asset, the hard case: the tax is sold for USDC and the Creator's share is collected in USDC, into
-    // the same account of the operations wallet. (USDC, not SOL: this coin's tax goes on being sold in slices by every
-    // later Reward Engine run on the stack, each leaving a little Platform Fee in the Quote Asset's vault, which
-    // `fee-collector.test.ts` allows for in USDC alone.)
+    // the same account of the operations wallet.
     const mint = await holdersCoin(creator, { symbol: "BOTH", quoteMint: USDC.toBase58(), rewardTax: "500", rewardPayout: "quote" });
     expect((await getLaunch(mint)).launch).toMatchObject({ earningsDestination: "holders", rewardTax: { bps: 500, payout: "quote" } });
     const mine = <T extends { mint: string }>(xs: T[]) => xs.filter((x) => x.mint === mint);

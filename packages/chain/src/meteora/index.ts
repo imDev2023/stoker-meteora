@@ -8,6 +8,7 @@ export {
   readLaunchConfig, validateConfig,
   type BuiltConfig, type ConfigRefusal, type ConfigRequest, type CreatorLockStep, type LaunchOptions,
 } from "./config";
+export { configKeypair } from "./configKey";
 export {
   claimCreatorLockInstructions, configCreatorLock, decodeLockEscrow, lockedAmount, lockReleasedAt, lockUnlockedAt, type LockEscrow,
 } from "./creatorLock";

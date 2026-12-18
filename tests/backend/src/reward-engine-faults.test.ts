@@ -15,22 +15,23 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import postgres from "postgres";
 import { Connection, PublicKey, Transaction, sendAndConfirmTransaction, type Keypair } from "@solana/web3.js";
 import { AuthorityType, TOKEN_2022_PROGRAM_ID, createSetAuthorityInstruction, getAssociatedTokenAddressSync, getMint } from "@solana/spl-token";
-import { loadCurve, loadPool } from "@launchpad/chain";
+import { curveCoinReserve, decodeCurve, decodeCurveConfig, decodeGraduatedPool } from "@launchpad/chain/meteora";
 import {
   CoinEarnings, CoinRewards, JobRun, LedgerPage, OperatorAlertList, PreparedLaunch, REWARD_SALE_MAX_RESERVE_BPS, RewardRoundDetail, WalletRewards,
 } from "@launchpad/contract";
 import { LOCAL_QUOTES, migrateCurve, mintLocalQuote } from "@launchpad/localnet";
 import { startStack } from "@launchpad/stack";
-import { connection, deliverWebhook, env, fundedWallet, launch, onStack, prepare, quote, signAndSend, tokenBalance, trade, trades, type LaunchForm } from "./client";
+import { connection, deliverWebhook, env, fundedWallet, launch, onStack, prepare, signAndSend, tokenBalance, trade, trades, type LaunchForm } from "./client";
+import { unknownSignature } from "./meteora";
 import { askForMemo, freeze, handBack, handOver, mendAccounts, quoteAccount, thaw, unlucky, usdcAccount } from "./refusing-accounts";
 import { startApiBehind, startSolanaRpcStandIn, type SolanaRpcStandIn } from "./solana-rpc";
 
 const USDC = LOCAL_QUOTES.USDC;
 /** Coins checked in one run of the Reward Engine, as ADR 0022 and the Holding Weight's record publish it. */
 const HOLDING_CHECKS_A_RUN = 25;
-/** A CPMM pool's status byte: after the account's 8-byte tag, ten addresses and the authority's bump. Bit 2 switches swaps off. */
-const POOL_STATUS_OFFSET = 8 + 10 * 32 + 1;
-const POOL_SWAPS_OFF = 1 << 2;
+/** Where a DAMM v2 pool's account keeps its status byte, and the status that takes no swaps; the test that writes it reads it back by name. */
+const POOL_STATUS_OFFSET = 481;
+const POOL_DISABLED = 1;
 
 type Summary = {
   holdingChecks: { day: number; checked: { mint: string }[]; leftForLater: number };
@@ -149,23 +150,12 @@ const sum = (amounts: (string | bigint)[]) => amounts.reduce<bigint>((total, a) 
 const ledgerOf = async (kind: string, mint: string) => LedgerPage.parse(await (await api(`/v1/ledger?kind=${kind}&limit=100`)).json()).entries.filter((e) => e.launch?.mint === mint);
 const transactionError = async (signature: string) => (await connection().getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.meta?.err;
 
-/** The most one Reward Sale may sell on a curve right now: the published share of its constant-product coin reserve. */
+/** The most one Reward Sale may sell on a curve right now: the published share of the coin side of its constant product. */
 async function saleCap(curve: PublicKey) {
-  const c = (await loadCurve(connection(), curve))!;
-  return ((BigInt(c.reserves.virtualBase.toString()) - BigInt(c.reserves.realBase.toString())) * BigInt(REWARD_SALE_MAX_RESERVE_BPS)) / 10_000n;
-}
-
-/** A signature nobody made: 64 random bytes in base58, which the chain has never seen. */
-function strangerSignature() {
-  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const bytes = crypto.getRandomValues(new Uint8Array(64));
-  let n = bytes.reduce((v, b) => (v << 8n) | BigInt(b), 0n);
-  let out = "";
-  while (n > 0n) {
-    out = alphabet[Number(n % 58n)]! + out;
-    n /= 58n;
-  }
-  return out;
+  const { poolState } = decodeCurve((await connection().getAccountInfo(curve, "confirmed"))!.data);
+  const config = decodeCurveConfig((await connection().getAccountInfo(poolState.config, "confirmed"))!.data);
+  const reserve = curveCoinReserve({ liquidity: BigInt(config.curve[0]!.liquidity.toString()) }, poolState.sqrtPrice);
+  return (BigInt(reserve.toString()) * BigInt(REWARD_SALE_MAX_RESERVE_BPS)) / 10_000n;
 }
 
 type QuoteCoin = Coin & { quote: PublicKey; holder: Keypair };
@@ -573,9 +563,9 @@ describe("a Reward Sale", () => {
     expect(run.status, JSON.stringify(run)).toBe(500);
     const failed = /sale (\w+) of \S+ failed on-chain/.exec(run.error ?? "")?.[1];
     expect(failed, run.error ?? "").toBeDefined();
-    // LaunchLab's own refusal of a trade under its minimum: error 6004, in the transaction the chain has.
-    expect(JSON.stringify(await transactionError(failed!))).toMatch(/"Custom":6004/);
-    expect(run.error).toMatch(/"Custom":6004/);
+    // The curve's own refusal of a trade under its minimum, DBC's ExceededSlippage: error 6002, in the transaction the chain has.
+    expect(JSON.stringify(await transactionError(failed!))).toMatch(/"Custom":6002/);
+    expect(run.error).toMatch(/"Custom":6002/);
 
     // Whole: every coin of tax the run collected is still in the wallet, nothing was sold, recorded or indexed as sold,
     // and no round opened on it.
@@ -607,7 +597,7 @@ describe("a Reward Sale", () => {
     const coin = await rewardCoin({ symbol: "EXPR", rewardTax: "500", rewardPayout: "quote" });
     await traded(await fundedWallet(), coin.mint, "buy", 300_000_000n);
     // A sale written down and never seen landing, as a run that died after sending it leaves one.
-    const lost = strangerSignature();
+    const lost = unknownSignature();
     await db`insert into reward_sales (signature, mint, venue, coins, quote_mint, quote_decimals, last_valid_block_height)
              values (${lost}, ${coin.mint}, 'curve', '1', 'So11111111111111111111111111111111111111112', 9, ${Number.MAX_SAFE_INTEGER})`;
 
@@ -641,23 +631,25 @@ describe("a Reward Sale", () => {
     expect(buyout.quote.completesCurve).toBe(true);
     const migration = await migrateCurve(connection(), coin.curve);
     await deliverWebhook([buyout.signature, migration.signature]);
-    for (let i = 0; i < 40 && !(await quote(coin.mint, { side: "buy", amount: "10000000" })).ok; i++) await new Promise((r) => setTimeout(r, 250));
     const pool = migration.pool;
 
-    // Raydium's admin switches the pool's swaps off: the stand-in answers the pool with that bit set, as the chain would.
+    // Meteora's admin switches the pool off: the stand-in answers the pool with that status, as the chain would.
     rpc.accounts.set(pool.toBase58(), (data) => {
       const paused = Buffer.from(data);
-      paused[POOL_STATUS_OFFSET] = paused[POOL_STATUS_OFFSET]! | POOL_SWAPS_OFF;
+      paused[POOL_STATUS_OFFSET] = POOL_DISABLED;
       return paused;
     });
-    expect((await loadPool(connection(), pool))!.swapEnabled).toBe(true);
-    expect((await loadPool(new Connection(rpc.url, "confirmed"), pool))!.swapEnabled).toBe(false);
+    const stateFrom = async (chain: Connection) => decodeGraduatedPool((await chain.getAccountInfo(pool, "confirmed"))!.data);
+    const [open, off] = [await stateFrom(connection()), await stateFrom(new Connection(rpc.url, "confirmed"))];
+    expect([open.poolStatus, off.poolStatus]).toEqual([0, POOL_DISABLED]);
+    // Nothing else of the pool reads differently: it is the status alone that stops the sale.
+    expect(JSON.stringify({ ...off, poolStatus: 0 })).toBe(JSON.stringify(open));
 
     // The tax is collected and kept: no sale is built, written down or sent.
     const sentBefore = rpc.sent.length;
     const paused = await ran({ behindStandIn: true });
     const collected = paused.collected.find((c) => c.mint === coin.mint)!;
-    expect(paused.unsold.filter((u) => u.mint === coin.mint)).toEqual([{ mint: coin.mint, reason: "Raydium has paused trading in the pool" }]);
+    expect(paused.unsold.filter((u) => u.mint === coin.mint)).toEqual([{ mint: coin.mint, reason: "the pool is not open for trading" }]);
     expect(paused.sold.filter((s) => s.mint === coin.mint)).toEqual([]);
     expect(rpc.sent.slice(sentBefore).filter((t) => t.accounts.includes(pool.toBase58()))).toEqual([]);
     expect([...(await db`select signature from reward_sales where mint = ${coin.mint}`)]).toEqual([]);
@@ -665,8 +657,8 @@ describe("a Reward Sale", () => {
 
     // The pause lifted, the same API sells the slice in the pool.
     rpc.accounts.clear();
-    const open = await ran({ behindStandIn: true });
-    const [sale, ...more] = open.sold.filter((s) => s.mint === coin.mint);
+    const lifted = await ran({ behindStandIn: true });
+    const [sale, ...more] = lifted.sold.filter((s) => s.mint === coin.mint);
     expect(more).toEqual([]);
     expect(sale).toMatchObject({ venue: "pool", outcome: "landed" });
     expect(BigInt(sale!.proceeds!)).toBeGreaterThan(0n);

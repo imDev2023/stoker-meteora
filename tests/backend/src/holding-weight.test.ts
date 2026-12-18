@@ -225,11 +225,6 @@ afterAll(async () => {
     const earnings = CoinEarnings.parse(await (await api(`/v1/launches/${dividendCoin}/earnings`)).json());
     if (BigInt(earnings.waiting ?? "0") < BigInt(env().creatorForwardMinLamports) && earnings.rounds.every((r) => r.status === "paid")) break;
   }
-  // Every engine run above also sold a slice of tax for each Quote Asset payout coin other files left, each sale
-  // leaving a little Platform Fee in the SOL vault; `fee-collector.test.ts` starts from an empty one, so one buy whose
-  // fee is worth claiming, and a collection, which takes whatever is there (as `earnings-holders.test.ts` does).
-  await traded(await fundedWallet(), plainCoin, "buy", SOL(0.02));
-  await collect();
 }, 240_000);
 
 describe("the Holding Check", () => {

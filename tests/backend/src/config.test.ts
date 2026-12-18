@@ -25,8 +25,6 @@ describe("mainnet configuration", () => {
         TREASURY_WALLET: h.treasury,
         PUBLIC_API_URL: publicApiUrl,
         WEB_ORIGIN: "https://example.com",
-        PLATFORM_CONFIG: h.platform.platformConfig,
-        PLATFORM_ADMIN: h.platform.admin,
         PLATFORM_LOOKUP_TABLE: h.platform.lookupTable,
         GRADUATION_TARGET_LAMPORTS: h.platform.graduationTargetLamports,
         HELIUS_WEBHOOK_SECRET: WEBHOOK_SECRET,
@@ -80,7 +78,6 @@ describe("mainnet configuration", () => {
   it("refuses the settings that only work on the local chain: static prices, local route pools, a plain-http RPC, the Turbo and Jupiter stand-ins", async () => {
     const bads: Record<string, string>[] = [
       { PRICE_SOURCE: "static" },
-      { SOL_ROUTE_SOURCE: "raydium-cpmm" },
       { SOL_ROUTE_SOURCE: "meteora-damm-v2" },
       { RPC_URL: "http://127.0.0.1:8899" },
       // The gateway is in every coin's on-chain URI for good; a stand-in or a plain-http one must never reach mainnet.
@@ -117,17 +114,16 @@ describe("mainnet configuration", () => {
 describe("a setting that counts things", () => {
   it("is refused in its own words when it is no whole number above zero, never as a number of seconds", async () => {
     const h = env();
-    for (const name of ["QUOTE_RULE_WRITES_MAX", "FLYWHEEL_TOP_N"]) {
-      const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, [name]: "many" } });
-      try {
-        expect((await fetch(`${api.url}/health`)).status, name).toBe(500);
-        // The reason is the operator's to read, in the Worker's log; a caller is told nothing of the configuration.
-        const said = async () => api.log().split("\n").find((line) => line.includes(`${name} must be`)) ?? null;
-        for (let i = 0; i < 50 && !(await said()); i++) await new Promise((r) => setTimeout(r, 100));
-        expect(await said(), name).toContain(`${name} must be a whole number above zero (got many)`);
-      } finally {
-        await api.stop();
-      }
+    const name = "FLYWHEEL_TOP_N";
+    const api = await startApi({ port: await freePort(), databaseUrl: h.databaseUrl, vars: { ...h.apiVars, [name]: "many" } });
+    try {
+      expect((await fetch(`${api.url}/health`)).status).toBe(500);
+      // The reason is the operator's to read, in the Worker's log; a caller is told nothing of the configuration.
+      const said = () => api.log().split("\n").find((line) => line.includes(`${name} must be`)) ?? null;
+      for (let i = 0; i < 50 && !said(); i++) await new Promise((r) => setTimeout(r, 100));
+      expect(said()).toContain(`${name} must be a whole number above zero (got many)`);
+    } finally {
+      await api.stop();
     }
   }, 120_000);
 });

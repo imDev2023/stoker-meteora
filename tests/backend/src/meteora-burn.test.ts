@@ -1,7 +1,7 @@
-// The Burn and the Flywheel on Meteora (stoker-meteora #17, ADR 0031, ADR 0006): through an API whose launches go to
-// Meteora, the Platform Token launches with the mint key the operator chose, the Burn buys it on its DBC curve before
+// The Burn and the Flywheel on Meteora (stoker-meteora #17, ADR 0031, ADR 0006): through an API of this file's own, the
+// Platform Token launches with the mint key the operator chose, the Burn buys it on its DBC curve before
 // Graduation and in its DAMM v2 pool after, the Flywheel buys the top graduated coins, one of them paired with another
-// Quote Asset through the SOL route, and every buy and burn is on the Ledger as on LaunchLab. A run that dies between a
+// Quote Asset through the SOL route, and every buy and burn is on the Ledger. A run that dies between a
 // landed transaction and its Ledger entry is settled by the next run, once (#31), and an EVM chain's Burn budget the
 // owner carried over is the Burn's to spend here. Pointed at `liquidity`, a budget adds what it buys to the coin's one
 // locked position and locks the addition in the same transaction (on #15's addition).
@@ -42,7 +42,7 @@ beforeAll(async () => {
   }
   const suite = env();
   api = await startMeteoraApi({
-    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(suite.meteoraSolRoutes.pools),
+    PRICE_SOURCE: "jupiter", JUPITER_API_URL: market.url, SOL_ROUTE_SOURCE: "meteora-damm-v2", SOL_ROUTE_POOLS: JSON.stringify(suite.solRoutes.pools),
     // The carry is read from the EVM chain it left, so this API reads the suite's fork too; none of its EVM jobs is run.
     ...(fork ? { EVM_DEPLOYMENTS: suite.apiVars.EVM_DEPLOYMENTS!, ROBINHOOD_RPC_URL: suite.apiVars.ROBINHOOD_RPC_URL! } : {}),
   });
@@ -122,7 +122,7 @@ async function graduate(c: { mint: string; curve: PublicKey }, trader: Keypair) 
 /** Where a transaction of ours traded: on a DBC curve, in a DAMM v2 pool, or both. */
 const tradedOn = async (signature: string) => [...new Set(decodeMeteoraTransaction(await rawTransaction(signature)).map((e) => e.kind))].sort();
 
-/** The two entries a buy that burns puts on the Ledger, as on LaunchLab: the SOL spent, to the coin's mint as the market, and the coins destroyed. */
+/** The two entries a buy that burns puts on the Ledger: the SOL spent, to the coin's mint as the market, and the coins destroyed. */
 const burnEntries = (kind: "burn" | "flywheel", mint: string, bought: Bought) => [
   { kind, index: 0, asset: { mint: WSOL, decimals: 9 }, amount: bought.lamports, source: ops().toBase58(), destination: mint, launch: kind === "flywheel" ? { mint } : null },
   { kind, index: 1, asset: { mint, decimals: 6 }, amount: bought.amount, source: ops().toBase58(), destination: BURNED, launch: kind === "flywheel" ? { mint } : null },
@@ -192,7 +192,7 @@ async function additionOf(signature: string, pool: PublicKey) {
   return { liquidity: big(did.liquidity.toString()), locked: big(did.locked.toString()), position: did.position.toBase58(), sent };
 }
 
-/** The two entries an addition puts on the Ledger, as on LaunchLab: the SOL that went into the pool, and the coins, to the locked position. */
+/** The two entries an addition puts on the Ledger: the SOL that went into the pool, and the coins, to the locked position. */
 const additionEntries = (kind: "burn_liquidity" | "flywheel_liquidity", mint: string, at: { pool: PublicKey; position: PublicKey }, added: Bought) => [
   { kind, index: 0, asset: { mint: WSOL, decimals: 9 }, amount: added.lamports, source: ops().toBase58(), destination: at.pool.toBase58(), launch: { mint } },
   { kind, index: 1, asset: { mint, decimals: 6 }, amount: added.amount, source: ops().toBase58(), destination: at.position.toBase58(), launch: { mint } },
@@ -227,7 +227,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
       const signature = await signAndSend(retried, creator);
       await deliverWebhook([signature]);
 
-      // It is a coin of this venue: a DBC curve at the address DBC derives for the chosen mint, on a config of ours.
+      // Its curve is a DBC curve at the address DBC derives for the chosen mint, on a config of ours.
       const l = (await getLaunch(mint)).launch!;
       expect(l).toMatchObject({ mint, venue: "meteora", symbol: expect.stringMatching(/^STOKER/) });
       expect(retried.pool).toBe(meteoraPdas.dbc.pool(new PublicKey(l.config!), chosen.publicKey, WSOL_MINT).toBase58());
@@ -238,7 +238,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
       const next = PreparedLaunch.parse(await (await prepare({ creator: creator.publicKey.toBase58() })).json());
       expect(next.mint).not.toBe(mint);
 
-      // Named as the Platform Token; a mint that is no coin here is refused, as on every venue.
+      // Named as the Platform Token; a mint that is no coin here is refused.
       expect((await call("/v1/operator/platform-token", { method: "PUT", headers: operator(), body: JSON.stringify({ mint: PublicKey.unique().toBase58() }) })).status).toBe(422);
       expect((await call("/v1/operator/platform-token", { method: "PUT", headers: operator(), body: JSON.stringify({ mint }) })).status).toBe(200);
       expect((await burns()).platformToken).toBe(mint);
@@ -255,7 +255,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
       expect(revenue).toBeGreaterThan(0n);
       const share = (revenue * 6000n) / 10_000n;
       expect(before.budgets.burn).toEqual({ spent: "0", available: share.toString() });
-      // No coin has graduated, so the Flywheel has no pick: its rule is the top graduated coins, on every venue.
+      // No coin has graduated, so the Flywheel has no pick: its rule is the top graduated coins.
       expect(before.nextFlywheel).toEqual([]);
       const supply = await supplyOf(token.mint);
 
@@ -271,7 +271,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
       // The wallet keeps none of the coin: its account was opened for the buy and closed after the burn.
       expect(await connection().getAccountInfo(getAssociatedTokenAddressSync(new PublicKey(token.mint), ops()), "confirmed")).toBeNull();
 
-      // On the Ledger as on LaunchLab, and spent out of the row: at most the share, and all but the slippage allowance.
+      // On the Ledger, and spent out of the row: at most the share, and all but the slippage allowance.
       expect(await entriesOf(bought.signature)).toMatchObject(burnEntries("burn", token.mint, bought));
       const after = await burns();
       const spent = big(after.budgets.burn.spent);
@@ -533,7 +533,7 @@ describe("the Burn and the Flywheel on Meteora", () => {
         ]);
       }
 
-      // On the Ledger as on LaunchLab, under the budget's liquidity kind, and spent out of its row.
+      // On the Ledger under the budget's liquidity kind, and spent out of its row.
       expect(added).toMatchObject({ position: stood.token.position.toBase58(), feeKey: stood.token.nftMint.toBase58() });
       expect(await entriesOf(added.signature)).toMatchObject(additionEntries("burn_liquidity", token.mint, stood.token, added));
       expect(await entriesOf(of(hot.mint).signature)).toMatchObject(additionEntries("flywheel_liquidity", hot.mint, stood.hot, of(hot.mint)));

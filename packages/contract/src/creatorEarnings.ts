@@ -109,8 +109,8 @@ export const CreatorBuyback = z.object({
   /** Coins it destroyed, raw units: all it bought under the burn rule. Null for liquidity, and until it has landed. */
   burned: raw.nullable(),
   /**
-   * Liquidity: the coins and the Quote Asset that went into the pool, the LP tokens locked, the locked position and its
-   * Fee Key (the NFT the platform holds to collect the position's fees). Null for a burn, and until it has landed.
+   * Liquidity: the coins and the Quote Asset that went into the pool, the liquidity they locked, the coin's one locked
+   * position and its Fee Key (the NFT the platform holds to collect the position's fees). Null for a burn, and until it has landed.
    */
   liquidity: z.object({ coins: raw, quote: raw, lpAmount: raw, feeKey: base58, lockedLiquidity: base58 }).nullable(),
   /** When it landed; when it was sent, while it is on its way. */
@@ -138,7 +138,7 @@ export const CoinEarnings = z.object({
   waiting: raw.nullable(),
   /**
    * What `waiting` must be worth, in lamports at the Quote Registry's price, before the rule runs: the Creator
-   * Forward's minimum, or for `liquidity` the larger minimum of a locked position. Null for a coin that pays the wallet.
+   * Forward's minimum, or for `liquidity` the larger minimum of an addition to the pool. Null for a coin that pays the wallet.
    */
   minLamports: raw.nullable(),
   /** `liquidity` before Graduation: true while the share waits for the coin's pool to exist. */

@@ -799,34 +799,56 @@ export async function bootstrapPlatform(connection: Connection, rpcUrl: string, 
   };
 }
 
+/** The next transaction a sold-out curve waits for, and the keys that sign it beside the payer. */
+export type GraduationTransaction = { step: "locker" | "migration"; instructions: TransactionInstruction[]; signers: Keypair[]; coin: PublicKey; pool: PublicKey };
+
 /**
- * Plays somebody else's keeper for one sold-out curve (ADR 0031: any wallet may graduate one): moves a Creator Lock's
- * coins into their escrow first where the coin has a lock, then the curve into its DAMM v2 pool. Returns the Graduation's
- * signature and the pool. The API's own keeper is its graduation watch; this one is for a test that needs a coin
- * graduated with nothing of the API's run, or by a wallet that is not ours.
+ * What any wallet may send next for a sold-out curve (ADR 0031), paid for by `payer`: a Creator Lock's coins into their
+ * escrow first where the coin has a lock, then the curve into its DAMM v2 pool. Null when nothing is waiting: the curve
+ * has not sold out, or has graduated.
  */
-export async function migrateCurve(connection: Connection, curve: PublicKey) {
-  const { keeper } = localnetKeys();
+export async function graduationTransaction(connection: Connection, curve: PublicKey, payer: PublicKey): Promise<GraduationTransaction | null> {
   const read = async (address: PublicKey) => {
     const account = await connection.getAccountInfo(address, "confirmed");
     if (!account) throw new Error(`no account at ${address.toBase58()}`);
     return account;
   };
   const sold = decodeCurve((await read(curve)).data);
+  const step = graduationStep(sold);
+  if (step === "selling" || step === "done") return null;
   const { poolState } = sold;
   const config = decodeCurveConfig((await read(poolState.config)).data);
   const keys: CurveKeys = {
     pool: curve, config: poolState.config, baseMint: poolState.baseMint, quoteMint: config.quoteMint,
     baseTokenProgram: (await read(poolState.baseMint)).owner, quoteTokenProgram: (await read(config.quoteMint)).owner,
   };
-  if (graduationStep(sold) === "locker")
-    await send(connection, createLockerInstructions(keys, { creator: poolState.creator, payer: keeper.publicKey }), [keeper]);
+  const about = { coin: keys.baseMint, pool: meteoraPdas.damm.pool(keys.baseMint, keys.quoteMint) };
+  if (step === "locker") return { step, instructions: createLockerInstructions(keys, { creator: poolState.creator, payer }), signers: [], ...about };
   const [first, second] = [Keypair.generate(), Keypair.generate()];
-  const signature = await send(connection, [
-    ComputeBudgetProgram.setComputeUnitLimit({ units: GRADUATION_COMPUTE_UNITS }),
-    graduationIx(keys, { payer: keeper.publicKey, firstPositionNft: first.publicKey, secondPositionNft: second.publicKey }),
-  ], [keeper, first, second]);
-  return { signature, pool: meteoraPdas.damm.pool(keys.baseMint, keys.quoteMint) };
+  return {
+    step,
+    instructions: [
+      ComputeBudgetProgram.setComputeUnitLimit({ units: GRADUATION_COMPUTE_UNITS }),
+      graduationIx(keys, { payer, firstPositionNft: first.publicKey, secondPositionNft: second.publicKey }),
+    ],
+    signers: [first, second],
+    ...about,
+  };
+}
+
+/**
+ * Plays somebody else's keeper for one sold-out curve, with every transaction it still waits for. Returns the
+ * Graduation's signature and the pool. The API's own keeper is its graduation watch; this one is for a test that needs
+ * a coin graduated with nothing of the API's run, or by a wallet that is not ours.
+ */
+export async function migrateCurve(connection: Connection, curve: PublicKey) {
+  const { keeper } = localnetKeys();
+  for (;;) {
+    const next = await graduationTransaction(connection, curve, keeper.publicKey);
+    if (!next) throw new Error(`the curve ${curve.toBase58()} waits for no Graduation`);
+    const signature = await send(connection, next.instructions, [keeper, ...next.signers]);
+    if (next.step === "migration") return { signature, pool: next.pool };
+  }
 }
 
 // Address lookup table layout: type (u32), deactivation slot, last extended slot, start index (u8), then the authority

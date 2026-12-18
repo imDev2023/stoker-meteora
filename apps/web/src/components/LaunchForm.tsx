@@ -253,7 +253,7 @@ export function LaunchForm({
           <EarningsChoice options={options} coin={symbol} labelId="block-earnings" />
         </section>
 
-        {/* The Creator Lock (ADR 0023): left out where the pair's curve rule admits none; where a coin with a tax can have none (ADR 0031) it says so. */}
+        {/* The Creator Lock (ADR 0023): left out where the pair admits none; where a coin with a tax can have none (ADR 0031) it says so. */}
         {options.lockOffered && (
           <section className={styles.set} aria-labelledby="block-lock">
             <h2 id="block-lock" className={`t-h3 ${styles.legend}`}>Creator Lock</h2>

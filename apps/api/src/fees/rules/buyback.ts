@@ -35,8 +35,8 @@ type Raw = RawTransaction & { meta: NonNullable<RawTransaction["meta"]> | null }
 
 /**
  * The Quote Asset a landed buyback took out of the operations wallet, raw units. For SOL, which the transaction wraps
- * and unwraps inside itself, what the accounts of the market gained in wrapped SOL: the curve's or the pool's vault and
- * any fee vault a curve trade pays into; the wallet's own SOL also paid the network fee and any rent, which are not the
+ * and unwraps inside itself, what the accounts of the market gained in wrapped SOL: the curve's or the pool's vault,
+ * which keeps the trade's fee until it is claimed; the wallet's own SOL also paid the network fee and any rent, which are not the
  * buyback's. For any other asset, what left the wallet's own accounts of it, which is also right for an asset with a
  * transfer fee.
  */

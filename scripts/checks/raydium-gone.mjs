@@ -2,7 +2,7 @@
 //
 // Meteora is the only Solana venue since stoker-meteora #19 (ADR 0031). This check keeps it so: it fails the lint when a
 // file git tracks, or would take (neither tracked nor ignored), holds
-//   - an import or a dependency of `@raydium-io/...`;
+//   - an import or a dependency of a package of the raydium-io scope;
 //   - the id of one of Raydium's programs, on mainnet or devnet;
 // and when a record under docs/features/ holds the word LaunchLab, whatever its case.
 // The ids are kept as hashes, so that this file does not name what no file may.

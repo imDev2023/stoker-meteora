@@ -1,6 +1,6 @@
 // Locked liquidity additions on Meteora (stoker-meteora #15, ADR 0031): every rule that puts value into a coin's own
 // pool adds to the one position Graduation made, the platform's, and locks the addition in the same transaction. Through
-// an API whose launches go to Meteora: a Stoke Launch's whole tax, a Reward Launch's Reward Liquidity share on a pool
+// an API of this file's own: a Stoke Launch's whole tax, a Reward Launch's Reward Liquidity share on a pool
 // paired with USDC, and a Creator Earnings Destination of `liquidity` on a pool paired with SOL and on one paired with
 // USDC. Each addition is held to the plan made from the pool as the test read it, to the raw unit; the position stays
 // the only one on its pool and gives nothing back; the Ledger books both sides and no revenue; an addition worth less
@@ -11,14 +11,14 @@ import {
   TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAccount, getAssociatedTokenAddressSync, getTransferFeeAmount,
 } from "@solana/spl-token";
 import BN from "bn.js";
-import { LIQUIDITY_BUY_SLIPPAGE_BPS, liquidityCoinAccount, rewardLiquidityQuoteAccount, rewardTaxFee, WSOL_MINT } from "@launchpad/chain";
+import { liquidityCoinAccount, rewardLiquidityQuoteAccount, rewardTaxFee, WSOL_MINT } from "@launchpad/chain";
 import {
-  METEORA, decodeGraduatedPool, decodeLockedAddition, decodeMeteoraTransaction, decodePosition, meteoraInstructionName, meteoraPdas, planAdditionWithCoins, planAdditionWithQuote,
-  type MeteoraGraduation,
+  LIQUIDITY_BUY_SLIPPAGE_BPS, METEORA, decodeLockedAddition, meteoraPdas, planAdditionWithCoins, planAdditionWithQuote,
 } from "@launchpad/chain/meteora";
 import { CoinEarnings, CoinLiquidityTax, CoinRewards, JobRun, LaunchSummary, LedgerPage, PreparedLaunch } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
 import { SOL, confirmOutcome, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, rawTransaction, signAndSend, tokenBalance, trade, trades } from "./client";
+import { chainNow, dammInstructions, expectLocked, graduatedIn, poolOf, standing, type Graduated } from "./locked-position";
 import { startMeteoraApi, type MeteoraApi } from "./meteora";
 import { startPriceStandIn, type PriceStandIn } from "./priceStandIn";
 
@@ -96,11 +96,8 @@ const heldAt = async (address: PublicKey) => ((await connection().getAccountInfo
 /** The account a taxed coin's tax is kept in for its pool, and the Quote Asset account its additions' sales pay into. */
 const keptCoins = async (mint: string) => heldAt((await liquidityCoinAccount(ops(), new PublicKey(mint), TOKEN_2022_PROGRAM_ID, "reward")).address);
 const keptQuote = async (mint: string) => heldAt((await rewardLiquidityQuoteAccount(ops(), new PublicKey(mint), TOKEN_PROGRAM_ID)).address);
-/** The chain's clock, which a pool's fee and its opening are judged by. */
-const chainNow = async () => new BN((await connection().getBlockTime(await connection().getSlot("confirmed"))) ?? Math.floor(Date.now() / 1000));
 
 type Coin = { mint: string; quote: PublicKey; creator: Keypair };
-type Graduated = { pool: PublicKey; position: PublicKey; nftMint: PublicKey };
 
 /** A coin launched through the API and indexed. */
 async function coinOf(form: Record<string, string>, quote: PublicKey = WSOL_MINT): Promise<Coin> {
@@ -135,69 +132,9 @@ async function graduate(coin: Coin): Promise<Graduated> {
   expect(launched.curve.status).toBe("graduated");
   const pool = meteoraPdas.damm.pool(new PublicKey(coin.mint), coin.quote);
   expect(launched.graduation).toMatchObject({ pool: pool.toBase58() });
-  const made = decodeMeteoraTransaction(await rawTransaction(launched.graduation!.signature)).find((e): e is MeteoraGraduation => e.kind === "meteora_graduated")!;
-  expect(made.positionOwner!.equals(ops())).toBe(true);
-  return { pool, position: made.position, nftMint: made.positionNftMint };
-}
-
-const poolOf = async (pool: PublicKey) => decodeGraduatedPool((await connection().getAccountInfo(pool, "confirmed"))!.data);
-const positionAt = async (position: PublicKey) => decodePosition((await connection().getAccountInfo(position, "confirmed"))!.data);
-/** A position and its pool as they stand: what is locked for good, what is not, and the pool's whole liquidity. */
-async function standing(g: Graduated) {
-  const [position, pool] = [await positionAt(g.position), await poolOf(g.pool)];
-  return {
-    locked: big(position.permanentLockedLiquidity), unlocked: big(position.unlockedLiquidity), vested: big(position.vestedLiquidity),
-    poolLocked: big(pool.permanentLockLiquidity), poolLiquidity: big(pool.liquidity),
-  };
-}
-
-/** Every position on a pool, anybody's, read from DAMM v2 itself: a position's account names its pool right after its discriminator. */
-async function positionsOn(pool: PublicKey) {
-  const accounts = await connection().getProgramAccounts(METEORA.dammV2, { commitment: "confirmed", filters: [{ memcmp: { offset: 8, bytes: pool.toBase58() } }] });
-  return accounts.flatMap(({ pubkey, account }) => {
-    try {
-      return decodePosition(account.data).pool.equals(pool) ? [pubkey.toBase58()] : [];
-    } catch {
-      return [];
-    }
-  });
-}
-
-/** The DAMM v2 instructions a landed transaction sent, by name and in order, each with its data. */
-async function dammInstructions(signature: string) {
-  const tx = await connection().getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-  if (!tx) throw new Error(`transaction ${signature} is not served`);
-  const message = tx.transaction.message;
-  // An addition names every account itself: it uses no lookup table.
-  expect(message.addressTableLookups).toEqual([]);
-  return message.compiledInstructions
-    .filter((ix) => message.staticAccountKeys[ix.programIdIndex]!.equals(METEORA.dammV2))
-    .map((ix) => Buffer.from(ix.data))
-    .map((data) => ({ name: meteoraInstructionName(METEORA.dammV2, data), data }));
-}
-
-/**
- * What every landed addition must have done: raised the position's permanently locked liquidity and the pool's by
- * exactly `liquidity`, in one transaction that added and locked that much and left nothing unlocked, to the coin's one
- * position, which is still the only one on its pool and the only one on record.
- */
-async function expectLocked(signature: string, g: Graduated, before: Awaited<ReturnType<typeof standing>>, liquidity: bigint) {
-  const after = await standing(g);
-  expect(liquidity).toBeGreaterThan(0n);
-  expect(after.locked - before.locked).toBe(liquidity);
-  expect(after.poolLocked - before.poolLocked).toBe(liquidity);
-  expect(after.poolLiquidity - before.poolLiquidity).toBe(liquidity);
-  expect([after.unlocked, after.vested]).toEqual([0n, 0n]);
-  // The whole of what the pool holds locked is this one position's.
-  expect(after.poolLocked).toBe(after.locked);
-  const did = decodeLockedAddition(await rawTransaction(signature), g.pool)!;
-  expect(did.position.equals(g.position) && did.positionNftMint.equals(g.nftMint)).toBe(true);
-  expect([big(did.liquidity), big(did.locked), big(did.totalLocked)]).toEqual([liquidity, liquidity, after.locked]);
-  // The addition, then its lock, in the one transaction.
-  expect((await dammInstructions(signature)).map((ix) => ix.name).filter((name) => name !== "swap2")).toEqual(["addLiquidity", "permanentLockPosition"]);
-  expect(await positionsOn(g.pool)).toEqual([g.position.toBase58()]);
-  const recorded = await api.sql<{ nft_mint: string; locked_liquidity: string }[]>`select nft_mint, locked_liquidity from fee_keys where pool = ${g.pool.toBase58()}`;
-  expect([...recorded]).toEqual([{ nft_mint: g.nftMint.toBase58(), locked_liquidity: g.position.toBase58() }]);
+  const made = await graduatedIn(launched.graduation!.signature);
+  expect(made.pool.equals(pool)).toBe(true);
+  return made;
 }
 
 const u64 = (n: bigint) => {
@@ -364,7 +301,7 @@ describe("a Stoke Launch on Meteora", () => {
       if (!added) waiting = run;
       else await expectLocked(added.signature, graduated, before, (await standing(graduated)).locked - before.locked);
     }
-    expect(waiting.liquidityWaiting.filter((w) => w.mint === coin.mint)).toEqual([{ mint: coin.mint, reason: "waits until what is kept is worth a locked position of its own" }]);
+    expect(waiting.liquidityWaiting.filter((w) => w.mint === coin.mint)).toEqual([{ mint: coin.mint, reason: "waits until what is kept is worth an addition" }]);
     const pool = await poolOf(graduated.pool);
     const [coins, quote] = [await keptCoins(coin.mint), await keptQuote(coin.mint)];
     expect(coins + quote).toBeGreaterThan(0n);

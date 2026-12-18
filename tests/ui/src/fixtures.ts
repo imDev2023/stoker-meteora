@@ -12,7 +12,7 @@ import {
   WalletHolding, WalletRebates, type BudgetShares, type HoldingWeightStep, type TradeSide,
 } from "@launchpad/contract";
 import { LOCAL_QUOTES, mintLocalQuote } from "@launchpad/localnet";
-import { swapThroughMeteoraSolRoute } from "@launchpad/localnet/routes";
+import { swapThroughSolRoute } from "@launchpad/localnet/routes";
 import { FEE_COLLECTOR_CRON, GRADUATION_WATCH_CRON, type StackEnv } from "@launchpad/stack";
 import { LIQUIDITY_LAUNCH as SITE_LIQUIDITY_LAUNCH, liquidityLine } from "../../../apps/web/src/lib/liquidityLaunch";
 import { installTestWallet, type TestWallet } from "./wallet";
@@ -251,7 +251,7 @@ export async function fundQuote(owner: PublicKey, quote: Exclude<keyof typeof QU
  */
 export async function moveSolRoute(quote: "USDC" | "JTO", lamports: bigint) {
   const whale = await fundedKeypair(Number(lamports / BigInt(LAMPORTS_PER_SOL)) + 2);
-  await swapThroughMeteoraSolRoute(connection(), whale, QUOTES[quote], lamports);
+  await swapThroughSolRoute(connection(), whale, QUOTES[quote], lamports);
 }
 
 /**

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { WSOL_MINT } from "@launchpad/chain";
 import { curveFeeBps, decodeCurveConfig, launchCurve, METEORA_FEES } from "@launchpad/chain/meteora";
-import { LedgerPage, OperatorLaunchConfigList, PreparedLaunch, TradeQuote } from "@launchpad/contract";
+import { FeeAnnouncement, FeeAnnouncementList, LedgerPage, OperatorLaunchConfigList, PreparedLaunch, TradeQuote } from "@launchpad/contract";
 import { SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listQuotes, platformInfo, prepare, quote, signAndSend, trade } from "./client";
 import { EARLIER_CURVE_BPS, EARLIER_SALE } from "./fixtures/earlier-terms/terms";
 import { startMeteoraApi, type MeteoraApi } from "./meteora";
@@ -26,6 +26,8 @@ const made = { earlier: "", today: "" };
 let coin: { mint: string; config: string };
 let inFlight: { prepared: PreparedLaunch; creator: Keypair };
 let waiting: PreparedLaunch;
+/** The announcement of the new fee, made while the earlier one is what coins launch with. */
+let announcement: FeeAnnouncement;
 
 type ConfigRow = { config: string; quote_mint: string; options: string; graduation_target: string; created_signature: string | null };
 const registry = async () => [...(await api.sql<ConfigRow[]>`select config, quote_mint, options, graduation_target::text, created_signature from launch_configs order by created_at`)];
@@ -33,6 +35,7 @@ const offeredList = async () => {
   const res = await fetch(`${env().apiUrl}/v1/operator/configs`, { headers: { authorization: `Bearer ${env().operatorToken}` } });
   return OperatorLaunchConfigList.parse(await res.json()).configs.map((c) => ({ config: c.config, offered: c.offered, launches: c.launches }));
 };
+const announcements = async () => FeeAnnouncementList.parse(await (await fetch(`${env().apiUrl}/v1/announcements`)).json()).announcements;
 const solQuote = async () => (await listQuotes()).find((q) => q.mint === WSOL)!;
 const onChain = async (config: string) => decodeCurveConfig((await connection().getAccountInfo(new PublicKey(config), "confirmed"))!.data);
 const feeOf = async (config: string) => curveFeeBps((await onChain(config)).poolFees.baseFee.cliffFeeNumerator);
@@ -65,7 +68,7 @@ async function traded(mint: string, side: "buy" | "sell", amount: bigint) {
 async function stated() {
   const [p, sol] = [await platformInfo(), await solQuote()];
   expect(sol.referralShare).toEqual({ allowed: true, bps: p.feeModel.referral.bps });
-  return { curveBps: p.feeModel.curve.traderBps, platformBps: p.platformFeeBps, referralBps: p.feeModel.referral.bps, config: sol.globalConfig };
+  return { curveBps: p.feeModel.curve.traderBps, platformBps: p.feeModel.curve.platformBps, referralBps: p.feeModel.referral.bps, config: sol.launchConfig };
 }
 const statedAt = (curve: { total: number; platform: number; referral: number }, config: string) => ({
   curveBps: curve.total, platformBps: curve.platform, referralBps: Math.floor(curve.referral), config,
@@ -96,12 +99,27 @@ describe("a fee and a launch shape changed by a deploy", () => {
       inFlight = { creator, prepared: PreparedLaunch.parse(await (await prepare({ creator: creator.publicKey.toBase58() })).json()) };
       waiting = PreparedLaunch.parse(await (await prepare({ creator: (await fundedWallet(1)).publicKey.toBase58() })).json());
       expect(await registry()).toHaveLength(1);
+
+      // The fees of today's code are announced the lead time ahead of the release that carries them.
+      const effectiveAt = new Date(Date.now() + env().feeChangeLeadSeconds * 1000 + 1_500).toISOString();
+      const res = await fetch(`${env().apiUrl}/v1/operator/fees/announce`, {
+        method: "POST", headers: { authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ curveBps: METEORA_FEES.curveBps, poolBps: METEORA_FEES.graduatedPoolBps, effectiveAt }),
+      });
+      expect(res.status, await res.clone().text()).toBe(201);
+      announcement = FeeAnnouncement.parse(await res.json());
+      expect(announcement).toMatchObject({ curveBps: METEORA_FEES.curveBps, effectiveAt, state: "announced" });
     }), 180_000);
 
   it("states the new fee and the new config everywhere once the first refresh has run, before anyone has launched on it", () =>
     api.on(async () => {
+      // The announced time passes with the earlier code still running: the change is due, and the fee stays the old one.
+      await expect.poll(async () => (await announcements())[0], { timeout: 15_000 }).toEqual({ ...announcement, state: "due" });
+      expect(await stated()).toEqual(statedAt(await feeOf(made.earlier), made.earlier));
+
       await api.redeploy();
       expect(await api.refreshQuotes()).toMatchObject({ ok: true });
+      expect(await announcements()).toEqual([{ ...announcement, state: "in_force" }]);
       const next = await stated();
       expect(next).toMatchObject({ curveBps: METEORA_FEES.curveBps });
       made.today = next.config!;
@@ -191,7 +209,7 @@ describe("a fee and a launch shape changed by a deploy", () => {
       await api.redeploy(EARLIER);
       // No refresh has run: the launch is made on the right config, and the Quote Asset names it from then on.
       expect((await launched()).config).toBe(made.earlier);
-      expect((await solQuote()).globalConfig).toBe(made.earlier);
+      expect((await solQuote()).launchConfig).toBe(made.earlier);
       expect(await registry()).toEqual(rows);
       expect(await api.refreshQuotes()).toMatchObject({ ok: true });
       expect(await stated()).toEqual(statedAt(await feeOf(made.earlier), made.earlier));

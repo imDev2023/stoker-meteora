@@ -1,16 +1,11 @@
-// The stack's second venue (stoker-meteora #10): an API that launches on Meteora, beside the suite's own, which
-// launches on LaunchLab until the slice that removes it. `LAUNCH_VENUE` is one value for a deployment, so a file that
-// launches on Meteora starts this API for itself and points the helpers of ./client at it with `onMeteora`.
+// An API of a test file's own, beside the suite's: the same chain and stand-ins, with a database, an operations wallet
+// and a treasury of its own, and settings the file picks. A file starts one with `startMeteoraApi` and points the helpers
+// of ./client at it with `on`.
 //
-// It shares the suite's chain and stand-ins, and has a database and an operations wallet of its own. A database of its
-// own, because the suite's jobs take every coin in theirs for one they can collect from, buy and burn: on the shared one
-// a Creator Forward would pay a DBC coin's Creator out of LaunchLab's claims (`fees/creatorShares.ts` counts a curve
-// trade's fee as collected once any claim of its Quote Asset has landed) and the Flywheel would pick the coin, and the
-// files that assert those figures to the lamport would fail by the order they ran in. A wallet of its own, because it
+// A database of its own, because the suite's jobs take every coin in theirs for one they can collect from, buy and burn,
+// and the files that assert a figure to the lamport would fail by the order they ran in. A wallet of its own, because it
 // pays for every config and every Graduation here, with no entry on the suite's Ledger, out of a balance other files
-// add up. A treasury of its own, so its sweeps never move the one the suite's files add up either. The Fee Collector,
-// the Creator Forward and the rebates tell venues apart since #12, and the Burn and the Flywheel buy a coin where its
-// own venue says since #17; the database stays its own for the Quote Registry's rows and the figures other files assert.
+// add up. A treasury of its own, so its sweeps never move the one the suite's files add up either.
 import { Connection, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from "@solana/web3.js";
 import postgres from "postgres";
 import { JobRun } from "@launchpad/contract";
@@ -53,7 +48,7 @@ export type MeteoraApi = {
 };
 
 /**
- * Starts an API whose new launches go to Meteora, on a fresh database, with its Quote Registry filled as a deploy would.
+ * Starts an API on a fresh database, with its Quote Registry filled as a deploy would.
  * `settings` are this API's own in place of the suite's, as a file needs them (a short day for a Creator Lock's cliff,
  * a price source the file moves by hand, a SOL route source); `entry` is the Worker it starts, by its
  * path (`startApi`), today's unless named.
@@ -87,7 +82,7 @@ export async function startMeteoraApi(settings: Record<string, string> = {}, ent
     await chain.confirmTransaction({ signature: seeded, ...(await chain.getLatestBlockhash("confirmed")) }, "confirmed");
     const treasury = treasuryKey.publicKey.toBase58();
     const apiVars: Record<string, string> = {
-      ...suiteVars, LAUNCH_VENUE: "meteora", PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), TREASURY_WALLET: treasury, ...settings,
+      ...suiteVars, PUBLIC_API_URL: apiUrl, OPERATIONS_KEY: JSON.stringify(Array.from(operations.secretKey)), TREASURY_WALLET: treasury, ...settings,
     };
     const storage = newStorage();
     let api = await startApi({ port, databaseUrl, vars: apiVars, entry, storage });
@@ -100,11 +95,11 @@ export async function startMeteoraApi(settings: Record<string, string> = {}, ent
     const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
     const scheduled = async (cron: string) => {
       const res = await fetch(`${stack.apiUrl}/__scheduled?cron=${encodeURIComponent(cron)}`);
-      if (!res.ok) throw new Error(`the Meteora API's ${cron} run failed: ${res.status} ${await res.text()}\n${api.log().slice(-4000)}`);
+      if (!res.ok) throw new Error(`the file's own API's ${cron} run failed: ${res.status} ${await res.text()}\n${api.log().slice(-4000)}`);
     };
     try {
       const health = await fetch(`${stack.apiUrl}/health`);
-      if (!health.ok) throw new Error(`the Meteora API is not healthy: ${health.status} ${await health.text()}\n${api.log().slice(-4000)}`);
+      if (!health.ok) throw new Error(`the file's own API is not healthy: ${health.status} ${await health.text()}\n${api.log().slice(-4000)}`);
       await scheduled(QUOTE_REGISTRY_CRON);
     } catch (e) {
       await sql.end();

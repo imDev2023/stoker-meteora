@@ -235,7 +235,7 @@ export const CoinRewards = z.object({
   /**
    * The Reward Liquidity (#214): the share of every harvest kept apart and added to the coin's pool as locked liquidity
    * once the coin has graduated, fixed at launch; the coins kept and not added yet (they wait for Graduation, and for
-   * enough to be worth a locked position of its own); what every addition has put into the pool so far as the Ledger
+   * enough to be worth an addition); what every addition has put into the pool so far as the Ledger
    * records it; and the latest additions, newest first. `bps` 0 keeps nothing.
    */
   liquidity: z.object({
@@ -267,7 +267,7 @@ export const CoinLiquidityTax = z.object({
     inAccounts: raw,
     /** Harvested to the mint, not yet withdrawn. */
     inMint: raw,
-    /** Withdrawn to the tax's own account of the coin: waiting for Graduation, and for enough to be worth a locked position of its own. */
+    /** Withdrawn to the tax's own account of the coin: waiting for Graduation, and for enough to be worth an addition. */
     kept: raw,
     total: raw,
     /** Quote Asset an addition's sale brought in beyond what its deposit took, waiting for the next addition, raw units. */

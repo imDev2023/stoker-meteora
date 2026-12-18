@@ -1,25 +1,20 @@
 // The local chain's own settings (docs/features/test-bed.md), as #34 found them wrong: the development chain could not
-// start on Surfpool, since `pnpm localnet` always names a port and Surfpool refused any; the local PlatformConfig named
-// another project's port as the platform's site; and the SOL route pools' reserves restated the stack's prices, so a
-// price changed in one place left the pools trading at the old one. And #61: Surfpool takes its own two ports by
-// finding them free, letting them go and binding them later, so now and then something else has one by then and the
-// chain's start failed with "Address already in use", in CI on sources that had just passed. The stack's API met the
-// same in CI on 2026-12-17 (#89).
-import { readFileSync } from "node:fs";
+// start on Surfpool, since `pnpm localnet` always names a port and Surfpool refused any; and the SOL route pools'
+// reserves restated the stack's prices, so a price changed in one place left the pools trading at the old one. And #61:
+// Surfpool takes its own two ports by finding them free, letting them go and binding them later, so now and then
+// something else has one by then and the chain's start failed with "Address already in use", in CI on sources that had
+// just passed. The stack's API met the same in CI on 2026-12-17 (#89).
 import { createServer } from "node:net";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { Connection, PublicKey } from "@solana/web3.js";
-import { launchlabCoder, programsFor } from "@launchpad/chain";
+import { decodeGraduatedPool } from "@launchpad/chain/meteora";
 import {
-  LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, retryPortTaken, startLocalnet, SURFPOOL_START_PAUSE_MS, SURFPOOL_START_TRIES,
+  LOCAL_QUOTE_PRICES_USD, LOCAL_QUOTES, METEORA_PROGRAMS, retryPortTaken, startLocalnet, SURFPOOL_START_PAUSE_MS, SURFPOOL_START_TRIES,
 } from "@launchpad/localnet";
 import { LOCAL_SOL_ROUTES, solRouteQuoteAmount } from "@launchpad/localnet/routes";
 import { freePort, startApi } from "@launchpad/stack";
 import { connection, env } from "./client";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SOL = "So11111111111111111111111111111111111111112";
 
 const bindable = (port: number) =>
@@ -54,18 +49,6 @@ const portTaken = () =>
   new Error('surfnet aborted: Failed to start WebSocket RPC server: Io(Os { code: 98, kind: AddrInUse, message: "Address already in use" })');
 
 describe("the local chain", () => {
-  it("names the development site, on this project's own port, as the platform's site", async () => {
-    const account = await connection().getAccountInfo(new PublicKey(env().platform.platformConfig), "confirmed");
-    const config = launchlabCoder.accounts.decode("PlatformConfig", account!.data) as { web: number[]; img: number[] };
-    const text = (bytes: number[]) => Buffer.from(bytes).toString("utf8").replace(/\0+$/, "");
-    // Where the development site answers is the API's own local setting: the origin it lets call it.
-    const wrangler = readFileSync(join(REPO, "apps", "api", "wrangler.jsonc"), "utf8").split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
-    const site = (JSON.parse(wrangler) as { vars: { WEB_ORIGIN: string } }).vars.WEB_ORIGIN;
-    expect(site).toBe("http://localhost:3100");
-    expect(text(config.web)).toBe(site);
-    expect(text(config.img)).toBe(`${site}/icon.png`);
-  });
-
   it("starts on a chosen port on Surfpool too, which is what `pnpm localnet` asks of it", async () => {
     await onSurfpool(async () => {
       const rpcPort = await freePortPair();
@@ -74,7 +57,7 @@ describe("the local chain", () => {
         expect(chain.rpcUrl).toBe(`http://127.0.0.1:${rpcPort}`);
         const reached = new Connection(`http://127.0.0.1:${rpcPort}`, "confirmed");
         expect(await reached.getSlot()).toBeGreaterThan(0);
-        expect((await reached.getAccountInfo(programsFor("localnet").launchlab))?.executable).toBe(true);
+        expect((await reached.getAccountInfo(METEORA_PROGRAMS.dbc))?.executable).toBe(true);
         // The port is the chain's own: a second chain asked onto it is refused by name, as the validator refuses.
         await expect(startLocalnet({ rpcPort })).rejects.toThrow(new RegExp(`port ${rpcPort} .* is in use`));
         expect(await reached.getSlot()).toBeGreaterThan(0);
@@ -104,7 +87,7 @@ describe("the local chain", () => {
         expect(tries).toBe(3);
         expect(said).toHaveLength(2);
         expect(await chain.connection.getSlot()).toBeGreaterThan(0);
-        expect((await chain.connection.getAccountInfo(programsFor("localnet").launchlab))?.executable).toBe(true);
+        expect((await chain.connection.getAccountInfo(METEORA_PROGRAMS.dbc))?.executable).toBe(true);
       } finally {
         await chain.stop();
       }
@@ -189,23 +172,20 @@ describe("the local chain", () => {
   });
 
   it("opened the suite's own route pools with those reserves", async () => {
-    // A pool's LP supply is fixed by what it was opened with (the whole root of the two amounts' product, the 100 units
-    // CPMM locks included), and no trade changes it: so the pools on this chain say what they were seeded with.
-    const { cpmmCoder } = await import("@launchpad/chain");
+    // A pool's liquidity is fixed by what it was opened with: over the whole price range it is the root of the two
+    // amounts' product, in DAMM v2's fixed point of 64 bits, and no trade changes it, the pools' fee staying out of
+    // their reserves. So the pools on this chain say what they were seeded with.
     for (const route of LOCAL_SOL_ROUTES) {
       const pool = new PublicKey(env().solRoutes.pools[route.quote.toBase58()]!);
-      const state = cpmmCoder.accounts.decode("PoolState", (await connection().getAccountInfo(pool, "confirmed"))!.data) as {
-        lp_supply: { toString(): string }; token_0_mint: PublicKey; mint_0_decimals: number; mint_1_decimals: number;
-      };
-      const quoteDecimals = state.token_0_mint.equals(route.quote) ? state.mint_0_decimals : state.mint_1_decimals;
+      const state = decodeGraduatedPool((await connection().getAccountInfo(pool, "confirmed"))!.data);
+      expect([state.tokenAMint.toBase58(), state.tokenBMint.toBase58()]).toEqual([route.quote.toBase58(), SOL]);
       const quoteRaw = solRouteQuoteAmount({
-        sol: route.sol, quoteDecimals, solPriceUsd: LOCAL_QUOTE_PRICES_USD[SOL]!, quotePriceUsd: LOCAL_QUOTE_PRICES_USD[route.quote.toBase58()]!,
+        sol: route.sol, quoteDecimals: (await connection().getTokenSupply(route.quote)).value.decimals, solPriceUsd: LOCAL_QUOTE_PRICES_USD[SOL]!,
+        quotePriceUsd: LOCAL_QUOTE_PRICES_USD[route.quote.toBase58()]!,
       });
-      const product = BigInt(route.sol) * 10n ** 9n * quoteRaw;
-      let root = BigInt(Math.floor(Math.sqrt(Number(product))));
-      while (root * root > product) root--;
-      while ((root + 1n) * (root + 1n) <= product) root++;
-      expect(BigInt(state.lp_supply.toString()), route.quote.toBase58()).toBe(root);
+      const root = Math.sqrt(Number(quoteRaw) * route.sol * 1e9);
+      // The range ends far from any price but not at nothing and infinity, which is worth a billionth of the figure.
+      expect(Number(state.liquidity.toString()) / 2 ** 64 / root, route.quote.toBase58()).toBeCloseTo(1, 7);
     }
   });
 });

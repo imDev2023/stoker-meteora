@@ -321,7 +321,7 @@ export const SECTIONS: readonly Section[] = [
       },
       {
         endpoint: "422",
-        text: <>Well-formed, but not as asked: a Quote Asset the curve rules don&apos;t admit at today&apos;s price, or a buy paid with SOL where no route exists or none fits one transaction.</>,
+        text: <>Well-formed, but not as asked: a Quote Asset no coin can be paired with today, or a buy paid with SOL where no route exists or none fits one transaction.</>,
       },
       { endpoint: "429", text: <>Past a rate limit; <C>retry-after</C> says how many seconds to wait.</> },
       {

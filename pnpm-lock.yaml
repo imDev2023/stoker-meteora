@@ -317,6 +317,9 @@ importers:
       '@launchpad/chain':
         specifier: workspace:*
         version: link:../../packages/chain
+      '@launchpad/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       '@launchpad/localnet':
         specifier: workspace:*
         version: link:../localnet

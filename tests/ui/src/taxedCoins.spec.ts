@@ -1,8 +1,7 @@
 // What the devnet rehearsal showed on 2026-11-17 (#221), each as a visitor met it. On a coin with a tax (a Reward Launch,
 // a Liquidity Launch) the trade panel's result names the coins that reached or left the wallet, and the About's First
-// Buy is the share the launch summary promised. On LaunchLab the indexed amounts were the curve's own, larger on a buy
-// and smaller on a sell by the tax; on Meteora, where the suite's coins live since stoker-meteora #18, the venue's own
-// event names the wallet's amounts, and the page must not take the tax off them a second time. A board card whose tag
+// Buy is the share the launch summary promised. Meteora's own event names the wallet's amounts, the tax already
+// withheld, so the page must not take the tax off them a second time. A board card whose tag
 // takes two lines keeps its lines level with the cards beside it. And a sell preset never reads a balance from before
 // the trade that has just landed.
 import type { Page } from "@playwright/test";
@@ -68,8 +67,7 @@ for (const coin of TAXED) {
     const held = await coinBalance(owner, mint);
     expect(held).toBeGreaterThan(0n);
     expect(bought).toBe(whole(held));
-    // The trade as indexed says the same: Meteora's own event names what reached the wallet, the tax already withheld
-    // (LaunchLab's named the curve's amount, which was more).
+    // The trade as indexed says the same: Meteora's own event names what reached the wallet, the tax already withheld.
     const [buy] = await tradesOf(mint);
     expect(BigInt(buy!.baseAmount)).toBe(held);
 

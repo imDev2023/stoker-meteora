@@ -166,7 +166,7 @@ describe("a referred trade on Meteora", () => {
       const [trader, referrer] = [await fundedWallet(10), Keypair.generate()];
       const p = await platformInfo();
       // The share is the program's own, stated from the chain: no setting of ours names it.
-      expect(p.feeModel.referral).toEqual({ bps: (p.feeModel.curve.venueBps * 2000) / 10_000, paidBy: "venue" });
+      expect(p.feeModel.referral).toEqual({ bps: (p.feeModel.curve.venueBps * 2000) / 10_000 });
       expect((await listQuotes()).find((q) => q.mint === WSOL)!.referralShare).toEqual({ allowed: true, bps: p.feeModel.referral.bps });
 
       const plain = await quoted(mint, { side: "buy", amount: SOL(0.5).toString() });
@@ -179,7 +179,7 @@ describe("a referred trade on Meteora", () => {
       const account = getAssociatedTokenAddressSync(NATIVE_MINT, referrer.publicKey);
       const buy = await referred(trader, mint, "buy", SOL(0.5), referrer.publicKey);
       expect(buy.quote.referral).toEqual(shown.referral);
-      // SOL arrives wrapped in the referrer's wrapped-SOL account, theirs to unwrap, as on LaunchLab.
+      // SOL arrives wrapped in the referrer's wrapped-SOL account, theirs to unwrap.
       expect(await tokenBalance(account)).toBe(BigInt(buy.quote.referral!.fee));
       const onChain = decodeMeteoraTransaction(await rawTransaction(buy.signature)).find((e): e is MeteoraTrade => e.kind === "meteora_trade")!;
       expect(onChain.referrer?.toBase58()).toBe(referrer.publicKey.toBase58());

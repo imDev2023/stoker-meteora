@@ -157,7 +157,6 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   await expect(row("Meteora’s curve fee")).toContainText(`${pct(fm.venueKeeps.feeShareBps!)} of it, kept by its Dynamic Bonding Curve program`);
   expect(fm.curve.platformBps + fm.curve.venueBps).toBe(fm.curve.traderBps);
   // The referral: Meteora gives it up out of its own part, so the trader pays nothing more.
-  expect(fm.referral.paidBy).toBe("venue");
   await expect(row("Referral share")).toContainText(`${pct(fm.referral.bps)} of a referred trade`);
   await expect(row("Referral share")).toContainText("out of Meteora's own part of the fee: the trader pays nothing more for it");
   await expect(row("Referral share").getByRole("cell").first()).toHaveText("Meteora, out of its part of the fee");
@@ -252,9 +251,8 @@ test("the Fees page lists every fee from the platform facts, and the landing's f
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Fees" })).toHaveAttribute("href", "/fees");
 });
 
-// The site on Meteora (stoker-meteora #18, ADR 0031): a deployment whose coins live on Meteora says so wherever it
-// names a venue, and nowhere names the one it replaced.
-test("no page names Raydium, LaunchLab or CPMM where the coins live on Meteora, and the site says Meteora where it names a venue", async ({ page }) => {
+// Meteora is the only Solana venue (ADR 0031): the site says so wherever it names one, and names no other.
+test("no page names Raydium, LaunchLab or CPMM and the site says Meteora where it names a venue", async ({ page }) => {
   const launches = await listLaunches();
   expect(launches.length).toBeGreaterThan(0);
   expect(new Set(launches.map((l) => l.venue))).toEqual(new Set(["meteora"]));

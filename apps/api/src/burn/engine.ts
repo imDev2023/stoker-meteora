@@ -118,8 +118,7 @@ export async function runBurns({ db, cfg, operations, routes }: BurnDeps): Promi
       summary.skipped.push({ mint: s.subject, reason: `the ${budget === "burn" ? "Burn" : "Flywheel"} waits: its transaction ${s.signature} of an earlier run may still land` });
     return inFlight.length > 0;
   };
-  // Below the minimum a buy isn't worth its network fee, and an addition, a position of its own with its rent and its
-  // collections, not worth keeping; the budget waits and grows.
+  // Below the minimum neither a buy nor an addition is worth its network fees; the budget waits and grows.
   const minSpend = (budget: keyof Destinations) =>
     destinations[budget] === "liquidity" && cfg.liquidityAddMinLamports > cfg.burnMinSpendLamports ? cfg.liquidityAddMinLamports : cfg.burnMinSpendLamports;
   if (token && before.rows.burn.available >= minSpend("burn") && !waits("burn")) {

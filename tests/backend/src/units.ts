@@ -1,11 +1,10 @@
 // What every transaction of a run used of the compute-unit limit it asked for, by kind of transaction (#282).
 // A limit is a guess at build time, and what a transaction then costs moves with the addresses it names: a program
 // that derives an address searches for it at about 1,500 units a try. `UNITS_REPORT=<file> pnpm test:backend` writes
-// this table when the suite ends, which is how a limit's margin is measured, and measured again after Raydium
+// this table when the suite ends, which is how a limit's margin is measured, and measured again after Meteora
 // upgrades a program.
 import { writeFileSync } from "node:fs";
 import { ComputeBudgetProgram, Connection } from "@solana/web3.js";
-import { cpmmCoder, launchlabCoder, lockCoder, programsFor } from "@launchpad/chain";
 import { METEORA, meteoraInstructionName } from "@launchpad/chain/meteora";
 
 export type UnitsRow = {
@@ -29,13 +28,9 @@ export type UnitsRow = {
 const SET_LIMIT = 2;
 const UNITS_A_TRY = 1_500;
 
-/** Every transaction on the chain that set a compute-unit limit and called one of Raydium's or Meteora's programs, grouped by that limit and by what it did. */
+/** Every transaction on the chain that set a compute-unit limit and called one of Meteora's programs, grouped by that limit and by what it did. */
 export async function unitsReport(rpcUrl: string): Promise<UnitsRow[]> {
   const connection = new Connection(rpcUrl, "confirmed");
-  const programs = programsFor("localnet");
-  const coders = new Map([
-    [programs.launchlab.toBase58(), launchlabCoder], [programs.cpmm.toBase58(), cpmmCoder], [programs.lock.toBase58(), lockCoder],
-  ]);
   const signatures: string[] = [];
   for (let before: string | undefined; ; ) {
     const page = await connection.getSignaturesForAddress(ComputeBudgetProgram.programId, { limit: 1000, ...(before ? { before } : {}) }, "confirmed");
@@ -55,15 +50,9 @@ export async function unitsReport(rpcUrl: string): Promise<UnitsRow[]> {
     const limit = Buffer.from(limitIx.data).readUInt32LE(1);
     const names = top.flatMap((ix) => {
       const program = keys.get(ix.programIdIndex)!;
-      // Meteora's two programs (#10) are named from the IDLs their SDKs ship.
-      if (program.equals(METEORA.dbc) || program.equals(METEORA.dammV2)) return [`${program.equals(METEORA.dbc) ? "dbc" : "damm"}.${meteoraInstructionName(program, Buffer.from(ix.data)) ?? "?"}`];
-      const coder = coders.get(programOf(ix));
-      if (!coder) return [];
-      try {
-        return [coder.instruction.decode(Buffer.from(ix.data))?.name ?? "?"];
-      } catch {
-        return ["?"];
-      }
+      // Meteora's two programs are named from the IDLs their SDKs ship.
+      const label = program.equals(METEORA.dbc) ? "dbc" : program.equals(METEORA.dammV2) ? "damm" : null;
+      return label ? [`${label}.${meteoraInstructionName(program, Buffer.from(ix.data)) ?? "?"}`] : [];
     });
     if (!names.length) return;
     const logs = tx.meta.logMessages ?? [];

@@ -3,6 +3,7 @@
 // measured as the file would stand on `main`, with a margin. Proven here on scratch repositories, each with a remote of
 // its own: the old layouts conflict as they did between the pull requests open on 2026-12-10, the new ones merge with
 // nothing to resolve, and a branch that kept the cap alone is refused once another has landed.
+// And Raydium stays gone (stoker-meteora #19): a file that names its SDK or a program of its is refused.
 // Nothing here uses the suite's stack: the checks are started as `pnpm lint` starts them, on another repository.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const RUNNER = join(REPO, "scripts", "lint.mjs");
 const SIZE_CHECK = join(REPO, "scripts", "checks", "claude-md-size.mjs");
 const HISTORY_CHECK = join(REPO, "scripts", "checks", "history-entries.mjs");
+const RAYDIUM_CHECK = join(REPO, "scripts", "checks", "raydium-gone.mjs");
 
 // Git's own folder goes first on the PATH, for this file's two hundred starts of it and for the checks, which start
 // it by name: a program found late on the PATH is slow to start on the owner's Mac (docs/agents/traps/backend-tests.md),
@@ -369,5 +371,38 @@ describe("CLAUDE.md's cap", () => {
     const past = onBranch(CAP - MARGIN + 1, { remote: false }).run(SIZE_CHECK);
     expect(past.said).toContain(`origin/main could not be read to see whether this change grew it: without that it is held to ${CAP - MARGIN}`);
     expect(past.status).toBe(1);
+  });
+});
+
+describe("Meteora is the only Solana venue", () => {
+  // In halves, since the check reads this file too and no file may name either.
+  const SDK = ["@raydium", "io/raydium-sdk-v2"].join("-");
+  const PROGRAM = ["LanMV9sAd7wArD4vJFi2q", "DdfnVhFxYSUg6eADduJ3uj"].join("");
+
+  it("refuses a file that names Raydium's SDK or one of its programs, in its text or its name, committed or not", () => {
+    const repo = repository({ "package.json": "{}\n", "docs/features/launch.md": "A coin launches on Meteora.\n" });
+    expect(repo.run(RAYDIUM_CHECK)).toMatchObject({ status: 0 });
+    for (const [path, content, says] of [
+      ["packages/chain/src/launch.ts", `import { x } from "${SDK}";\n`, /launch\.ts names Raydium's SDK/],
+      ["packages/chain/package.json", `{ "dependencies": { "${SDK}": "1.0.0" } }\n`, /package\.json names Raydium's SDK/],
+      ["packages/chain/src/programs.ts", `export const CURVE = "${PROGRAM}";\n`, /programs\.ts names LaunchLab's program on mainnet/],
+      [`tools/localnet/fixtures/programs/${PROGRAM}.so`, "bytes", /names LaunchLab's program on mainnet/],
+    ] as const) {
+      repo.write({ [path]: content });
+      const ran = repo.run(RAYDIUM_CHECK);
+      expect(ran.status, path).toBe(1);
+      expect(ran.said, path).toMatch(says);
+      rmSync(join(repo.root, path));
+    }
+    expect(repo.run(RAYDIUM_CHECK)).toMatchObject({ status: 0 });
+  });
+
+  it("refuses a feature record that names LaunchLab, and leaves the decisions free to", () => {
+    const repo = repository({ "docs/features/launch.md": "A coin launches on Meteora.\n", "docs/adr/0031.md": "In place of LaunchLab.\n" });
+    expect(repo.run(RAYDIUM_CHECK)).toMatchObject({ status: 0 });
+    repo.write({ "docs/features/launch.md": "A coin launches on launchlab.\n" });
+    const ran = repo.run(RAYDIUM_CHECK);
+    expect(ran.status).toBe(1);
+    expect(ran.said).toMatch(/docs\/features\/launch\.md names LaunchLab/);
   });
 });

@@ -12,9 +12,10 @@ import {
   CREATOR_LOCK_STEPS, creatorLockAmount, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodeLockEscrow, graduationStep, launchCurve, launchOptionsKey,
   lockedAmount, meteoraPdas, METEORA, readLaunchConfig, type CreatorLockStep,
 } from "@launchpad/chain/meteora";
-import { CreatorLockStatus, FirstBuyQuote, HolderList, PreparedCreatorLockClaim, PreparedLaunch } from "@launchpad/contract";
+import { CreatorLockStatus, FirstBuyQuote, HolderList, LaunchTrust, PreparedCreatorLockClaim, PreparedLaunch } from "@launchpad/contract";
+import { accountAddressTries } from "@launchpad/localnet";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, listQuotes, platformInfo, prepare, rawTransaction, signAndSend, tokenBalance, trade,
+  SOL, coinsOf, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, listQuotes, mintWithUnluckyAccount, platformInfo, prepare, rawTransaction, signAndSend, tokenBalance, trade,
 } from "./client";
 import { startMeteoraApi, type MeteoraApi } from "./meteora";
 
@@ -66,9 +67,9 @@ async function curveOnChain(pool: string) {
 const termsOf = (step: CreatorLockStep) => ({ bps: step.shareBps, amount: creatorLockAmount(step).toString(), cliffSeconds: step.cliffDays * DAY, unlockSeconds: 0 });
 const formOf = (step: CreatorLockStep) => ({ lockBps: String(step.shareBps), lockCliffSeconds: String(step.cliffDays * DAY) });
 
-/** A coin launched through the API with a lock step, and indexed. */
-async function launchWithLock(step: CreatorLockStep, firstBuy?: bigint) {
-  const creator = await fundedWallet(10);
+/** A coin launched through the API with a lock step, by a fresh wallet unless one is given, and indexed. */
+async function launchWithLock(step: CreatorLockStep, firstBuy?: bigint, as?: Keypair) {
+  const creator = as ?? (await fundedWallet(10));
   const res = await prepare({ creator: creator.publicKey.toBase58(), ...formOf(step), ...(firstBuy ? { firstBuy: firstBuy.toString() } : {}) });
   expect(res.status, await res.clone().text()).toBe(200);
   const prepared = PreparedLaunch.parse(await res.json());
@@ -97,10 +98,6 @@ describe("the Creator Lock's steps on Meteora", () => {
       expect((await listQuotes()).find((q) => q.mint === WSOL)).toMatchObject({ launchable: true, creatorLockCapBps: 2_000 });
     }));
 
-  it("are none on LaunchLab, where a launch takes any lock within the limits", async () => {
-    expect((await platformInfo()).creatorLockSteps).toBeNull();
-  });
-
   it("refuses a lock outside the steps, and any lock on a coin with a tax, before anything is priced, stored or made", () =>
     api.on(async () => {
       const creator = (await fundedWallet(1)).publicKey.toBase58();
@@ -120,6 +117,8 @@ describe("the Creator Lock's steps on Meteora", () => {
       await refused({ creator, lockBps: "1000", lockCliffSeconds: week, lockUnlockSeconds: week }, steps);
       await refused({ creator, lockBps: "1000" }, steps);
       await refused({ creator, lockCliffSeconds: week }, /schedule needs coins to lock/);
+      // A size that is no number.
+      expect((await prepare({ creator, lockBps: "ten", lockCliffSeconds: week })).status).toBe(400);
       // A coin with a tax has no lock: a Reward Launch and a Stoke Launch alike, a step or not.
       const taxed = /A coin with a tax can't have a Creator Lock/;
       await refused({ creator, rewardTax: "300", lockBps: "1000", lockCliffSeconds: week }, taxed);
@@ -149,6 +148,14 @@ describe("the Creator Lock's steps on Meteora", () => {
       expect(coin.prepared.firstBuy?.amountOut).toBe(tenth.amountOut);
       expect(await coinsOf(coin.mint, coin.creator)).toBe(BigInt(tenth.amountOut));
     }), 120_000);
+
+  it("answers 404 for the lock of a coin launched without one", () =>
+    api.on(async () => {
+      const { prepared, signature } = await launch(await fundedWallet());
+      await deliverWebhook([signature]);
+      expect((await getLaunch(prepared.mint)).launch!.creatorLock).toBeNull();
+      expect((await get(`/v1/launches/${prepared.mint}/lock`)).status).toBe(404);
+    }));
 });
 
 describe("a coin launched with each step of the lock", () => {
@@ -256,7 +263,7 @@ describe("a Creator Lock's claim on Meteora, through the API", () => {
       const terms = termsOf(step);
       const coin = await launchWithLock(step);
       const creator = coin.creator.publicKey;
-      const { soldOutAt } = await sellOut(coin);
+      const { trader, soldOutAt } = await sellOut(coin);
       await api.watchGraduations();
 
       // Graduated, and the cliff still runs: the refusal names the moment the lock is released.
@@ -299,7 +306,42 @@ describe("a Creator Lock's claim on Meteora, through the API", () => {
       const list = await holders(coin.mint);
       expect(list.find((h) => h.owner === creator.toBase58())).toMatchObject({ kind: "creator", amount: terms.amount });
       expect(list.find((h) => h.owner === escrowOf(coin).toBase58())).toBeUndefined();
+      // The board counts holders by their trades, so neither the Creator's claim nor the escrow is one: the trader alone.
+      // And neither the escrow nor the Creator bought anything the trust figures would name.
+      expect((await getLaunch(coin.mint)).launch!.market.holders).toBe(1);
+      const trust = LaunchTrust.parse(await (await get(`/v1/launches/${coin.mint}/trust`)).json());
+      expect(trust.snipers.wallets.map((w) => w.wallet).filter((w) => w !== trader.publicKey.toBase58())).toEqual([]);
+      expect(trust.creator.firstBuy).toBeNull();
       expect((await getAccount(connection(), escrowCoinsOf(coin), "confirmed")).amount).toBe(0n);
+    }), 300_000);
+
+  it("pays a Creator whose account for the coin has an unlucky address, opening the account in the claim", () =>
+    api.on(async () => {
+      // A Creator who never bought their own coin has no account for it, so the claim opens one, and whatever derives its
+      // address on chain searches for it at 1,500 compute units a try. Half of all accounts take one try; one in 4,000
+      // takes 13, and under a limit with no room for them that Creator could never claim (#282). The operator's chosen
+      // mint key is how the coin gets such an address here.
+      const creator = await fundedWallet(10);
+      const chosen = mintWithUnluckyAccount(creator.publicKey, 13);
+      const stored = await fetch(`${env().apiUrl}/v1/operator/mint-keys`, {
+        method: "POST", headers: { authorization: `Bearer ${env().operatorToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ creator: creator.publicKey.toBase58(), secretKey: Array.from(chosen.secretKey) }),
+      });
+      expect(stored.status).toBe(200);
+      const step = { shareBps: 500, cliffDays: 7 } as const;
+      const coin = await launchWithLock(step, undefined, creator);
+      expect(coin.mint).toBe(chosen.publicKey.toBase58());
+      expect(accountAddressTries(creator.publicKey, chosen.publicKey)).toBeGreaterThanOrEqual(13);
+      await sellOut(coin);
+      await api.watchGraduations();
+      await chainTimeReaches(seconds((await lockStatus(coin.mint)).unlockStartsAt)! + 1);
+      expect(await connection().getAccountInfo(getAssociatedTokenAddressSync(chosen.publicKey, creator.publicKey), "confirmed")).toBeNull();
+
+      const res = await askClaim(coin.mint, creator.publicKey);
+      expect(res.status, await res.clone().text()).toBe(200);
+      await signAndSend(PreparedCreatorLockClaim.parse(await res.json()), creator);
+      expect(await coinsOf(coin.mint, creator)).toBe(BigInt(termsOf(step).amount));
+      expect(await tokenBalance(escrowCoinsOf(coin))).toBe(0n);
     }), 300_000);
 });
 

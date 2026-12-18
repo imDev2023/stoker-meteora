@@ -42,8 +42,8 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: SHARED_OPEN_GRAPH,
     twitter: TWITTER_CARD,
     icons: {
-      // The ico for the browsers that want one, the SVG for the rest, and `/icon.png`, the same file the PlatformConfig's
-      // `img` names on-chain (runbook, section 2), so it must stay at this address.
+      // The ico for the browsers that want one, the SVG for the rest, and `/icon.png`, which wallets and
+      // listings are given as the platform's icon, so it must stay at this address.
       icon: [
         { url: "/favicon.ico", sizes: "32x32" },
         { url: "/icon.svg", type: "image/svg+xml" },

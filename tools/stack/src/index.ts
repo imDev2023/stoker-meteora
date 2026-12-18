@@ -513,7 +513,7 @@ export async function startStack(opts: StackOptions = {}): Promise<{ env: StackE
       PRICE_SOURCE: "static",
       // ETH's twin on Solana prices Robinhood Chain's native asset (#254): $3,000, so an ETH is worth 20 SOL here.
       QUOTE_PRICES_USD: JSON.stringify({ ...LOCAL_QUOTE_PRICES_USD, ...(unluckyQuote ? { [unluckyQuote]: "1" } : {}), [ROBINHOOD_CHAIN.native.priceTwin!]: "3000" }),
-      QUOTE_TOKEN_LIST: JSON.stringify(LOCAL_QUOTE_TOKEN_LIST),
+      QUOTE_TOKEN_LIST: JSON.stringify({ ...LOCAL_QUOTE_TOKEN_LIST, ...(unluckyQuote ? { [unluckyQuote]: { verified: false, liquidityUsd: null, tags: [] } } : {}) }),
       QUOTE_LOGOS: JSON.stringify(LOCAL_QUOTE_LOGOS),
       OPERATIONS_KEY: JSON.stringify(Array.from(localnetKeys().operations.secretKey)),
       GRADUATION_ALERT_AFTER_SECONDS: String(graduationAlertAfterSeconds),

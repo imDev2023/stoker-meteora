@@ -254,17 +254,18 @@ describe("the lint that keeps Meteora's binaries out of git", () => {
     }
   }
   const dbc = METEORA_PROGRAMS.dbc.toBase58();
-  const raydium = "tools/localnet/fixtures/programs/DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6.so";
+  /** The one program git holds, Metaplex Token Metadata, where the local chain keeps it. */
+  const metaplex = "tools/localnet/fixtures/programs/metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s.so";
 
-  it("passes on Raydium's fixtures and on a cache that git ignores", () => {
-    const clean = lint({ [raydium]: ELF, ".gitignore": "tools/localnet/.cache/\n", [`tools/localnet/.cache/meteora/${dbc}.so`]: ELF, "README.md": "hello" });
+  it("passes on Metaplex's fixture and on a cache that git ignores", () => {
+    const clean = lint({ [metaplex]: ELF, ".gitignore": "tools/localnet/.cache/\n", [`tools/localnet/.cache/meteora/${dbc}.so`]: ELF, "README.md": "hello" });
     expect(clean.said).toContain("none is a program of Meteora's");
     expect(clean.status).toBe(0);
   });
 
   it("fails on a `.so` named for one of the three program ids, wherever it is", () => {
     for (const programId of Object.values(METEORA_PROGRAMS)) {
-      const found = lint({ [raydium]: ELF, [`tools/localnet/fixtures/programs/${programId.toBase58()}.so`]: ELF });
+      const found = lint({ [metaplex]: ELF, [`tools/localnet/fixtures/programs/${programId.toBase58()}.so`]: ELF });
       expect(found.status, programId.toBase58()).toBe(1);
       expect(found.said).toContain(`${programId.toBase58()}.so is `);
       expect(found.said).toContain("Meteora's and may not be redistributed");

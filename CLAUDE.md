@@ -1,9 +1,8 @@
 # stoker-meteora
 
 Stoker (ticker STOKER, domain `stoker.markets`; the packages keep their `@launchpad/` scope) is an "open + trustless" asset-paired Solana launchpad.
-This repository rebuilds its Solana side on Meteora (the Dynamic Bonding Curve, graduating into DAMM v2) in place of Raydium LaunchLab.
-It is a copy of `imDev2023/stoker` at 2a3ec870, with its history, made on 2026-12-09 (owner) so the rebuild carries no risk to the original, which is almost ready and stays as it is.
-Until the slices replace it, the code here is stoker's own, still on LaunchLab: a LaunchLab `PlatformConfig` plus a Cloudflare backend and a Next.js app, no custom on-chain program.
+Its Solana side runs on Meteora alone: a coin launches on a Dynamic Bonding Curve config of ours and graduates into DAMM v2, behind a Cloudflare backend and a Next.js app, with no custom on-chain program.
+The repository is a copy of `imDev2023/stoker` at 2a3ec870, with its history, made on 2026-12-09 (owner) to rebuild that side in place of Raydium LaunchLab, which left with #19; the original stays as it is.
 The EVM side (Uniswap v4 on Robinhood Chain, `contracts/`, `packages/evm`) is untouched unless a slice says so.
 
 Issue and PR numbers: this repository's own start at #1.
@@ -14,16 +13,14 @@ Every other `#N` in this file's Settled section, in `docs/`, in the ADRs and in 
 1. Issue #1 (`gh issue view 1`) - the map: why this exists, the order of work, and `## Next`.
 2. `CONTEXT.md` - the domain glossary; use its terms in code, issues and UI copy.
 3. `docs/adr/` - the decisions; `docs/agents/settled.md` opens with what each one holds.
-4. `spike/meteora-dbc-devnet/README.md` - what DBC and DAMM v2 really do on devnet, with tx evidence and gotchas; `spike/launchlab-devnet/README.md` is the same for what they replace.
+4. `spike/meteora-dbc-devnet/README.md` - what DBC and DAMM v2 really do on devnet, with tx evidence and gotchas.
 5. The Jupiter + Meteora knowledge base (the `jupiter-meteora` skill is its map): read it before searching the web, and write back what a session learns.
 6. `docs/agents/` - this file's long form, read on demand: `code-map.md`, `run-and-test.md`, `settled.md`, `history.md` and `traps/`.
-   They describe stoker as copied.
 7. Issue #7, this project's PRD; stoker's own (`stoker#5`, EVM `stoker#231`) are background.
 
-### The frontier (2026-12-10)
+### The frontier (2026-12-18)
 
-- **Running:** the PRD (#7), built by the relay (project `stoker-meteora`) in parallel lanes: its slices #8 to #19 and #21, the feature records of the product as it stands, #22 to #25, and the records' findings, #32 to #35.
-  The map's `## Next` orders them and says which run now; `relay.py status stoker-meteora` shows the lanes.
+- **Built:** the PRD (#7), whose last slice is #19; what runs next is the map's `## Next`, and `relay.py status stoker-meteora` shows the lanes.
 - **Deployed:** nothing, and there is nothing to redeploy after a merge.
 - **CI:** wait for `check`, `backend` and `contracts`; what runs when is in `docs/features/ci.md`.
 - **The owner owes:** what the map lists under "Open questions for the operator", and #20.
@@ -70,13 +67,12 @@ Read `apps/web/AGENTS.md` before `apps/web`; `apps/api` reaches a coin's chain t
 ## Settled (do not re-litigate)
 
 One line each; read the full bullet in `docs/agents/settled.md` before building on a verdict.
-These are stoker's verdicts as copied, and every `#N` here is stoker's.
-The product's verdicts stand; a verdict about LaunchLab's own mechanics (GlobalConfigs, the migrate wallet, `initialize_with_token_2022`, the Creator Lock's vesting) describes the code being replaced.
+Every `#N` here is stoker's, whose verdicts about the product stand.
 
-Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they win over a LaunchLab verdict):
+Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own):
 
 - The venue is DBC, graduating into DAMM v2, from Meteora's MIT SDKs; the launch shape is unchanged.
-- Traders pay 1.25%, before and after Graduation, as on LaunchLab; Meteora keeps 20%, so the platform collects 1.00%; no opening fee.
+- Traders pay 1.25%, before and after Graduation; Meteora keeps 20%, so the platform collects 1.00%; no opening fee.
 - The Creator Lock: standard coins only, in steps (5%, 10%, 20%; 7 or 30 days), a config each; none on taxed coins.
 - Graduation is ours to send and pay for; the graduated liquidity is one locked position that every addition joins.
 - Configs are lazy, never closed or changed; a stale target, or a changed fee or shape, is a new config; anyone may launch on ours.
@@ -85,14 +81,11 @@ Solana on Meteora (owner, 2026-12-09, ADR 0031; this repository's own, and they 
 
 Chain and launches:
 
-- Slippage: LaunchLab checks `minimum_amount_out` against what reaches the wallet after the transfer fee, so quote from the wallet-side figure (6004 otherwise).
-- A Reward Launch (#16) is `initialize_with_token_2022` with a transfer fee of 1% to 5%, locked after Graduation; rule group 0 is standard coins, group 1 Reward Launches.
-- The launch shape (#166, ADR 0005): every new coin is 1 trillion at 6 decimals with 79.31% sold; 1B coins keep their own shape.
-- The Creator Lock (ADR 0023, #186): LaunchLab holds up to a fifth of the supply for the Creator, out of the curve's sale, for at least seven days after Graduation; the rule carries ranges and the Indexer holds the shape.
+- A Reward Launch (#16) is a Token-2022 coin with a transfer fee of 1% to 5%, fixed for good by the launch itself.
+- The launch shape (#166, ADR 0005): every new coin is 1 trillion at 6 decimals with 79.31% sold.
+- The Creator Lock (ADR 0023, #186): up to a fifth of the supply held by the chain for the Creator, out of the curve's sale, counted from the sell-out.
 - Copy Protection (ADR 0012): for seven days nobody else may launch a coin's name, ticker or image; afterwards a label names the original.
-- Referral share fee (#21): capped by the GlobalConfig; every fee shown comes from the chain (`GET /v1/platform`), never a constant.
-- Only Raydium's migrate wallet graduates a pool, and its crank does so within seconds.
-- A new Quote Asset needs Raydium to create its GlobalConfig; only the Platform Token's is planned.
+- Referral share fee (#21): paid out of Meteora's part, on a curve alone; every fee shown comes from the chain (`GET /v1/platform`), never a constant.
 - Permanent metadata (ADR 0008, #44): Arweave data items signed at prepare time, posted through ArDrive Turbo; never Irys; R2 is the cache alone.
 
 Fees and Creator Earnings:
@@ -102,7 +95,7 @@ Fees and Creator Earnings:
 - Creator Earnings Destinations (ADR 0011, #113): wallet, holders, burn or liquidity, fixed at launch; a coin with a rule has a pot of its own.
 - The Graduation Fee (ADR 0015, #157): withheld from the Creator's share of that coin, never from a wallet or the holders' Reward Tax.
 - Fee figures (owner, 2026-10-30): `/fees` is the only page with a percentage or a rate; every other page says what a fee is for and links there.
-- After Graduation a trader pays 1.25% and the platform collects about 1.16%; the Creator's exact pool share starts at 0.475%, said as about 0.5%.
+- After Graduation a trader still pays 1.25% and the platform collects 1.00%; the Creator's pool share starts at 0.5% of the trade.
 
 Rewards and budgets:
 
@@ -129,7 +122,7 @@ Platform, keys and policy:
 Positioning:
 
 - StonkFun is a LaunchLab `PlatformConfig` pair plus an off-chain backend; its creator share is an off-chain forward.
-- Asset pairing is not StonkFun-only; our wedge is open (any Raydium GlobalConfig quote) plus accountable (every forward on a public Ledger).
+- Asset pairing is not StonkFun-only; our wedge is open (any mint Meteora's curve takes) plus accountable (every forward on a public Ledger).
 
 EVM chains (owner, 2026-11-23, #235; Solana's verdicts stand):
 

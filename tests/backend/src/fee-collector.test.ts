@@ -1,21 +1,26 @@
-// The Fee Collector: on its schedule it claims the platform's revenue into the operations wallet (the Platform Fee from
-// LaunchLab's vaults, and after Graduation the pool creator fee and the Fee Key's LP fees), sweeps the wallet into the
-// treasury (ADR 0004), and records every movement on the public Ledger. Tests trigger its Cron Trigger and check each
+// The Fee Collector: on its schedule it claims the platform's revenue into the operations wallet, coin by coin (the
+// Platform Fee from each coin's own curve, and after Graduation the fees of its one locked position), sweeps the wallet
+// into the treasury (ADR 0004), and records every movement on the public Ledger. Tests trigger its Cron Trigger and check each
 // Ledger entry against what moved on-chain. The same Cron Trigger then runs the Creator Forward (ADR 0009), which pays
 // Creators their share of what was collected; the sweep leaves that share behind for it.
 import { beforeAll, describe, expect, it } from "vitest";
 import { PublicKey, type Keypair } from "@solana/web3.js";
-import { ACCOUNT_SIZE, createFreezeAccountInstruction, createThawAccountInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import BN from "bn.js";
-import { cpmmCoder, launchlabPdas, lockCoder, lockPdas, programsFor, WSOL_MINT } from "@launchpad/chain";
+import {
+  createAssociatedTokenAccountIdempotentInstruction, createFreezeAccountInstruction, createThawAccountInstruction, createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+import { WSOL_MINT } from "@launchpad/chain";
+import {
+  curveClaimsWaiting, decodeCurve, decodeCurveConfig, decodeGraduatedPool, decodeMeteoraTransaction, decodePosition, positionFeesWaiting, type MeteoraGraduation,
+} from "@launchpad/chain/meteora";
 import { LOCAL_QUOTES, UNLUCKY_QUOTE_TRIES, accountAddressTries, localnetKeys, migrateCurve, mintLocalQuote, send } from "@launchpad/localnet";
 import { FEE_COLLECTOR_CRON } from "@launchpad/stack";
 import { BudgetsPage, CoinRewards, HolderList, JobRun, JobRunList, LaunchList, LedgerPage, Revenue, type LedgerEntry } from "@launchpad/contract";
 import {
-  SOL, coinsOf, connection, deliverWebhook, env, feeAt, feeRates, fundedWallet, graduationFeeIn, launch, launchedCoin, networkFee, quote, tokenBalance, trade,
- platformInfo, uniqueTag } from "./client";
+  SOL, coinsOf, connection, curveFees, deliverWebhook, env, feeRates, fundedWallet, graduationFeeIn, launch, launchedCoin, networkFee, quote, rawTransaction,
+  tokenBalance, trade, uniqueTag,
+} from "./client";
 
-const programs = programsFor("localnet");
 const WSOL = WSOL_MINT.toBase58();
 const USDC = LOCAL_QUOTES.USDC;
 const usdc = (n: number) => BigInt(Math.round(n * 1e6));
@@ -44,8 +49,12 @@ async function rewardPots() {
   return pots;
 }
 const treasury = () => new PublicKey(env().treasury);
-const platformConfig = () => new PublicKey(env().platform.platformConfig);
-const platformFeeVault = (quoteMint: PublicKey) => launchlabPdas(programs.launchlab).platformFeeVault(platformConfig(), quoteMint);
+/** What a coin's curve holds for the platform right now, in raw units of its Quote Asset. */
+async function waitingOnCurve(address: PublicKey) {
+  const curve = decodeCurve((await connection().getAccountInfo(address, "confirmed"))!.data);
+  const config = decodeCurveConfig((await connection().getAccountInfo(curve.poolState.config, "confirmed"))!.data);
+  return BigInt(curveClaimsWaiting(curve, config).fees.quote.toString());
+}
 const lamportsOf = async (owner: PublicKey) => BigInt(await connection().getBalance(owner, "confirmed"));
 const tokensOf = (owner: PublicKey, mint: PublicKey) => tokenBalance(getAssociatedTokenAddressSync(mint, owner, true));
 const sum = (xs: bigint[]) => xs.reduce((a, b) => a + b, 0n);
@@ -65,7 +74,7 @@ async function collectorRun() {
   return { ok: res.ok, status: res.status, run: run! };
 }
 
-/** A coin paired with `quoteMint` and one buy of it on its curve, indexed: the Platform Fee the buy left in the asset's vault. */
+/** A coin paired with `quoteMint` and one buy of it on its curve, indexed: the Platform Fee the buy left in the curve. */
 async function curveBuy(quoteMint: PublicKey, amount: bigint) {
   const creator = await fundedWallet();
   const { prepared, signature } = await launch(creator, { quoteMint: quoteMint.toBase58() });
@@ -74,7 +83,7 @@ async function curveBuy(quoteMint: PublicKey, amount: bigint) {
   if (!quoteMint.equals(WSOL_MINT)) await mintLocalQuote(connection(), quoteMint, trader.publicKey, amount);
   const buy = await trade(trader, prepared.mint, "buy", amount);
   await deliverWebhook([buy.signature]);
-  return { creator, fee: BigInt(buy.quote.fees.platform) };
+  return { mint: prepared.mint, curve: new PublicKey(prepared.pool), creator, fee: BigInt(buy.quote.fees.platform) };
 }
 
 /** What the Creator Forward sent in the Cron Trigger's run just made, which must have succeeded. */
@@ -121,36 +130,31 @@ async function pendingForCreators(mint: PublicKey) {
 }
 
 /**
- * What the operations wallet holds in a Quote Asset beyond what Creators are owed: the Burn's two-step buy (burn.test.ts)
- * leaves the Quote Asset its swap delivered beyond what the pool took, which is outside the Ledger and never swept.
+ * What the operations wallet holds in a Quote Asset beyond what Creators are owed: the Burn's and the Flywheel's two-step
+ * buy of a coin paired with it leaves what its swap delivered beyond what the pool took, which is outside the Ledger and
+ * never swept.
  */
 async function surplusOf(mint: PublicKey) {
   return (await tokensOf(ops(), mint)) - (await pendingForCreators(mint));
 }
 
-/** The creator fees a pool holds for its creator, per token in the pool's order. */
-async function poolCreatorFees(pool: PublicKey) {
-  const account = await connection().getAccountInfo(pool, "confirmed");
-  const s = cpmmCoder.accounts.decode("PoolState", account!.data) as { token_0_mint: PublicKey; creator_fees_token_0: BN; creator_fees_token_1: BN };
-  return { token0: s.token_0_mint, fees: [BigInt(s.creator_fees_token_0.toString()), BigInt(s.creator_fees_token_1.toString())] as const };
+/** A graduated coin's one locked position, from its Graduation, and what it has earned and not been paid yet. */
+async function positionOf(graduation: string) {
+  const made = decodeMeteoraTransaction(await rawTransaction(graduation)).find((e): e is MeteoraGraduation => e.kind === "meteora_graduated")!;
+  const [pool, position] = await Promise.all([made.pool, made.position].map((a) => connection().getAccountInfo(a, "confirmed")));
+  const waiting = positionFeesWaiting(decodeGraduatedPool(pool!.data), decodePosition(position!.data));
+  // A pool of ours takes its fee in the Quote Asset alone, so the position is never owed any of the coin.
+  expect(waiting.base.isZero()).toBe(true);
+  return { subject: made.positionNftMint.toBase58(), waiting: BigInt(waiting.quote.toString()) };
 }
 
-/** The pool's creator fee on the Quote Asset side. */
-/**
- * What the platform receives of a pool's creator fee counter when it collects it: Raydium keeps its share
- * (`poolCreatorFeeShareBps`, mainnet's 5%), floored, and the pool's creator gets the rest (raydium-cp-swap `settle_creator_fee`).
- */
-async function received(counter: bigint) {
-  const share = BigInt((await platformInfo()).poolCreatorFeeShareBps);
-  return counter - (counter * share) / 10_000n;
+/** Holds what a locked position is owed to what `trades` paid it: the same, less the raw unit a trade the pool's own fee counter rounds away. */
+function expectPaid(waiting: bigint, paid: bigint, trades: number) {
+  expect(paid - waiting).toBeGreaterThanOrEqual(0n);
+  expect(paid - waiting).toBeLessThanOrEqual(BigInt(trades));
 }
 
-async function quoteCreatorFee(pool: PublicKey, quoteMint: PublicKey) {
-  const p = await poolCreatorFees(pool);
-  return p.token0.equals(quoteMint) ? p.fees[0] : p.fees[1];
-}
-
-/** A coin that sold out its curve and that Raydium's migrate wallet moved into its pool, open for swaps, all indexed. */
+/** A coin that sold out its curve and that somebody else's keeper graduated into its pool, open for swaps, all indexed. */
 async function graduatedCoin(opts: { quoteMint?: PublicKey } = {}) {
   const quoteMint = opts.quoteMint ?? WSOL_MINT;
   const creator = await fundedWallet();
@@ -168,10 +172,13 @@ async function graduatedCoin(opts: { quoteMint?: PublicKey } = {}) {
   await deliverWebhook([buyout.signature, migration.signature]);
   for (let i = 0; i < 40 && !(await quote(prepared.mint, { side: "buy", amount: "1000000" })).ok; i++) await new Promise((r) => setTimeout(r, 250));
   // The buyout is the coin's only curve trade, so half of its Platform Fee is all the Creator earned on the curve (ADR 0009).
-  return { mint: prepared.mint, symbol, curve: new PublicKey(prepared.pool), pool: migration.pool, trader, quoteMint, creator, curveShare: BigInt(buyout.quote.fees.platform) / 2n };
+  const curveFee = BigInt(buyout.quote.fees.platform);
+  return {
+    mint: prepared.mint, symbol, curve: new PublicKey(prepared.pool), pool: migration.pool, graduation: migration.signature, trader, quoteMint, creator, curveFee, curveShare: curveFee / 2n,
+  };
 }
 
-/** Trades in a graduated coin's pool, indexed; returns the pool creator fees the trades paid. */
+/** Two trades in a graduated coin's pool, indexed; returns what they paid the platform, which its locked position can claim. */
 async function poolTrades(coin: { mint: string; trader: Keypair }, buy: bigint) {
   const b = await trade(coin.trader, coin.mint, "buy", buy);
   const s = await trade(coin.trader, coin.mint, "sell", (await coinsOf(coin.mint, coin.trader)) / 5n);
@@ -183,16 +190,16 @@ const networkFees = async (signatures: string[]) => sum(await Promise.all(signat
 
 beforeAll(async () => {
   // Whatever earlier test files left to collect is collected, and the operations wallet swept, so each test here starts
-  // from empty vaults and a wallet below the sweep threshold. A run looks at a bounded number of locked positions, so
-  // it is run until none is left for a later one.
+  // from curves with nothing worth claiming and a wallet below the sweep threshold. A run sends a bounded number of
+  // claims, so it is run until none is left for a later one.
   for (;;) {
     const run = await runCollector();
-    if ((run.summary as { positionsLeftForLater: number }).positionsLeftForLater === 0) break;
+    if ((run.summary as { claimsLeftForLater: number }).claimsLeftForLater === 0) break;
   }
 });
 
 describe("the Platform Fee", () => {
-  it("claims exactly what curve trades paid into the SOL vault, as plain SOL, and records it on the Ledger", async () => {
+  it("claims exactly what a coin's trades paid into its curve, as plain SOL, and records it on the Ledger under the coin", async () => {
     // The Creator's First Buy, in the launch transaction, pays the Platform Fee like any curve trade.
     const creator = await fundedWallet();
     const launched = await launch(creator, { firstBuy: SOL(0.2).toString() });
@@ -202,20 +209,20 @@ describe("the Platform Fee", () => {
     const trades = [await trade(trader, mint, "buy", SOL(0.4)), await trade(trader, mint, "buy", SOL(0.1))];
     trades.push(await trade(trader, mint, "sell", (await coinsOf(mint, trader)) / 2n));
     const paid = BigInt(launched.prepared.firstBuy!.fees.platform) + sum(trades.map((t) => BigInt(t.quote.fees.platform)));
-    expect(BigInt(launched.prepared.firstBuy!.fees.platform)).toBe(feeAt(SOL(0.2), (await feeRates()).platform));
+    expect(BigInt(launched.prepared.firstBuy!.fees.platform)).toBe(curveFees(SOL(0.2), await feeRates()).platform);
     await deliverWebhook(trades.map((t) => t.signature));
     // Half of each trade's Platform Fee is the Creator's (ADR 0009); the chain itself paid the Creator nothing.
     expect([launched.prepared.firstBuy!.fees.creator, ...trades.map((t) => t.quote.fees.creator)]).toEqual(["0", "0", "0", "0"]);
     const share = BigInt(launched.prepared.firstBuy!.fees.platform) / 2n + sum(trades.map((t) => BigInt(t.quote.fees.platform) / 2n));
     const creatorSol = await lamportsOf(creator.publicKey);
-    const vault = platformFeeVault(WSOL_MINT);
-    expect(await tokenBalance(vault)).toBe(paid);
+    const curve = new PublicKey(launched.prepared.pool);
+    expect(await waitingOnCurve(curve)).toBe(paid);
 
     const before = await lamportsOf(ops());
     const run = await runCollector();
     const claims = sentBy(run).filter((s) => s.purpose === "platform_fee");
-    expect(claims).toEqual([{ purpose: "platform_fee", subject: vault.toBase58(), signature: expect.any(String), outcome: "landed", entries: 1 }]);
-    expect(await tokenBalance(vault)).toBe(0n);
+    expect(claims).toEqual([{ purpose: "platform_fee", subject: curve.toBase58(), signature: expect.any(String), outcome: "landed", entries: 1 }]);
+    expect(await waitingOnCurve(curve)).toBe(0n);
     // The wrapped SOL the claim paid out was unwrapped in the same transaction.
     expect(await connection().getAccountInfo(getAssociatedTokenAddressSync(WSOL_MINT, ops()))).toBeNull();
     // The Creator's share then went on to the Creator, as plain SOL, in the same Cron Trigger.
@@ -226,83 +233,82 @@ describe("the Platform Fee", () => {
 
     expect(await entriesOf([claims[0]!.signature])).toEqual([{
       chain: "solana", signature: claims[0]!.signature, index: 0, kind: "platform_fee", asset: expect.objectContaining({ mint: WSOL, symbol: "SOL", decimals: 9 }),
-      amount: paid.toString(), source: vault.toBase58(), destination: ops().toBase58(), launch: null, slot: expect.any(Number), time: expect.any(String),
+      amount: paid.toString(), source: curve.toBase58(), destination: ops().toBase58(),
+      launch: { mint, symbol: expect.any(String), name: expect.stringMatching(/^Tracer /) }, slot: expect.any(Number), time: expect.any(String),
     }]);
   });
 
-  it("claims a USDC vault in USDC and sweeps it on to the treasury", async () => {
+  it("claims the fees of a coin paired with USDC in USDC and sweeps them on to the treasury", async () => {
     const creator = await fundedWallet();
     const { prepared, signature } = await launch(creator, { quoteMint: USDC.toBase58(), symbol: "USDF" });
     await deliverWebhook([signature]);
     const trader = await fundedWallet();
     await mintLocalQuote(connection(), USDC, trader.publicKey, usdc(100));
-    // Another test file's Reward Sales in USDC can leave the vault a Platform Fee too small to claim on its own; it is
-    // claimed with this test's, and its Creator's share waits under the forward's minimum.
-    const vault = platformFeeVault(USDC);
-    const dust = await tokenBalance(vault);
+    const curve = new PublicKey(prepared.pool);
     const buys = [await trade(trader, prepared.mint, "buy", usdc(40)), await trade(trader, prepared.mint, "buy", usdc(12.5))];
     await deliverWebhook(buys.map((t) => t.signature));
     const paid = sum(buys.map((t) => BigInt(t.quote.fees.platform)));
     const rates = await feeRates();
-    expect(paid).toBe(feeAt(usdc(40), rates.platform) + feeAt(usdc(12.5), rates.platform));
+    expect(paid).toBe(curveFees(usdc(40), rates).platform + curveFees(usdc(12.5), rates).platform);
     const share = sum(buys.map((t) => BigInt(t.quote.fees.platform) / 2n));
-    expect(await tokenBalance(vault)).toBe(dust + paid);
+    expect(await waitingOnCurve(curve)).toBe(paid);
     const inTreasury = await tokensOf(treasury(), USDC);
     const surplus = await surplusOf(USDC);
     const held = (await tokensOf(ops(), USDC)) - surplus;
 
     const run = await runCollector();
-    const claim = sentBy(run).find((s) => s.purpose === "platform_fee" && s.subject === vault.toBase58())!;
+    const claim = sentBy(run).find((s) => s.purpose === "platform_fee" && s.subject === curve.toBase58())!;
     const sweep = sentBy(run).find((s) => s.purpose === "sweep")!;
-    expect(await tokenBalance(vault)).toBe(0n);
+    expect(await waitingOnCurve(curve)).toBe(0n);
     // The sweep left the Creator's share behind, and the Creator Forward paid it to the Creator in USDC.
     const forwards = await forwarded();
     const forward = forwards.find((f) => f.creator === creator.publicKey.toBase58())!;
     expect(forward).toMatchObject({ mint: USDC.toBase58(), amount: share.toString(), outcome: "paid" });
     expect(await tokensOf(creator.publicKey, USDC)).toBe(share);
     expect(await tokensOf(ops(), USDC)).toBe(surplus + (await pendingForCreators(USDC)));
-    // Everything else went to the treasury: this test's fees less its Creator's share, when the vault started empty.
-    const swept = held + dust + paid - forwardedIn(forwards, USDC.toBase58()) - (await pendingForCreators(USDC));
-    if (dust === 0n) expect(swept).toBe(paid - share);
+    // Everything else went to the treasury: this coin's fees less its Creator's share.
+    const swept = held + paid - forwardedIn(forwards, USDC.toBase58()) - (await pendingForCreators(USDC));
+    expect(swept).toBe(paid - share);
     expect((await tokensOf(treasury(), USDC)) - inTreasury).toBe(swept);
 
     const usdcRef = expect.objectContaining({ mint: USDC.toBase58(), symbol: "USDC", decimals: 6 });
     expect(await entriesOf([claim.signature, sweep.signature, forward.signature])).toEqual([
       expect.objectContaining({ signature: forward.signature, kind: "creator_forward", asset: usdcRef, amount: share.toString(), source: ops().toBase58(), destination: creator.publicKey.toBase58(), launch: null }),
       expect.objectContaining({ signature: sweep.signature, kind: "sweep", asset: usdcRef, amount: swept.toString(), source: ops().toBase58(), destination: treasury().toBase58() }),
-      expect.objectContaining({ signature: claim.signature, kind: "platform_fee", asset: usdcRef, amount: (dust + paid).toString(), source: vault.toBase58() }),
+      expect.objectContaining({ signature: claim.signature, kind: "platform_fee", asset: usdcRef, amount: paid.toString(), source: curve.toBase58(), launch: expect.objectContaining({ mint: prepared.mint }) }),
     ]);
   });
 });
 
+/** The curves whose claim a test here made fail on purpose, for the operator's view of the runs at the end. */
+const refusedClaims: string[] = [];
+
 describe("a Quote Asset whose account for the operations wallet has an unlucky address", () => {
-  // The claim opens the operations wallet's account for the Quote Asset when nothing has yet, and LaunchLab and the
-  // program that opens the account search for its address on-chain three times between them, at 1,500 compute units a
-  // try. Half of all accounts take one try; this one takes 14 or more, so its claim costs 58,500 units more than the
-  // 45,000 of most, and under a limit of 100,000 it ran out of them, on every run, with nothing else to open the
-  // account (#282).
-  const vault = () => platformFeeVault(unlucky());
+  // The claim opens the operations wallet's account for the Quote Asset when nothing has yet, and whatever derives the
+  // account's address on chain searches for it at 1,500 compute units a try. Half of all accounts take one try; this
+  // one takes 14 or more, so a claim whose limit left no room for the search would run out of units on every run, with
+  // nothing else to open the account (#282).
   const account = () => getAssociatedTokenAddressSync(unlucky(), ops(), true);
 
-  it("claims its vault like any other, opening the account in the claim", async () => {
+  it("claims its fees like any other, opening the account in the claim", async () => {
     expect(accountAddressTries(ops(), unlucky())).toBeGreaterThanOrEqual(UNLUCKY_QUOTE_TRIES);
     expect(UNLUCKY_QUOTE_TRIES).toBeGreaterThanOrEqual(12);
     // No other file launches against the asset and nothing here has yet, so nothing has opened the account.
     expect(await connection().getAccountInfo(account())).toBeNull();
     const bought = await curveBuy(unlucky(), usdc(40));
-    expect(await tokenBalance(vault())).toBe(bought.fee);
-    // A SOL vault waits in the same run, which claims it whatever becomes of the other claim.
-    await curveBuy(WSOL_MINT, SOL(0.3));
+    expect(await waitingOnCurve(bought.curve)).toBe(bought.fee);
+    // A coin paired with SOL waits in the same run, which claims its fees whatever becomes of the other claim.
+    const sol = await curveBuy(WSOL_MINT, SOL(0.3));
 
     const run = await runCollector();
     const claims = sentBy(run).filter((s) => s.purpose === "platform_fee");
-    expect(claims).toContainEqual({ purpose: "platform_fee", subject: vault().toBase58(), signature: expect.any(String), outcome: "landed", entries: 1 });
-    expect(claims).toContainEqual({ purpose: "platform_fee", subject: platformFeeVault(WSOL_MINT).toBase58(), signature: expect.any(String), outcome: "landed", entries: 1 });
-    expect(await tokenBalance(vault())).toBe(0n);
-    const claim = claims.find((c) => c.subject === vault().toBase58())!;
+    expect(claims).toContainEqual({ purpose: "platform_fee", subject: bought.curve.toBase58(), signature: expect.any(String), outcome: "landed", entries: 1 });
+    expect(claims).toContainEqual({ purpose: "platform_fee", subject: sol.curve.toBase58(), signature: expect.any(String), outcome: "landed", entries: 1 });
+    expect(await waitingOnCurve(bought.curve)).toBe(0n);
+    const claim = claims.find((c) => c.subject === bought.curve.toBase58())!;
     expect(await entriesOf([claim.signature])).toEqual([expect.objectContaining({
       kind: "platform_fee", asset: expect.objectContaining({ mint: unlucky().toBase58(), symbol: "UNLUCKY", decimals: 6 }), amount: bought.fee.toString(),
-      source: vault().toBase58(), destination: ops().toBase58(),
+      source: bought.curve.toBase58(), destination: ops().toBase58(), launch: expect.objectContaining({ mint: bought.mint }),
     })]);
     // The claim left the account open, and what it paid in went where every Platform Fee goes: the Creator's half to
     // the Creator (ADR 0009), the rest to the treasury.
@@ -316,74 +322,66 @@ describe("a Quote Asset whose account for the operations wallet has an unlucky a
 
   it("goes on to every other collection when its claim fails, and claims it once it can", async () => {
     // The asset's issuer can freeze wallets, as a stablecoin's or a stock's can, and freezes the operations wallet's
-    // account: the claim of this one vault fails for as long as that lasts.
+    // account: the claim of this one coin's fees fails for as long as that lasts.
     const { admin } = localnetKeys();
     const bought = await curveBuy(unlucky(), usdc(40));
     const sol = await curveBuy(WSOL_MINT, SOL(0.3));
+    refusedClaims.push(bought.curve.toBase58());
     await send(connection(), [createFreezeAccountInstruction(account(), unlucky(), admin.publicKey)], [admin]);
     try {
       const failed = await collectorRun();
       expect(failed.ok).toBe(false);
-      expect(failed.run).toMatchObject({ status: "failed", error: expect.stringContaining(`platform_fee ${vault().toBase58()}: failed`) });
-      // The run's record keeps what it did beside why it failed: the other vault was claimed, and the fee is on the Ledger.
+      expect(failed.run).toMatchObject({ status: "failed", error: expect.stringContaining(`platform_fee ${bought.curve.toBase58()}: failed`) });
+      // The run's record keeps what it did beside why it failed: the other coin's fees were claimed, and are on the Ledger.
       const sent = sentBy(failed.run);
-      expect(sent.find((s) => s.subject === vault().toBase58())).toMatchObject({ purpose: "platform_fee", outcome: "failed", entries: 0 });
-      const solClaim = sent.find((s) => s.subject === platformFeeVault(WSOL_MINT).toBase58())!;
+      expect(sent.find((s) => s.subject === bought.curve.toBase58())).toMatchObject({ purpose: "platform_fee", outcome: "failed", entries: 0 });
+      const solClaim = sent.find((s) => s.subject === sol.curve.toBase58())!;
       expect(solClaim).toMatchObject({ purpose: "platform_fee", outcome: "landed", entries: 1 });
       expect(await entriesOf([solClaim.signature])).toEqual([expect.objectContaining({ kind: "platform_fee", amount: sol.fee.toString() })]);
       // The Creator Forward, the next job of the same Cron Trigger, paid the SOL coin's Creator all the same.
       expect((await forwarded()).find((f) => f.creator === sol.creator.publicKey.toBase58())).toMatchObject({ mint: WSOL, amount: (sol.fee / 2n).toString(), outcome: "paid" });
-      // Nothing is lost: what the failed claim would have moved is still in its vault.
-      expect(await tokenBalance(vault())).toBe(bought.fee);
+      // Nothing is lost: what the failed claim would have moved is still in its curve.
+      expect(await waitingOnCurve(bought.curve)).toBe(bought.fee);
     } finally {
       await send(connection(), [createThawAccountInstruction(account(), unlucky(), admin.publicKey)], [admin]);
     }
     const run = await runCollector();
-    expect(sentBy(run).find((s) => s.subject === vault().toBase58())).toMatchObject({ purpose: "platform_fee", outcome: "landed", entries: 1 });
-    expect(await tokenBalance(vault())).toBe(0n);
+    expect(sentBy(run).find((s) => s.subject === bought.curve.toBase58())).toMatchObject({ purpose: "platform_fee", outcome: "landed", entries: 1 });
+    expect(await waitingOnCurve(bought.curve)).toBe(0n);
     expect((await forwarded()).find((f) => f.creator === bought.creator.publicKey.toBase58())).toMatchObject({ mint: unlucky().toBase58(), amount: (bought.fee / 2n).toString(), outcome: "paid" });
   });
 });
 
 describe("after Graduation", () => {
-  it("collects the pool creator fee and the Fee Key's LP fees of a SOL pool, exactly as the chain pays them", async () => {
+  it("collects the fees of a graduated coin's locked position in SOL, exactly as the chain pays them, and withholds its Graduation Fee", async () => {
     const coin = await graduatedCoin();
     const counted = await poolTrades(coin, SOL(0.5));
-    expect(await quoteCreatorFee(coin.pool, WSOL_MINT)).toBe(counted);
-    const paid = await received(counted);
+    const { subject, waiting: paid } = await positionOf(coin.graduation);
+    expectPaid(paid, counted, 2);
+    expect(await waitingOnCurve(coin.curve)).toBe(coin.curveFee);
     const sol = await lamportsOf(ops());
-    const coinsInTreasury = await tokensOf(treasury(), new PublicKey(coin.mint));
-    const position = await lockedLiquidity(coin.pool);
 
     const run = await runCollector();
     const sent = sentBy(run);
-    const poolFee = sent.find((s) => s.purpose === "pool_fee" && s.subject === coin.pool.toBase58())!;
-    // A Fee Key collection is sent under the position's own Fee Key: a pool can have more than one locked position.
-    const feeKey = sent.find((s) => s.purpose === "fee_key" && s.subject === position.feeKey)!;
-    expect(poolFee).toMatchObject({ outcome: "landed", entries: 1 });
-    // The Fee Key pays out both of the pool's tokens: SOL and the coin.
-    expect(feeKey).toMatchObject({ outcome: "landed", entries: 2 });
-    expect(await quoteCreatorFee(coin.pool, WSOL_MINT)).toBe(0n);
+    // The curve's buyout paid a Platform Fee too, which the same run claimed, and nothing else was worth a claim.
+    expect(sent.filter((s) => s.purpose !== "sweep")).toEqual([
+      { purpose: "platform_fee", subject: coin.curve.toBase58(), signature: expect.any(String), outcome: "landed", entries: expect.any(Number) },
+      { purpose: "pool_fee", subject, signature: expect.any(String), outcome: "landed", entries: 1 },
+    ]);
+    expect((await positionOf(coin.graduation)).waiting).toBe(0n);
+    expect(await waitingOnCurve(coin.curve)).toBe(0n);
 
-    const entries = await entriesOf([poolFee.signature, feeKey.signature]);
+    const entries = await entriesOf(sent.map((s) => s.signature));
     const launch = { mint: coin.mint, symbol: coin.symbol, name: expect.stringMatching(/^Tracer /) };
-    const pool = coin.pool.toBase58();
-    expect(entries.find((e) => e.kind === "pool_fee")).toMatchObject({ asset: { mint: WSOL }, amount: paid.toString(), source: pool, launch });
-    const keySol = entries.find((e) => e.kind === "fee_key" && e.asset.mint === WSOL)!;
-    const keyCoins = entries.find((e) => e.kind === "fee_key" && e.asset.mint === coin.mint)!;
-    expect(keySol).toMatchObject({ source: pool, destination: ops().toBase58(), launch });
-    expect(keyCoins).toMatchObject({ source: pool, launch, asset: { symbol: coin.symbol, decimals: 6, logo: expect.stringContaining(coin.mint) } });
-    expect(BigInt(keySol.amount)).toBeGreaterThan(0n);
-    expect(BigInt(keyCoins.amount)).toBeGreaterThan(0n);
+    expect(entries.find((e) => e.kind === "platform_fee")).toMatchObject({ asset: { mint: WSOL }, amount: coin.curveFee.toString(), source: coin.curve.toBase58(), launch });
+    expect(entries.find((e) => e.kind === "pool_fee")).toMatchObject({ asset: { mint: WSOL }, amount: paid.toString(), source: coin.pool.toBase58(), destination: ops().toBase58(), launch });
 
-    // Every lamport the operations wallet gained is on the Ledger, less the network fees and the rent of the two coin
-    // accounts it opened: its own, where the Fee Key paid the coins, and the treasury's, where the sweep moved them on.
-    // The curve's buyout paid a Platform Fee too, which the same run claimed.
-    expect(sent.map((s) => s.purpose)).toEqual(["platform_fee", "pool_fee", "fee_key", "sweep"]);
-    const platformFee = sum((await entriesOf([sent[0]!.signature])).map((e) => BigInt(e.amount)));
-    const solIn = sum((await entriesOf(sent.map((s) => s.signature))).filter((e) => e.asset.mint === WSOL && e.kind !== "sweep").map((e) => BigInt(e.amount)));
-    expect(solIn).toBe(platformFee + paid + BigInt(keySol.amount));
-    const rent = BigInt(await connection().getMinimumBalanceForRentExemption(ACCOUNT_SIZE));
+    // Every lamport the operations wallet gained is on the Ledger, less the network fees: the accounts a claim opens are
+    // closed in its own transaction, so it pays no rent. A raw unit of rounding the curve raised above its target is a
+    // `graduation_surplus`, the platform's alone.
+    const moved = (kinds: string[]) => sum(entries.filter((e) => kinds.includes(e.kind)).map((e) => BigInt(e.amount)));
+    const surplus = moved(["graduation_surplus"]);
+    expect(surplus).toBeLessThanOrEqual(2n);
     // The Creator's share of it (ADR 0009) went on to the Creator: half of the curve's Platform Fee, and half of the pool
     // fee, less the coin's Graduation Fee (ADR 0015), which the run withheld before the sweep.
     const forwards = await forwarded();
@@ -397,70 +395,76 @@ describe("after Graduation", () => {
       { mint: coin.mint, creator: coin.creator.publicKey.toBase58(), assetMint: WSOL, amount: graduationFee.toString(), lamports: env().graduationFeeLamports, settled: true },
     ]);
     expect((await lamportsOf(ops())) - sol).toBe(
-      solIn - forwardedIn(forwards, WSOL) - (await networkFees([...sent, ...forwards].map((s) => s.signature))) - 2n * rent,
+      coin.curveFee + paid + surplus - moved(["sweep"]) - forwardedIn(forwards, WSOL) - (await networkFees([...sent, ...forwards].map((s) => s.signature))),
     );
-    expect((await tokensOf(treasury(), new PublicKey(coin.mint))) - coinsInTreasury).toBe(BigInt(keyCoins.amount));
-    expect(await tokensOf(ops(), new PublicKey(coin.mint))).toBe(0n);
-    // The coin's holders name the treasury as the platform's, rather than as an unknown wallet.
-    const { holders } = HolderList.parse(await (await fetch(`${env().apiUrl}/v1/launches/${coin.mint}/holders`)).json());
-    expect(holders).toContainEqual(expect.objectContaining({ owner: treasury().toBase58(), kind: "treasury", amount: keyCoins.amount }));
+    // The pool takes its fee in SOL alone, so the claims left the wallet no account for the coin.
+    expect(await connection().getAccountInfo(getAssociatedTokenAddressSync(new PublicKey(coin.mint), ops()), "confirmed")).toBeNull();
 
-    // The lock program counts what was collected against the locked LP.
-    const record = await lockedLiquidity(coin.pool);
-    expect(record.claimed).toBeGreaterThan(0n);
+    // A treasury that holds some of the coin is named as the platform's among its holders, rather than as an unknown wallet.
+    const mint = new PublicKey(coin.mint);
+    const inTreasury = getAssociatedTokenAddressSync(mint, treasury());
+    await send(connection(), [
+      createAssociatedTokenAccountIdempotentInstruction(coin.trader.publicKey, inTreasury, treasury(), mint),
+      createTransferCheckedInstruction(getAssociatedTokenAddressSync(mint, coin.trader.publicKey), mint, inTreasury, coin.trader.publicKey, 1_000_000n, 6),
+    ], [coin.trader]);
+    const { holders } = HolderList.parse(await (await fetch(`${env().apiUrl}/v1/launches/${coin.mint}/holders`)).json());
+    expect(holders).toContainEqual(expect.objectContaining({ owner: treasury().toBase58(), kind: "treasury", amount: "1000000" }));
   });
 
-  it("collects a USDC pool's creator fee and Fee Key in USDC", async () => {
+  it("collects the fees of a graduated coin paired with USDC in USDC, and sweeps all but the Creator's share", async () => {
     const coin = await graduatedCoin({ quoteMint: USDC });
     const counted = await poolTrades(coin, usdc(50));
-    expect(await quoteCreatorFee(coin.pool, USDC)).toBe(counted);
-    const paid = await received(counted);
+    const { subject, waiting: paid } = await positionOf(coin.graduation);
+    expectPaid(paid, counted, 2);
     const inTreasury = await tokensOf(treasury(), USDC);
     const surplus = await surplusOf(USDC);
 
     const run = await runCollector();
     const sent = sentBy(run);
-    expect(sent.map((s) => [s.purpose, s.outcome])).toEqual([
-      ["platform_fee", "landed"], ["pool_fee", "landed"], ["fee_key", "landed"], ["sweep", "landed"],
+    expect(sent.map((s) => [s.purpose, s.subject, s.outcome])).toEqual([
+      ["platform_fee", coin.curve.toBase58(), "landed"], ["pool_fee", subject, "landed"], ["sweep", treasury().toBase58(), "landed"],
     ]);
     const entries = await entriesOf(sent.map((s) => s.signature));
-    expect(entries.find((e) => e.kind === "pool_fee")).toMatchObject({ asset: { symbol: "USDC" }, amount: paid.toString(), source: coin.pool.toBase58() });
-    expect(entries.filter((e) => e.kind === "fee_key").map((e) => e.asset.mint).sort()).toEqual([coin.mint, USDC.toBase58()].sort());
-    expect(await quoteCreatorFee(coin.pool, USDC)).toBe(0n);
-    // Every USDC collected (the buyout's Platform Fee, the pool fee, the Fee Key's share) went on to the treasury in the
-    // same run, but for the Creator's share: half of the curve's Platform Fee and half of the pool fee, which the Creator
-    // got less the Graduation Fee (ADR 0015), the fee's worth in USDC at the registry's price, which the sweep took too.
+    expect(entries.find((e) => e.kind === "pool_fee")).toMatchObject({ asset: { symbol: "USDC" }, amount: paid.toString(), source: coin.pool.toBase58(), launch: { mint: coin.mint } });
+    expect((await positionOf(coin.graduation)).waiting).toBe(0n);
+    // Every USDC collected (the buyout's Platform Fee, the pool fee, and the surplus when rounding left one) went on to
+    // the treasury in the same run, but for the Creator's share: half of the curve's Platform Fee and half of the pool
+    // fee, which the Creator got less the Graduation Fee (ADR 0015), the fee's worth in USDC at the registry's price,
+    // which the sweep took too.
     const usdcOf = (kinds: string[]) => sum(entries.filter((e) => e.asset.mint === USDC.toBase58() && kinds.includes(e.kind)).map((e) => BigInt(e.amount)));
+    expect(usdcOf(["platform_fee"])).toBe(coin.curveFee);
     const graduationFee = await graduationFeeIn(USDC.toBase58());
     const share = coin.curveShare + paid / 2n - graduationFee;
     expect(graduationFee).toBeGreaterThan(0n);
-    expect(usdcOf(["sweep"])).toBe(usdcOf(["platform_fee", "pool_fee", "fee_key"]) - share);
+    expect(usdcOf(["sweep"])).toBe(usdcOf(["platform_fee", "pool_fee", "graduation_surplus"]) - share);
     expect((await tokensOf(treasury(), USDC)) - inTreasury).toBe(usdcOf(["sweep"]));
     expect((await forwarded()).find((f) => f.creator === coin.creator.publicKey.toBase58())).toMatchObject({ mint: USDC.toBase58(), amount: share.toString(), outcome: "paid" });
     expect(await tokensOf(coin.creator.publicKey, USDC)).toBe(share);
     expect(await tokensOf(ops(), USDC)).toBe(surplus + (await pendingForCreators(USDC)));
   });
 
-  it("leaves a fee worth less than the collection minimum to grow, and collects it once it is worth it", async () => {
+  it("leaves a pool fee worth less than the collection minimum to grow, and collects it once it is worth it", async () => {
     const coin = await graduatedCoin();
-    await runCollector(); // what the buyout and migration left behind
-    // At the pool's 1% creator fee a 0.005 SOL buy leaves 50,000 lamports, under the 100,000 minimum.
+    await runCollector(); // what the buyout left behind
+    // The platform's 1% of a 0.005 SOL buy is 50,000 lamports, under the 100,000 minimum.
     const tiny = await trade(coin.trader, coin.mint, "buy", SOL(0.005));
     await deliverWebhook([tiny.signature]);
     const fee = BigInt(tiny.quote.fees.platform);
     expect(fee).toBeLessThan(BigInt(env().collectMinLamports));
 
     const skipped = await runCollector();
-    const { feeKey } = await lockedLiquidity(coin.pool);
-    expect(sentBy(skipped).filter((s) => [coin.pool.toBase58(), feeKey].includes(s.subject))).toEqual([]);
+    const { subject, waiting } = await positionOf(coin.graduation);
+    expect(sentBy(skipped).filter((s) => s.subject === subject)).toEqual([]);
     expect((skipped.summary as { leftToGrow: number }).leftToGrow).toBeGreaterThan(0);
-    expect(await quoteCreatorFee(coin.pool, WSOL_MINT)).toBe(fee);
+    expectPaid(waiting, fee, 1);
 
     const big = await trade(coin.trader, coin.mint, "buy", SOL(0.2));
     await deliverWebhook([big.signature]);
+    const grown = (await positionOf(coin.graduation)).waiting;
+    expectPaid(grown, fee + BigInt(big.quote.fees.platform), 2);
     const collected = await runCollector();
-    const poolFee = sentBy(collected).find((s) => s.purpose === "pool_fee" && s.subject === coin.pool.toBase58())!;
-    expect((await entriesOf([poolFee.signature]))[0]).toMatchObject({ amount: (await received(fee + BigInt(big.quote.fees.platform))).toString() });
+    const poolFee = sentBy(collected).find((s) => s.purpose === "pool_fee" && s.subject === subject)!;
+    expect(await entriesOf([poolFee.signature])).toEqual([expect.objectContaining({ kind: "pool_fee", amount: grown.toString() })]);
   });
 });
 
@@ -578,19 +582,19 @@ describe("the Ledger", () => {
     const total = (mint: string, kind: string) => sum(entries.filter((e) => e.asset.mint === mint && e.kind === kind).map((e) => BigInt(e.amount)));
     // Revenue streams only: the sweep moves revenue on, the Creator Forward pays Creators their share, the Burn and Flywheel
     // spend it, and a Reward Sale's proceeds are the holders'.
-    const mints = [...new Set(entries.filter((e) => ["platform_fee", "pool_fee", "fee_key"].includes(e.kind)).map((e) => e.asset.mint))];
+    const mints = [...new Set(entries.filter((e) => ["platform_fee", "pool_fee", "graduation_surplus"].includes(e.kind)).map((e) => e.asset.mint))];
     expect(r.totals.map((t) => t.asset.mint).sort()).toEqual(mints.sort());
     expect(r.totals[0]!.asset.mint).toBe(WSOL);
     for (const t of r.totals) {
-      const streams = { platformFee: total(t.asset.mint, "platform_fee"), poolFee: total(t.asset.mint, "pool_fee"), feeKey: total(t.asset.mint, "fee_key") };
+      // What a curve paid is one stream: its trades' Platform Fee, and the surplus its Graduation left.
+      const streams = { platformFee: total(t.asset.mint, "platform_fee") + total(t.asset.mint, "graduation_surplus"), poolFee: total(t.asset.mint, "pool_fee") };
       expect(t).toEqual({
         // Each asset's totals are those of the chain it was collected on (#254), the same chain as its entries.
         chain: entries.find((e) => e.asset.mint === t.asset.mint)!.chain,
         asset: expect.objectContaining({ mint: t.asset.mint }),
         platformFee: streams.platformFee.toString(),
         poolFee: streams.poolFee.toString(),
-        feeKey: streams.feeKey.toString(),
-        total: (streams.platformFee + streams.poolFee + streams.feeKey).toString(),
+        total: (streams.platformFee + streams.poolFee).toString(),
         swept: total(t.asset.mint, "sweep").toString(),
         // Every way a Creator's share leaves: a forward, a dividend to holders, a buyback (ADR 0011); a buyback's second
         // entry is the coins, which name their own Launch and are no money out.
@@ -606,7 +610,7 @@ describe("the Ledger", () => {
     // Everything here happened today, so today's totals are the all-time totals.
     expect(r.days).toHaveLength(1);
     expect(r.days[0]!.day).toBe(new Date().toISOString().slice(0, 10));
-    expect(r.days[0]!.assets).toEqual(r.totals.map((t) => ({ chain: t.chain, asset: t.asset, platformFee: t.platformFee, poolFee: t.poolFee, feeKey: t.feeKey, total: t.total })));
+    expect(r.days[0]!.assets).toEqual(r.totals.map((t) => ({ chain: t.chain, asset: t.asset, platformFee: t.platformFee, poolFee: t.poolFee, total: t.total })));
   });
 });
 
@@ -622,17 +626,8 @@ describe("the operator's view of the job", () => {
     // operator.test.ts makes one run fail on purpose (`?fail=simulated`), and the files run in any order; this file
     // makes one fail too, by freezing the operations wallet's account for the unlucky Quote Asset under its claim.
     const simulated = (r: JobRun) => r.status === "failed" && r.error === "failure simulated by the operator";
-    const frozen = (r: JobRun) => r.status === "failed" && r.error?.startsWith(`platform_fee ${platformFeeVault(unlucky()).toBase58()}: failed`) === true;
+    const frozen = (r: JobRun) => r.status === "failed" && refusedClaims.some((curve) => r.error?.startsWith(`platform_fee ${curve}: failed`));
     expect(runs.filter((r) => r.job !== "fee-collector" || !(["succeeded", "skipped"].includes(r.status) || simulated(r) || frozen(r)))).toEqual([]);
     expect(pending).toEqual([]);
   });
 });
-
-async function lockedLiquidity(pool: PublicKey) {
-  const lock = programs.lock;
-  const accounts = await connection().getProgramAccounts(lock, { commitment: "confirmed", filters: [{ memcmp: { offset: 64, bytes: pool.toBase58() } }] });
-  expect(accounts).toHaveLength(1);
-  const s = lockCoder.accounts.decode("LockedCpLiquidityState", accounts[0]!.account.data) as { claimed_lp_amount: BN; fee_nft_mint: PublicKey };
-  expect(accounts[0]!.pubkey.equals(lockPdas(lock).lockedLiquidity(s.fee_nft_mint))).toBe(true);
-  return { claimed: BigInt(s.claimed_lp_amount.toString()), feeKey: s.fee_nft_mint.toBase58() };
-}

@@ -3,13 +3,18 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./platform-config": "./platform-config.ts",
+    "./args": "./args.ts",
+    "./platform-wallet": "./platform-wallet.ts",
+    "./launch-config": "./launch-config.ts",
+    "./keeper": "./keeper.ts",
     "./lookup-table": "./lookup-table.ts",
     "./fee-change": "./fee-change.ts",
     "./jupiter-route": "./jupiter-route.ts"
   },
   "scripts": {
-    "platform-config": "tsx platform-config.ts",
+    "platform-wallet": "tsx platform-wallet.ts",
+    "launch-config": "tsx launch-config.ts",
+    "keeper": "tsx keeper.ts",
     "lookup-table": "tsx lookup-table.ts",
     "fee-change": "tsx fee-change.ts",
     "jupiter-route": "tsx jupiter-route.ts",
@@ -17,6 +22,7 @@
   },
   "dependencies": {
     "@launchpad/chain": "workspace:*",
+    "@launchpad/contract": "workspace:*",
     "@launchpad/localnet": "workspace:*",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
