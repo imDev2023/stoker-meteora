@@ -1,6 +1,6 @@
 // The operator view and fee-change announcements (#22).
 import { Hono } from "hono";
-import { Connection } from "@solana/web3.js";
+import { Connection, type Keypair } from "@solana/web3.js";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   AnnounceFeeChange, PrepareFeeChange, type FeeAnnouncement, type FeeAnnouncementList, type OperatorLaunchConfigList, type OperatorOverview,
@@ -9,7 +9,7 @@ import {
 import {
   curves, feeAnnouncements, graduations, jobRuns, launchConfigs, launches, ledgerEntries, operatorAlerts, platformSettings, quoteAssets, rewardRounds, type Db,
 } from "@launchpad/db";
-import type { AppEnv, Config } from "../env";
+import { operationsKey, type AppEnv, type Bindings, type Config } from "../env";
 import { chainFilter } from "../chains/filter";
 import { toJobRun } from "../jobs";
 import { uploadCounts } from "../metadata";
@@ -55,7 +55,7 @@ operatorViewRoutes.get("/overview", async (c) => {
     db.select({ n: sql<number>`count(distinct ${ledgerEntries.signature})::int` }).from(ledgerEntries).where(and(eq(ledgerEntries.chain, chain), sql`${ledgerEntries.kind} in ('burn', 'flywheel')`)),
     db.selectDistinctOn([jobRuns.job]).from(jobRuns).orderBy(jobRuns.job, desc(jobRuns.startedAt)),
     db.select({ n: count() }).from(operatorAlerts).where(isNull(operatorAlerts.resolvedAt)),
-    platformFees(db, cfg),
+    platformFees(db, cfg, c.env),
     uploadCounts(db),
   ]);
   const n = (rows: { status: string; n: number }[], s: string) => rows.find((r) => r.status === s)?.n ?? 0;
@@ -90,7 +90,6 @@ operatorViewRoutes.get("/configs", async (c) => {
       config: launchConfigs,
       symbol: quoteAssets.symbol,
       decimals: quoteAssets.decimals,
-      offeredTarget: quoteAssets.graduationTarget,
       cost: ledgerEntries.amount,
       launches: sql<number>`(select count(*) from ${launches} where ${launches.config} = ${launchConfigs.config})::int`,
     })
@@ -98,6 +97,7 @@ operatorViewRoutes.get("/configs", async (c) => {
     .leftJoin(quoteAssets, eq(quoteAssets.mint, launchConfigs.quoteMint))
     .leftJoin(ledgerEntries, and(eq(ledgerEntries.signature, launchConfigs.createdSignature), eq(ledgerEntries.kind, "launch_config")))
     .orderBy(desc(launchConfigs.createdAt), launchConfigs.config);
+  const offered = await newLaunchVenue(cfg).offeredConfigs({ db, cfg }, operationsKey(c.env), rows.filter((r) => r.config.venue === cfg.launchVenue).map((r) => r.config.config));
   const now = Date.now();
   const res: OperatorLaunchConfigList = {
     configs: rows.map((r) => ({
@@ -106,7 +106,7 @@ operatorViewRoutes.get("/configs", async (c) => {
       quote: { mint: r.config.quoteMint, symbol: r.symbol, decimals: r.decimals },
       options: r.config.options,
       graduationTarget: r.config.graduationTarget,
-      offered: r.config.venue === cfg.launchVenue && r.offeredTarget === r.config.graduationTarget,
+      offered: offered.has(r.config.config),
       createdAt: r.config.createdAt.toISOString(),
       ageSeconds: Math.max(0, Math.floor((now - r.config.createdAt.getTime()) / 1000)),
       createdSignature: r.config.createdSignature,
@@ -187,14 +187,15 @@ operatorFeeRoutes.post("/fees/prepare", async (c) => {
 export type { PlatformFees };
 
 /** The fees as the chain has them now, as the venue of new launches reads them (`Venue.platformFees`). */
-const feesOnChain = (db: Db, connection: Connection, cfg: Config): Promise<PlatformFees> => newLaunchVenue(cfg).platformFees({ db, cfg, connection });
+const feesOnChain = (db: Db, connection: Connection, cfg: Config, operations: Keypair): Promise<PlatformFees> =>
+  newLaunchVenue(cfg).platformFees({ db, cfg, connection }, operations);
 
 /**
  * The Platform Fee and Creator Fee in basis points, and the pool creator fee after Graduation, as last read from the
  * chain: the Quote Registry refresh reads them every run and the Indexer records every change as it lands, so they are
  * served from the database; the chain is only asked when one has not been recorded yet.
  */
-export async function platformFees(db: Db, cfg: Config): Promise<PlatformFees> {
+export async function platformFees(db: Db, cfg: Config, env: Bindings): Promise<PlatformFees> {
   const keys = Object.values(FEE_SETTINGS);
   const rows = await db.select().from(platformSettings).where(inArray(platformSettings.key, keys));
   const value = (key: string) => rows.find((r) => r.key === key)?.value;
@@ -208,7 +209,7 @@ export async function platformFees(db: Db, cfg: Config): Promise<PlatformFees> {
       graduationLiquidityFeeBps: Number(of("graduationLiquidityFee")), graduationSurplusShareBps: Number(of("graduationSurplusShare")),
       taxedRaiseShare: of("taxedRaiseShare") === "true", referralBps: Number(of("referral")), referralPaidBy: of("referralPaidBy") === "venue" ? "venue" : "trader",
     };
-  const fees = await feesOnChain(db, new Connection(cfg.rpcUrl, "confirmed"), cfg);
+  const fees = await feesOnChain(db, new Connection(cfg.rpcUrl, "confirmed"), cfg, operationsKey(env));
   await recordPlatformFees(db, fees);
   return fees;
 }
@@ -233,6 +234,6 @@ export async function recordPlatformFees(db: Db, fees: { platformFeeBps: number;
 }
 
 /** Reads the fees from the chain and records them; the Quote Registry refresh does this every run. */
-export async function refreshPlatformFees(db: Db, cfg: Config, connection: Connection) {
-  await recordPlatformFees(db, await feesOnChain(db, connection, cfg));
+export async function refreshPlatformFees(db: Db, cfg: Config, connection: Connection, operations: Keypair) {
+  await recordPlatformFees(db, await feesOnChain(db, connection, cfg, operations));
 }

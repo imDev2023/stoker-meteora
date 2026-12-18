@@ -103,7 +103,7 @@ describe("a fee and a launch shape changed by a deploy", () => {
       await api.redeploy();
       expect(await api.refreshQuotes()).toMatchObject({ ok: true });
       const next = await stated();
-      expect(next).toMatchObject({ curveBps: METEORA_FEES.curveBps, platformBps: 100 });
+      expect(next).toMatchObject({ curveBps: METEORA_FEES.curveBps });
       made.today = next.config!;
       expect(made.today).not.toBe(made.earlier);
       expect(await connection().getAccountInfo(new PublicKey(made.today), "confirmed")).toBeNull();

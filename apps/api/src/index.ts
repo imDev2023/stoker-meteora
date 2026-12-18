@@ -113,7 +113,7 @@ app.get("/health", (c) => {
 app.get("/v1/platform", async (c) => {
   const cfg = c.get("cfg");
   // The fees as the chain has them, so a fee change (#22) shows everywhere at once.
-  const fees = await platformFees(c.get("db"), cfg);
+  const fees = await platformFees(c.get("db"), cfg, c.env);
   const [budgetTable, ladder] = await Promise.all([publishedBudgetTable(c.get("db")), publishedLadder(c.get("db"))]);
   // The programs of the venue new coins launch on, beside its fees.
   const programs = newLaunchVenue(cfg).programs(cfg);

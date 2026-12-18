@@ -113,6 +113,9 @@ export async function quoteFirstBuy({ cfg, connection }: VenueContext, quote: La
 /** On LaunchLab the Quote Asset alone decides the config: its GlobalConfig, whatever the coin's tax or lock. */
 export const launchConfig = (_ctx: VenueContext, quote: LaunchQuote) => Promise.resolve(globalConfigOf(quote.asset));
 
+/** All of them: a GlobalConfig is Raydium's, one for each Quote Asset, and the fees and the shape are not in it. */
+export const offeredConfigs = (_ctx: Pick<VenueContext, "db" | "cfg">, _operations: Keypair, configs: string[]) => Promise.resolve(new Set(configs));
+
 /** The curve a draft's launch creates, derived from its mint and Quote Asset. */
 export const launchAddress = (cfg: Config, draft: { mint: string; quoteMint: string }) =>
   launchlabPdas(cfg.launchlab).pool(new PublicKey(draft.mint), new PublicKey(draft.quoteMint));
