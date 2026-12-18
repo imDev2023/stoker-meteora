@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Keypair } from "@solana/web3.js";
 import { CopyCheck, PreparedLaunch } from "@launchpad/contract";
-import { deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, signAndSend } from "./client";
+import { chainTimePasses, deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, signAndSend } from "./client";
 import { startMeteoraApi, type MeteoraApi } from "./meteora";
 import { png } from "./png";
 
@@ -34,7 +34,6 @@ const letters = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(
 /** Another plain letter than `c`. */
 const otherThan = (c: string) => PLAIN[(PLAIN.indexOf(c) + 1) % PLAIN.length]!;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const image = (bytes: Uint8Array) => ({ bytes, type: "image/png" });
 
 async function check(fields: { creator?: string; name?: string; symbol?: string }) {
@@ -58,8 +57,8 @@ async function launched(creator: Keypair, form: { name: string; symbol: string; 
   return summary(made.prepared.mint);
 }
 
-/** Waits until the coin's window has ended, so the next wallet's prepare is not refused. */
-const windowEnds = (coin: { protection: { until: string } }) => sleep(Math.max(0, new Date(coin.protection.until).getTime() - Date.now() + 500));
+/** Waits until the coin's window has ended, by the chain's clock that opened it, so the next wallet's prepare is not refused. */
+const windowEnds = (coin: { protection: { until: string } }) => chainTimePasses(Date.parse(coin.protection.until));
 
 const retry = (mint: string) => fetch(`${env().apiUrl}/v1/launches/${mint}/prepare`, { method: "POST" });
 

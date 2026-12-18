@@ -12,7 +12,7 @@ import {
   CreatorEarnings, CreatorLadderPage, CreatorLadderVersion, JobRun, LedgerPage, PlatformInfo, type AnnounceCreatorLadder, type LedgerEntry,
 } from "@launchpad/contract";
 import {
-  SOL, connection, deliverWebhook, env, fundedWallet, getLaunch, graduationFeeIn, launch, quote, rawTransaction, solOf, trade,
+  SOL, chainTime, connection, deliverWebhook, env, fundedWallet, getLaunch, graduationFeeIn, launch, quote, rawTransaction, solOf, trade, versionInForce,
 } from "./client";
 
 const WSOL = WSOL_MINT.toBase58();
@@ -40,24 +40,13 @@ const QUICK: Rule = { secondBps: 6000, secondActiveDays: 2, topBps: 7000, topAct
 const lead = () => env().feeChangeLeadSeconds * 1000;
 const dayMs = () => env().activeDaySeconds * 1000;
 
-/** The chain's clock, which dates a trade and a Ledger entry; it need not agree with the wall clock. */
-async function chainTime() {
-  const time = await connection().getBlockTime(await connection().getSlot("confirmed"));
-  return new Date((time ?? Math.floor(Date.now() / 1000)) * 1000);
-}
-
 /** A time far enough ahead to be announced, by the wall clock and by the chain's. */
 async function announceable() {
-  return new Date(Math.max(Date.now(), (await chainTime()).getTime()) + lead() + 2_000);
+  return new Date(Math.max(Date.now(), await chainTime()) + lead() + 2_000);
 }
 
 /** Waits until a version has taken effect for the API and every entry the chain now writes falls under it. */
-async function inForce(effectiveAt: Date) {
-  for (;;) {
-    if (Date.now() > effectiveAt.getTime() + 1_000 && (await chainTime()).getTime() > effectiveAt.getTime() + 1_000) return;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-}
+const inForce = (effectiveAt: Date) => versionInForce("creator_ladders", effectiveAt);
 
 /** Runs the Fee Collector now, as the operator would, and returns the Creator Tiers it recorded. */
 async function collect() {
@@ -106,7 +95,7 @@ async function graduatedCoin() {
  */
 async function poolBuy(coin: { mint: string; trader: Awaited<ReturnType<typeof fundedWallet>> }, amount: bigint, after: number | null) {
   const dayOf = (time: number) => Math.floor(time / dayMs());
-  while (after !== null && dayOf((await chainTime()).getTime()) <= after) await new Promise((r) => setTimeout(r, 500));
+  while (after !== null && dayOf(await chainTime()) <= after) await new Promise((r) => setTimeout(r, 500));
   const bought = await trade(coin.trader, coin.mint, "buy", amount);
   expect(bought.quote.venue).toBe("pool");
   await deliverWebhook([bought.signature]);
@@ -174,7 +163,7 @@ describe("a graduated coin", () => {
     // A version must take effect after every earlier one.
     expect((await announce(FIRST, new Date(from.getTime() - 500))).status).toBe(422);
     await inForce(from);
-    expect(await published()).toMatchObject({ inForce: quick, upcoming: [] });
+    expect(await published()).toMatchObject({ inForce: { version: quick.version, tiers: quick.tiers, activeDayFloorBps: quick.activeDayFloorBps }, upcoming: [] });
 
     // A day on which the pool traded less than the floor (here the coin's whole Graduation Target) is not an Active Day.
     const whole = (coin.target * 11n) / 10n;

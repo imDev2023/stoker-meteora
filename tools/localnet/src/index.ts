@@ -666,19 +666,22 @@ const portTaken = (e: unknown) => /Address already in use|AddrInUse/.test(e inst
  * of the stack's included, has the port by then, and the start aborts with `Failed to start WebSocket RPC server:
  * ... "Address already in use"` (once in seven runs of one test in CI on 2026-12-10). Surfpool takes no port from its
  * caller, so the remedy is another start, which draws two new ports; a start that failed has closed what it opened.
+ * The stack starts its API through it too (`startApi`), whose runtime binds a port the stack found free a moment before.
  * A port lost earlier, before Surfpool's own check of it, is out of this function's reach: Surfpool prints `Error: RPC
  * port N is already in use` and its start never returns (stoker-meteora #68).
  */
-export async function retryPortTaken<T>(start: () => T, log: (line: string) => void = (line) => console.warn(line)): Promise<T> {
+export async function retryPortTaken<T>(
+  start: () => T | Promise<T>, log: (line: string) => void = (line) => console.warn(line), what = "local chain: Surfpool",
+): Promise<T> {
   let first: unknown;
   for (let attempt = 1; ; attempt++) {
     try {
-      return start();
+      return await start();
     } catch (e) {
       if (!portTaken(e)) throw e;
       first ??= e;
       if (attempt >= SURFPOOL_START_TRIES) throw first;
-      log(`local chain: Surfpool lost a port before it bound it (Address already in use), try ${attempt} of ${SURFPOOL_START_TRIES}; starting it again`);
+      log(`${what} lost a port before it bound it (Address already in use), try ${attempt} of ${SURFPOOL_START_TRIES}; starting it again`);
       await new Promise((r) => setTimeout(r, SURFPOOL_START_PAUSE_MS));
     }
   }

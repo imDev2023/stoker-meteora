@@ -8,6 +8,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lt, notInArray, or, sql } 
 import { signedTransaction, WSOL_MINT } from "@launchpad/chain";
 import { BUDGET_TOTAL_BPS } from "@launchpad/contract";
 import { launches, ledgerEntries, rebates, rebateWeeks, trades, type Db } from "@launchpad/db";
+import { chainNow, chainNowOrWall } from "../chainClock";
 import type { Config } from "../env";
 import { budgets, budgetVersions, split, type BudgetTable } from "../fees/budget";
 import { lamportsWorth, quotePrices } from "../fees/value";
@@ -146,16 +147,23 @@ async function weekBudget(db: Db, now: Date) {
   return rebateBudget(rows.rebates.available, owed);
 }
 
+const earlier = (a: Date, b: Date) => (a < b ? a : b);
+
 /**
  * The week being traded now as it would be settled at this moment, or null while the row gives its trades nothing.
  * An estimate: the week's later trades, the collections still to come and the prices at its settlement all move it.
+ * The week is the one the chain is in, as it is when the week is settled: the chain dates the trades (#89).
  */
 export async function currentWeek(db: Db, cfg: Config, operations: PublicKey, now = new Date()): Promise<WeekPlan | null> {
+  const versions = await budgetVersions(db);
+  // A row that never had a share has no week to show, and the chain is not asked for its time.
+  if (!versions.some((v) => v.rebatesBps > 0)) return null;
+  const clock = earlier(now, await chainNowOrWall(new Connection(cfg.rpcUrl, "confirmed"), "the Rebate Week being traded"));
   const weekMs = cfg.rebateWeekSeconds * 1000;
-  const index = weekIndex(now.getTime(), weekMs);
-  const spans = earningSpans(split(await budgetVersions(db), now).inEffect);
+  const index = weekIndex(clock.getTime(), weekMs);
+  const spans = earningSpans(split(versions, clock).inEffect);
   if (!spans.some((s) => s.from < weekStart(index + 1, weekMs) && s.to > weekStart(index, weekMs))) return null;
-  return planWeek(db, platformWallets(cfg, operations), spans, index, weekMs, await weekBudget(db, now));
+  return planWeek(db, platformWallets(cfg, operations), spans, index, weekMs, await weekBudget(db, clock));
 }
 
 export type RebatesSummary = {
@@ -176,8 +184,9 @@ export type RebatesSummary = {
  * One run, on the Fee Collector's schedule, right after it and the Creator Forward: settles the payments an earlier run
  * left in flight, then every Rebate Week that has ended and is not settled yet, the oldest first, then pays every
  * wallet whose waiting rebates reach the minimum, at most `maxWallets` of them. A week is over once both the wall clock
- * and the chain's, which dates every trade, have passed its end. A payment that fails does not stop the others; the
- * run then fails with its summary, for the operator.
+ * and the chain's, which dates every trade, have passed its end; on a run in which the chain gives no time no week is
+ * settled, and the log says so. A payment that fails does not stop the others; the run then fails with its summary, for
+ * the operator.
  */
 export async function runRebates({ db, cfg, operations, now = new Date() }: RebateDeps, maxWallets = 400): Promise<RebatesSummary> {
   const connection = new Connection(cfg.rpcUrl, "confirmed");
@@ -186,12 +195,31 @@ export async function runRebates({ db, cfg, operations, now = new Date() }: Reba
 
   summary.settled = await settlePayments(db, connection, ops);
 
-  const chainTime = await connection.getBlockTime(await connection.getSlot("confirmed"));
-  const clock = new Date(Math.min(now.getTime(), (chainTime ?? Math.floor(now.getTime() / 1000)) * 1000));
+  const chainTime = await chainNow(connection);
+  if (chainTime) await settleWeeks(db, cfg, ops, earlier(now, chainTime), summary);
+  else console.error("the chain gives no block time: the rebates job settles no week on this run");
+
+  await payWaiting(db, cfg, connection, operations, maxWallets, summary);
+
+  const [tally] = await db
+    .select({
+      below: sql<number>`(count(distinct ${rebates.wallet}) filter (where ${rebates.status} = 'waiting'))::int`,
+      flying: sql<number>`(count(distinct ${rebates.signature}) filter (where ${rebates.status} = 'sending'))::int`,
+    })
+    .from(rebates)
+    .where(inArray(rebates.status, ["waiting", "sending"]));
+  summary.belowMinimum = tally!.below;
+  summary.inFlight = tally!.flying;
+  if (summary.problems.length) throw new JobFailure(summary.problems.join("; "), summary);
+  return summary;
+}
+
+/** Settles every Rebate Week that is over at `clock` and not settled yet, the oldest first. */
+async function settleWeeks(db: Db, cfg: Config, operations: PublicKey, clock: Date, summary: RebatesSummary) {
   const weekMs = cfg.rebateWeekSeconds * 1000;
   const spans = earningSpans(split(await budgetVersions(db), clock).inEffect);
   const [latest] = await db.select({ start: rebateWeeks.weekStart }).from(rebateWeeks).orderBy(desc(rebateWeeks.weekStart)).limit(1);
-  const excluded = platformWallets(cfg, ops);
+  const excluded = platformWallets(cfg, operations);
   for (const index of dueWeeks(spans, latest ? weekIndex(latest.start.getTime(), weekMs) : null, clock.getTime(), weekMs, WEEKS_PER_RUN)) {
     const plan = await planWeek(db, excluded, spans, index, weekMs, await weekBudget(db, clock));
     // A rebate of nothing is not written: a week the row had no budget for gives none.
@@ -213,20 +241,6 @@ export async function runRebates({ db, cfg, operations, now = new Date() }: Reba
       pot: plan.pot.toString(), traders: given.length, credited: credited.toString(),
     });
   }
-
-  await payWaiting(db, cfg, connection, operations, maxWallets, summary);
-
-  const [tally] = await db
-    .select({
-      below: sql<number>`(count(distinct ${rebates.wallet}) filter (where ${rebates.status} = 'waiting'))::int`,
-      flying: sql<number>`(count(distinct ${rebates.signature}) filter (where ${rebates.status} = 'sending'))::int`,
-    })
-    .from(rebates)
-    .where(inArray(rebates.status, ["waiting", "sending"]));
-  summary.belowMinimum = tally!.below;
-  summary.inFlight = tally!.flying;
-  if (summary.problems.length) throw new JobFailure(summary.problems.join("; "), summary);
-  return summary;
 }
 
 type Due = { wallet: string; amount: bigint };

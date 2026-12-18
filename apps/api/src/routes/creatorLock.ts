@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { rewardTaxFee, withheldFee } from "@launchpad/chain";
 import { CreatorLockClaimRequest, type CreatorLockStatus, type PreparedCreatorLockClaim } from "@launchpad/contract";
 import { launches, type Db } from "@launchpad/db";
+import { chainNowOrWall } from "../chainClock";
 import type { AppEnv } from "../env";
 import { creatorLockTerms } from "./launches";
 import { evmCreatorLock, prepareEvmLockClaim } from "../evm/coinReads";
@@ -41,13 +42,13 @@ async function readLock(ctx: VenueContext, launch: Awaited<ReturnType<typeof loc
   const pool = launch.pool;
   const [lock, now] = await Promise.all([
     launch.on.creatorLock(ctx, launch, wallet),
-    connection.getSlot("confirmed").then((slot) => connection.getBlockTime(slot)),
+    chainNowOrWall(connection, "a Creator Lock's release"),
   ]).catch((e: unknown) => {
     console.error("reading a Creator Lock failed", e);
     throw new HTTPException(503, { message: "Couldn't read this coin's lock from the chain. Try again in a moment." });
   });
   if (!lock) throw new Error(`the curve at ${pool} holds no lock, though its launch locked coins`);
-  return { lock, now: now ?? Math.floor(Date.now() / 1000) };
+  return { lock, now: Math.floor(now.getTime() / 1000) };
 }
 
 /** What a share has unlocked by `now`, and what a claim would pay: nothing before Graduation, when a claim can't land. */

@@ -41,6 +41,8 @@ export type MeteoraApi = {
    * turn, or `burn`, the Burn and the Flywheel, which has a Cron Trigger of its own.
    */
   job: (name: "fee-collector" | "creator-forward" | "rebates" | "burn", query?: string) => Promise<JobRun>;
+  /** What this API has logged so far: after a `redeploy`, what the build in its place has. */
+  log: () => string;
   /**
    * Puts another build of the API in this one's place, on the same database, bucket and wallets, as a deploy does: today's
    * code, or the Worker at `entry`. No job runs by itself afterwards, as none does in the minutes after a deploy: `refreshQuotes` is
@@ -125,6 +127,7 @@ export async function startMeteoraApi(settings: Record<string, string> = {}, ent
         // A failed run answers 500 with the run's own record, which a test of a failure reads.
         return JobRun.parse(await res.json());
       },
+      log: () => api.log(),
       redeploy: async (next) => {
         await api.stop();
         // A port of its own, so the build before it can be slow to let go of the last one.

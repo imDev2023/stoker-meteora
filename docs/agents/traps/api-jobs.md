@@ -154,3 +154,6 @@ The text is the original's, one sentence a line.
   The Fee Collector's sweep pays the treasury, which is ours: its account frozen or lost is a failure the operator must hear of, so it fails the job, and the tokens that share its transaction (four a batch, the SOL with the first) wait with it.
   The rebates pay several wallets a transaction, in SOL alone, and `config()` refuses a `REBATE_MIN_LAMPORTS` under an empty account's rent minimum (`rebateMinLamports` in `apps/api/src/env.ts`), so no token account and no rent rule is in their way.
 - A list of failures shared by two jobs reads a failure by where it sits in the transaction (`PAYMENT_STEPS`: the account opened, then the transfer, alone in the transaction): a builder that puts another instruction first, a compute limit or a memo, gets no failure recognised and fails its job loudly, which its tests then show.
+- A date the Indexer wrote for a Solana launch, trade or sold-out curve is a block time, and the server's clock is not the chain's: count from it on `chainNow` (`apps/api/src/chainClock.ts`), never on `new Date()` or SQL's `now()` (#89).
+  An alert or a payment waits when the chain gives no time; an answer that must be given falls back to the wall clock and says so in the log (`chainNowOrWall`).
+  A 24-hour figure of the board is the exception: a second or two at its far edge shows nowhere.

@@ -32,6 +32,9 @@ What a Creator, a trader and a client of the API can rely on:
   An equal ticker or name is looked for before a near one, each oldest first, and every earlier launch is looked at, however many there are.
   The Creator's own earlier coins are left out, as in the check.
 - **Until when.** Every coin's summary carries `protection.until`, its launch time plus the window.
+- **Whose clock.** A Solana coin's window is counted on Solana's own clock, whose block dated the launch, so the window is as long as the setting says however far the server's clock is from the chain's (#89).
+  An EVM coin's is counted on the server's clock.
+  When the chain gives no block time the check still answers, on the server's clock, and the log says so: against a window of seven days the difference is a second or two.
 - **On the site.** The launch form shows each field's verdict under it as the Creator types, and a coin's page has a "Copy protection" row in its About block: the window's length, when it ends or ended, and the label when the coin is a copy.
   The form never blocks on a copy verdict; the refusal is prepare's.
   The board's rows and cards show no label.
@@ -77,7 +80,7 @@ No setting bounds how many launches a check looks at: it asks the table's indexe
 The module is `apps/api/src/copies/`, and its interface is `apps/api/src/copies/check.ts`:
 
 - `checkCopies(db, cfg, candidate, now, { window })` answers the three verdicts.
-  It looks among the launches inside their window at `now` (every earlier launch when `window` is false), leaves out the candidate's own Creator, and keeps Solana's coins and the EVM coins whose `metadata_uri` is not empty.
+  It looks among the launches inside their window, a Solana coin's at the chain's time (`chainNowOrWall` in `apps/api/src/chainClock.ts`, two small reads of the RPC a check) and an EVM coin's at `now` (every earlier launch when `window` is false), leaves out the candidate's own Creator, and keeps Solana's coins and the EVM coins whose `metadata_uri` is not empty.
   Each verdict is a query of its own on the `launches` table, never a list of launches read into the Worker: an equal name or ticker by the indexed key (`name_key`, `symbol_key`), a near one by the keys a near coin can be stored under (`nearCoreKeys`), each coin found held to `nearTo`, and a picture by the bits its hash differs in, counted by the database (`bit_count`, PostgreSQL 14 or later).
   With the window it names the newest match, without it the oldest.
 - `firstCopy(verdicts)` is the one field a prepare refuses with and the Indexer labels with.
@@ -145,6 +148,10 @@ The site:
 - A coin sent straight to the factory protects nothing on either chain, and is labelled when it copies a protected Solana coin.
 
 `tests/backend/src/evm-robustness.test.ts` ("Copy Protection on Solana does not read an EVM coin"): a name and ticker one edit from a factory-launched EVM coin's stay free on Solana, and the Solana coin lands without a label.
+
+`tests/backend/src/chain-clock.test.ts`, on an API whose chain is dated a minute behind the wall clock, longer than its 45-second window:
+
+- "protects a coin's name and ticker from its launch, though its window is over by the wall clock": both are refused right after the launch; with no block time from the chain the check still answers, and the log names the clock it counted on.
 
 `tests/ui/src/copies.spec.ts`: the launch form shows no verdict before anything is typed, then "Taken by", "A copy of", "Too close to" and "Free" under the right fields, and the coin's page says "45 seconds from launch" and the sentence of an open window.
 
@@ -253,3 +260,4 @@ Slice #18 (the site) left the verdicts and the "Copy protection" row as they wer
 - 2026-11-28: launching on an EVM chain through the API: a coin with a prepared record is protected on every chain (`preparedColumns`), and the check takes a `chain` and answers that chain's naming refusals beside the verdicts (stoker#253, PR stoker#288).
 - 2026-12-10, #22: this record written, as the product stands.
 - 2026-12-10, #40: three inherited defects mended. A label names the oldest earlier match, the original, where it named the newest; the retry prepare runs the check; and the check asks the table's indexes for the coins that match in place of reading the newest 20,000 launches, so no number of launches hides an original. The dead `sameAs` and `MIN_CORE` are gone from `keys.ts`.
+- 2026-12-17, #89: a Solana coin's window is counted on the chain's clock, where it was the server's: on a local chain more than a window behind, a coin was free to copy the moment it launched.

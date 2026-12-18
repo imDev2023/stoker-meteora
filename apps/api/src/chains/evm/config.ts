@@ -14,7 +14,7 @@ import type { Bindings, Config } from "../../env";
  * long Copy Protection lasts.
  */
 export type EvmChainConfig = EvmDeployment & {
-  profile: EvmChainProfile; rpcUrl: string; logsRpcUrl: string | null; keeperKey: Hex | null; ladderKey: Hex | null; roundKey: Hex | null; platform?: Pick<Config, "arweave" | "copyProtectionSeconds" | "holdingDaySeconds">;
+  profile: EvmChainProfile; rpcUrl: string; logsRpcUrl: string | null; keeperKey: Hex | null; ladderKey: Hex | null; roundKey: Hex | null; platform?: Pick<Config, "rpcUrl" | "arweave" | "copyProtectionSeconds" | "holdingDaySeconds">;
 };
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;

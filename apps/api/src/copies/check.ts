@@ -11,9 +11,11 @@
  * (`../evm/prepared.ts`): a coin sent straight to the factory costs cents, and protecting it would let anyone lock
  * names on every chain (#279). Such a coin is never an original, and is labelled when it copies one.
  */
+import { Connection } from "@solana/web3.js";
 import { and, asc, desc, eq, gt, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Chain, CopyKind, CopyVerdict, ProtectedCoin } from "@launchpad/contract";
 import { launches, type Db } from "@launchpad/db";
+import { chainNowOrWall } from "../chainClock";
 import type { Config } from "../env";
 import { COPY_DISTANCE } from "./imageHash";
 import { coreKey, keysOf, nearCoreKeys, nearTo, type CoinKeys } from "./keys";
@@ -45,12 +47,17 @@ const NEAR_PAGE = 200;
  * `window` false looks past the window at every earlier launch, and names the oldest of them, the original: what the
  * Indexer labels a new coin with, since after the window a copy is allowed but still worth a word ("same ticker as X,
  * launched on ..."). A coin that copies a copy is so labelled a copy of the first coin, like the copy before it.
+ *
+ * A Solana coin's window is counted on Solana's own clock, which dated its launch: the wall clock may be ahead of it
+ * (#89). An EVM coin's is counted on the wall clock.
  */
 export async function checkCopies(
-  db: Db, cfg: Pick<Config, "copyProtectionSeconds">, c: Candidate, now = new Date(), { window = true } = {},
+  db: Db, cfg: Pick<Config, "copyProtectionSeconds" | "rpcUrl">, c: Candidate, now = new Date(), { window = true } = {},
 ): Promise<CopyVerdicts> {
+  const opened = (at: Date) => gt(launches.createdAt, new Date(at.getTime() - cfg.copyProtectionSeconds * 1000));
+  const solanaNow = window ? await chainNowOrWall(new Connection(cfg.rpcUrl, "confirmed"), "Copy Protection") : now;
   const inForce = and(
-    window ? gt(launches.createdAt, new Date(now.getTime() - cfg.copyProtectionSeconds * 1000)) : undefined,
+    window ? or(and(eq(launches.chain, "solana"), opened(solanaNow)), and(ne(launches.chain, "solana"), opened(now))) : undefined,
     sql`${launches.createdAt} <= ${now.toISOString()}::timestamptz`,
     // The protected coins: Solana's, and an EVM chain's that were launched through this API.
     or(eq(launches.chain, "solana"), ne(launches.metadataUri, "")),

@@ -20,6 +20,9 @@ In order:
 5. The job `rebates` runs on the Fee Collector's cron, right after the Fee Collector and the Creator Forward.
    It first settles payments an earlier run left in flight, then settles every week that has ended and is not settled yet (oldest first, at most 8 a run), then pays.
 6. A week is over once both the wall clock and the chain's clock have passed its end (`clock` is the smaller of the two).
+   On a run in which the chain gives no block time no week is settled, and the log says so (#89): a week settled early would leave its last trades out for good.
+   The week the API shows as being traded is the one that same clock is in, so it holds the trades being made now.
+   When the chain gives no time that read falls back to the wall clock, and the log says so.
 7. A week's budget is what the `rebates` row has left (`budgets(...).rows.rebates.available`) less the Volume Rebates already given and not yet paid (`rebatesOwed`).
 8. A week's fees are summed per wallet and per Quote Asset and valued in SOL at the Quote Registry's latest prices; an asset without a price counts for nothing.
 9. The cap is the largest share the row had in force during the week, applied to the week's fees.
@@ -103,6 +106,7 @@ Nothing in the rebates' code names a venue.
 ## Where the code lives
 
 - The owner is `apps/api/src/rebates/engine.ts`.
+- The clock it counts weeks on: `chainNow` in `apps/api/src/chainClock.ts`.
 - Its interface: `runRebates(deps, maxWallets)`, `currentWeek(db, cfg, operations, now)`, `earningSpans(inEffect)`, `dueWeeks(spans, lastSettled, nowMs, weekMs, limit)`, `weekIndex`, `weekStart`, `platformWallets(cfg, operations)`, `REBATE_KIND`, and the types `RebateDeps`, `WeekPlan`, `RebatesSummary`.
 - `apps/api/src/rebates/owed.ts` exports `rebatesOwed(db)`, kept apart so that `apps/api/src/fees/budget.ts` can read it for the sweep.
 
@@ -156,6 +160,10 @@ UI (darwin only, never in CI):
 - `tests/ui/src/empty.spec.ts`, "the rewards page says Volume Rebates begin once their share is announced": the idle card, no wallet panel, no weeks, no "%".
 - `tests/ui/src/pages.spec.ts`, "the Fees page lists every fee from the platform facts, and the landing's footer leads to it": the row's copy while the share is 0, the week's length from the API, the minimum from the API.
 - `tests/ui/src/pages.spec.ts`, "the API page is the whole reference, answered live, and the header and footer link to it": both reads and the job are in the reference.
+
+Backend, `tests/backend/src/chain-clock.test.ts`, on an API whose chain is dated a minute behind the wall clock, two of the stack's weeks:
+
+- "shows the Rebate Week being traded as the one the chain is in, and settles no week while the chain gives no time": a trade just made is in the week `GET /v1/rebates` and its wallet's page show, though by the wall clock that week is over; a run with no block time settles nothing while weeks are due, and the next one settles them.
 
 Promises with no test:
 
@@ -257,3 +265,4 @@ This record changed none of them, and each is named on issue #23 of this reposit
 - 2026-12-10: this record written for issue #23 of this repository, from the code as copied at 2a3ec870: Solana on LaunchLab and CPMM, nothing of it moved to Meteora yet.
 - 2026-12-10, #12: one copy of the week's pot arithmetic for Solana and the EVM chains (`weekPot`); a test on DBC and DAMM v2 trades.
 - 2026-12-10, #76: a test for the floor of `REBATE_MIN_LAMPORTS`, the reason a rebate never meets a wallet that cannot take it; no code changed.
+- 2026-12-17, #89: the week shown as being traded is the chain's, where it was the server's, and a run with no block time settles no week, where it fell back to the server's clock without a word.

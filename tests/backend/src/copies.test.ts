@@ -8,7 +8,7 @@ import BN from "bn.js";
 import { initializeV2Ix, programsFor, WSOL_MINT } from "@launchpad/chain";
 import { SOL_GLOBAL_CONFIG } from "@launchpad/localnet";
 import { CopyCheck } from "@launchpad/contract";
-import { connection, deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, uniqueTag } from "./client";
+import { chainTimePasses, connection, deliverWebhook, env, fundedWallet, getLaunch, launch, prepare, uniqueTag } from "./client";
 import { png } from "./png";
 
 const WINDOW_SECONDS = 45;
@@ -30,7 +30,6 @@ async function summary(mint: string) {
   return res.launch!;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const symbolOf = (c: CopyCheck) => c.symbol!;
 
 describe("Copy Protection", () => {
@@ -86,7 +85,7 @@ describe("Copy Protection", () => {
     expect(again.status).toBe(200);
 
     // After the window the copy launches, and carries a label naming the original.
-    await sleep(Math.max(0, new Date(coin.protection.until).getTime() - Date.now() + 500));
+    await chainTimePasses(Date.parse(coin.protection.until));
     expect((await check({ symbol: ticker })).symbol).toMatchObject({ status: "free" });
     const late = await launch(copier, { name: `Hearth Fox ${tag}`, symbol: ticker, image: image(picture), exact: true });
     await deliverWebhook([late.signature]);
