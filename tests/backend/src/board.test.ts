@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { WSOL_MINT } from "@launchpad/chain";
-import { decodeCurve, decodeCurveConfig, meteoraPdas, sqrtPriceToPrice } from "@launchpad/chain/meteora";
+import { decodeCurve, decodeCurveConfig, METEORA_SHARES, meteoraPdas, sqrtPriceToPrice } from "@launchpad/chain/meteora";
 import {
   HolderList, LaunchList, LaunchQuoteList, LaunchSummary, PlatformStats, PreparedTrade, TradeQuote, type LaunchListQuery, type TradeSide,
 } from "@launchpad/contract";
@@ -488,10 +488,12 @@ describe("a graduated Launch on the board", () => {
       amount: inPool.toString(),
       share: Number((inPool * 1_000_000_000n) / BigInt(h.supply)) / 1_000_000_000,
     });
-    // All the curve still holds is the few raw units its rounding neither sold nor pooled, which the platform's keeper
-    // takes out when it is the one that graduates a coin.
+    // All the curve still holds is Meteora's part of the liquidity a Graduation moves, 0.2% of the 206.9 billion coins
+    // meant for the pool, which is Meteora's to take, and what the curve's rounding neither sold nor pooled.
     const left = await vaultBalance(meteoraPdas.dbc.vault(new PublicKey((await detail(coin.graduated)).pool), new PublicKey(coin.graduated)));
-    expect(left).toBeLessThan(10_000n);
+    const venuePart = (206_900_000_000_000_000n * BigInt(METEORA_SHARES.graduatedLiquidityBps)) / 10_000n;
+    expect(left).toBeGreaterThanOrEqual(venuePart);
+    expect(left - venuePart).toBeLessThan(venuePart / 100_000n);
     expect(BigInt(h.holders.find((x) => x.kind === "curve")?.amount ?? 0)).toBe(left);
     const traderHolds = await tokenBalance(trader.publicKey, coin.graduated);
     expect(h.holders.find((x) => x.owner === trader.publicKey.toBase58())?.amount).toBe(traderHolds.toString());

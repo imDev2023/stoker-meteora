@@ -201,13 +201,15 @@ describe("a coin whose Creator Earnings go to liquidity", () => {
 
     first = await addLiquidity(coin, graduated);
     // The slack the deposit was sized with left a few coins in the rule's account, which is the wallet's, at an address
-    // of its own; the wallet's associated account of the coin holds nothing.
+    // of its own; the wallet's associated account of the coin holds only the few units the curve's rounding left, which
+    // the keeper took out at Graduation, and the addition left them alone.
     expect(first.before.onHand).toBe(0n);
     expect(first.after.onHand).toBeGreaterThan(0n);
     const account = (await connection().getParsedAccountInfo(first.after.address, "confirmed")).value!;
     expect((account.data as { parsed: { info: { owner: string; mint: string } } }).parsed.info).toMatchObject({ owner: ops().toBase58(), mint: coin.mint });
     expect(first.after.address.equals(getAssociatedTokenAddressSync(new PublicKey(coin.mint), ops(), true))).toBe(false);
-    expect(first.after.walletCoins).toBe(0n);
+    expect(first.after.walletCoins).toBe(first.before.walletCoins);
+    expect(first.after.walletCoins).toBeLessThan(10_000n);
 
     // What is left of the pot is worth less than an addition must be, and waits.
     const left = await earningsOf(coin.mint);
@@ -264,31 +266,42 @@ describe("a coin whose Creator Earnings go to liquidity", () => {
     const written = (await rowsOf(coin.mint)).at(-1)!;
     expect(written.status).toBe("sending");
 
-    // While it may still land it is counted at all it may spend, and nothing more is added.
+    // While it may still land it is counted at all it may spend, which is the whole pot.
     const waiting = await forward();
-    expect(waiting.rules.skipped).toEqual([{ mint: coin.mint, reason: "an earlier buyback may still land" }]);
-    expect(waiting.rules.buybacks).toEqual([]);
+    expect(waiting.rules).toMatchObject({ settled: [], buybacks: [] });
     expect(await standing(graduated)).toEqual(stood);
     expect(BigInt((await earningsOf(coin.mint)).waiting!)).toBeLessThan(pot / 20n);
+    // And when trading has filled the pot again, nothing is added beside it: the coin is left alone until it is settled.
+    await roundTrip(coin, SOL(0.5));
+    await collect();
+    const more = BigInt((await earningsOf(coin.mint)).waiting!);
+    expect(more).toBeGreaterThan(BigInt(env().apiVars.LIQUIDITY_ADD_MIN_LAMPORTS!));
+    const beside = await forward();
+    expect(beside.rules).toMatchObject({ settled: [], buybacks: [], skipped: [{ mint: coin.mint, reason: "an earlier buyback may still land" }] });
+    expect(await standing(graduated)).toEqual(stood);
 
     // It did go out after all, and lands late.
     const conn = connection();
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
     const landed = await confirmOutcome(conn, await conn.sendRawTransaction(lost!.serialize(), { skipPreflight: true }), blockhash, lastValidBlockHeight);
     expect(landed).toEqual({ signature: written.signature, err: null });
-    const grown = await standing(graduated);
-    expect(grown.locked).toBeGreaterThan(stood.locked);
+    await expectLocked(written.signature, graduated, stood, (await standing(graduated)).locked - stood.locked);
 
-    // The next run finds it landed and books it under its own signature; what is left of the pot is worth no addition.
+    // The next run finds it landed, books it under its own signature, and only then adds what has come in since.
+    const total = BigInt((await earningsOf(coin.mint)).collected) - BigInt(env().graduationFeeLamports);
     const next = await forward();
     expect(next.rules.settled).toEqual([{ signature: written.signature, outcome: "landed" }]);
-    expect(next.rules.buybacks).toEqual([]);
-    await expectLocked(written.signature, graduated, stood, grown.locked - stood.locked);
+    expect(next.rules.buybacks).toMatchObject([{ mint: coin.mint, outcome: "landed" }]);
+    expect(next.rules.buybacks[0]!.signature).not.toBe(written.signature);
     const booked = (await ledgerOf("creator_liquidity", coin.mint)).filter((e) => !entries.some((b) => b.signature === e.signature));
-    expect(booked.map((e) => [e.signature, e.index, e.asset.mint])).toEqual([[written.signature, 0, WSOL], [written.signature, 1, coin.mint]]);
+    const of = (signature: string) => booked.filter((e) => e.signature === signature).map((e) => [e.index, e.asset.mint]);
+    expect(of(written.signature)).toEqual([[0, WSOL], [1, coin.mint]]);
+    expect(of(next.rules.buybacks[0]!.signature)).toEqual([[0, WSOL], [1, coin.mint]]);
+    expect(booked).toHaveLength(4);
     const after = await earningsOf(coin.mint);
-    expect(after.buybacks[0]).toMatchObject({ signature: written.signature, status: "landed", spent: booked[0]!.amount });
-    expect(BigInt(after.waiting!)).toBe(pot - BigInt(booked[0]!.amount));
+    expect(after.buybacks.find((b) => b.signature === written.signature)).toMatchObject({ status: "landed", spent: booked.find((e) => e.signature === written.signature && e.index === 0)!.amount });
+    // The pot is what was collected less every addition's spend, each once.
+    expect(BigInt(after.waiting!)).toBe(total - BigInt(after.totals.spent));
   });
 
   mine("frees the budget of an addition that never landed, and goes on adding whenever the pot is worth an addition, until it is not", async () => {

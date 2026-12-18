@@ -114,8 +114,10 @@ app.get("/health", (c) => {
 app.get("/v1/platform", async (c) => {
   const cfg = c.get("cfg");
   const db = c.get("db");
-  // The fees as the chain has them, the one statement of them every page draws on.
-  const [fees, budgetTable, ladder] = await Promise.all([feeModel(db, cfg, () => operationsKey(c.env)), publishedBudgetTable(db), publishedLadder(db)]);
+  // The fees as the chain has them, the one statement of them every page draws on. Read before the rest, not beside it:
+  // each query in flight is a connection of its own, and this is the endpoint every page asks at once.
+  const fees = await feeModel(db, cfg, () => operationsKey(c.env));
+  const [budgetTable, ladder] = await Promise.all([publishedBudgetTable(db), publishedLadder(db)]);
   const { programs } = newLaunchVenue;
   const info: PlatformInfo = {
     cluster: cfg.cluster,
