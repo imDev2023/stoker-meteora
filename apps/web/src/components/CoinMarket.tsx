@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AirdropStatus, CreatorLockStatus, HolderList, LaunchSummary, LaunchTrust, PlatformInfo, QuoteAsset, Trade, TradeSide } from "@launchpad/contract";
 import { getCreatorLock, getHolders, getLaunch, getTrust, listTrades } from "@/lib/api";
-import { indexedTaxBps } from "@/lib/coinTax";
 import { quoteTicker } from "@/lib/format";
 import { venueOf } from "@/lib/venue";
 import { AirdropCard } from "./AirdropCard";
@@ -170,7 +169,7 @@ export function CoinMarket({
           </button>
           {trustOpen && (
             <div id="trust-panel" className={styles.trustPanel}>
-              <TrustCard trust={trust} holders={holders} lock={lock} taxBps={indexedTaxBps(launch)} />
+              <TrustCard trust={trust} holders={holders} lock={lock} />
             </div>
           )}
         </div>

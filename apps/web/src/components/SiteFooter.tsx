@@ -125,12 +125,6 @@ export function SiteFooter({ platform }: { platform: PlatformInfo }) {
         </nav>
         {/* The addresses everything here is built on, for anyone who checks a site before trusting it with money. */}
         <dl className={`col-12 ${styles.chain}`}>
-          {venue.platformAccount && (
-            <div>
-              <dt>{venue.platformAccount}</dt>
-              <dd><Address value={platform.platformConfig} platform={platform} /></dd>
-            </div>
-          )}
           <div>
             <dt>{venue.curveProgram} program</dt>
             <dd><Address value={platform.venuePrograms.curve} platform={platform} /></dd>

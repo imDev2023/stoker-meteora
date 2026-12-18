@@ -23,7 +23,7 @@ const trade = (fee: FeeSplit) => ({ traderBps: fee.total, venueBps: fee.venue, p
  * SOL launches on (`nextConfig`), once it exists; until a launch makes it, the first one ever or the first since a fee
  * changed, from what it will be made with, which is the same figures. Meteora's shares are DBC's own constants, as its
  * SDK carries them (`METEORA_SHARES`): no account holds them, and `tests/backend/src/meteora-fees.test.ts` holds each to
- * what the programs really pay. The on-chain Creator Fee is none, the Creator's share being forwarded off chain (ADR 0009).
+ * what the programs really pay.
  */
 export async function feeModel({ cfg, connection }: VenueContext, operations: Keypair): Promise<FeeModel> {
   const next = nextConfig(operations, solStandard(cfg));
@@ -32,7 +32,8 @@ export async function feeModel({ cfg, connection }: VenueContext, operations: Ke
   const curve = curveFeeBps(stored ? stored.poolFees.baseFee.cliffFeeNumerator : built.poolFees.baseFee.cliffFeeNumerator);
   return {
     venue: "meteora",
-    curve: trade(curve),
+    // Nothing to the Creator on chain: the Creator's share is forwarded off chain (ADR 0009).
+    curve: { ...trade(curve), creatorBps: stored ? stored.creatorTradingFeePercentage : built.creatorTradingFeePercentage },
     pool: trade(graduatedPoolFeeBps(stored ? stored.migratedPoolFeeBps : built.migratedPoolFee.poolFeeBps)),
     referral: { bps: Math.floor(curve.referral) },
     venueKeeps: {

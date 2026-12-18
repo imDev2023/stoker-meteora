@@ -340,16 +340,13 @@ export function TradePanel({
   const route = shown?.route ?? null;
   const moved = shown ? ((shown.priceAfter - shown.priceBefore) / shown.priceBefore) * 100 : 0;
   // One "Fees" line in the asset paid (owner, 2026-10-30: no rates anywhere but the Fees page): the platform's and
-  // the venue's fees and any referral fee in the Quote Asset, plus the Quote Asset's own transfer fee where its issuer
-  // takes one; in a Raydium pool a sell pays the pool's own fee in the coins going in, where a Meteora pool takes every
-  // fee in the Quote Asset; a Reward Launch withholds its Reward Tax in the coin, as a Liquidity Launch (#215) does its
+  // the venue's fees in the Quote Asset (a referral is paid out of the venue's part, so it adds nothing), plus the Quote
+  // Asset's own transfer fee where its issuer takes one; a Reward Launch withholds its Reward Tax in the coin, as a Liquidity Launch (#215) does its
   // own tax; a buy paid with SOL pays the swap's own fee in SOL in front.
-  const poolFeeInCoins = shown?.venue === "pool" && shown.side === "sell" && words.poolSellFeeIn === "coin";
   const quoteFees = shown
-    ? BigInt(shown.fees.platform) + BigInt(shown.fees.creator) + (poolFeeInCoins ? 0n : BigInt(shown.fees.raydium)) + BigInt(shown.referral?.fee ?? "0") +
-      BigInt(shown.transferFees.quote)
+    ? BigInt(shown.fees.platform) + BigInt(shown.fees.creator) + BigInt(shown.fees.raydium) + BigInt(shown.transferFees.quote)
     : 0n;
-  const coinFees = shown ? (poolFeeInCoins ? BigInt(shown.fees.raydium) : 0n) + BigInt(shown.transferFees.base) : 0n;
+  const coinFees = shown ? BigInt(shown.transferFees.base) : 0n;
 
   return (
     <section className={`card card-raised ${styles.card}`} aria-labelledby="trade-title">
@@ -695,10 +692,10 @@ function buyPresets(launch: LaunchSummary, platform: PlatformInfo) {
   );
 }
 
-// A SOL route's own "slippage exceeded" code, as a transaction error and as the RPC's preflight log write it: Raydium's
-// CPMM, Meteora's DAMM v2 and Jupiter's SlippageToleranceExceeded. The coin's own trade fails with its venue's code, on
+// A SOL route's own "slippage exceeded" code, as a transaction error and as the RPC's preflight log write it: Meteora's
+// DAMM v2 and Jupiter's SlippageToleranceExceeded. The coin's own trade fails with its venue's code, on
 // the curve or in the pool (`slippageCodes` in src/lib/venue.ts).
-const ROUTE_SLIPPAGE_CODES: Record<SolRouteSource, number> = { "raydium-cpmm": 6005, "meteora-damm-v2": 6002, jupiter: 6001 };
+const ROUTE_SLIPPAGE_CODES: Record<SolRouteSource, number> = { "meteora-damm-v2": 6002, jupiter: 6001 };
 type SlippageCodes = VenueWords["slippageCodes"];
 const hasCode = (text: string, code: number) => text.includes(`"Custom":${code}`) || text.includes(`0x${code.toString(16)}`);
 

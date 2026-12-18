@@ -117,9 +117,7 @@ export function TrustMarks({ trust, holders, lock = null, children }: Figures & 
   );
 }
 
-export function TrustCard({ trust, holders, lock = null, taxBps = 0, className = "" }: Figures & {
-  /** The tax the coin withholds on a transfer, in basis points, so the First Buy is the share that reached the Creator's wallet (#221). */
-  taxBps?: number;
+export function TrustCard({ trust, holders, lock = null, className = "" }: Figures & {
   className?: string;
 }) {
   const rows: { term: string; tone: Tone; text: ReactNode; detail?: ReactNode }[] = [];
@@ -132,7 +130,7 @@ export function TrustCard({ trust, holders, lock = null, taxBps = 0, className =
   const creatorRow = rows[0];
   if (trust && creatorRow) {
     const record = trust.creator.launches === 1 ? "Their first coin here." : `${count(trust.creator.launches, "coin")} here, ${trust.creator.graduated} graduated.`;
-    const firstBuy = firstBuyShare(trust, taxBps);
+    const firstBuy = firstBuyShare(trust);
     creatorRow.detail = `${firstBuy ? `First Buy at launch: ${firstBuy}.` : "No First Buy at launch."} ${record}`;
   }
 

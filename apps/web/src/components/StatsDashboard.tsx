@@ -49,11 +49,8 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
   const daily = burned ? dailyBurns(burned.events).map((d) => ({ day: d.day, sol: Number(d.lamports) / 1e9 })) : [];
   const marketCapSol = token?.launch.market.marketCap?.sol ?? null;
   const swept = revenue?.totals.filter((t) => t.swept !== "0") ?? [];
-  // The venue new coins launch on (ADR 0031): where its two streams come from. A Fee Key is a stream of its own only
-  // where the venue has one, or where something was once collected through one, so a deployment on Meteora alone shows
-  // no column of zeros.
+  // The venue new coins launch on (ADR 0031): where its two streams come from.
   const venue = siteVenue(platform);
-  const feeKeys = venue.feeKeys || (revenue?.totals.some((t) => t.feeKey !== "0") ?? false);
   const liquidity = burns?.liquidity ?? null;
   const toLiquidity = burns ? (["burn", "flywheel"] as const).filter((b) => burns.destinations[b] === "liquidity") : [];
 
@@ -284,7 +281,6 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
                 <dl className={styles.streams}>
                   <div><dt>Curves</dt><dd className="mono">{total(t.platformFee, t.asset)}</dd></div>
                   <div><dt>Pools</dt><dd className="mono">{total(t.poolFee, t.asset)}</dd></div>
-                  {feeKeys && <div><dt>Fee Keys</dt><dd className="mono">{total(t.feeKey, t.asset)}</dd></div>}
                 </dl>
                 {(t.creatorForwarded !== "0" || t.creatorPending !== "0" || t.graduationFee !== "0") && (
                   <dl className={`${styles.streams} ${styles.creators}`}>
@@ -312,7 +308,6 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
                     <th scope="col">Asset</th>
                     <th scope="col" className={`${styles.num} ${styles.wide}`}>Curves</th>
                     <th scope="col" className={`${styles.num} ${styles.wide}`}>Pools</th>
-                    {feeKeys && <th scope="col" className={`${styles.num} ${styles.wide}`}>Fee Keys</th>}
                     <th scope="col" className={styles.num}>Total</th>
                   </tr>
                 </thead>
@@ -329,7 +324,6 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
                           <td className={styles.ticker}>{quoteTicker(a.asset)}</td>
                           <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.platformFee, a.asset)}</td>
                           <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.poolFee, a.asset)}</td>
-                          {feeKeys && <td className={`mono ${styles.num} ${styles.wide}`}>{total(a.feeKey, a.asset)}</td>}
                           <td className={`mono ${styles.num}`}>{total(a.total, a.asset)}</td>
                         </tr>
                       ))}
@@ -348,7 +342,6 @@ export function StatsDashboard({ platform, quotes, revenue, burns, ledger, token
             <dl className={styles.explain}>
               <div><dt>Curves</dt><dd>{venue.revenue.curves}</dd></div>
               <div><dt>Pools</dt><dd>{venue.revenue.pools}</dd></div>
-              {feeKeys && <div><dt>Fee Keys</dt><dd>The trading fees earned by each graduated pool&apos;s locked liquidity, in both of its tokens.</dd></div>}
               <div><dt>Graduation Fees</dt><dd>What the platform keeps of a Creator&apos;s share once their coin graduates, recorded against the graduation.</dd></div>
             </dl>
             <p className={styles.muted}>Every rate is on the <Link href="/fees">Fees page</Link>, read from the chain.</p>

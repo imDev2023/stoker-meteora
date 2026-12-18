@@ -41,7 +41,7 @@
     // What one IP may do each minute without an API key: any requests, and prepare requests (transactions built for a wallet).
     "ANON_RATE_LIMIT_PER_MINUTE": "300",
     "ANON_PREPARE_RATE_LIMIT_PER_MINUTE": "25",
-    // A change of the Creator Ladder or the Budget Table applies no sooner than this after it is announced.
+    // A change of the fees, the Creator Ladder or the Budget Table applies no sooner than this after it is announced.
     "FEE_CHANGE_LEAD_SECONDS": "86400",
     // Permanent metadata (#44): ArDrive Turbo and the Arweave gateway coins' metadata URIs are built from. Locally the
     // stand-in from `pnpm stand-ins` plays both services and the gateway; mainnet uses https://upload.ardrive.io,

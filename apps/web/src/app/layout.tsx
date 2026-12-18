@@ -64,9 +64,9 @@ export async function generateViewport(): Promise<Viewport> {
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  // A fee change everyone should see coming; the banner is left out rather than the page failing if the API is down.
+  // The next fee change, which everyone should see coming; the banner is left out rather than the page failing if the API is down.
   const [platform, announcements, jar] = await Promise.all([getPlatform(), listAnnouncements().catch(() => null), cookies()]);
-  const upcoming = announcements?.announcements.find((a) => a.appliedSignature === null && new Date(a.effectiveAt).getTime() > Date.now() - 24 * 3600_000) ?? null;
+  const upcoming = announcements?.announcements.findLast((a) => a.state === "announced" || a.state === "due") ?? null;
   // Dark unless the account menu's toggle (SchemeToggle) chose light, which its cookie holds (src/lib/scheme.ts).
   const scheme = schemeOf(jar.get(SCHEME_COOKIE)?.value);
   // The chains this visitor is shown (src/lib/chains.ts): the public list, and the preview chains for a browser with the cookie.
@@ -80,7 +80,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Providers rpcUrl={platform.rpcUrl} chains={chains}>
           <SiteHeader cluster={platform.cluster} />
           {platform.cluster === "devnet" && <ClusterNotice />}
-          {upcoming && <FeeChangeBanner announcement={upcoming} platform={platform} />}
+          {upcoming && <FeeChangeBanner announcement={upcoming} />}
           <main>{children}</main>
           <SiteFooter platform={platform} />
           <Welcome />

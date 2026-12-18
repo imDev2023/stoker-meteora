@@ -189,11 +189,7 @@ export default async function AssetPage({ params }: Props) {
         <div>
           <dt>Referral share</dt>
           <dd>
-            {quote.referralShare.allowed ? (
-              <>{venue.asset.referral}<Link href="/fees">Fees page</Link></>
-            ) : (
-              venue.asset.noReferral
-            )}
+            {venue.asset.referral}<Link href="/fees">Fees page</Link>
           </dd>
         </div>
         <div>
@@ -203,7 +199,7 @@ export default async function AssetPage({ params }: Props) {
             <span className={styles.aside}>{quote.decimals} decimals</span>
           </dd>
         </div>
-        {[["Mint", quote.mint] as const, ...(quote.globalConfig ? [[venue.asset.config, quote.globalConfig] as const] : [])].map(([label, value]) => (
+        {[["Mint", quote.mint] as const, ...(quote.launchConfig ? [[venue.asset.config, quote.launchConfig] as const] : [])].map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>

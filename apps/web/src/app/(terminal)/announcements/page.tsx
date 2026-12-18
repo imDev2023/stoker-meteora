@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { pageMeta } from "@/lib/meta";
 import Link from "next/link";
+import type { FeeAnnouncementState } from "@launchpad/contract";
 import { getBudgets, getCreatorLadder, getPlatform, listAnnouncements } from "@/lib/api";
 import { budgetLine } from "@/lib/budget";
-import { explorerUrl, formatUtc } from "@/lib/format";
+import { pct } from "@/lib/fees";
+import { formatUtc } from "@/lib/format";
 import { ladderLine } from "@/lib/ladder";
 import { leadAhead } from "@/lib/schedule";
 import { siteVenue } from "@/lib/venue";
@@ -12,10 +14,13 @@ import styles from "../rewards/page.module.css";
 export const metadata: Metadata = pageMeta({
   path: "/announcements",
   title: "Fee changes",
-  description: "Every announced change to the Platform Fee or Creator Fee, to the Creator's share and to how the platform's own share is divided, before it applies and after.",
+  description: "Every announced change to the fees new coins launch with, to the Creator's share and to how the platform's own share is divided, before it applies and after.",
 });
 
-/** Every fee change ever announced, public: a change to every live curve at once is announced ahead and recorded after. */
+/** Where an announced change stands, in words. */
+const STATES: Record<FeeAnnouncementState, string> = { announced: "announced", due: "due, not in place yet", in_force: "in force", replaced: "replaced" };
+
+/** Every fee change ever announced, public: the fees new coins launch with are announced ahead, and a coin keeps its own. */
 export default async function AnnouncementsPage() {
   const [list, platform, budgets, ladder] = await Promise.all([listAnnouncements(), getPlatform(), getBudgets(), getCreatorLadder()]);
   const now = Date.now();
@@ -37,23 +42,15 @@ export default async function AnnouncementsPage() {
           <p className={styles.note}>No fee change has ever been announced.</p>
         ) : (
           <ul className={styles.list}>
-            {list.announcements.map((a) => {
-              const state = a.appliedSignature ? "applied" : new Date(a.effectiveAt).getTime() <= now ? "due, waiting for the admin's signature" : "announced";
-              return (
-                <li key={a.id}>
-                  <span>
-                    Platform Fee {a.platformFeeBps / 100}%, Creator Fee {a.creatorFeeBps / 100}% from {formatUtc(a.effectiveAt)} ({state})
-                    {a.note && <> · {a.note}</>}
-                    {a.appliedSignature && (
-                      <>
-                        {" "}· <a href={explorerUrl("tx", a.appliedSignature, platform)} target="_blank" rel="noreferrer">transaction</a>
-                      </>
-                    )}
-                  </span>
-                  <span className={styles.when}>announced {formatUtc(a.announcedAt)}</span>
-                </li>
-              );
-            })}
+            {list.announcements.map((a) => (
+              <li key={a.id}>
+                <span>
+                  {pct(a.curveBps)} of a trade on the curve and {pct(a.poolBps)} in the pool, for coins launched from {formatUtc(a.effectiveAt)} ({STATES[a.state]})
+                  {a.note && <> · {a.note}</>}
+                </span>
+                <span className={styles.when}>announced {formatUtc(a.announcedAt)}</span>
+              </li>
+            ))}
           </ul>
         )}
       </section>

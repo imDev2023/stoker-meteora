@@ -172,7 +172,7 @@ export type Bindings = {
   BURN_MIN_SPEND_LAMPORTS?: string;
   /** What a referred trade on an EVM chain pays its referrer, in basis points, where the coin's terms allow it; 50 unless set. On Solana the figure is the venue's own (`feeModel.referral`). */
   REFERRAL_SHARE_BPS?: string;
-  /** How long before it applies a change of the Creator Ladder or the Budget Table must be announced, in seconds (a day on mainnet). */
+  /** How long before it applies a change of the fees, the Creator Ladder or the Budget Table must be announced, in seconds (a day on mainnet). */
   FEE_CHANGE_LEAD_SECONDS?: string;
   /** Requests a minute one IP may make without an API key; 300 unless set. */
   ANON_RATE_LIMIT_PER_MINUTE?: string;
@@ -363,7 +363,7 @@ export const REBATE_WEEK_DEFAULT_SECONDS = 7 * 86_400;
 const REBATE_MIN_DEFAULT_LAMPORTS = 10_000_000n;
 /** What an account with no data must hold to exist: a transfer of less to an empty wallet can never land. */
 export const EMPTY_ACCOUNT_RENT_LAMPORTS = 890_880n;
-/** On mainnet a change of the Creator Ladder or the Budget Table is announced at least this long ahead, whatever the setting says. */
+/** On mainnet a change of the fees, the Creator Ladder or the Budget Table is announced at least this long ahead, whatever the setting says. */
 const FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS = 60 * 60;
 /** On mainnet a change to the Reward Round rules is announced at least a day ahead, whatever the setting says: ADR 0006 promises holders that day. */
 const REWARD_RULES_LEAD_MAINNET_MIN_SECONDS = 24 * 60 * 60;
@@ -425,7 +425,7 @@ function refuseLocalOnlySettingsOnMainnet(env: Bindings) {
   if (env.REBATE_WEEK_SECONDS && seconds(env.REBATE_WEEK_SECONDS, "REBATE_WEEK_SECONDS") !== REBATE_WEEK_DEFAULT_SECONDS)
     throw new Error(`REBATE_WEEK_SECONDS shortens the Rebate Week for tests; on mainnet it is a UTC week (${REBATE_WEEK_DEFAULT_SECONDS} seconds), so leave it unset`);
   if (env.FEE_CHANGE_LEAD_SECONDS && seconds(env.FEE_CHANGE_LEAD_SECONDS, "FEE_CHANGE_LEAD_SECONDS") < FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS)
-    throw new Error(`FEE_CHANGE_LEAD_SECONDS must be at least ${FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS} on mainnet: a change of the Creator Ladder or the Budget Table is promised ahead`);
+    throw new Error(`FEE_CHANGE_LEAD_SECONDS must be at least ${FEE_CHANGE_LEAD_MAINNET_MIN_SECONDS} on mainnet: a change of the fees, the Creator Ladder or the Budget Table is promised ahead`);
   if (env.REWARD_RULES_LEAD_SECONDS && seconds(env.REWARD_RULES_LEAD_SECONDS, "REWARD_RULES_LEAD_SECONDS") < REWARD_RULES_LEAD_MAINNET_MIN_SECONDS)
     throw new Error(`REWARD_RULES_LEAD_SECONDS must be at least ${REWARD_RULES_LEAD_MAINNET_MIN_SECONDS} on mainnet: holders are promised a day's notice of a change to the Reward Round rules (ADR 0006)`);
 }

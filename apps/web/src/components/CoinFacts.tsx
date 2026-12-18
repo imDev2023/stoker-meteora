@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { LaunchSummary, LaunchTrust, PlatformInfo } from "@launchpad/contract";
 import { destinationSentence } from "@/lib/earnings";
-import { firstBuyShare, indexedTaxBps } from "@/lib/coinTax";
+import { firstBuyShare } from "@/lib/coinTax";
 import { explorerUrl, formatDuration, formatUnits, formatUtc, quoteTicker, SOL_DECIMALS } from "@/lib/format";
 import { TIER_NAMES, tierProgress } from "@/lib/ladder";
 import { LINK_KINDS, type LinkKind } from "@/lib/links";
@@ -37,7 +37,7 @@ export function CoinFacts({ launch, platform, trust, renderedAt }: {
   // The coin's own venue (ADR 0031): whose pool it graduates into, and what its programs do with a tax.
   const venue = venueOf(launch);
   // The First Buy as it reached the Creator's wallet, the share the launch summary promised (#221).
-  const firstBuy = trust && firstBuyShare(trust, indexedTaxBps(launch));
+  const firstBuy = trust && firstBuyShare(trust);
   // A graduated coin's place on the Creator Ladder (ADR 0020); null on the curve, where every coin is on the first tier.
   const tier = launch.graduation?.creatorTier ?? null;
   // Where the Creator's earnings go (ADR 0011): their wallet, in the words the page has always used, or the rule's own.

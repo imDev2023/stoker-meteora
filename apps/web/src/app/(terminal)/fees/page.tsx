@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   BUDGET_ROWS, REWARD_BURN_SHARES, REWARD_LIQUIDITY_SHARES, REWARD_SHARES_MAX_BPS, REWARD_TAX_RATES, TRADER_PROGRAMS_MAX_BPS,
-  type BudgetRow, type EvmChainFees, type LaunchVenue, type PlatformInfo,
+  type BudgetRow, type EvmChainFees, type PlatformInfo,
 } from "@launchpad/contract";
 import { getBurns, getPlatform, getRebates } from "@/lib/api";
 import { BUDGET_ROW_LABELS, budgetLine } from "@/lib/budget";
@@ -38,16 +38,16 @@ const shareList = (bps: readonly number[]) => {
 
 /**
  * What a trade pays on the venue new coins launch on, and the words around it that only that venue can say: the rows
- * for the curve and for the pool, what the venue keeps at a Graduation, and the lines of the Creator Ladder and of the
- * platform's share that name the venue's own fees. Every figure is `GET /v1/platform`'s; a venue's wording is here and
- * nowhere else on the site, so the page stays the one place a rate is shown (owner, 2026-10-30).
+ * for the curve and for the pool, what the venue keeps at a Graduation, and the lines of the Creator Ladder that name
+ * the venue's own fees. Every figure is `GET /v1/platform`'s; a venue's wording is here and nowhere else on the site, so
+ * the page stays the one place a rate is shown (owner, 2026-10-30).
  */
 type VenueFees = {
   curve: Row[];
   referral: Row;
   pool: Row[];
-  /** What the venue keeps when a coin graduates, where it keeps anything. */
-  graduation: Row[];
+  /** What the venue keeps when a coin graduates. */
+  graduation: Row;
   /** How a taxed coin's liquidity is added to its pool, closing the Stoke Tax's note. */
   added: string;
   /** What else opens an account and so pays rent, inside the network fees' note. */
@@ -56,8 +56,6 @@ type VenueFees = {
   ladderOf: string;
   /** The Creator Ladder's note on what a tier's share is a share of. */
   ladderNote: string;
-  /** A part of a pool trade that is the platform's alone, for the platform's share card; null where there is none. */
-  platformAlone: ReactNode | null;
   /** How a fee changes, after the figures' date. */
   change: ReactNode;
 };
@@ -68,9 +66,9 @@ const CREATOR_EARNINGS = "(sent to their wallet with nothing to claim, unless th
  * Meteora (ADR 0031): one fee on the curve and one in the pool, each set in the coin's launch config and divided by
  * Meteora's own programs between Meteora and the platform. Every figure is `feeModel`'s.
  */
-function meteoraFees(platform: PlatformInfo, venue: VenueWords): VenueFees {
+function venueFees(platform: PlatformInfo, venue: VenueWords): VenueFees {
   const { curve, pool, referral, venueKeeps } = platform.feeModel;
-  const share = venueKeeps.feeShareBps === null ? "" : `, ${pct(venueKeeps.feeShareBps)} of it`;
+  const share = `, ${pct(venueKeeps.feeShareBps)} of it`;
   return {
     curve: [
       {
@@ -153,34 +151,31 @@ function meteoraFees(platform: PlatformInfo, venue: VenueWords): VenueFees {
         receives: venue.name,
       },
     ],
-    graduation: venueKeeps.graduationLiquidityBps > 0 || venueKeeps.taxedRaiseShare
-      ? [{
-          fee: `${venue.name}’s part at Graduation`,
-          amount: `${pct(venueKeeps.graduationLiquidityBps)} of the liquidity that moves to the pool`,
-          note: (
-            <>
-              Kept once by {venue.name}&apos;s program, from both sides of what the curve sends to the coin&apos;s pool, so the pool opens that much
-              shallower; nobody pays it from a wallet.
-              {venueKeeps.graduationSurplusShareBps > 0 && (
-                <> Of anything a curve raised above its Graduation Target {venue.name} keeps {pct(venueKeeps.graduationSurplusShareBps)}; a curve stops at its target, so that is a rounding&apos;s worth.</>
-              )}
-              {venueKeeps.taxedRaiseShare && (
-                <> On a Reward Launch or a {LIQUIDITY_LAUNCH.name} it also keeps the tax rate&apos;s share of what the curve raised, since the coins sent to the pool pay the coin&apos;s own tax on the way in.</>
-              )}{" "}
-              A graduated coin&apos;s page says what was kept at its Graduation.
-            </>
-          ),
-          pays: "Nobody’s wallet: it comes out of the pool’s opening liquidity",
-          when: "Once, when the coin graduates",
-          asset: "The coin and its Quote Asset",
-          receives: venue.name,
-        }]
-      : [],
+    graduation: {
+      fee: `${venue.name}’s part at Graduation`,
+      amount: `${pct(venueKeeps.graduationLiquidityBps)} of the liquidity that moves to the pool`,
+      note: (
+        <>
+          Kept once by {venue.name}&apos;s program, from both sides of what the curve sends to the coin&apos;s pool, so the pool opens that much
+          shallower; nobody pays it from a wallet.
+          {venueKeeps.graduationSurplusShareBps > 0 && (
+            <> Of anything a curve raised above its Graduation Target {venue.name} keeps {pct(venueKeeps.graduationSurplusShareBps)}; a curve stops at its target, so that is a rounding&apos;s worth.</>
+          )}
+          {venueKeeps.taxedRaiseShare && (
+            <> On a Reward Launch or a {LIQUIDITY_LAUNCH.name} it also keeps the tax rate&apos;s share of what the curve raised, since the coins sent to the pool pay the coin&apos;s own tax on the way in.</>
+          )}{" "}
+          A graduated coin&apos;s page says what was kept at its Graduation.
+        </>
+      ),
+      pays: "Nobody’s wallet: it comes out of the pool’s opening liquidity",
+      when: "Once, when the coin graduates",
+      asset: "The coin and its Quote Asset",
+      receives: venue.name,
+    },
     added: "the pair is added to the pool's one locked position, which nobody can ever withdraw",
     rent: "a trade in a new asset opens the wallet's account for it",
     ladderOf: "what the platform collects in the pool",
     ladderNote: `A tier's share is of the Platform Fee the pool pays, after ${venue.name}'s part.`,
-    platformAlone: null,
     change: (
       <>
         A coin keeps the fees of the launch config it was launched on for good. A change applies to coins launched after it and is announced ahead
@@ -189,108 +184,6 @@ function meteoraFees(platform: PlatformInfo, venue: VenueWords): VenueFees {
     ),
   };
 }
-
-/** LaunchLab and CPMM: the Platform Fee and Raydium's own fee side by side on the curve, a creator fee and a trade fee in the pool. */
-function launchlabFees(platform: PlatformInfo, venue: VenueWords): VenueFees {
-  const raydiumKeeps = (platform.poolCreatorFeeBps * platform.poolCreatorFeeShareBps) / 10_000;
-  const lpShare = (platform.raydiumFee.poolBps * platform.raydiumFee.poolLpShareBps) / 10_000;
-  return {
-    curve: [
-      {
-        fee: "Platform Fee on the curve",
-        amount: `${pct(platform.platformFeeBps)} of every trade`,
-        note: (
-          <>
-            Half of it, {pct(platform.creatorForward.curveBps)} of the trade, is forwarded to the coin&apos;s Creator as Creator Earnings{" "}
-            {CREATOR_EARNINGS}; the platform keeps the other half.
-          </>
-        ),
-        pays: "The trader",
-        when: "Every trade while the coin is on its curve",
-        asset: "The coin’s Quote Asset",
-        receives: "The platform, half of it forwarded to the Creator",
-      },
-      {
-        fee: "Creator Fee on the curve",
-        amount: `${pct(platform.creatorFeeBps)} of every trade`,
-        note: <>LaunchLab&apos;s on-chain creator share, set per platform: {platform.creatorFeeBps === 0 ? "none on Stoker, so nothing is ever paid into a Creator’s LaunchLab vault; Creators are paid through Creator Earnings instead" : "paid into the Creator’s LaunchLab vault, on top of Creator Earnings"}.</>,
-        pays: "The trader",
-        when: "Every trade while the coin is on its curve",
-        asset: "The coin’s Quote Asset",
-        receives: "The Creator’s LaunchLab vault",
-      },
-      {
-        fee: "Raydium’s curve fee",
-        amount: `${pct(platform.raydiumFee.curveBps)} of every trade`,
-        note: <>The LaunchLab program&apos;s own fee, set by Raydium on the Quote Asset&apos;s config.</>,
-        pays: "The trader",
-        when: "Every trade while the coin is on its curve",
-        asset: "The coin’s Quote Asset",
-        receives: "Raydium",
-      },
-    ],
-    referral: {
-      fee: "Referral share",
-      amount: `${pct(platform.referralShareBps)} of a referred trade`,
-      note: (
-        <>
-          Only where the Quote Asset&apos;s Raydium config allows a share fee (SOL&apos;s does; most others, every tokenized stock among them, allow none);
-          each asset&apos;s page says. Paid on-chain by the trade itself, and never on a pool trade.
-        </>
-      ),
-      pays: "The trader",
-      when: "A curve trade opened through a referral link",
-      asset: "The coin’s Quote Asset",
-      receives: "The referrer",
-    },
-    pool: [
-      {
-        fee: "Pool creator fee",
-        amount: `${pct(platform.poolCreatorFeeBps)} of every trade`,
-        note: (
-          <>
-            The platform is every graduated pool&apos;s creator and collects it. Raydium keeps {pct(platform.poolCreatorFeeShareBps)} of the fee
-            ({pct(raydiumKeeps)} of the trade) at collection; half of what arrives, {pct(platform.creatorForward.poolBps)} of the trade, is forwarded to the
-            coin&apos;s Creator as Creator Earnings, and more as the coin climbs the <a href="#creator-ladder">Creator Ladder</a>.
-          </>
-        ),
-        pays: "The trader",
-        when: `Every trade after the coin has graduated to its ${venue.pool}`,
-        asset: "The coin’s Quote Asset, on a buy and on a sell",
-        receives: "The platform, half or more of what arrives forwarded to the Creator; Raydium keeps its share",
-      },
-      {
-        fee: "Pool trade fee",
-        amount: `${pct(platform.raydiumFee.poolBps)} of every trade`,
-        note: (
-          <>
-            Raydium&apos;s CPMM fee. {pct(platform.raydiumFee.poolLpShareBps)} of it ({pct(lpShare)} of the trade) belongs to the pool&apos;s liquidity
-            providers; every graduated pool&apos;s liquidity is locked for good with the platform holding its Fee Key, so that part reaches the platform.
-            Raydium keeps the rest.
-          </>
-        ),
-        pays: "The trader",
-        when: `Every trade after the coin has graduated to its ${venue.pool}`,
-        asset: "The asset going into the pool: the Quote Asset on a buy, the coin on a sell",
-        receives: "The platform, through the Fee Key; Raydium keeps the rest",
-      },
-    ],
-    graduation: [],
-    added: "the pair is added to the pool, locked for good with the platform holding its Fee Key, as the pool's own liquidity is",
-    rent: "the first trade that names a Creator's LaunchLab vault opens it, and a trade in a new asset opens the wallet's account for it",
-    ladderOf: "the pool creator fee",
-    ladderNote: "A tier's share is of the pool creator fee that arrives, after Raydium's part; the Fee Key's part of a pool trade stays the platform's at every tier.",
-    platformAlone: <> The Fee Key&apos;s part of a pool trade, {pct(lpShare)} of the trade, is the platform&apos;s alone: no Creator&apos;s share comes out of it.</>,
-    change: (
-      <>
-        A change to the Platform Fee or Creator Fee is announced ahead under <Link href="/announcements">Announcements</Link> and applied on-chain by
-        the platform&apos;s admin.
-      </>
-    ),
-  };
-}
-
-const VENUE_FEES: Record<LaunchVenue, (platform: PlatformInfo, venue: VenueWords) => VenueFees> = { meteora: meteoraFees, launchlab: launchlabFees };
 
 /**
  * The Fees page (owner, 2026-10-30): the one place on the site that shows a fee figure. One table of every fee, each
@@ -313,12 +206,12 @@ export default async function FeesPage() {
   const now = new Date().toISOString();
   const graduationFee = graduationFeeSol(platform);
   const venue = siteVenue(platform);
-  const fees = VENUE_FEES[platform.feeModel.venue](platform, venue);
+  const fees = venueFees(platform, venue);
   const { schedule } = platform;
   const referralToPlatform = (JUPITER_REFERRAL_FEE_BPS * (10_000 - JUPITER_REFERRAL_KEEP_BPS)) / 10_000;
   const shares = platform.budgetTable.inForce.shares;
   const ladder = platform.creatorForward.ladder;
-  // What each tier is worth to a Creator: the first on either venue, the higher ones in the pool alone.
+  // What each tier is worth to a Creator: the first on the curve and in the pool, the higher ones in the pool alone.
   const tierWorth = (tier: (typeof ladder.inForce.tiers)[number]) =>
     tier.tier === 1
       ? `From the coin’s launch: ${pct(platform.creatorForward.curveBps)} of every trade on the curve, and ${pct(poolBpsAt(platform, tier.shareBps))} of every trade in the pool after it graduates.`
@@ -376,7 +269,7 @@ export default async function FeesPage() {
     ...fees.curve,
     fees.referral,
     ...fees.pool,
-    ...fees.graduation,
+    fees.graduation,
     {
       fee: "Reward Tax",
       amount: `${REWARD_TAX_RATES.map((bps) => pct(bps)).join(", ")} of every transfer`,
@@ -536,7 +429,7 @@ export default async function FeesPage() {
         <h2 id="revenue-title" className={`t-h3 ${styles.cardTitle}`}>What the platform does with its share</h2>
         <p className={styles.words}>
           The Creator&apos;s share of what the platform collects on each coin&apos;s trades is forwarded to that coin&apos;s Creator first, in the
-          Quote Asset, {withinAbout(schedule.feeCollectorSeconds)} of collection.{fees.platformAlone} What is left is the platform&apos;s share, and one
+          Quote Asset, {withinAbout(schedule.feeCollectorSeconds)} of collection. What is left is the platform&apos;s share, and one
           table divides all of it.
         </p>
         <ul className={`${styles.uses} ${styles.budget}`} aria-label="How the platform's share is divided">

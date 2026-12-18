@@ -77,7 +77,7 @@ export type StackEnv = {
   graduationFeeLamports: string;
   /** What a referred trade on an EVM chain pays its referrer, in basis points, as the API has it. */
   referralShareBps: number;
-  /** How long before it applies a change of the Creator Ladder or the Budget Table must be announced; short, so a test can wait it out. */
+  /** How long before it applies a change of the fees, the Creator Ladder or the Budget Table must be announced; short, so a test can wait it out. */
   feeChangeLeadSeconds: number;
   /** The Creator Ladder's Active Day in seconds (ADR 0020): a UTC day unless the stack was started with a shorter one. */
   activeDaySeconds: number;

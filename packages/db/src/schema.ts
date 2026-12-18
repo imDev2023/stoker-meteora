@@ -1050,6 +1050,26 @@ export const apiKeyUsage = pgTable(
   (t) => [primaryKey({ columns: [t.keyId, t.minute] })],
 ).enableRLS();
 
+/**
+ * A change of the fees new coins launch with, announced by the operator (#22): public from the moment it is announced,
+ * and for the coins launched once its time has come, since a coin keeps its launch config's fees for good (ADR 0031).
+ */
+export const feeAnnouncements = pgTable(
+  "fee_announcements",
+  {
+    /** The chain the row is on (#252): `solana` for every row from before the EVM chains, and every Solana row since. */
+    chain: text("chain").notNull().default("solana"),
+    id: text("id").primaryKey(),
+    /** What a trader will pay on a new coin's curve, and in the pool it graduates into, in basis points of the trade. */
+    curveBps: integer("curve_bps").notNull(),
+    poolBps: integer("pool_bps").notNull(),
+    note: text("note"),
+    announcedAt: timestamp("announced_at", { withTimezone: true }).notNull().defaultNow(),
+    effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("fee_announcements_effective_idx").on(t.effectiveAt)],
+).enableRLS();
+
 /** Settings the operator sets at run time, such as the Platform Token once it has launched. */
 export const platformSettings = pgTable("platform_settings", {
   key: text("key").primaryKey(),

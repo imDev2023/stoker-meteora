@@ -1,25 +1,19 @@
 import Link from "next/link";
-import type { FeeAnnouncement, PlatformInfo } from "@launchpad/contract";
+import type { FeeAnnouncement } from "@launchpad/contract";
 import { formatUtc } from "@/lib/format";
 import styles from "./FeeChangeBanner.module.css";
 
 /**
- * An announced Platform Fee or Creator Fee change, shown on every page from the moment it is announced until it is
- * applied: a change to every live curve at once never comes as a surprise (#22).
+ * An announced change of the fees new coins launch with, shown on every page from the moment it is announced until they
+ * launch with it (#22). It gives no figure: the Announcements page has them, and every live coin keeps its own fees.
  */
-export function FeeChangeBanner({ announcement, platform }: { announcement: FeeAnnouncement; platform: PlatformInfo }) {
-  const due = new Date(announcement.effectiveAt).getTime() <= Date.now();
-  const same = (bps: number, now: number) => bps === now;
-  const changes = [
-    same(announcement.creatorFeeBps, platform.creatorFeeBps) ? null : `the Creator Fee to ${announcement.creatorFeeBps / 100}%`,
-    same(announcement.platformFeeBps, platform.platformFeeBps) ? null : `the Platform Fee to ${announcement.platformFeeBps / 100}%`,
-  ].filter((c): c is string => c !== null);
+export function FeeChangeBanner({ announcement }: { announcement: FeeAnnouncement }) {
   return (
     <aside className={styles.banner} role="status">
       <div className={`shell ${styles.inner}`}>
-        <strong>Fee change {due ? "due" : "announced"}:</strong>{" "}
-        {changes.length ? `${changes.join(" and ")} on every coin's curve` : "the fees on every coin's curve stay as they are"}
-        {due ? ", applied once the platform's admin signs it." : ` from ${formatUtc(announcement.effectiveAt)}.`}
+        <strong>Fee change {announcement.state === "due" ? "due" : "announced"}:</strong>{" "}
+        {announcement.state === "due" ? "coins launched from now on will pay new fees once it is in place." : `coins launched from ${formatUtc(announcement.effectiveAt)} on pay new fees.`}{" "}
+        Coins already launched keep theirs.
         {announcement.note && <> {announcement.note}</>}{" "}
         <Link href="/announcements">Every announcement</Link>
       </div>

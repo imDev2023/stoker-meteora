@@ -1,11 +1,11 @@
 import {
-  API_KEY_HEADER, AirdropStatus, CreatorLockStatus, PreparedCreatorLockClaim, ApiError, ApiKeyList, BudgetsPage, BurnsPage, CandleList, CoinEarnings, CoinLiquidityTax, CoinRewards, CopyCheck, CreatorEarnings, CreatorForwardList, CreatorLadderPage, FeeAnnouncement, FeeAnnouncementList, FirstBuyQuote, LaunchPermissions,
+  API_KEY_HEADER, AirdropStatus, CreatorLockStatus, PreparedCreatorLockClaim, ApiError, ApiKeyList, BudgetsPage, BurnsPage, CandleList, CoinEarnings, CoinLiquidityTax, CoinRewards, CopyCheck, CreatorEarnings, CreatorForwardList, CreatorLadderPage, FeeAnnouncementList, FirstBuyQuote, LaunchPermissions,
   HolderList, LaunchTrust, IssuedApiKey, MarkList, LaunchList, LaunchQuoteList, LaunchSummary, LedgerPage, OperatorAlertList, OperatorLaunchConfigList, OperatorOverview, PlatformInfo, PlatformStats, PreparedAirdrop,
-  PreparedFeeChange, PreparedLaunch, PreparedTrade, QuoteAsset, QuoteAssetList, Revenue, RewardRoundDetail, RewardRulesPage, TradeList,
+  PreparedLaunch, PreparedTrade, QuoteAsset, QuoteAssetList, Revenue, RewardRoundDetail, RewardRulesPage, TradeList,
   RebatesPage, Region, RegionGatesView, TradeQuote, WalletHolding, WalletRebates, WalletRewards,
   ChainList, EvmChainContracts, EvmContractsList, EvmCreatorEarnings, EvmCreatorLockStatus, EvmGraduationHold, EvmOutsideTrading, EvmQuoteAsset, EvmQuoteAssetList,
   PreparedEvmCreatorLockClaim, EvmLaunchOptions, EvmLaunchQuote, EvmRewardClaims, EvmTradeQuote, EvmTransactionReport, EvmWalletBalances, LaunchRefusal, PreparedEvmLaunch, PreparedEvmTrade,
-  type AnnounceFeeChange, type CandleInterval, type Chain, type EvmChain, type MarkQuery, type CreateApiKey, type CurveStatus, type LaunchField, type LaunchSort,
+ type CandleInterval, type Chain, type EvmChain, type MarkQuery, type CreateApiKey, type CurveStatus, type LaunchField, type LaunchSort,
   type PrepareEvmTradeRequest, type PrepareTradeRequest, type QuoteCategory, type QuoteIssuer, type RegionGates, type TaxKind, type TradeQuoteQuery, type TradeSide,
 } from "@launchpad/contract";
 
@@ -429,7 +429,7 @@ export async function reportEvmTransaction(chain: EvmChain, hash: string, { atte
   return null;
 }
 
-/** Every announced Platform Fee or Creator Fee change, newest effective time first; public, so none comes as a surprise. */
+/** Every announced change of the fees new coins launch with, newest effective time first; public, so none comes as a surprise. */
 export async function listAnnouncements() {
   return read(await apiFetch(`${API_URL}/v1/announcements`, { cache: "no-store" }), FeeAnnouncementList);
 }
@@ -456,7 +456,7 @@ export async function getOperatorOverview(token: string) {
   return read(await apiFetch(`${API_URL}/v1/operator/overview`, operator(token)), OperatorOverview);
 }
 
-/** Every launch config the platform has made (stoker-meteora #11), newest first; none on a venue whose configs are not its own. */
+/** Every launch config the platform has made (stoker-meteora #11), newest first. */
 export async function listOperatorConfigs(token: string) {
   return read(await apiFetch(`${API_URL}/v1/operator/configs`, operator(token)), OperatorLaunchConfigList);
 }
@@ -472,14 +472,6 @@ export async function getRegionGates(token: string) {
 /** Replaces the table whole. */
 export async function putRegionGates(token: string, gates: RegionGates) {
   return read(await apiFetch(`${API_URL}/v1/operator/region-gates`, operator(token, { gates }, "PUT")), RegionGatesView);
-}
-
-export async function announceFeeChange(token: string, body: AnnounceFeeChange) {
-  return read(await apiFetch(`${API_URL}/v1/operator/fees/announce`, operator(token, body)), FeeAnnouncement);
-}
-
-export async function prepareFeeChange(token: string, id: string) {
-  return read(await apiFetch(`${API_URL}/v1/operator/fees/prepare`, operator(token, { id })), PreparedFeeChange);
 }
 
 /** API keys (#21): the operator issues, lists and revokes them; a key is answered once, when issued. */

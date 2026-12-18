@@ -330,11 +330,12 @@ export const FeeModel = z.object({
   /** The venue the figures are of: where new coins launch. A coin keeps the fees of the config it launched on, which its own quotes state. */
   venue: LaunchVenue,
   /**
-   * A trade on a curve: all a trader pays (`traderBps`), the venue's own part of it (`venueBps`, Meteora's fifth), and
-   * what the platform collects (`platformBps`, the Platform Fee, which a Creator's share is a share of).
+   * A trade on a curve: all a trader pays (`traderBps`), the venue's own part of it (`venueBps`, Meteora's fifth),
+   * what the platform collects (`platformBps`, the Platform Fee, which a Creator's share is a share of), and the
+   * on-chain Creator Fee, 0 on our platform (ADR 0009).
    */
-  curve: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number() }),
-  /** A trade in the pool a coin graduates into: the same three. */
+  curve: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number(), creatorBps: z.number() }),
+  /** A trade in the pool a coin graduates into: all a trader pays, the venue's part, and what the platform collects. */
   pool: z.object({ traderBps: z.number(), venueBps: z.number(), platformBps: z.number() }),
   /** What a referred curve trade pays its referrer, out of the venue's own part: the trader pays nothing more for it. */
   referral: z.object({ bps: z.number() }),
@@ -393,7 +394,7 @@ export const PlatformInfo = z.object({
   feeModel: FeeModel,
   /**
    * The deployment's clocks, in seconds, so a page says "every hour" or "a day ahead" from the settings and never as
-   * fixed words: how long before it applies a change to the Creator Ladder or the Budget Table is announced
+   * fixed words: how long before it applies a change to the fees, the Creator Ladder or the Budget Table is announced
    * (`feeChangeLeadSeconds`), how often the Fee Collector runs, with the Creator Forward and the Volume Rebates behind
    * it (`feeCollectorSeconds`), and how often the Reward Engine runs (`rewardRoundsSeconds`); the last two are their
    * Cron Triggers' own periods.

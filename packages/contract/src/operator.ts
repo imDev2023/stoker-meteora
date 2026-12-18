@@ -3,7 +3,10 @@ import { Chain } from "./chains";
 import { JobRun } from "./revenue";
 import { LaunchVenue } from "./venues";
 
-/** The operator view (#22), behind the operator token. */
+/**
+ * The operator view and fee-change announcements (#22). The view is behind the operator token; announcements are public,
+ * so a change to the fees new coins launch with never comes as a surprise.
+ */
 
 /** Everything at a glance, for support. */
 export const OperatorOverview = z.object({
@@ -60,6 +63,43 @@ export type OperatorLaunchConfig = z.infer<typeof OperatorLaunchConfig>;
 /** Every config of the registry, newest first. */
 export const OperatorLaunchConfigList = z.object({ configs: z.array(OperatorLaunchConfig) });
 export type OperatorLaunchConfigList = z.infer<typeof OperatorLaunchConfigList>;
+
+/**
+ * Operator: announces new fees (#22). A coin keeps the fees of the launch config it launched on for good (ADR 0031), so a
+ * change is for the coins launched after it: the operator announces it no sooner than the lead time ahead
+ * (`schedule.feeChangeLeadSeconds` on `GET /v1/platform`), and releases the API with the new figures when its time comes.
+ */
+export const AnnounceFeeChange = z.object({
+  /** What a trader pays on a new coin's curve, all of it, in basis points of the trade. */
+  curveBps: z.number().int().min(0).max(10_000),
+  /** The same in the pool it graduates into. */
+  poolBps: z.number().int().min(0).max(10_000),
+  effectiveAt: z.iso.datetime(),
+  note: z.string().trim().max(500).optional(),
+});
+export type AnnounceFeeChange = z.infer<typeof AnnounceFeeChange>;
+
+/**
+ * Where an announced change stands: `announced` before its time; `in_force` once its time has come and new coins launch
+ * with its figures; `due` when its time has come and they do not yet; `replaced` by a later one.
+ */
+export const FeeAnnouncementState = z.enum(["announced", "due", "in_force", "replaced"]);
+export type FeeAnnouncementState = z.infer<typeof FeeAnnouncementState>;
+
+export const FeeAnnouncement = z.object({
+  id: z.string(),
+  curveBps: z.number().int(),
+  poolBps: z.number().int(),
+  note: z.string().nullable(),
+  announcedAt: z.iso.datetime(),
+  effectiveAt: z.iso.datetime(),
+  state: FeeAnnouncementState,
+});
+export type FeeAnnouncement = z.infer<typeof FeeAnnouncement>;
+
+/** Newest effective time first. */
+export const FeeAnnouncementList = z.object({ announcements: z.array(FeeAnnouncement) });
+export type FeeAnnouncementList = z.infer<typeof FeeAnnouncementList>;
 
 /**
  * Operator: each EVM chain's keys (ADR 0030, story 47): the Admin and the three server keys, each with its address on
