@@ -36,7 +36,7 @@ test("the API page is the whole reference, answered live, and the header and foo
   await expect(page.getByRole("region", { name: "Reading, no key needed" })).toContainText("GET /launches/:mint/ledger");
   // A rate is the Fees page's alone (owner, 2026-10-30): the reference names the fields that carry one and states none (#45).
   expect(await page.getByRole("main").innerText()).not.toMatch(/\d\s?%/);
-  await expect(page.getByRole("region", { name: "Referrals" })).toContainText("on Meteora the venue pays it out of its own part of the fee and the trader pays nothing more");
+  await expect(page.getByRole("region", { name: "Referrals" })).toContainText("The venue pays it out of its own part of the fee, so the trader pays nothing more");
   await expectNoHorizontalOverflow(page);
 });
 

@@ -163,3 +163,6 @@ One sentence a line.
 - `GET /v1/ledger` lists by slot whatever the chain, and the fork's block numbers (120 million) are above every slot of a local chain: an API that reads the fork, with the EVM files run before it, answers a page of a hundred with none of Solana's entries in it.
   A test that looks for a Solana transaction's entries asks with `chain=solana` (`meteora-burn.test.ts`, 2026-12-18; only on a machine with the fork, and only in that order).
 - Never probe the suite's ports while it runs: the alert sink keeps any JSON posted to it, so a JSON-RPC call sent to find the chain's port is read by `operator.test.ts` as an alert with no `alert` in it (2026-12-18).
+- A test that dies with `SyntaxError: Unexpected token 'E', "Error: Net"... is not valid JSON` met `wrangler dev` and not the API: the API's own error handler answers JSON always (`app.onError` in `apps/api/src/index.ts`), so a plain-text error is the local server's in front of it.
+  Seen once, on CI, in a run of the Reward Engine started by a `POST` (2026-12-18, #19); the log keeps only those first characters.
+  Run the share again before looking for a fault in the code, and do not make a helper send the request twice: a job's `POST` may have run.
