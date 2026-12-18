@@ -1,4 +1,5 @@
 import type { LaunchSummary } from "@launchpad/contract";
+import { progressOf, progressFigure } from "@/lib/curveProgress";
 import { explorerUrl, formatUnits, quoteTicker } from "@/lib/format";
 import { venueOf } from "@/lib/venue";
 import styles from "./CurveProgress.module.css";
@@ -15,8 +16,7 @@ export function CurveProgress({ launch, platform }: { launch: LaunchSummary; pla
   const target = BigInt(launch.graduationTarget);
   const { status } = launch.curve;
   const done = status !== "live";
-  // Rounding can leave a sold-out curve a few raw units over its target.
-  const pct = done ? 100 : target === 0n ? 0 : Math.min(100, Number((raised * 10_000n) / target) / 100);
+  const pct = progressOf(launch);
   const left = target > raised ? target - raised : 0n;
 
   return (
@@ -26,7 +26,7 @@ export function CurveProgress({ launch, platform }: { launch: LaunchSummary; pla
         {status === "graduated" ? (
           <span className="tag tag-up">Graduated</span>
         ) : (
-          <span className={`${styles.pct} ${pct > 0 ? "heat-text" : ""}`}>{pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}%</span>
+          <span className={`${styles.pct} ${pct > 0 ? "heat-text" : ""}`}>{progressFigure(pct)}%</span>
         )}
         <p className={styles.note}>
           {status === "live" && (

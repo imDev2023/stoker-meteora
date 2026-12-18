@@ -8,6 +8,7 @@ import type { HeroVariant } from "@/lib/landing";
 import { quoteKind } from "@/lib/landing";
 import { quoteTicker } from "@/lib/format";
 import { isEvm } from "@/lib/chains";
+import { progressOf, progressFigure } from "@/lib/curveProgress";
 import { useChains } from "./ChainsProvider";
 import { CoinImage } from "./CoinImage";
 import { Change } from "./Change";
@@ -28,13 +29,6 @@ const STEP_MS = 2_400;
 const CYCLE_BASE = "STOKER";
 /** The ring's one size here: the brand at size, as on the share cards (160 to 240px, principles section 10). */
 const RING = 240;
-
-/** How far a curve is toward its Graduation Target, as a whole percentage; a sold-out curve is done. */
-function progressOf(launch: LaunchSummary) {
-  if (launch.curve.status !== "live") return 100;
-  const target = BigInt(launch.graduationTarget);
-  return target === 0n ? 0 : Math.min(100, Number((BigInt(launch.curve.raised) * 1000n) / target) / 10);
-}
 
 /**
  * The board's top rows, live (#133, candidate A): the coins that trade most, frameless, refreshed every few seconds
@@ -74,7 +68,7 @@ function Rows({ initial, quotes }: { initial: LaunchSummary[]; quotes: QuoteAsse
                   <Change value={l.market.change24h} />
                 </span>
                 {/* A coin on an EVM chain (#253) has no curve: its bar stays empty until it graduates, and says only that. */}
-                <span className={styles.curve} aria-label={l.curve.status !== "live" ? "Graduated" : isEvm(l.chain) ? "Not graduated yet" : `${pct}% of the way to graduation`}>
+                <span className={styles.curve} aria-label={l.curve.status !== "live" ? "Graduated" : isEvm(l.chain) ? "Not graduated yet" : `${progressFigure(pct)}% of the way to graduation`}>
                   <span className={styles.track} aria-hidden>
                     <span className={styles.fill} style={{ width: `${pct}%` }} />
                   </span>

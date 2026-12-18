@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { LaunchSummary } from "@launchpad/contract";
 import { formatDelta, formatMarketValue } from "@/lib/board";
 import { CHAIN_NAMES, isEvm } from "@/lib/chains";
+import { progressOf, progressFigure } from "@/lib/curveProgress";
 import { quoteTicker } from "@/lib/format";
 import { LIQUIDITY_LAUNCH, liquidityTaxBadge } from "@/lib/liquidityLaunch";
 import { CoinActions, type ExplorerCluster } from "./CoinActions";
@@ -11,13 +12,6 @@ import { Price } from "./Price";
 import { QuoteLogo } from "./QuoteLogo";
 import { RelativeTime } from "./RelativeTime";
 import styles from "./CoinRow.module.css";
-
-/** How far the curve is toward its Graduation Target, to a hundredth of a percent as CurveProgress has it; a sold-out curve is done. */
-export function progressOf(launch: LaunchSummary) {
-  if (launch.curve.status !== "live") return 100;
-  const target = BigInt(launch.graduationTarget);
-  return target === 0n ? 0 : Math.min(100, Number((BigInt(launch.curve.raised) * 10_000n) / target) / 100);
-}
 
 /**
  * The board's columns (#135, after the research's table principles): the coin first, then the figures a trader scans
@@ -107,7 +101,7 @@ export function CoinRow({ launch, now, platform, showChain = false }: {
             <span className={styles.track} aria-hidden>
               {pct > 0 && <span className={styles.fill} style={{ width: `${pct}%` }} />}
             </span>
-            <span className={styles.pct}>{pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}%</span>
+            <span className={styles.pct}>{progressFigure(pct)}%</span>
           </>
         ) : status === "graduating" ? (
           <span className={styles.graduating}>Graduating</span>
